@@ -160,13 +160,30 @@ export interface DariLinkBrowserConfig {
   readonly redirectUri: string;
 }
 
+/**
+ * A plan's state and an API key's monthly spend limit, as Dari reports them (dari-mono #1368). The
+ * pinned @mupt-ai/dari-gateway's LinkPlan lacks user_limit and the limit fields; once a release
+ * carries them, this becomes a Pick of LinkPlan.
+ */
+export interface DariKeyLimit {
+  /** ready, plan_limit (the plan is out), or user_limit (its owner's limit on the key is spent). */
+  readonly state: LinkPlan["state"] | "user_limit";
+  /** This UTC month's spend on the plan, in USD. */
+  readonly spent_usd?: number;
+  /** The monthly limit its owner set, or null when there is none. */
+  readonly monthly_limit_usd?: number | null;
+  /** When the monthly limit resets: the next UTC month start, or null with no limit. */
+  readonly limit_resets_at?: string | null;
+}
+
 /** A connection's plans as Dari reports them now: each one's state and usage windows. */
 export type DariLinkStatus =
   | {
       readonly manageUrl: string;
-      readonly plans: readonly Pick<
+      readonly plans: readonly (Pick<
         LinkPlan,
-        "id" | "kind" | "title" | "plan" | "account_email" | "state" | "available_at" | "usage"
-      >[];
+        "id" | "kind" | "title" | "plan" | "account_email" | "available_at" | "usage"
+      > &
+        DariKeyLimit)[];
     }
   | { readonly error: string; readonly unlinked: boolean };
