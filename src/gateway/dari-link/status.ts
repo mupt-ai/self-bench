@@ -1,5 +1,5 @@
 import { grant, LinkError } from "@mupt-ai/dari-gateway/link/client";
-import type { DariLinkStatus } from "./connection.js";
+import type { DariKeyLimit, DariLinkStatus } from "./connection.js";
 import type { DariLinkGrants } from "./link.js";
 
 /** Reads a connection's plans from Dari for the Credentials page; Dari's refusal comes back as text. */
@@ -12,8 +12,11 @@ export async function dariLinkStatus(
     const now = await grant(await grants(orgId, credentialId));
     return {
       manageUrl: now.manageUrl,
-      plans: now.plans.map(
-        ({ id, kind, title, plan, account_email, state, available_at, usage }) => ({
+      plans: now.plans.map((reported) => {
+        const { id, kind, title, plan, account_email, state, available_at, usage } = reported;
+        // Gateways after dari-mono #1368 add an API key's monthly limit; older ones leave it out.
+        const { spent_usd, monthly_limit_usd, limit_resets_at } = reported as Partial<DariKeyLimit>;
+        return {
           id,
           kind,
           title,
@@ -22,8 +25,11 @@ export async function dariLinkStatus(
           state,
           available_at,
           usage,
-        }),
-      ),
+          ...(spent_usd === undefined ? {} : { spent_usd }),
+          ...(monthly_limit_usd === undefined ? {} : { monthly_limit_usd }),
+          ...(limit_resets_at === undefined ? {} : { limit_resets_at }),
+        };
+      }),
     };
   } catch (error) {
     if (!(error instanceof LinkError)) throw error;

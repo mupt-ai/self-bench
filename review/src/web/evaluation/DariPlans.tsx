@@ -81,10 +81,10 @@ function PlanRow({ plan }: { plan: Plan }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
-          {plan.state === "plan_limit" ? (
+          {plan.state !== "ready" ? (
             <span className="rounded-sm border border-border px-1.5 py-px text-xs text-faint">
-              {plan.available_at
-                ? `At Limit Until ${formatResetTime(plan.available_at)}`
+              {availableAt(plan)
+                ? `At Limit Until ${formatResetTime(availableAt(plan) ?? "")}`
                 : "At Limit"}
             </span>
           ) : null}
@@ -98,7 +98,21 @@ function PlanRow({ plan }: { plan: Plan }) {
   );
 }
 
-type UsageLimit = { key: string; label: string; utilization: number; resetsAt: string };
+// A plan at its limit is back when Dari says; a key at its owner's limit, when that limit resets.
+function availableAt(plan: Plan): string | null {
+  return plan.state === "user_limit"
+    ? (plan.available_at ?? plan.limit_resets_at ?? null)
+    : plan.available_at;
+}
+
+type UsageLimit = {
+  key: string;
+  label: string;
+  utilization: number;
+  resetsAt: string | null;
+  /** What an API key's spend limit shows in place of a percentage: "$12.30 / $50". */
+  amount?: string;
+};
 
 const ONE_WEEK = 7 * 24 * 60;
 const ONE_MONTH = 30 * 24 * 60;
@@ -118,10 +132,13 @@ function windowLabel(minutes: number, modelFamily?: string): string {
   return modelFamily === "fable" ? `Claude Fable ${length}` : length;
 }
 
-/** Every limit the plan runs against that has not reset, shortest window first. */
+/**
+ * Every limit the plan runs against that has not reset, shortest window first, then an API key's
+ * monthly spend limit when its owner set one.
+ */
 function usageLimits(plan: Plan): UsageLimit[] {
   const now = Date.now();
-  return plan.usage
+  const windows: UsageLimit[] = plan.usage
     .filter((window) => Date.parse(window.resets_at) > now)
     .sort((a, b) => a.window_minutes - b.window_minutes)
     .map((window) => ({
@@ -130,16 +147,37 @@ function usageLimits(plan: Plan): UsageLimit[] {
       utilization: window.utilization,
       resetsAt: window.resets_at,
     }));
+  const limit = plan.monthly_limit_usd;
+  if (limit == null || limit <= 0) return windows;
+  const spent = plan.spent_usd ?? 0;
+  return [
+    ...windows,
+    {
+      key: "monthly-spend",
+      label: "Monthly Spend",
+      utilization: plan.state === "user_limit" ? Math.max(1, spent / limit) : spent / limit,
+      resetsAt: plan.limit_resets_at ?? null,
+      amount: `${dollars(spent)} / ${dollars(limit)}`,
+    },
+  ];
 }
+
+const dollars = (value: number) =>
+  value.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
 
 // One row per limit: its name, a meter that turns red at the limit, how much
 // is used, and when it resets.
 function UsageLimits({ limits }: { limits: UsageLimit[] }) {
   if (limits.length === 0) return null;
   return (
-    <dl className="mt-3 grid max-w-2xl grid-cols-[minmax(0,1fr)_5.5rem_7rem] items-center gap-x-4 gap-y-2 text-xs sm:grid-cols-[8rem_minmax(3rem,1fr)_6rem_8rem]">
+    <dl className="mt-3 grid max-w-2xl grid-cols-[minmax(0,1fr)_auto_7rem] items-center gap-x-4 gap-y-2 text-xs sm:grid-cols-[8rem_minmax(3rem,1fr)_auto_8rem]">
       {limits.map((limit) => {
-        const percent = Math.round(limit.utilization * 100);
+        const percent = Math.min(100, Math.round(limit.utilization * 100));
         const reached = percent >= 100;
         return (
           <div key={limit.key} className="contents">
@@ -170,10 +208,10 @@ function UsageLimits({ limits }: { limits: UsageLimit[] }) {
                 reached ? "text-destructive" : "text-foreground",
               )}
             >
-              {reached ? "Limit Reached" : `${percent}%`}
+              {limit.amount ?? (reached ? "Limit Reached" : `${percent}%`)}
             </dd>
             <dd className="whitespace-nowrap text-muted-foreground">
-              Resets {formatResetTime(limit.resetsAt)}
+              {limit.resetsAt ? `Resets ${formatResetTime(limit.resetsAt)}` : null}
             </dd>
           </div>
         );
