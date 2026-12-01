@@ -44,17 +44,34 @@ function vendorNames(route: CatalogModel): string[] {
   return [route.model, catalogModelId(route.provider, route.model)];
 }
 
+/** A model's name without its provider: `glm-5.3` for `z-ai/glm-5.3`. */
+const bareModelName = (id: string) => id.slice(id.lastIndexOf("/") + 1);
+
 /**
  * Each of the model's routes under each name Dari may know it by, in the order a connection is
- * matched: every vendor name first, so a plan or vendor key wins, then each gateway route's
- * gateway-prefixed name (`openrouter/openai/gpt-6-sol`), which a gateway key serves.
+ * matched: every vendor name first, so a plan or vendor key wins; then the model as a plan that
+ * resells it lists it (`opencode-go/glm-5.3` for GLM 5.3), since what runs is the same model; then
+ * each gateway route's gateway-prefixed name (`openrouter/openai/gpt-6-sol`), which a gateway key
+ * serves.
  */
-function dariNames(model: CatalogModel): { route: CatalogModel; name: string }[] {
+function dariNames(
+  model: CatalogModel,
+  served: DariLinkModels,
+): { route: CatalogModel; name: string }[] {
   const routes = modelRoutes(model).filter(
     (route) => route.provider !== "custom" && route.provider !== "dari",
   );
   const names: { route: CatalogModel; name: string }[] = [];
   for (const route of routes) for (const name of vendorNames(route)) names.push({ route, name });
+  const [first] = routes;
+  if (first) {
+    const bare = new Set([model.id, ...routes.map((route) => route.model)].map(bareModelName));
+    for (const { id } of served.models) {
+      const [plan = "", name = "", ...rest] = id.split("/");
+      if (!rest.length && !isGateway(plan) && bare.has(name))
+        names.push({ route: first, name: id });
+    }
+  }
   for (const route of routes)
     if (isGateway(route.provider)) names.push({ route, name: `${route.provider}/${route.model}` });
   return names;
@@ -72,7 +89,8 @@ function dariLinkRoute(
     const served = linkedModel(models, model.model);
     return served ? { ...model, harnesses: linkHarnesses(model.model, served.only) } : undefined;
   }
-  for (const { route, name } of dariNames(model)) {
+  if (!models) return undefined;
+  for (const { route, name } of dariNames(model, models)) {
     const served = linkedModel(models, name);
     if (served)
       return {
@@ -86,9 +104,10 @@ function dariLinkRoute(
 }
 
 /**
- * The models Dari connections serve that the catalog does not list (an OpenCode Go plan's GLM),
- * by Dari's id, each run only on its connection. A gateway key's prefix lists none: its gateway's
- * models are the catalog's.
+ * The models Dari connections serve that the catalog does not list (an OpenCode Go plan's newest
+ * model), by Dari's id, each run only on its connection. Any name Dari may serve a catalog model
+ * by is that model, whichever name its route took. A gateway key's prefix lists none: its
+ * gateway's models are the catalog's.
  */
 export function linkedCatalogModels(
   catalog: readonly CatalogModel[],
@@ -97,8 +116,9 @@ export function linkedCatalogModels(
   const extra = new Map<string, CatalogModel>();
   for (const credential of credentials) {
     if (credential.kind !== "dari-link" || !credential.linkModels) continue;
+    const { linkModels } = credential;
     const routed = new Set(
-      catalog.flatMap((model) => dariLinkRoute(model, credential.linkModels)?.model ?? []),
+      catalog.flatMap((model) => dariNames(model, linkModels).map(({ name }) => name)),
     );
     for (const served of credential.linkModels.models)
       if (!routed.has(served.id) && !extra.has(served.id))

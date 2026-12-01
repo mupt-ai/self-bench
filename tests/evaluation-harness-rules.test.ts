@@ -12,7 +12,8 @@ test("a Dari connection runs what its grant serves: any harness, or a Claude or 
   const opus = catalog.find((model) => model.id === "claude-opus-5-5");
   const luna = catalog.find((model) => model.id === "gpt-6-luna");
   const spark = catalog.find((model) => model.id === "muse-spark-1.3");
-  if (!sol || !opus || !luna || !spark) throw new Error("Missing model fixture");
+  const glm = catalog.find((model) => model.id === "glm-5.3");
+  if (!sol || !opus || !luna || !spark || !glm) throw new Error("Missing model fixture");
   const linked = (linkModels: DariLinkModels) => ({ kind: "dari-link" as const, linkModels });
   const plans = linked({
     models: [
@@ -20,6 +21,7 @@ test("a Dari connection runs what its grant serves: any harness, or a Claude or 
       { id: "anthropic/claude-opus-5-5", only: "claude-code" },
       { id: "meta/muse-spark-1.3", only: "muse-code" },
       { id: "opencode-go/glm-5.3", name: "GLM 5.3" },
+      { id: "opencode-go/mimo-v9", name: "MiMo V9" },
     ],
     prefixes: [],
   });
@@ -41,12 +43,25 @@ test("a Dari connection runs what its grant serves: any harness, or a Claude or 
   expect(credentialRoute(luna, linked({ models: [], prefixes: ["openrouter/"] }))?.model).toBe(
     "openrouter/openai/gpt-6-luna",
   );
+  // A plan that resells a catalog model under its own name serves that model.
+  expect(credentialRoute(glm, plans)).toMatchObject({
+    provider: "dari-link",
+    model: "opencode-go/glm-5.3",
+    harnesses: [...openHarnesses],
+  });
+  // Served both by its vendor's name and a plan's, it is still the one catalog model.
+  const both = linked({
+    models: [{ id: "z-ai/glm-5.3" }, { id: "opencode-go/glm-5.3" }],
+    prefixes: [],
+  });
+  expect(credentialRoute(glm, both)?.model).toBe("z-ai/glm-5.3");
+  expect(linkedCatalogModels(catalog, [both])).toEqual([]);
   // What the catalog does not list is offered on the connection by Dari's id and name.
-  const [glm, ...others] = linkedCatalogModels(catalog, [plans]);
+  const [mimo, ...others] = linkedCatalogModels(catalog, [plans]);
   expect(others).toEqual([]);
-  expect(glm).toMatchObject({ id: "opencode-go/glm-5.3", label: "GLM 5.3" });
-  expect(glm && credentialRoute(glm, plans)?.harnesses).toEqual([...openHarnesses]);
-  expect(glm && credentialRoute(glm, linked({ models: [], prefixes: [] }))).toBeUndefined();
+  expect(mimo).toMatchObject({ id: "opencode-go/mimo-v9", label: "MiMo V9" });
+  expect(mimo && credentialRoute(mimo, plans)?.harnesses).toEqual([...openHarnesses]);
+  expect(mimo && credentialRoute(mimo, linked({ models: [], prefixes: [] }))).toBeUndefined();
 });
 
 test("a Dari connection serves a model only gateways list by its vendor's id", () => {

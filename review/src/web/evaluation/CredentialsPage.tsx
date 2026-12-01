@@ -110,7 +110,7 @@ function CredentialsContent({ org }: { org: string }) {
           <div>
             <CredentialGroup
               {...groupProps}
-              title="AI Subscriptions"
+              title="Subscriptions & Keys"
               credentials={credentials.filter((entry) => entry.auth === "dari-link")}
               addLabel={
                 dari.connecting

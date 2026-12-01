@@ -1,4 +1,4 @@
-import { findModel, models, type ThinkingLevel } from "../contracts/models.js";
+import { findModel, type Model, models, type ThinkingLevel } from "../contracts/models.js";
 import { findListedModel, isGateway } from "../gateways/index.js";
 import type { Harness } from "./models.js";
 import type { EvaluationInput, EvaluationRun, SubagentModel } from "./types.js";
@@ -50,16 +50,30 @@ export function subagentPart(subagent: Pick<SubagentModel, "catalogId">): string
 const levelName = (level: ThinkingLevel) =>
   level === "xhigh" ? "X-High" : level.charAt(0).toUpperCase() + level.slice(1);
 
+/**
+ * The name a run on a Dari connection gives a model with no vendor key by (vendors.ts): as
+ * OpenRouter spells it, never by the plan that resold it (`opencode-go/glm-5.3`).
+ */
+function dariModelName(run: EvaluationRun, catalog: Model | undefined): string {
+  if (catalog) return `openrouter/${catalog.openRouter}`;
+  return findListedModel(run.model) ? `openrouter/${run.model}` : run.modelName;
+}
+
 /** The setting a run's trials on `harness` belong to, or undefined when the run has no credentials. */
 export function settingOf(run: EvaluationRun, harness: Harness): Setting | undefined {
   if (!run.credentials) return undefined;
   const custom = run.credentials.provider === "custom";
-  // Curated models use one id on their direct provider and another on the gateways.
+  const dari = run.credentials.provider === "dari-link";
+  // Curated models use one id on their direct provider and another on the gateways, and a Dari
+  // plan that resells one names it under the plan (`opencode-go/glm-5.3`), as runs saved before
+  // the Run page matched those to the catalog still do.
   const catalog =
     findModel(run.model) ??
     (isGateway(run.credentials.provider)
       ? models.find((model) => model.openRouter === run.model)
-      : undefined);
+      : dari
+        ? findModel(run.model.slice(run.model.lastIndexOf("/") + 1))
+        : undefined);
   // Custom models are recorded as `openai/<typed name>`; the typed name is the identity.
   const typed = custom ? run.modelName.replace(/^openai\//, "") : undefined;
   const catalogId = custom ? "custom" : (catalog?.id ?? run.model);
@@ -88,7 +102,13 @@ export function settingOf(run: EvaluationRun, harness: Harness): Setting | undef
     key: JSON.stringify(parts),
     id: parts.join("|"),
     catalogId,
-    modelName: typed ?? (catalog?.vendor ? `${catalog.vendor}/${catalog.id}` : run.modelName),
+    modelName:
+      typed ??
+      (catalog?.vendor
+        ? `${catalog.vendor}/${catalog.id}`
+        : dari
+          ? dariModelName(run, catalog)
+          : run.modelName),
     // Every chart, table and page shows a setting by its label, so the label names both models.
     label: delegates ? `${label} + ${delegates} Subagents` : label,
     harness,

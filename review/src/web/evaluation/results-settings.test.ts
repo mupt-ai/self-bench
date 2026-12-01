@@ -1,11 +1,15 @@
 import { expect, test } from "bun:test";
 import { eligibleTrial } from "../../../../src/evaluation/eligible";
 import { type CredentialFacts, resultsBySetting } from "../../../../src/public/release-results";
+import { vendorName } from "../../public-site/format";
 import type { EvaluationRun } from "./api";
 import { at, credentials, errored, NOW, passed, run, type TrialSpec } from "./results-fixture";
 import { configurationsOf } from "./results-model";
 
-/** One catalog model reached three ways: its provider's API key, OpenRouter, a ChatGPT sign-in. */
+/**
+ * One catalog model reached four ways: its provider's API key, OpenRouter, a ChatGPT sign-in, and a
+ * Dari connection.
+ */
 const sol = { model: "gpt-6.1-sol", modelName: "openai/gpt-6.1-sol", modelLabel: "gpt-6.1-sol" };
 const viaKey = (id: string, options: Partial<EvaluationRun>, trials: TrialSpec[]) =>
   run(id, { ...sol, ...options }, trials);
@@ -40,6 +44,22 @@ const viaSignIn = (id: string, options: Partial<EvaluationRun>, trials: TrialSpe
     },
     trials,
   );
+const viaDari = (id: string, options: Partial<EvaluationRun>, trials: TrialSpec[]) =>
+  run(
+    id,
+    {
+      ...sol,
+      modelName: "dari-link/openai/gpt-6.1-sol",
+      ...options,
+      credentials: {
+        modelCredentialId: "dari",
+        sandboxCredentialId: "modal",
+        provider: "dari-link",
+        auth: "dari-link",
+      },
+    },
+    trials,
+  );
 const crash = (taskId: string) => errored(taskId, "Harbor exited with code 137");
 
 test("a model's routes are one configuration, as in a release, and each run says its route", () => {
@@ -51,6 +71,7 @@ test("a model's routes are one configuration, as in a release, and each run says
       viaSignIn("sign-in", { batchId: "c2", createdAt: at(100) }, [
         { ...passed("task-2"), finishedAt: at(50) },
       ]),
+      viaDari("dari", { batchId: "c3", createdAt: at(50) }, [crash("task-2")]),
     ],
     credentials,
     NOW,
@@ -61,18 +82,64 @@ test("a model's routes are one configuration, as in a release, and each run says
     label: "GPT-6.1 Sol",
     provider: "openai",
     modelName: "openai/gpt-6.1-sol",
-    routes: ["OpenAI API Key", "OpenRouter", "ChatGPT Sign-In"],
+    routes: ["OpenAI API Key", "OpenRouter", "ChatGPT Sign-In", "OpenAI via Dari"],
   });
   expect(configuration?.batches.map((batch) => [batch.id, batch.route])).toEqual([
     ["key", "OpenAI API Key"],
     ["router", "OpenRouter"],
     ["sign-in", "ChatGPT Sign-In"],
+    ["dari", "OpenAI via Dari"],
   ]);
   // OpenRouter's crash doesn't replace the API key's pass; the sign-in's later pass does.
   expect(configuration?.latest.map((result) => [result.trial.taskId, result.run.id])).toEqual([
     ["task-1", "key"],
     ["task-2", "sign-in"],
   ]);
+});
+
+test("a model a Dari plan resells is that model, by its vendor, as runs saved by the plan's name were", () => {
+  const glm = { model: "glm-5.3", modelLabel: "GLM 5.3" };
+  const [configuration, ...rest] = configurationsOf(
+    [
+      run(
+        "router",
+        {
+          ...glm,
+          modelName: "openrouter/z-ai/glm-5.3",
+          createdAt: at(300),
+          credentials: {
+            modelCredentialId: "managed-model",
+            sandboxCredentialId: "modal",
+            provider: "openrouter",
+          },
+        },
+        [passed("task-1")],
+      ),
+      viaDari(
+        "dari",
+        {
+          ...glm,
+          model: "opencode-go/glm-5.3",
+          modelName: "dari-link/opencode-go/glm-5.3",
+          createdAt: at(200),
+        },
+        [passed("task-2")],
+      ),
+    ],
+    credentials,
+    NOW,
+  );
+  expect(rest).toEqual([]);
+  expect(configuration).toMatchObject({
+    label: "GLM 5.3",
+    routes: ["OpenRouter", "Z.ai via Dari"],
+  });
+  expect(
+    vendorName({
+      provider: configuration?.provider ?? "",
+      model: { name: configuration?.modelName ?? "" },
+    }),
+  ).toBe("Z.ai");
 });
 
 test("custom endpoints serving one model name are one configuration, each run with its host", () => {
