@@ -49,6 +49,13 @@ test("a Dari connection runs what its grant serves: any harness, or a Claude or 
     model: "opencode-go/glm-5.3",
     harnesses: [...openHarnesses],
   });
+  // Served both by its vendor's name and a plan's, it is still the one catalog model.
+  const both = linked({
+    models: [{ id: "z-ai/glm-5.3" }, { id: "opencode-go/glm-5.3" }],
+    prefixes: [],
+  });
+  expect(credentialRoute(glm, both)?.model).toBe("z-ai/glm-5.3");
+  expect(linkedCatalogModels(catalog, [both])).toEqual([]);
   // What the catalog does not list is offered on the connection by Dari's id and name.
   const [mimo, ...others] = linkedCatalogModels(catalog, [plans]);
   expect(others).toEqual([]);

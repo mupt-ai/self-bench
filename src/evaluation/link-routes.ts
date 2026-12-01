@@ -104,9 +104,10 @@ function dariLinkRoute(
 }
 
 /**
- * The models Dari connections serve that the catalog does not list (an OpenCode Go plan's GLM),
- * by Dari's id, each run only on its connection. A gateway key's prefix lists none: its gateway's
- * models are the catalog's.
+ * The models Dari connections serve that the catalog does not list (an OpenCode Go plan's newest
+ * model), by Dari's id, each run only on its connection. Any name Dari may serve a catalog model
+ * by is that model, whichever name its route took. A gateway key's prefix lists none: its
+ * gateway's models are the catalog's.
  */
 export function linkedCatalogModels(
   catalog: readonly CatalogModel[],
@@ -115,8 +116,9 @@ export function linkedCatalogModels(
   const extra = new Map<string, CatalogModel>();
   for (const credential of credentials) {
     if (credential.kind !== "dari-link" || !credential.linkModels) continue;
+    const { linkModels } = credential;
     const routed = new Set(
-      catalog.flatMap((model) => dariLinkRoute(model, credential.linkModels)?.model ?? []),
+      catalog.flatMap((model) => dariNames(model, linkModels).map(({ name }) => name)),
     );
     for (const served of credential.linkModels.models)
       if (!routed.has(served.id) && !extra.has(served.id))
