@@ -1,7 +1,8 @@
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { harnessLabels } from "../../../../src/evaluation/models";
+import { settingOf } from "../../../../src/evaluation/setting";
 import { isGateway } from "../../../../src/gateways";
-import { vendorColor } from "../../public-site/format";
+import { vendorColor, vendorName } from "../../public-site/format";
 import type { EvaluationRun } from "./api";
 import { endpointLabel, providers, signIns } from "./credential-presentation";
 import type { Configuration, Outcome, TaskResult } from "./results-model";
@@ -53,8 +54,16 @@ export function routeLabel(
     return credential?.endpoint ? endpointLabel(credential.endpoint) : "Custom Endpoint";
   }
   const auth = run.credentials?.auth ?? credential?.auth;
-  // Every run on a Dari connection, including those saved when a connection was one per kind.
-  if (auth === "dari-link") return "Dari Link";
+  // Every run on a Dari connection, including those saved when a connection was one per kind, by
+  // its model's vendor: which plan or key served it, Dari does not say.
+  if (auth === "dari-link") {
+    const [harness] = run.harnesses;
+    const setting = harness && settingOf(run, harness);
+    const model = setting
+      ? { provider: setting.provider, model: { name: setting.modelName } }
+      : undefined;
+    return `${model ? vendorName(model) : "Dari"} via Dari`;
+  }
   const signIn = signIns.find((entry) => entry.id === auth);
   if (signIn) return signIn.label;
   const name = providers.find((entry) => entry.id === provider)?.label ?? provider;

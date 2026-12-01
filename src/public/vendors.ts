@@ -10,6 +10,14 @@ export type ModelSource = { provider: string; model: { name: string } };
 
 /** The model's vendor, which colors its point: gateway models by the vendor they route to. */
 function vendor(setting: ModelSource): string {
+  // A Dari connection's model is named for its vendor (settingOf), or by Dari's id, which leads
+  // with the provider: a gateway's model is read as that gateway's.
+  if (setting.provider === "dari-link") {
+    const [first = "", ...rest] = setting.model.name.replace(/^dari-link\//, "").split("/");
+    return isGateway(first)
+      ? vendor({ provider: first, model: { name: rest.join("/") } })
+      : first || setting.provider;
+  }
   if (!isGateway(setting.provider)) return setting.provider;
   // Catalog names put the vendor first ("z-ai/glm-5.3"); run names prefix the gateway, which may
   // spell the vendor its own way ("vercel-ai-gateway/zai/glm-5.3").
