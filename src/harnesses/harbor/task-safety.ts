@@ -163,13 +163,13 @@ const PACKAGE_REGISTRY_HOSTS = [
   "builds.hex.pm",
   // .NET.
   "api.nuget.org",
-  // Release assets and git dependencies many ecosystems fetch (native prebuilds, uv's Pythons).
+  // Release assets, source archives and git dependencies many ecosystems fetch: native prebuilds,
+  // uv's Pythons, Composer's package zips (api.github.com, then codeload.github.com).
   "github.com",
+  "api.github.com",
+  "codeload.github.com",
   "objects.githubusercontent.com",
   "release-assets.githubusercontent.com",
-  // System packages for the image's Debian.
-  "deb.debian.org",
-  "security.debian.org",
 ] as const;
 
 /** SelfBench's compiler marks a greenfield task in its metadata (render.ts); authors can't. */
