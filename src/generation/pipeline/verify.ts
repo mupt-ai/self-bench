@@ -74,6 +74,7 @@ export async function compileTask(
           title: candidate.title,
           difficulty: candidate.difficulty,
           ...(candidate.baseCommit ? { baseCommit: candidate.baseCommit } : {}),
+          ...(candidate.greenfield ? { greenfield: true as const } : {}),
         }
       : candidate.kind === "feature"
         ? {

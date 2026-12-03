@@ -112,7 +112,8 @@ test("the compiler splits the task from its repository snapshot", async () => {
 
 test("both gate images fetch the snapshot by digest instead of copying it", async () => {
   const task = await temporary();
-  const dockerfile = "FROM base\nCOPY repo.tar.gz /tmp/repo.tar.gz\nRUN tar -xzf x\n";
+  const dockerfile =
+    "FROM base\nCOPY repo.tar.gz /tmp/repo.tar.gz\nRUN tar -xzf x\nCOPY repo.tar.gz /tmp/selfbench-repo.tar.gz\n";
   for (const context of ["environment", "tests"]) {
     await mkdir(join(task, context));
     await writeFile(join(task, context, "Dockerfile"), dockerfile);
@@ -127,7 +128,7 @@ test("both gate images fetch the snapshot by digest instead of copying it", asyn
 
   for (const context of ["environment", "tests"]) {
     expect(await readFile(join(task, context, "Dockerfile"), "utf8")).toBe(
-      "FROM base\nADD --checksum=sha256:f0 https://api/s/abc.def /tmp/repo.tar.gz\nRUN tar -xzf x\n",
+      "FROM base\nADD --checksum=sha256:f0 https://api/s/abc.def /tmp/repo.tar.gz\nRUN tar -xzf x\nADD --checksum=sha256:f0 https://api/s/abc.def /tmp/selfbench-repo.tar.gz\n",
     );
   }
   await expect(fetchSnapshotInBuild(task, remote)).rejects.toThrow("snapshot");

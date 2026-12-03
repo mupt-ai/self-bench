@@ -17,6 +17,7 @@ export interface RemoteGate {
 }
 
 const SNAPSHOT_COPY = "COPY repo.tar.gz /tmp/repo.tar.gz";
+const BASE_COPY = "COPY repo.tar.gz /tmp/selfbench-repo.tar.gz";
 
 /**
  * Points both image builds (the agent's `environment/` and the separate verifier's `tests/`) at
@@ -26,13 +27,18 @@ export async function fetchSnapshotInBuild(
   taskDirectory: string,
   remote: RemoteGate,
 ): Promise<void> {
-  const fetch = `ADD --checksum=sha256:${remote.snapshotSha256} ${remote.snapshotUrl} /tmp/repo.tar.gz`;
+  const fetch = (destination: string) =>
+    `ADD --checksum=sha256:${remote.snapshotSha256} ${remote.snapshotUrl} ${destination}`;
   for (const context of ["environment", "tests"]) {
     const dockerfile = join(taskDirectory, context, "Dockerfile");
     const lines = (await readFile(dockerfile, "utf8")).split("\n");
     const index = lines.indexOf(SNAPSHOT_COPY);
     if (index < 0) throw new Error(`${context}/Dockerfile does not copy the repository snapshot`);
-    lines[index] = fetch;
+    // The author's copy, and the one SelfBench adds to commit the base: neither has a build
+    // context on Modal, so both fetch the snapshot.
+    lines[index] = fetch("/tmp/repo.tar.gz");
+    const base = lines.indexOf(BASE_COPY);
+    if (base >= 0) lines[base] = fetch("/tmp/selfbench-repo.tar.gz");
     await writeFile(dockerfile, lines.join("\n"));
   }
 }

@@ -18,6 +18,9 @@ import { useGenerationSettings } from "./useGenerationSettings";
 /** Where the agent starts: the repository at a commit, or files the author writes. */
 type ScenarioStart = "repository" | "workspace";
 
+/** In a custom benchmark: files to work on, or an app to build from nothing. */
+type WorkspaceKind = "files" | "greenfield";
+
 export interface AddScenarioSheetProps {
   org: SiteOrg;
   fullName: string;
@@ -43,6 +46,14 @@ const COPY = {
     scenarioPlaceholder:
       'For example: our CSV import silently drops any row whose fields contain a quoted comma, like "Smith, Jane". Attached are the export that loses rows and the stack trace. Asked to fix it, my agent split each line on commas. Fix the parser so every row imports.',
   },
+  greenfield: {
+    heading: "Add Custom Task",
+    about:
+      "Describe an app to build from nothing. The author writes its contract and hidden tests that reach it only over HTTP and in a browser, so any stack can pass. Pick the stack per run with a harness.",
+    titlePlaceholder: "Team Todo App",
+    scenarioPlaceholder:
+      "For example: a todo app for small teams. People sign up and log in with email and password, create lists, add and tick off items, and see only their own lists. Everything survives a restart.",
+  },
 } as const;
 
 /**
@@ -57,7 +68,9 @@ export function AddScenarioSheet({
   onClose,
   onComplete,
 }: AddScenarioSheetProps) {
-  const copy = COPY[start];
+  const [kind, setKind] = React.useState<WorkspaceKind>("files");
+  const greenfield = start === "workspace" && kind === "greenfield";
+  const copy = COPY[greenfield ? "greenfield" : start];
   const [step, setStep] = React.useState<1 | 2>(1);
   const {
     settings,
@@ -97,6 +110,7 @@ export function AddScenarioSheet({
           attachments,
           // GitHub resolves HEAD to the default branch's latest commit.
           ...(start === "repository" ? { commit: commit.trim() || "HEAD" } : {}),
+          ...(greenfield ? { greenfield: true } : {}),
         },
         settings,
       );
@@ -128,12 +142,7 @@ export function AddScenarioSheet({
         <div className="px-4 pb-6 sm:px-6">
           {step === 1 ? (
             <div className="grid gap-4">
-              <div
-                className={cn(
-                  "grid gap-4",
-                  start === "repository" && "sm:grid-cols-[minmax(0,1fr)_16rem]",
-                )}
-              >
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
                 <label htmlFor="scenario-title" className={fieldStyles}>
                   Title
                   <Input
@@ -145,6 +154,24 @@ export function AddScenarioSheet({
                     onChange={(event) => setTitle(event.target.value)}
                   />
                 </label>
+                {start === "workspace" && (
+                  <label htmlFor="scenario-kind" className={fieldStyles}>
+                    <span className="flex items-center gap-1.5">
+                      Task Kind
+                      <InfoTooltip label="Files to Work On: the author writes the files the agent starts with. Greenfield App: the agent builds an app from an empty workspace, in the stack its harness names." />
+                    </span>
+                    <Select
+                      id="scenario-kind"
+                      aria-label="Task Kind"
+                      value={kind}
+                      disabled={busy}
+                      onChange={(event) => setKind(event.target.value as WorkspaceKind)}
+                    >
+                      <option value="files">Files to Work On</option>
+                      <option value="greenfield">Greenfield App</option>
+                    </Select>
+                  </label>
+                )}
                 {start === "repository" && (
                   <label htmlFor="scenario-commit" className={fieldStyles}>
                     <span className="flex items-center gap-1.5">

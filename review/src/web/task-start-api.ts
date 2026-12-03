@@ -23,6 +23,8 @@ export interface ScenarioInput {
   attachments: { name: string; content: string }[];
   /** A repository scenario's starting commit or branch; a workspace scenario has none. */
   commit?: string;
+  /** A workspace scenario where the agent builds an app from nothing. */
+  greenfield?: boolean;
 }
 
 /** A described scenario becomes one task, as a PR does from Add PRs. */

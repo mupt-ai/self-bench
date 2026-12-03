@@ -58,6 +58,8 @@ export const scenarioRequestSchema = z
       .trim()
       .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/, "commit must be a SHA or a branch name")
       .optional(),
+    /** A greenfield task: the agent builds an app from an empty workspace. Evals only, no commit. */
+    greenfield: z.boolean().optional(),
     generation: z.unknown().optional(),
   })
   .strict();
@@ -96,14 +98,17 @@ export async function stageScenario(options: {
   readonly attachments: ScenarioRequest["attachments"] | ArtifactRef | undefined;
   /** A repository scenario's resolved commit. */
   readonly baseCommit?: string;
+  readonly greenfield?: boolean;
 }): Promise<{ readonly candidate: ScenarioCandidate; readonly runProvenance: ArtifactRef }> {
   const { artifacts, runId, candidateId, title, scenario, baseCommit } = options;
+  const greenfield = options.greenfield === true;
   const keys = scenarioKeys(runId, candidateId);
   const source = {
     sourceType: "scenario",
     title,
     content: scenario,
     ...(baseCommit ? { baseCommit } : {}),
+    ...(greenfield ? { greenfield } : {}),
   };
   const runProvenance = await artifacts.put(
     keys.run,
@@ -133,6 +138,7 @@ export async function stageScenario(options: {
       provenance,
       ...(attachments ? { attachments } : {}),
       ...(baseCommit ? { baseCommit } : {}),
+      ...(greenfield ? { greenfield } : {}),
     },
     runProvenance,
   };

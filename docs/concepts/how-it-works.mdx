@@ -49,7 +49,17 @@ A custom task starts from a description instead of a PR.
 - A **repository custom task** starts from the repository at a commit you choose (a SHA, a branch, or `HEAD`). It is pinned to that commit and can be released with its repository.
 - A **workspace custom task** lives in a **custom benchmark**, a collection of your own tasks with no repository behind it. The author writes the starting files, and the tests read only what the agent leaves in `/app`. Custom benchmarks are never released.
 
+A **greenfield task** is a workspace custom task where the agent builds a whole app from an empty workspace. See [Greenfield Tasks](#greenfield-tasks).
+
 Name the mistake the agent made and what a careful person would do. Attach real files where you can. One custom task is one data point, so write several.
+
+## Greenfield Tasks
+
+A greenfield task asks which stack agents build an app best in: Next.js or Remix, Prisma or Drizzle, a framework or none. Describe the app; the author writes a spec with a fixed contract (`/app/start.sh` starts it on port 3000, and the routes, fields and labels it serves), one reference app, and hidden tests that reach the app only over HTTP and through a browser. The instruction names no stack, and the tests pass for any stack that meets the contract.
+
+The stack comes from the run: save a [harness](#harnesses-and-repo-ablations) per stack whose instructions say what to build with ("use Next.js and Drizzle", "no framework, the standard library only"), and add the same model once per harness. Results then compare the stacks on pass rate and cost, on the same tasks.
+
+The agent may install packages from npm, PyPI, crates.io, Go modules and RubyGems; its network reaches nothing else, so stacks that need a hosted service are out for now. Create one with **Add Custom Task → Greenfield App** in a custom benchmark, or `task create --greenfield`.
 
 ## Harnesses and Repo Ablations
 
