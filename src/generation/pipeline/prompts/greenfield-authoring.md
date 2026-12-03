@@ -61,7 +61,7 @@ Don't name a framework, a language, or a library, in the instruction or anywhere
 
 - Write it as the person would ask: what the app does and the contract above. Not how to build it.
 - Name everything the tests depend on: ports, paths, routes, fields, labels, the start command.
-- Say the agent may install packages from the public registries (npm, PyPI, crates.io, Go modules, RubyGems) and that its network reaches nothing else.
+- Say the agent may install packages from the public package registries (npm, PyPI, crates.io, Go modules, RubyGems, Maven, Packagist, Hex, NuGet) and that its network reaches nothing else.
 
 # Environment
 

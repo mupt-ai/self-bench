@@ -62,6 +62,9 @@ test("a greenfield task's agent reaches the package registries, and no other tas
   );
   expect(greenfield).toContain("registry.npmjs.org");
   expect(greenfield).toContain("pypi.org");
+  // Downloads the registries redirect to, and other ecosystems' registries.
+  for (const host of ["storage.googleapis.com", "binaries.prisma.sh", "repo.maven.apache.org"])
+    expect(greenfield).toContain(host);
   expect(
     await agentHosts(
       taskToml({ ...scenario, scenario: { title: "Todo", workspaceCommit: "b".repeat(40) } }),

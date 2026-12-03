@@ -118,20 +118,58 @@ export async function assertHostSafePublishedTask(
 }
 
 /**
- * What a greenfield agent may install its stack from: npm, PyPI, crates.io, Go modules, and
- * RubyGems. Only their package hosts, so the agent still can't browse the web.
+ * What a greenfield agent may install its stack from, by ecosystem: the package registries and the
+ * hosts their installs download from (toolchains, native prebuilds, module archives). Package and
+ * download hosts only, so the agent still can't browse the web or look up an answer. A stack that
+ * needs another host fails for the agent while the verifier's public network would let it pass;
+ * add the host here.
  */
 const PACKAGE_REGISTRY_HOSTS = [
+  // Node: npm, Yarn, pnpm and Bun installs; node-gyp headers; Prisma engines; JSR.
   "registry.npmjs.org",
   "registry.yarnpkg.com",
+  "nodejs.org",
+  "binaries.prisma.sh",
+  "jsr.io",
+  // Python: pip and uv.
   "pypi.org",
   "files.pythonhosted.org",
+  // Rust.
   "index.crates.io",
   "static.crates.io",
+  "static.rust-lang.org",
+  // Go: module zips are served from Google Cloud Storage.
   "proxy.golang.org",
   "sum.golang.org",
+  "storage.googleapis.com",
+  "go.dev",
+  "dl.google.com",
+  // Ruby.
   "rubygems.org",
   "index.rubygems.org",
+  // JVM: Maven Central and Gradle.
+  "repo.maven.apache.org",
+  "repo1.maven.org",
+  "plugins.gradle.org",
+  "services.gradle.org",
+  "downloads.gradle.org",
+  // PHP.
+  "repo.packagist.org",
+  "packagist.org",
+  "getcomposer.org",
+  // Elixir.
+  "hex.pm",
+  "repo.hex.pm",
+  "builds.hex.pm",
+  // .NET.
+  "api.nuget.org",
+  // Release assets and git dependencies many ecosystems fetch (native prebuilds, uv's Pythons).
+  "github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+  // System packages for the image's Debian.
+  "deb.debian.org",
+  "security.debian.org",
 ] as const;
 
 /** SelfBench's compiler marks a greenfield task in its metadata (render.ts); authors can't. */
