@@ -59,7 +59,7 @@ A greenfield task asks which stack agents build an app best in: Next.js or Remix
 
 The stack comes from the run: save a [harness](#harnesses-and-repo-ablations) per stack whose instructions say what to build with ("use Next.js and Drizzle", "no framework, the standard library only"), and add the same model once per harness. Results then compare the stacks on pass rate and cost, on the same tasks.
 
-The agent may install packages from the common language registries (npm, PyPI, crates.io, Go modules, Maven and Gradle, RubyGems) and the hosts their installs download from, such as GitHub releases; its network reaches nothing else, and it can't install system packages with apt. The image carries Node.js, Python, Go, a JDK and a C toolchain; a stack that needs another runtime isn't supported yet. Stacks that need a hosted service are out for now. Create one with **Add Custom Task → Greenfield App** in a custom benchmark, or `task create --greenfield`.
+The agent may install packages from the common language registries (npm, PyPI, Go modules, Maven and Gradle) and the hosts their installs download from, such as GitHub releases; its network reaches nothing else, and it can't install system packages with apt. The image carries Node.js, Python, Go, a JDK and a C toolchain; a stack that needs another runtime isn't supported yet. Stacks that need a hosted service are out for now. Create one with **Add Custom Task → Greenfield App** in a custom benchmark, or `task create --greenfield`.
 
 ## Harnesses and Repo Ablations
 

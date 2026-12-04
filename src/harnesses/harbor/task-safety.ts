@@ -118,8 +118,8 @@ export async function assertHostSafePublishedTask(
 }
 
 /**
- * What a greenfield agent may install its stack from, by ecosystem: the package registries and the
- * hosts their installs download from (toolchains, native prebuilds, module archives). Package and
+ * What a greenfield agent may install its stack from, by ecosystem: the registries of the runtimes
+ * the task image carries (Node, Python, Go, a JDK) and the hosts their installs download from (toolchains, native prebuilds, module archives). Package and
  * download hosts only, so the agent still can't browse the web or look up an answer. A stack that
  * needs another host fails for the agent while the verifier's public network would let it pass;
  * add the host here.
@@ -134,37 +134,19 @@ const PACKAGE_REGISTRY_HOSTS = [
   // Python: pip and uv.
   "pypi.org",
   "files.pythonhosted.org",
-  // Rust.
-  "index.crates.io",
-  "static.crates.io",
-  "static.rust-lang.org",
   // Go: module zips are served from Google Cloud Storage.
   "proxy.golang.org",
   "sum.golang.org",
   "storage.googleapis.com",
   "go.dev",
   "dl.google.com",
-  // Ruby.
-  "rubygems.org",
-  "index.rubygems.org",
   // JVM: Maven Central and Gradle.
   "repo.maven.apache.org",
   "repo1.maven.org",
   "plugins.gradle.org",
   "services.gradle.org",
   "downloads.gradle.org",
-  // PHP.
-  "repo.packagist.org",
-  "packagist.org",
-  "getcomposer.org",
-  // Elixir.
-  "hex.pm",
-  "repo.hex.pm",
-  "builds.hex.pm",
-  // .NET.
-  "api.nuget.org",
-  // Release assets, source archives and git dependencies many ecosystems fetch: native prebuilds,
-  // uv's Pythons, Composer's package zips (api.github.com, then codeload.github.com).
+  // Release assets, source archives and git dependencies: native prebuilds, uv's Pythons.
   "github.com",
   "api.github.com",
   "codeload.github.com",
