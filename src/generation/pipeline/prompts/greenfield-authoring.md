@@ -61,14 +61,14 @@ Don't name a framework, a language, or a library, in the instruction or anywhere
 
 - Write it as the person would ask: what the app does and the contract above. Not how to build it.
 - Name everything the tests depend on: ports, paths, routes, fields, labels, the start command.
-- Say the agent may install packages from the public package registries (npm, PyPI, crates.io, Go modules, RubyGems, Maven, Packagist, Hex, NuGet) and that its network reaches nothing else.
+- Say the agent may install packages from the public package registries (npm, PyPI, crates.io, Go modules, Maven, RubyGems) and that its network reaches nothing else.
 
 # Environment
 
 The Dockerfile's build context holds only `repo.tar.gz`, the files of workspace/. Unpack it into /app with `COPY repo.tar.gz /tmp/repo.tar.gz` and then `RUN mkdir -p /app && tar -xzf /tmp/repo.tar.gz -C /app && rm /tmp/repo.tar.gz`, not `ADD`: some sandbox builders copy an `ADD`ed archive without unpacking it. Then install what any stack reasonably needs and what the tests use. SelfBench builds the agent's image and the separate verifier's image from your Dockerfile, so both start from the same /app.
 
 - Start from a small, standard base image by tag (`node:22-bookworm`); the worker pins each tag to its current digest. Never write a digest yourself. `skopeo inspect docker://IMAGE` confirms a tag exists.
-- Install the common toolchains so no stack starts behind: Node.js with npm, pnpm and bun; Python 3 with pip and uv; build-essential; sqlite3; curl. Install Playwright with its Chromium for the tests, outside /app, with `ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright` so the verifier, which runs as its own user with its own home, finds the browser; the tests use that same Playwright, never one run-tests.sh installs at test time. Pin only versions that exist: `pip index versions playwright` or `npm view playwright versions` before you write one.
+- Install the common toolchains so no stack starts behind: Node.js with npm, pnpm and bun; Python 3 with pip and uv; Go; a JDK with Maven or Gradle; build-essential; sqlite3; curl. The agent's network can't reach apt, so a runtime not in this image can't be installed by it: install here every runtime a supported stack needs. Install Playwright with its Chromium for the tests, outside /app, with `ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright` so the verifier, which runs as its own user with its own home, finds the browser; the tests use that same Playwright, never one run-tests.sh installs at test time. Pin only versions that exist: `pip index versions playwright` or `npm view playwright versions` before you write one.
 - The image needs bash, git, pkill (procps), runuser and useradd (passwd), and tar. Leave /app without a .git directory.
 - Don't run `chown -R` or `chmod -R` over /app. Install and build as root; the verifier takes ownership of /app when its tests start.
 - The agent works as root and its network reaches its model provider and the package registries. The verifier's network is public, so start.sh can install dependencies there too.

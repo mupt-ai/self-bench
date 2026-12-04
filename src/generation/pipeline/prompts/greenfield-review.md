@@ -13,7 +13,7 @@ Read only; you have read, grep, find, and ls.
 - The instruction states the whole contract the tests use: `/app/start.sh` starting the app on port 3000, where data lives, and every route, field, status code, label, and text the tests check. Nothing the tests rely on is left for the agent to guess.
 - The tests check what the app is for, and accept every outcome the contract allows: no pinned ordering, whitespace, case, or date spelling it leaves open. State is reset through the app's outside or by deleting the data location the instruction names before the app starts, never by reading or writing its storage format. A trivial pass-to-pass check on a workspace file such as SPEC.md is fine.
 - The reference app meets the contract and is a reasonable build of the scenario.
-- The environment installs the common toolchains (Node.js with npm, pnpm and bun; Python with pip and uv; a C toolchain) so no stack starts behind, and Playwright for the tests. No secrets or accounts.
+- The environment installs the common toolchains (Node.js with npm, pnpm and bun; Python with pip and uv; Go; a JDK; a C toolchain) so no stack starts behind, and Playwright for the tests. No secrets or accounts.
 - The mechanical report is GREEN.
 
 # Decide
