@@ -34,6 +34,14 @@ test("a Dockerfile step that fails is handed to the author with its build log", 
   expect(await authoredImageBuildFailure(remote, env, new AbortController().signal)).toBe(log);
 });
 
+test("an ADD of a local archive, which Modal's builder rejects, is handed to the author", async () => {
+  const env = await modalPrinting(
+    "=> Step 5: ADD repo.tar.gz /app/\nTerminating task due to error: ADD only supports fetching a single http:// or https:// URL as its source; local files, directories, tar archives, and git repositories are not supported.\n",
+  );
+  const log = await authoredImageBuildFailure(failure, env, new AbortController().signal);
+  expect(log).toContain("ADD only supports");
+});
+
 const pull = (reason: string) =>
   `=> Step 0: FROM node:22-bookworm@sha256:aa4a\ntime="…" level=fatal msg="initializing source docker://node@sha256:aa4a: ${reason}"\nTerminating task due to error: command skopeo copy docker://node@sha256:aa4a oci:… had exit status: 2\n`;
 

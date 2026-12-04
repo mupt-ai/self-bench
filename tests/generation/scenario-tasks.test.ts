@@ -147,6 +147,30 @@ test("a workspace scenario belongs to an eval, and a repository's scenario to a 
   ]);
 });
 
+test("a greenfield task builds an app from nothing in an eval, and stays greenfield", async () => {
+  const { site, key, started, artifacts } = await boot();
+  const post = (path: string) =>
+    site.request(`${path}/tasks/from-scenario`, {
+      method: "POST",
+      headers: key,
+      body: JSON.stringify({ ...SCENARIO, attachments: [], greenfield: true }),
+    });
+  const onRepo = await post(REPO);
+  expect(onRepo.status).toBe(400);
+  expect((await onRepo.json()).error).toContain("greenfield task");
+  expect(started).toHaveLength(0);
+
+  expect((await post(EVAL)).status).toBe(201);
+  const candidate = started[0]?.input?.candidate as ScenarioCandidate;
+  expect(candidate).toMatchObject({ kind: "scenario", greenfield: true });
+  expect(candidate.baseCommit).toBeUndefined();
+  // A revision reads the scenario back from its provenance, greenfield included.
+  const provenance = JSON.parse(
+    Buffer.from(await artifacts.get(candidate.provenance)).toString("utf8"),
+  );
+  expect(provenance.source).toMatchObject({ greenfield: true });
+});
+
 test("a scenario must be described, and its attachments plainly named and unique", async () => {
   const { site, key, started } = await boot();
   const post = (body: object) =>

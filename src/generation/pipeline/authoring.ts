@@ -253,7 +253,7 @@ export function authoringPrompt(
     });
   }
   if (candidate.kind === "scenario") {
-    return renderPrompt("scenario-authoring", {
+    return renderPrompt(candidate.greenfield ? "greenfield-authoring" : "scenario-authoring", {
       ...shared,
       title: candidate.title,
       difficulty: candidate.difficulty,

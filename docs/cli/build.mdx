@@ -69,6 +69,7 @@ Creates one task and starts writing it. Pass `--pr` for a task from one merged P
 | `--title TEXT` | The custom task's name, at most 120 characters |
 | `--description TEXT` · `--description-file FILE` | What happened: the mistake the agent made and what a careful person would do, at most 20,000 characters |
 | `--commit SHA\|BRANCH` | Repo benchmarks only: the commit the agent starts from, pinned when the task is created. Default: the default branch's latest commit |
+| `--greenfield` | Custom benchmarks only: the agent builds an app from an empty workspace, in the stack its harness names. See [Greenfield Tasks](/concepts/how-it-works#greenfield-tasks) |
 | `--difficulty easy\|medium\|hard` | The tier it is written for. Default: `medium` |
 | `--attach FILE` (repeatable) | Real files from the situation, such as a log or the emails: up to 20 files and 20 MB. Details the task doesn't depend on are replaced with fictional ones |
 
@@ -76,6 +77,11 @@ Creates one task and starts writing it. Pass `--pr` for a task from one merged P
 self-bench task create --custom data-import-bugs --title "Rows Lost on Re-Import" \
   --description-file rows-lost.md --attach import.log --difficulty medium
 # Started scn-evals-data-import-bugs-3f9a1c2b7d4e/scenario-rows-lost-on-re-import (in_progress).
+```
+
+```bash
+self-bench task create --custom stacks --greenfield --title "Team Todo App" \
+  --description "A todo app with sign-up, login, and per-user lists that survive a restart."
 ```
 
 Follow it with `task list`, or send it notes while it is written with [`task feedback`](/cli/review#feedback).

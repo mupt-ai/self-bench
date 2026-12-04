@@ -44,6 +44,38 @@ test("a compiler-rendered task passes and task.toml is rewritten to the same con
   });
 });
 
+test("a greenfield task's agent reaches the package registries, and no other task's does", async () => {
+  const agentHosts = async (toml: string) => {
+    const root = await taskDirectory(toml);
+    await assertHostSafeTask(root, harborEnv, 60);
+    const agent = parse(await readFile(join(root, "task.toml"), "utf8")).agent as {
+      allowed_hosts: string[];
+    };
+    return agent.allowed_hosts;
+  };
+  const scenario = { taskId: "todo", difficulty: "medium", repo: "evals/stacks" } as const;
+  const greenfield = await agentHosts(
+    taskToml({
+      ...scenario,
+      scenario: { title: "Todo", workspaceCommit: "b".repeat(40), greenfield: true },
+    }),
+  );
+  expect(greenfield).toContain("registry.npmjs.org");
+  expect(greenfield).toContain("pypi.org");
+  // Downloads the registries redirect to, and other ecosystems' registries.
+  for (const host of ["storage.googleapis.com", "binaries.prisma.sh", "repo.maven.apache.org"])
+    expect(greenfield).toContain(host);
+  expect(
+    await agentHosts(
+      taskToml({ ...scenario, scenario: { title: "Todo", workspaceCommit: "b".repeat(40) } }),
+    ),
+  ).toEqual([]);
+  // Hosts a task.toml names itself are dropped: network access is run policy.
+  expect(
+    await agentHosts('[agent]\nallowed_hosts = ["evil.example"]\n[metadata]\ngreenfield = "yes"\n'),
+  ).toEqual([]);
+});
+
 test.each([
   // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises Harbor's host interpolation.
   ["environment env", '[environment.env]\nLEAK = "${MODAL_TOKEN_SECRET}"\n'],

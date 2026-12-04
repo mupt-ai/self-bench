@@ -25,6 +25,7 @@ export const TASKS: Group = {
             ["--title TEXT", "a custom task's title"],
             ["--description TEXT", "what it should test (or --description-file FILE)"],
             ["--commit SHA|BRANCH", "the commit a custom task starts from"],
+            ["--greenfield", "the agent builds an app from nothing (Custom Benchmarks)"],
             ["--difficulty LEVEL", "easy, medium, or hard"],
             ["--attach FILE", "a file for the writer to use (repeatable)"],
             ...WRITER_FLAGS,

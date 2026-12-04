@@ -47,12 +47,13 @@ function roundPrefix({ run, candidate, round }: ReviewRoundInput): string {
 }
 
 /**
- * A PR's brief, a feature's, a workspace scenario's, or a repository scenario's, which reviews code
- * as a PR's does.
+ * A PR's brief, a feature's, a workspace scenario's, a greenfield one's, or a repository
+ * scenario's, which reviews code as a PR's does.
  */
 function reviewPrompt(candidate: Candidate): string {
   if (candidate.kind === "feature") return "feature-review";
   if (candidate.kind !== "scenario") return "review";
+  if (candidate.greenfield) return "greenfield-review";
   return candidate.baseCommit ? "repository-scenario-review" : "scenario-review";
 }
 

@@ -77,8 +77,9 @@ export async function prepareHarborRun(
  * Refuses a task that would pull host environment into the sandbox, and rewrites task.toml from
  * the parsed value so Harbor reads exactly what was checked. Agent time and network access are
  * run policy, not task content: this also backfills older bundles with baked-in provider hosts.
- * Harbor merges the trial's --allow-agent-host entries into the empty agent allowlist. Setup and
- * the separate verifier keep their task-defined network policies.
+ * Harbor merges the trial's --allow-agent-host entries into the agent allowlist, which is empty
+ * except for a greenfield task's package registries. Setup and the separate verifier keep their
+ * task-defined network policies.
  */
 export async function assertHostSafeTask(
   taskDirectory: string,
@@ -91,7 +92,7 @@ export async function assertHostSafeTask(
     ...(isRecord(config.agent) ? config.agent : {}),
     timeout_sec: agentSeconds,
     network_mode: "allowlist",
-    allowed_hosts: [],
+    allowed_hosts: greenfieldTask(config) ? [...PACKAGE_REGISTRY_HOSTS] : [],
   };
   await writeFile(join(taskDirectory, "task.toml"), stringify(config));
   await assertHostSafeCompose(taskDirectory, harborEnv);
@@ -114,6 +115,48 @@ export async function assertHostSafePublishedTask(
   const refusal = hostVariableRefusal(config);
   if (refusal) throw new UnsafeHarborTaskError(refusal);
   await assertHostSafeCompose(taskDirectory, harborEnv);
+}
+
+/**
+ * What a greenfield agent may install its stack from, by ecosystem: the registries of the runtimes
+ * the task image carries (Node, Python, Go, a JDK) and the hosts their installs download from (toolchains, native prebuilds, module archives). Package and
+ * download hosts only, so the agent still can't browse the web or look up an answer. A stack that
+ * needs another host fails for the agent while the verifier's public network would let it pass;
+ * add the host here.
+ */
+const PACKAGE_REGISTRY_HOSTS = [
+  // Node: npm, Yarn, pnpm and Bun installs; node-gyp headers; Prisma engines; JSR.
+  "registry.npmjs.org",
+  "registry.yarnpkg.com",
+  "nodejs.org",
+  "binaries.prisma.sh",
+  "jsr.io",
+  // Python: pip and uv.
+  "pypi.org",
+  "files.pythonhosted.org",
+  // Go: module zips are served from Google Cloud Storage.
+  "proxy.golang.org",
+  "sum.golang.org",
+  "storage.googleapis.com",
+  "go.dev",
+  "dl.google.com",
+  // JVM: Maven Central and Gradle.
+  "repo.maven.apache.org",
+  "repo1.maven.org",
+  "plugins.gradle.org",
+  "services.gradle.org",
+  "downloads.gradle.org",
+  // Release assets, source archives and git dependencies: native prebuilds, uv's Pythons.
+  "github.com",
+  "api.github.com",
+  "codeload.github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+] as const;
+
+/** SelfBench's compiler marks a greenfield task in its metadata (render.ts); authors can't. */
+function greenfieldTask(config: Record<string, unknown>): boolean {
+  return isRecord(config.metadata) && config.metadata.greenfield === true;
 }
 
 export async function readTaskConfig(taskDirectory: string): Promise<Record<string, unknown>> {

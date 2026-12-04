@@ -28,7 +28,8 @@ const route =
  * its own workflow as a PR from Add PRs is. With `commit`, the agent starts from the repository at
  * that commit (resolved with the person's GitHub token, which the run keeps to clone it); a
  * GitHub repository's scenario needs one. An eval's scenario has none: the author writes the
- * workspace and nothing is read from GitHub.
+ * workspace and nothing is read from GitHub. With `greenfield`, an eval's agent builds an app from
+ * an empty workspace instead.
  */
 export async function scenarioRoute(
   options: PullRequestRoutesOptions,
@@ -71,6 +72,12 @@ export async function scenarioRoute(
   // repository behind it is a workspace scenario, which belongs to an eval.
   if (repo.kind === "eval" && body.commit) {
     sendJson(response, 400, { error: "An eval has no repository; leave out commit." });
+    return true;
+  }
+  if (body.greenfield && repo.kind !== "eval") {
+    sendJson(response, 400, {
+      error: `A greenfield task builds an app from nothing, so it belongs to an eval (${EVAL_OWNER}/<name>).`,
+    });
     return true;
   }
   if (repo.kind === "github" && !body.commit) {
@@ -129,6 +136,7 @@ export async function scenarioRoute(
     difficulty: body.difficulty,
     attachments: body.attachments,
     ...(baseCommit ? { baseCommit } : {}),
+    ...(body.greenfield ? { greenfield: true } : {}),
   });
   if (generation && options.vault)
     await saveGenerationRecords(options.vault.records, row.runId, generation, token);
@@ -145,7 +153,7 @@ export async function scenarioRoute(
     "scenario task started",
     {
       ...(generation ? generationProperties(generation.settings) : {}),
-      start: baseCommit ? "repository" : "workspace",
+      start: baseCommit ? "repository" : body.greenfield ? "greenfield" : "workspace",
     },
     tenant,
   );
