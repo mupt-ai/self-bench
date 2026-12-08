@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { responseCost } from "../src/evaluation/dari/billing.js";
+import { responseCost } from "../src/evaluation/cost/dari/billing.js";
 
 for (const invalid of ['{"usage":{"cost":null}}', '{"usage":{"cost":"bad"}}', "{broken"]) {
   test(`invalid price is persisted before a reader cancellation: ${invalid}`, async () => {
@@ -12,7 +12,7 @@ for (const invalid of ['{"usage":{"cost":null}}', '{"usage":{"cost":"bad"}}', "{
     const original = globalThis.fetch;
     const previousPath = process.env.SELFBENCH_DARI_BILLING_PATH;
     const require = createRequire(import.meta.url);
-    const extension = require.resolve("../src/evaluation/dari/capture.cjs");
+    const extension = require.resolve("../src/evaluation/cost/dari/capture.cjs");
     const hooks = new Map<string, () => void>();
     let chunk = 0;
     try {

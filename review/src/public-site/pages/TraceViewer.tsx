@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { trialMinutes } from "../../../../src/evaluation/attempt-minutes";
+import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 import { TrialDetails } from "../../web/evaluation/TrialDetails";
 import { resultMark } from "../components/ResultsGrid";
 import { TrialGrading } from "../components/TrialGrading";

@@ -3,8 +3,8 @@ import { Window } from "happy-dom";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import type { RunBatchDraft } from "../../../../src/evaluation/run-batches";
 import { hasDuplicateModelSelections } from "./model-selection";
 import { RunModelTable } from "./RunModelTable";
 

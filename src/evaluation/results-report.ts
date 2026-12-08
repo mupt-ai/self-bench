@@ -1,8 +1,8 @@
 import type { SettingResults } from "../public/release-results.js";
-import { costTotal } from "./cost-total.js";
-import type { SummaryTask } from "./model-summary.js";
-import { configurationName } from "./model-summary-material.js";
+import { costTotal } from "./cost/total.js";
 import { evaluationTaskKey, type Harness } from "./models.js";
+import type { SummaryTask } from "./summaries/model-summary.js";
+import { configurationName } from "./summaries/model-summary-material.js";
 
 /** One configuration's score on the tasks results count on. */
 interface ConfigurationResult {

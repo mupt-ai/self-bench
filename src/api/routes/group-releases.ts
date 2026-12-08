@@ -4,7 +4,7 @@ import type { GroupStore, RepositoryGroup } from "../../db/groups.js";
 import type { ReleaseStore } from "../../db/releases.js";
 import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
 import type { UserStore } from "../../db/users.js";
-import { readModelSummaries } from "../../evaluation/model-summary.js";
+import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { type GroupMember, groupHref, membersOf } from "../../public/release-groups.js";

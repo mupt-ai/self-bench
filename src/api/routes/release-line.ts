@@ -10,7 +10,7 @@ import {
   type ReleaseStore,
 } from "../../db/releases.js";
 import type { Org, User, UserStore } from "../../db/users.js";
-import type { ModelSummaryReport } from "../../evaluation/model-summary.js";
+import type { ModelSummaryReport } from "../../evaluation/summaries/model-summary.js";
 import {
   type BuiltRelease,
   buildRelease,

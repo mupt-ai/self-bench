@@ -22,12 +22,12 @@ import {
   addBenchmarkWith,
   type BenchmarkAddActivities,
   type BenchmarkAddInput,
-} from "./benchmark-add.js";
-import type { ModelSummaryRequest } from "./model-summary.js";
-import { TASK_IMAGES_FAILED } from "./refusal.js";
+} from "./benchmarks/add.js";
 import { scopeOf } from "./scope.js";
-import type { TaskAuditRequest } from "./task-audit.js";
-import { preparesTaskImages, trialInput } from "./trial-input.js";
+import type { ModelSummaryRequest } from "./summaries/model-summary.js";
+import type { TaskAuditRequest } from "./summaries/task-audit.js";
+import { preparesTaskImages, trialInput } from "./trials/input.js";
+import { TASK_IMAGES_FAILED } from "./trials/refusal.js";
 import type { EvaluationInput, FailedTrial } from "./types.js";
 
 // A RepeatSpendError is final: retrying it cannot succeed and must not try to.

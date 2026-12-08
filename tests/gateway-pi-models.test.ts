@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { piModelDetails } from "../src/evaluation/gateway-trial.js";
+import { piModelDetails } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { gatewayModelPrice, listedModelConfig, refreshGateway } from "../src/gateways/catalog.js";
 import { gatewayIds, piModels, setGatewayListing } from "../src/gateways/index.js";

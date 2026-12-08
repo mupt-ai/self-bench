@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { judgeEnvironment } from "../../src/evaluation/judge.js";
+import { judgeEnvironment } from "../../src/evaluation/trials/judge.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
 import { dariJudgeModel } from "../../src/gateway/dari-link/judge.js";
 import { recordDariLinkUsage } from "../../src/gateway/dari-link/link.js";

@@ -4,14 +4,14 @@ import type { Vault } from "../db/vault.js";
 import type { SandboxCallback } from "../generation/pipeline/sandbox-job.js";
 import { runCommand } from "../lib/process.js";
 import { holdingBuildSlot, holdingCapacity } from "../sandbox/capacity.js";
-import { explainTrialFailure } from "./failure-summary.js";
-import type { TrialGateway } from "./gateway-cost.js";
+import type { TrialGateway } from "./cost/gateway.js";
 import { failEvaluation, failTrial, finishEvaluation, startEvaluation } from "./lifecycle.js";
-import { type ModelSummaryRequest, summarizeModels } from "./model-summary.js";
-import { environmentSecrets, redactOutput } from "./output.js";
 import { prepareTaskImages } from "./prepare.js";
-import { executeTrial, type RunnerOptions } from "./runner.js";
-import { auditTask, type TaskAuditRequest } from "./task-audit.js";
+import { explainTrialFailure } from "./summaries/failure-summary.js";
+import { type ModelSummaryRequest, summarizeModels } from "./summaries/model-summary.js";
+import { auditTask, type TaskAuditRequest } from "./summaries/task-audit.js";
+import { environmentSecrets, redactOutput } from "./trials/output.js";
+import { executeTrial, type RunnerOptions } from "./trials/runner.js";
 import type { EvaluationInput, FailedTrial } from "./types.js";
 
 export interface EvaluationActivities {

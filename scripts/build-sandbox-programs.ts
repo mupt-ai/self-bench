@@ -29,7 +29,7 @@ for (const asset of [
   );
 }
 await copyFile(
-  join(root, "src/evaluation/dari/capture.cjs"),
+  join(root, "src/evaluation/cost/dari/capture.cjs"),
   join(outputDirectory, "harnesses/harbor/runtime/dari_capture.cjs"),
 );
 await Promise.all([
@@ -69,7 +69,7 @@ await Promise.all(
   ),
 );
 await Promise.all(
-  ["generation/pipeline/prompts", "evaluation/prompts"].map((path) =>
+  ["generation/pipeline/prompts", "evaluation/summaries/prompts"].map((path) =>
     cp(join(root, "src", path), join(outputDirectory, path), { recursive: true }),
   ),
 );

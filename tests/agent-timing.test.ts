@@ -3,9 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
-import { agentTimingOf, withAgentTimings } from "../src/evaluation/agent-timing.js";
-import { trialMinutes } from "../src/evaluation/attempt-minutes.js";
 import { evaluationPrefix } from "../src/evaluation/store.js";
+import { agentTimingOf, withAgentTimings } from "../src/evaluation/trials/agent-timing.js";
+import { trialMinutes } from "../src/evaluation/trials/attempt-minutes.js";
 import type { EvaluationRun } from "../src/evaluation/types.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";

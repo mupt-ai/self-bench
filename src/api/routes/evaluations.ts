@@ -8,7 +8,7 @@ import { type ConnectedRepo, isGitHubRepo, type RepoStore } from "../../db/repos
 import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
-import type { BenchmarkAddInput } from "../../evaluation/benchmark-add.js";
+import type { BenchmarkAddInput } from "../../evaluation/benchmarks/add.js";
 import type { StopEvaluation } from "../../evaluation/cancel.js";
 import { repositoryDataset } from "../../evaluation/dataset.js";
 import type { FailureExplainer, ModelSummarizer, TaskAuditor } from "../../evaluation/start.js";

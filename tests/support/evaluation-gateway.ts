@@ -1,4 +1,4 @@
-import type { TrialGateway } from "../../src/evaluation/gateway-cost.js";
+import type { TrialGateway } from "../../src/evaluation/cost/gateway.js";
 import type { TrialModelUsage } from "../../src/gateway/usage-store.js";
 
 /** The API's address and signing secret as a test worker's trial keys name them. */

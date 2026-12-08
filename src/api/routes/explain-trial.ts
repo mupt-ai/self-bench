@@ -1,15 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { User } from "../../db/users.js";
-import {
-  explanationModel,
-  explanationSelectionSchema,
-} from "../../evaluation/explanation-model.js";
-import { materialKey } from "../../evaluation/failure-material.js";
-import { explainable } from "../../evaluation/failure-summary.js";
 import { harnessIds } from "../../evaluation/models.js";
 import type { EvaluationScope } from "../../evaluation/scope.js";
 import { getEvaluation } from "../../evaluation/store.js";
+import {
+  explanationModel,
+  explanationSelectionSchema,
+} from "../../evaluation/summaries/explanation-model.js";
+import { materialKey } from "../../evaluation/summaries/failure-material.js";
+import { explainable } from "../../evaluation/summaries/failure-summary.js";
 import type { FailedTrial } from "../../evaluation/types.js";
 import { managedOffer } from "../../generation/billing/managed.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";

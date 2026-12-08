@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { cyberBlocked } from "../src/evaluation/output.js";
 import { getEvaluation } from "../src/evaluation/store.js";
+import { cyberBlocked } from "../src/evaluation/trials/output.js";
 import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import type { runCommand } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";

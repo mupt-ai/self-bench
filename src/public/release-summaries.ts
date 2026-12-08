@@ -1,4 +1,4 @@
-import type { ModelSummaryReport } from "../evaluation/model-summary.js";
+import type { ModelSummaryReport } from "../evaluation/summaries/model-summary.js";
 import type { Candidate } from "./release-rule.js";
 import type { ReleaseModelSummaries } from "./release-types.js";
 

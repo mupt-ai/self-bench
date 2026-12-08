@@ -1,7 +1,7 @@
 import { type CatalogModel, type CatalogModelPrice, listModelCatalog } from "@mupt-ai/dari-gateway";
 import { pi } from "@mupt-ai/dari-gateway/providers/pi";
 import { modelIdPattern, type RateTier, ratesPricing } from "../contracts/models.js";
-import { requestsCost } from "../evaluation/request-cost.js";
+import { requestsCost } from "../evaluation/cost/requests.js";
 import type { TokenUsage } from "../evaluation/types.js";
 import type { GatewayModelConfig, GatewayModelPrice } from "../gateway/platform.js";
 import {

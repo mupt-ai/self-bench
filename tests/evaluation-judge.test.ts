@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { credentialExecution } from "../src/evaluation/execution.js";
-import { judgeCredentialRefusal, judgeEnvironment, judgeTrial } from "../src/evaluation/judge.js";
+import {
+  judgeCredentialRefusal,
+  judgeEnvironment,
+  judgeTrial,
+} from "../src/evaluation/trials/judge.js";
 import { harborRunArguments } from "../src/harnesses/harbor/command.js";
 import {
   hostVariableRefusal,

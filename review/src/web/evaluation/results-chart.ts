@@ -1,6 +1,6 @@
-import { trialMinutes } from "../../../../src/evaluation/attempt-minutes";
-import { costTotal } from "../../../../src/evaluation/cost-total";
+import { costTotal } from "../../../../src/evaluation/cost/total";
 import { eligibleTrial } from "../../../../src/evaluation/eligible";
+import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 import type { BenchmarkPoint } from "./benchmark";
 import type { Configuration, TaskResult } from "./results-model";
 

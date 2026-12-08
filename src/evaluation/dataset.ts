@@ -4,11 +4,11 @@ import { variantRunnable } from "../db/task-variants.js";
 import type { TaskStore } from "../db/tasks.js";
 import { type JudgeNeeds, mergeJudgeNeeds } from "../harnesses/harbor/host-variables.js";
 import { repositoryTasks } from "./frozen-tasks.js";
-import type { SummaryTask } from "./model-summary.js";
 import { evaluationTaskKey } from "./models.js";
 import type { EvaluationScope } from "./scope.js";
+import type { SummaryTask } from "./summaries/model-summary.js";
+import { visibleTrials } from "./trials/visible.js";
 import type { EvaluationInput, EvaluationRun } from "./types.js";
-import { visibleTrials } from "./visible-trials.js";
 
 type EvaluationTask = EvaluationInput["tasks"][number];
 type TaskKey = { runId: string; taskId: string };

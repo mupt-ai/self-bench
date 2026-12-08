@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { DARI_BILLING } from "../src/evaluation/dari/billing.js";
+import { DARI_BILLING } from "../src/evaluation/cost/dari/billing.js";
 import { scopeOf } from "../src/evaluation/scope.js";
 import {
   evaluationPrefix,
@@ -118,7 +118,7 @@ test("Pi error/retry saves both returned prices in the completed evaluation", as
             "--extension",
             transport,
             "--extension",
-            resolve("src/evaluation/dari/capture.cjs"),
+            resolve("src/evaluation/cost/dari/capture.cjs"),
             "--provider",
             "harbor-endpoint",
             "--model",

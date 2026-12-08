@@ -6,7 +6,7 @@ import {
   customEndpointApi,
   endpointPicksEffort,
   gatewayModelId,
-} from "../../src/evaluation/gateway-trial.js";
+} from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";
 import type { GatewayUsage } from "../../src/gateway/platform.js";

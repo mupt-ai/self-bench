@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type {
   ModelSummaryFailure,
   ModelSummaryReport,
-} from "../../../../src/evaluation/model-summary";
+} from "../../../../src/evaluation/summaries/model-summary";
 import { evaluationRequest } from "./api";
 import type { ExplanationSelection } from "./useFailureExplanation";
 

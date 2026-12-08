@@ -9,7 +9,7 @@ import {
   gatewayTrial,
   pinnedThinking,
   subagentKey,
-} from "../../src/evaluation/gateway-trial.js";
+} from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput, Harness } from "../../src/evaluation/types.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";

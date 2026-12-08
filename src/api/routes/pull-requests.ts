@@ -8,7 +8,7 @@ import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../evaluation/catalog.js";
-import { linkedCatalogModels } from "../../evaluation/link-routes.js";
+import { linkedCatalogModels } from "../../evaluation/trials/link-routes.js";
 import { managedOffer } from "../../generation/billing/managed.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import {

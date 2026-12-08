@@ -1,8 +1,8 @@
 import { findModel, models } from "../contracts/models.js";
 import type { TaskState } from "../db/task-record.js";
 import type { TaskRecord } from "../db/tasks.js";
-import { trialMinutes } from "../evaluation/attempt-minutes.js";
-import { costTotal } from "../evaluation/cost-total.js";
+import { costTotal } from "../evaluation/cost/total.js";
+import { trialMinutes } from "../evaluation/trials/attempt-minutes.js";
 import type { Setting, SettingResults } from "./release-results.js";
 import type { ReleaseSetting } from "./release-types.js";
 

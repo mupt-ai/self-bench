@@ -1,4 +1,4 @@
-import { knownCostLabel } from "../evaluation/cost-total.js";
+import { knownCostLabel } from "../evaluation/cost/total.js";
 import { harnessLabels } from "../evaluation/models.js";
 import { gateways, isGateway } from "../gateways/index.js";
 import { directoryOf } from "../public/directory.js";

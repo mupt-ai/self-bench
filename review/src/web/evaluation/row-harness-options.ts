@@ -1,7 +1,10 @@
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { credentialRoute, type RouteCredential } from "../../../../src/evaluation/link-routes";
 import { type Harness, harnessOptions, modelHarnesses } from "../../../../src/evaluation/models";
+import {
+  credentialRoute,
+  type RouteCredential,
+} from "../../../../src/evaluation/trials/link-routes";
 import type { SavedHarness } from "../harnesses/harness-api";
 import { harnessSummary } from "../harnesses/harness-summary";
 import { savedHarnessAgent } from "./run-harnesses";

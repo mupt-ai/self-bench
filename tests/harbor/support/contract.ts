@@ -10,7 +10,7 @@ import {
   gatewayTrial,
   pinnedThinking,
   subagentKey,
-} from "../../../src/evaluation/gateway-trial.js";
+} from "../../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput, Harness } from "../../../src/evaluation/types.js";
 import { gatewayConnection } from "../../../src/gateway/connection.js";
 import { HARBOR_VERSION, harborPython } from "../../../src/harnesses/harbor/command.js";
@@ -51,7 +51,10 @@ export function packRuntime(): void {
     const modules = join(source, "harnesses/harbor/runtime");
     for (const name of (await readdir(modules)).filter((file) => file.endsWith(".py")))
       await copyFile(join(modules, name), join(packed, name));
-    await copyFile(join(source, "evaluation/dari/capture.cjs"), join(packed, "dari_capture.cjs"));
+    await copyFile(
+      join(source, "evaluation/cost/dari/capture.cjs"),
+      join(packed, "dari_capture.cjs"),
+    );
     runtime = packed;
   });
   afterAll(async () => {

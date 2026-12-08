@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { materialKey } from "../src/evaluation/failure-material.js";
 import { evaluationPrefix, initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
+import { materialKey } from "../src/evaluation/summaries/failure-material.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { evaluationEnv, evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";

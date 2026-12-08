@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findModel } from "../../../../src/contracts/models";
-import { trialMinutes } from "../../../../src/evaluation/attempt-minutes";
 import { harnessLabels } from "../../../../src/evaluation/models";
+import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 import { Dialog, DialogHeader } from "../Dialog";
 import { ListSkeleton } from "../LoadingSkeleton";
 import { useSession } from "../session";

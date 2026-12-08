@@ -230,7 +230,7 @@ export function findModel(id: string): Model | undefined {
   return models.find((model) => model.id === id);
 }
 
-/** Explains why failed trials failed, at high reasoning (src/evaluation/failure-summary.ts). */
+/** Explains why failed trials failed, at high reasoning (src/evaluation/summaries/failure-summary.ts). */
 export const FAILURE_SUMMARY_MODEL = "gpt-6-luna";
 
 /** Reference pricing for running `model` on its vendor's own key. */

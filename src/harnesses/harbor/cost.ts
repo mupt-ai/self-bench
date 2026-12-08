@@ -1,4 +1,4 @@
-import { record } from "../../evaluation/output.js";
+import { record } from "../../evaluation/trials/output.js";
 import type { TokenUsage } from "../../evaluation/types.js";
 
 const count = (value: unknown): value is number =>

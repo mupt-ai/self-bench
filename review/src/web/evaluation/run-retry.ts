@@ -2,7 +2,7 @@ import { harborEnvironmentLabels } from "../../../../src/contracts/config/provid
 import type { HarnessOptions } from "../../../../src/contracts/harness-options";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { type CatalogModel, hostedSandboxes } from "../../../../src/evaluation/catalog";
-import { credentialRoute, linkedOnly } from "../../../../src/evaluation/link-routes";
+import { credentialRoute, linkedOnly } from "../../../../src/evaluation/trials/link-routes";
 import type { EvaluationRun, Harness } from "./api";
 import { isSandbox } from "./credential-presentation";
 import { outcomeOf } from "./results-model";

@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import type { RunBatchSelection } from "../../../../src/evaluation/batches/create";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import type { RunBatchSelection } from "../../../../src/evaluation/run-batches";
 import type { SavedHarness } from "../harnesses/harness-api";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button } from "../ui";

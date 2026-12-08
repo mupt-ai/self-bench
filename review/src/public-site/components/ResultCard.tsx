@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useRef } from "react";
 import { Link, useNavigate } from "react-router";
-import { knownCostLabel } from "../../../../src/evaluation/cost-total";
+import { knownCostLabel } from "../../../../src/evaluation/cost/total";
 import type { CardSetting, SettingPick } from "../../../../src/public/directory";
 import type { PublicPublisher } from "../contract";
 import { flightFrom, repoCard } from "../effects/marks";

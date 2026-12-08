@@ -1,9 +1,9 @@
 import { thinkingLevels } from "../../../../src/contracts/models";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { credentialRoute } from "../../../../src/evaluation/link-routes";
 import { defaultThinking, thinkingOptions } from "../../../../src/evaluation/models";
-import type { RunBatchDraft } from "../../../../src/evaluation/run-batches";
+import { credentialRoute } from "../../../../src/evaluation/trials/link-routes";
 import type { SavedHarness } from "../harnesses/harness-api";
 import { ModelPicker } from "../ModelPicker";
 import { Input, Select } from "../ui";

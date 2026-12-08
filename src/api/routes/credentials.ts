@@ -5,7 +5,7 @@ import { isSandboxKind } from "../../db/credential-kinds.js";
 import { credentialSchema, maxSandboxesSchema, savedModelsSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { User } from "../../db/users.js";
-import { assertCredentialUnused } from "../../evaluation/run-batches.js";
+import { assertCredentialUnused } from "../../evaluation/batches/create.js";
 import {
   connectDari,
   DARI_LINK_CALLBACK_PATH,

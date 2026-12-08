@@ -12,7 +12,7 @@ import { createTaskStore } from "../db/tasks.js";
 import { createUsageStore } from "../db/usage.js";
 import { createVault } from "../db/vault.js";
 import { createEvaluationActivities } from "../evaluation/activities.js";
-import { createBenchmarkAddActivities } from "../evaluation/benchmark-add-activities.js";
+import { createBenchmarkAddActivities } from "../evaluation/benchmarks/add-activities.js";
 import { keepRunSummaries } from "../evaluation/store.js";
 import { dariLinkApp, dariLinkGrants } from "../gateway/dari-link/link.js";
 import type { GatewayUsage } from "../gateway/platform.js";

@@ -1,9 +1,12 @@
 import { dariRouterId } from "../../../../src/db/credential-endpoints";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { credentialRoute, type RouteCredential } from "../../../../src/evaluation/link-routes";
 import { defaultThinking, thinkingOptions } from "../../../../src/evaluation/models";
-import type { RunBatchDraft } from "../../../../src/evaluation/run-batches";
+import {
+  credentialRoute,
+  type RouteCredential,
+} from "../../../../src/evaluation/trials/link-routes";
 import type { Harness } from "./api";
 
 export const customModel: CatalogModel = {

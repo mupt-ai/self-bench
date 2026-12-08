@@ -1,5 +1,5 @@
 import { thinkingLevels } from "../../../../src/contracts/models";
-import { knownCostLabel } from "../../../../src/evaluation/cost-total";
+import { knownCostLabel } from "../../../../src/evaluation/cost/total";
 import { type SortDirection, sortRows, useTableSort } from "../../lib/table-sort";
 import { minutesTick } from "../chart-views";
 import type { PublicSetting } from "../contract";

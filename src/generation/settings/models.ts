@@ -1,7 +1,7 @@
 import type { CredentialInfo } from "../../db/credentials.js";
 import { type CatalogModel, evaluationCatalog } from "../../evaluation/catalog.js";
-import { credentialRoute, linkedOnly } from "../../evaluation/link-routes.js";
 import { modelRoutes, routeFor } from "../../evaluation/models.js";
+import { credentialRoute, linkedOnly } from "../../evaluation/trials/link-routes.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
 import {
   type GatewayId,

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import { runBatchSchema } from "../../../../src/evaluation/batches/create";
 import { dariRouter } from "../../../../src/evaluation/catalog";
-import { runBatchSchema } from "../../../../src/evaluation/run-batches";
 import { initialEvaluation } from "../../../../src/evaluation/store";
 import type { EvaluationRun } from "../../../../src/evaluation/types";
 import { evaluationInput } from "../../../../tests/support/evaluation-fixture";

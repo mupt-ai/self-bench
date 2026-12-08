@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { conditionSchema, skillSource } from "../src/contracts/conditions.js";
+import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { conditionArguments, runCondition } from "../src/evaluation/conditions.js";
-import type { RunBatchDraft } from "../src/evaluation/run-batches.js";
-import { solverArguments } from "../src/evaluation/solver-arguments.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
+import { solverArguments } from "../src/evaluation/trials/solver-arguments.js";
 import type { EvaluationRun } from "../src/evaluation/types.js";
 import { resultsBySetting } from "../src/public/release-results.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";

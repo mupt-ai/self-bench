@@ -6,8 +6,8 @@ import { ActivityFailure, ApplicationFailure, RetryState } from "@temporalio/com
 import { CancelledFailure } from "@temporalio/workflow";
 import { LocalArtifactStore } from "../src/artifacts/index.js";
 import { prepareTaskImages } from "../src/evaluation/prepare.js";
-import { TASK_IMAGES_FAILED, taskImagesFailed } from "../src/evaluation/refusal.js";
-import { trialInput } from "../src/evaluation/trial-input.js";
+import { trialInput } from "../src/evaluation/trials/input.js";
+import { TASK_IMAGES_FAILED, taskImagesFailed } from "../src/evaluation/trials/refusal.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { runTrial, taskImagesReady } from "../src/evaluation/workflow.js";
 import { HARBOR_VERSION, harborPythonPath } from "../src/harnesses/harbor/command.js";

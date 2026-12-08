@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { judgeEnvironment } from "../../src/evaluation/judge.js";
+import { judgeEnvironment } from "../../src/evaluation/trials/judge.js";
 import {
   CREDENTIALS,
   messages,

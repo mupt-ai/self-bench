@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { type CatalogModel, catalog } from "../src/evaluation/catalog.js";
-import { trialCost } from "../src/evaluation/cost.js";
-import { credentialRoute, linkedCatalogModels } from "../src/evaluation/link-routes.js";
+import { trialCost } from "../src/evaluation/cost/trial.js";
 import { harnessIds, modelHarnesses, openHarnesses, routeFor } from "../src/evaluation/models.js";
 import { initialEvaluation } from "../src/evaluation/store.js";
+import { credentialRoute, linkedCatalogModels } from "../src/evaluation/trials/link-routes.js";
 import type { DariLinkModels } from "../src/gateway/dari-link/connection.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
 

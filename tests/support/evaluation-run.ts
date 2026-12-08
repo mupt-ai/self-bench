@@ -1,10 +1,10 @@
 import type { ArtifactStore } from "../../src/artifacts/index.js";
-import { explainTrialFailure } from "../../src/evaluation/failure-summary.js";
 import { failTrial, finishEvaluation, startEvaluation } from "../../src/evaluation/lifecycle.js";
-import { environmentSecrets, redactOutput } from "../../src/evaluation/output.js";
-import { executeTrial, type RunnerOptions } from "../../src/evaluation/runner.js";
 import { scopeOf } from "../../src/evaluation/scope.js";
-import { trialInput } from "../../src/evaluation/trial-input.js";
+import { explainTrialFailure } from "../../src/evaluation/summaries/failure-summary.js";
+import { trialInput } from "../../src/evaluation/trials/input.js";
+import { environmentSecrets, redactOutput } from "../../src/evaluation/trials/output.js";
+import { executeTrial, type RunnerOptions } from "../../src/evaluation/trials/runner.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
 import { runEvaluationTrials } from "../../src/evaluation/workflow.js";
 import { runCommand } from "../../src/lib/process.js";

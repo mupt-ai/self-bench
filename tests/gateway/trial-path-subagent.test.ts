@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { measureTrial } from "../../src/evaluation/gateway-cost.js";
+import { measureTrial } from "../../src/evaluation/cost/gateway.js";
 import { initialEvaluation } from "../../src/evaluation/store.js";
 import { readTrialKey } from "../../src/gateway/trial-key.js";
 import { gatewayModelPrice } from "../../src/gateways/catalog.js";

@@ -16,9 +16,9 @@
 import { type ArtifactStore, createArtifactStore } from "../src/artifacts/index.js";
 import { loadConfig } from "../src/contracts/config/index.js";
 import { openDatabase } from "../src/db/client.js";
-import { trialCost } from "../src/evaluation/cost.js";
+import { trialCost } from "../src/evaluation/cost/trial.js";
 import { eligibleTrial } from "../src/evaluation/eligible.js";
-import { agentTimedOut, piFailure, record, timeLimitScores } from "../src/evaluation/output.js";
+import { agentTimedOut, piFailure, record, timeLimitScores } from "../src/evaluation/trials/output.js";
 import type { EvaluationScope } from "../src/evaluation/scope.js";
 import {
   type CostFields,

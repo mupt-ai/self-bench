@@ -5,7 +5,7 @@ import type { ReleaseLine, ReleaseStore } from "../../db/releases.js";
 import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
 import type { UserStore } from "../../db/users.js";
 import { catalogVersion } from "../../evaluation/catalog.js";
-import { readModelSummaries } from "../../evaluation/model-summary.js";
+import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import {
   type GitHubRepository,
