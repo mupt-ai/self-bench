@@ -15,12 +15,12 @@
  */
 import { type ArtifactStore, createArtifactStore } from "../src/artifacts/index.js";
 import { loadConfig } from "../src/contracts/config/index.js";
-import { openDatabase } from "../src/db/client.js";
 import { trialCost } from "../src/evaluation/cost/trial.js";
 import { eligibleTrial } from "../src/evaluation/eligible.js";
 import { agentTimedOut, piFailure, record, timeLimitScores } from "../src/evaluation/trials/output.js";
 import type { EvaluationScope } from "../src/evaluation/scope.js";
 import {
+  authFlag,
   type CostFields,
   costFields,
   costKeys,
@@ -28,10 +28,10 @@ import {
   type ModelAuthLookup,
   modelAuth,
   storedHarborFiles,
+  withModelAuthLookup,
 } from "./recompute-cost.js";
 import { listEvaluations, updateEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationRun, EvaluationTrial } from "../src/evaluation/types.js";
-import { releaseCredentials } from "../src/public/release-sources.js";
 
 /** The errors the runner recorded for a trial that Harbor stopped at the agent's or tests' limit. */
 const TIMED_OUT = /^(?:Agent|Verifier) execution timed out after /;
@@ -164,17 +164,9 @@ export async function main(): Promise<void> {
     throw new Error(
       "Usage: backfill-timeouts.js <repoId | benchmark:<id>>... [--apply] [--auth=codex-login|api-key]",
     );
-  const flag = process.argv.find((arg) => arg.startsWith("--auth="))?.slice("--auth=".length);
-  if (flag !== undefined && flag !== "codex-login" && flag !== "api-key")
-    throw new Error("--auth must be codex-login or api-key");
+  const flag = authFlag();
   const store = createArtifactStore(loadConfig().artifact);
-  const url = process.env.SELFBENCH_DATABASE_URL;
-  const database = url ? await openDatabase(url, { light: true }) : undefined;
-  try {
-    const lookup: ModelAuthLookup | undefined = database
-      ? async (orgId, credentialId) =>
-          (await releaseCredentials(database.db, orgId)).get(credentialId)?.auth
-      : undefined;
+  await withModelAuthLookup(async (lookup) => {
     for (const scope of scopes as EvaluationScope[]) {
       const report = await backfillTimeouts(
         store,
@@ -185,7 +177,5 @@ export async function main(): Promise<void> {
       );
       console.log(JSON.stringify(report, null, 2));
     }
-  } finally {
-    await database?.close();
-  }
+  });
 }

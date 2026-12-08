@@ -1,6 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { ThinkingLevel } from "../contracts/models.js";
+import { readToken, signToken } from "../lib/signed-token.js";
 
 /** The credential id of SelfBench's own OpenRouter account (managed model access). */
 export const MANAGED_MODEL_CREDENTIAL = "managed-model";
@@ -107,8 +107,7 @@ const keySchema = z
 const PREFIX = "sbk_";
 
 export function signTrialKey(key: TrialKey, secret: string): string {
-  const payload = Buffer.from(JSON.stringify(key)).toString("base64url");
-  return `${PREFIX}${payload}.${signature(payload, secret)}`;
+  return `${PREFIX}${signToken(key, secret)}`;
 }
 
 /** The key a token carries; undefined when it is malformed, forged, or expired. */
@@ -118,21 +117,8 @@ export function readTrialKey(
   now = Date.now(),
 ): TrialKey | undefined {
   if (!token.startsWith(PREFIX)) return undefined;
-  const [payload, mac, ...rest] = token.slice(PREFIX.length).split(".");
-  if (!payload || !mac || rest.length > 0) return undefined;
-  const expected = Buffer.from(signature(payload, secret));
-  const actual = Buffer.from(mac);
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return undefined;
-  try {
-    const key = keySchema.parse(JSON.parse(Buffer.from(payload, "base64url").toString()));
-    return key.expiresAt > now ? (key as TrialKey) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function signature(payload: string, secret: string): string {
-  return createHmac("sha256", secret).update(payload).digest("base64url");
+  const key = keySchema.safeParse(readToken(token.slice(PREFIX.length), secret));
+  return key.success && key.data.expiresAt > now ? (key.data as TrialKey) : undefined;
 }
 
 /** The credential that serves `model` for a trial: its solver model's or its subagent's. */

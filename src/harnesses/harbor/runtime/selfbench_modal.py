@@ -13,7 +13,7 @@ from __future__ import annotations
 from modal import Image, Secret
 
 from harbor.environments.modal import ModalEnvironment
-from registry_auth import registry_login, stage_compose_login
+from registry_auth import clear_compose_login, registry_login, stage_compose_login
 
 # Harbor's defaults keep a sandbox for a day with no idle limit, so a trial stopped mid-run
 # (cancelled, timed out, or its worker replaced) left its sandbox running for 24 hours. No Harbor
@@ -40,21 +40,16 @@ class SelfBenchModalEnvironment(ModalEnvironment):
         )
 
     async def _sdk_upload_dir(self, source_dir, target_dir):
-        if self._compose_mode and registry_login():
-            result = await self._sdk_exec("mkdir -p /root/.docker")
-            if result.return_code != 0:
-                raise RuntimeError("Could not prepare compose registry authentication")
-            await stage_compose_login(self._sdk_upload_file)
+        if self._compose_mode:
+            await stage_compose_login(self._sdk_exec, self._sdk_upload_file)
         return await super()._sdk_upload_dir(source_dir, target_dir)
 
     async def start(self, force_build):
         try:
             return await super().start(force_build)
         finally:
-            if self._compose_mode and self._sandbox and registry_login():
-                result = await self._sdk_exec("rm -f /root/.docker/config.json")
-                if result.return_code != 0:
-                    raise RuntimeError("Could not clear compose registry authentication")
+            if self._compose_mode and self._sandbox:
+                await clear_compose_login(self._sdk_exec)
 
     async def _create_sandbox(self, **kwargs):
         login = registry_login()

@@ -55,6 +55,19 @@ export async function fileDigest(path: string): Promise<{ sha256: string; sizeBy
   return { sha256: hash.digest("hex"), sizeBytes };
 }
 
+/** Throws unless `key` is a plain relative path of named parts, so it can never escape its store. */
+export function assertSafeKey(key: string): void {
+  if (
+    !key ||
+    key.startsWith("/") ||
+    key.includes("\\") ||
+    key.includes("\0") ||
+    key.split("/").some((part) => !part || part === "." || part === "..")
+  ) {
+    throw new Error(`unsafe artifact key: ${key}`);
+  }
+}
+
 export function hasCode(error: unknown, code: string): boolean {
   return (
     typeof error === "object" &&

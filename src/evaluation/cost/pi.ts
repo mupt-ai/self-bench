@@ -1,9 +1,6 @@
-import { agentTimedOut, record, TRUNCATED_OUTPUT } from "../trials/output.js";
+import { agentTimedOut, isCount, record, TRUNCATED_OUTPUT } from "../trials/output.js";
 import type { EvaluationRun, TokenUsage } from "../types.js";
 import type { RequestUsage } from "./requests.js";
-
-const count = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 /**
  * Pi's assistant messages, or undefined when the stream cannot account for all of them. A stream
@@ -72,7 +69,7 @@ export function measurePiCost(
   const replies: TokenUsage[] = [];
   for (const message of messages) {
     const { input, output, cacheRead, cacheWrite } = record(message.usage);
-    if (!count(input) || !count(output) || !count(cacheRead) || !count(cacheWrite))
+    if (!isCount(input) || !isCount(output) || !isCount(cacheRead) || !isCount(cacheWrite))
       return { modelVerified };
     replies.push({ input, output, cacheRead, cacheWrite });
   }
@@ -94,9 +91,9 @@ export function measurePiCost(
     const tokens = record(record(result).agent_result);
     if (
       totals.cacheWrite > 0 ||
-      !count(tokens.n_input_tokens) ||
-      !count(tokens.n_output_tokens) ||
-      !count(tokens.n_cache_tokens) ||
+      !isCount(tokens.n_input_tokens) ||
+      !isCount(tokens.n_output_tokens) ||
+      !isCount(tokens.n_cache_tokens) ||
       tokens.n_cache_tokens > tokens.n_input_tokens
     )
       return { modelVerified };

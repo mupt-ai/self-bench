@@ -2,6 +2,7 @@ import { claudeCodeUsage } from "../../harnesses/claude-code/cost.js";
 import { record } from "../trials/output.js";
 import type { TokenUsage } from "../types.js";
 import type { RequestUsage } from "./requests.js";
+import { readTrajectory } from "./trajectory.js";
 
 export interface ClaudeCodeCostMeasurement {
   modelVerified: boolean;
@@ -16,14 +17,8 @@ export function measureClaudeCodeCost(
   result: unknown,
   matches: (value: unknown) => boolean,
 ): ClaudeCodeCostMeasurement | undefined {
-  const text = [...files].find(([name]) => name.endsWith("/trajectory.json"))?.[1];
-  if (!text) return undefined;
-  let measured: ReturnType<typeof claudeCodeUsage>;
-  try {
-    measured = claudeCodeUsage(record(JSON.parse(text)), record(record(result).agent_result));
-  } catch {
-    return undefined;
-  }
+  const trajectory = readTrajectory(files);
+  const measured = trajectory && claudeCodeUsage(trajectory, record(record(result).agent_result));
   if (!measured) return undefined;
   return {
     modelVerified: measured.models.every(matches),

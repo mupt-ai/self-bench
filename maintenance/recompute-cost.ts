@@ -83,6 +83,35 @@ export async function storedHarborFiles(
   return { files, result };
 }
 
+/** The sign-in type given as `--auth=` on the command line, if any. */
+export function authFlag(): ModelAuth | undefined {
+  const flag = process.argv.find((arg) => arg.startsWith("--auth="))?.slice("--auth=".length);
+  if (flag !== undefined && flag !== "codex-login" && flag !== "api-key")
+    throw new Error("--auth must be codex-login or api-key");
+  return flag;
+}
+
+/**
+ * Runs `run` with a lookup of saved credentials' sign-in types, which needs SELFBENCH_DATABASE_URL;
+ * without it the lookup is undefined. The database closes afterwards.
+ */
+export async function withModelAuthLookup<T>(
+  run: (lookup: ModelAuthLookup | undefined) => Promise<T>,
+): Promise<T> {
+  const url = process.env.SELFBENCH_DATABASE_URL;
+  const database = url ? await openDatabase(url, { light: true }) : undefined;
+  try {
+    return await run(
+      database
+        ? async (orgId, credentialId) =>
+            (await releaseCredentials(database.db, orgId)).get(credentialId)?.auth
+        : undefined,
+    );
+  } finally {
+    await database?.close();
+  }
+}
+
 /** The sign-in type a run's model credential used: recorded, saved, or else `fallback`. */
 export async function modelAuth(
   run: EvaluationRun,
@@ -275,21 +304,13 @@ export async function main(): Promise<void> {
     throw new Error(
       "Usage: recompute-cost.js <repoId> <evaluationId> [--apply] [--auth=codex-login|api-key]",
     );
-  const flag = process.argv.find((arg) => arg.startsWith("--auth="))?.slice("--auth=".length);
-  if (flag !== undefined && flag !== "codex-login" && flag !== "api-key")
-    throw new Error("--auth must be codex-login or api-key");
+  const flag = authFlag();
   const store = createArtifactStore(loadConfig().artifact);
   // A gateway route's bound comes from its gateway's listing, so a listing that fails to load
   // stops the recompute rather than falling back to reference rates.
   const provider = (await getEvaluation(store, { repoId: Number(repoId) }, id))?.credentials?.provider;
   if (isGateway(provider)) await refreshGateway(provider);
-  const url = process.env.SELFBENCH_DATABASE_URL;
-  const database = url ? await openDatabase(url, { light: true }) : undefined;
-  try {
-    const lookup: ModelAuthLookup | undefined = database
-      ? async (orgId, credentialId) =>
-          (await releaseCredentials(database.db, orgId)).get(credentialId)?.auth
-      : undefined;
+  await withModelAuthLookup(async (lookup) => {
     const report = await recomputeEvaluationCost(
       store,
       Number(repoId),
@@ -299,7 +320,5 @@ export async function main(): Promise<void> {
       flag,
     );
     console.log(JSON.stringify(report, null, 2));
-  } finally {
-    await database?.close();
-  }
+  });
 }

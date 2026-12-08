@@ -1,48 +1,37 @@
 import { type Image, ModalClient } from "modal";
 import type { SelfBenchConfig } from "../../../contracts/config/index.js";
 import { raceAbort } from "../../../lib/util.js";
-import type {
-  SandboxExecutor,
-  SandboxRequest,
-  SandboxRunOptions,
-  StartedSandbox,
-} from "../../contracts.js";
+import type { SandboxRequest, StartedSandbox } from "../../contracts.js";
 import { parseSandboxDockerfile, readSandboxDockerfile } from "../../runtime-dockerfile.js";
-import { runSandbox, type SandboxSession, startSandbox } from "../../session.js";
+import type { SandboxSession } from "../../session.js";
+import { SessionSandboxExecutor } from "../../session-executor.js";
 
 type ModalConfig = Extract<SelfBenchConfig["execution"], { kind: "modal" }>;
 
 /** Modal: a named sandbox in the configured app, built from the packaged Dockerfile.sandbox. */
-export class ModalSandboxExecutor implements SandboxExecutor {
+export class ModalSandboxExecutor extends SessionSandboxExecutor {
   #image: Image | undefined;
 
   constructor(
     private readonly config: ModalConfig,
     private readonly client = new ModalClient(),
-  ) {}
-
-  run(request: SandboxRequest, options?: SandboxRunOptions) {
-    return runSandbox(() => this.open(request, true), request, options);
-  }
-
-  start(
-    request: SandboxRequest,
-    secretsFor?: (sandbox: StartedSandbox) => Readonly<Record<string, string>>,
   ) {
-    // No idle timeout: nothing stays attached to a started command.
-    return startSandbox(() => this.open(request, false), request, secretsFor);
+    super();
   }
 
-  async stop(sandbox: StartedSandbox): Promise<void> {
+  override async stop(sandbox: StartedSandbox): Promise<void> {
     const found = await this.client.sandboxes.fromId(sandbox.sandboxId).catch(() => undefined);
     await found?.terminate({ wait: true });
   }
 
-  close(): void {
+  override close(): void {
     this.client.close();
   }
 
-  private async open(request: SandboxRequest, idle: boolean): Promise<SandboxSession> {
+  protected override async open(
+    request: SandboxRequest,
+    attached: boolean,
+  ): Promise<SandboxSession> {
     const environment = this.config.environment ? { environment: this.config.environment } : {};
     const app = await this.client.apps.fromName(this.config.app, {
       createIfMissing: true,
@@ -56,22 +45,25 @@ export class ModalSandboxExecutor implements SandboxExecutor {
       );
     const sandbox = await this.client.sandboxes.create(app, this.#image, {
       timeoutMs: request.timeoutMs,
-      ...(idle ? { idleTimeoutMs: Math.min(request.timeoutMs, 10 * 60 * 1000) } : {}),
+      // No idle timeout when the command outlives the call: nothing stays attached to it.
+      ...(attached ? { idleTimeoutMs: Math.min(request.timeoutMs, 10 * 60 * 1000) } : {}),
       cpu: request.cpu ?? 4,
       memoryMiB: request.memoryMiB ?? 8192,
       workdir: "/work",
       name,
       tags: { run_id: request.runId, stage: request.stage },
     });
+    // The command's environment goes in as one Modal secret, when there is any.
+    const environmentSecrets = async (env: Readonly<Record<string, string>>) =>
+      Object.keys(env).length > 0
+        ? [await this.client.secrets.fromObject({ ...env }, environment)]
+        : [];
     return {
       id: sandbox.sandboxId,
       write: (path, contents) => sandbox.filesystem.writeBytes(contents, path),
       read: (path) => sandbox.filesystem.readBytes(path).catch(() => undefined),
       exec: async (command, { environment: env, signal, onOutput }) => {
-        const secrets =
-          Object.keys(env).length > 0
-            ? [await this.client.secrets.fromObject({ ...env }, environment)]
-            : [];
+        const secrets = await environmentSecrets(env);
         const process = await sandbox.exec([...command], secrets.length > 0 ? { secrets } : {});
         await process.closeStdin();
         const pump = async (
@@ -95,10 +87,7 @@ export class ModalSandboxExecutor implements SandboxExecutor {
         return exitCode;
       },
       spawn: async (command, env) => {
-        const secrets =
-          Object.keys(env).length > 0
-            ? [await this.client.secrets.fromObject({ ...env }, environment)]
-            : [];
+        const secrets = await environmentSecrets(env);
         const process = await sandbox.exec([...command], {
           stdout: "ignore",
           stderr: "ignore",

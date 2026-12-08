@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { readToken, signToken } from "../lib/signed-token.js";
 import type { StartedSandbox } from "./contracts.js";
 
 /**
@@ -38,8 +38,7 @@ const grantSchema = z.object({
 });
 
 export function signSandboxGrant(grant: SandboxGrant, secret: string): string {
-  const payload = Buffer.from(JSON.stringify(grant)).toString("base64url");
-  return `${payload}.${signature(payload, secret)}`;
+  return signToken(grant, secret);
 }
 
 /** The grant a token carries; undefined when it is malformed, forged, or expired. */
@@ -48,19 +47,6 @@ export function readSandboxGrant(
   secret: string,
   now = Date.now(),
 ): SandboxGrant | undefined {
-  const [payload, mac, ...rest] = token.split(".");
-  if (!payload || !mac || rest.length > 0) return undefined;
-  const expected = Buffer.from(signature(payload, secret));
-  const actual = Buffer.from(mac);
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return undefined;
-  try {
-    const grant = grantSchema.parse(JSON.parse(Buffer.from(payload, "base64url").toString()));
-    return grant.expiresAt > now ? (grant as SandboxGrant) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function signature(payload: string, secret: string): string {
-  return createHmac("sha256", secret).update(payload).digest("base64url");
+  const grant = grantSchema.safeParse(readToken(token, secret));
+  return grant.success && grant.data.expiresAt > now ? (grant.data as SandboxGrant) : undefined;
 }

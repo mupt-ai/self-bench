@@ -17,11 +17,18 @@ def registry_login() -> tuple[str, str, str] | None:
     return host, os.environ.get("SELFBENCH_REGISTRY_USERNAME", "selfbench"), password
 
 
-async def stage_compose_login(upload) -> bool:
-    """Only the trusted DinD host gets this file, never its task's mounted build context."""
+async def stage_compose_login(run, upload) -> None:
+    """Gives a compose task's trusted DinD host the pull grant, never its mounted build context.
+
+    `run(command)` runs a shell command as root on that host and returns Harbor's exec result;
+    `upload(source, target)` copies a file onto it.
+    """
     login = registry_login()
     if not login:
-        return False
+        return
+    result = await run("mkdir -p /root/.docker")
+    if result.return_code != 0:
+        raise RuntimeError("Could not prepare compose registry authentication")
     host, username, password = login
     auth = base64.b64encode(f"{username}:{password}".encode()).decode()
     with tempfile.TemporaryDirectory(prefix="selfbench-pull-") as root:
@@ -29,4 +36,12 @@ async def stage_compose_login(upload) -> bool:
         path.write_text(json.dumps({"auths": {host: {"auth": auth}}}))
         path.chmod(0o600)
         await upload(path, "/root/.docker/config.json")
-    return True
+
+
+async def clear_compose_login(run) -> None:
+    """Removes what `stage_compose_login` put on the DinD host once its trial has started."""
+    if not registry_login():
+        return
+    result = await run("rm -f /root/.docker/config.json")
+    if result.return_code != 0:
+        raise RuntimeError("Could not clear compose registry authentication")

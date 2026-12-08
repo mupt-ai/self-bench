@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { readToken, signToken } from "../lib/signed-token.js";
 
 /** The registry username every pull grant is presented with; the grant itself is the password. */
 export const REGISTRY_USERNAME = "selfbench";
@@ -31,11 +31,12 @@ export function proxiedImage(origin: string, image: string): string {
   return `${new URL(origin).host}/${image}`;
 }
 
+// Scoped so a pull grant can never pass for a sandbox grant or snapshot link signed with the
+// same secret.
+const SCOPE = "registry:";
+
 export function signRegistryGrant(grant: RegistryGrant, secret: string): string {
-  const payload = Buffer.from(JSON.stringify([grant.images, grant.expiresAt])).toString(
-    "base64url",
-  );
-  return `${payload}.${signature(payload, secret)}`;
+  return signToken([grant.images, grant.expiresAt], secret, SCOPE);
 }
 
 /** The grant a password carries; undefined when it is malformed, forged, or expired. */
@@ -44,26 +45,11 @@ export function readRegistryGrant(
   secret: string,
   now = Date.now(),
 ): RegistryGrant | undefined {
-  const [payload, mac, ...rest] = token.split(".");
-  if (!payload || !mac || rest.length > 0) return undefined;
-  const expected = Buffer.from(signature(payload, secret));
-  const actual = Buffer.from(mac);
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return undefined;
-  try {
-    const [images, expiresAt] = JSON.parse(
-      Buffer.from(payload, "base64url").toString(),
-    ) as unknown[];
-    if (!Array.isArray(images) || !images.every((image) => typeof image === "string"))
-      return undefined;
-    if (typeof expiresAt !== "number" || expiresAt <= now) return undefined;
-    return { images, expiresAt };
-  } catch {
+  const payload = readToken(token, secret, SCOPE);
+  if (!Array.isArray(payload)) return undefined;
+  const [images, expiresAt] = payload as unknown[];
+  if (!Array.isArray(images) || !images.every((image) => typeof image === "string"))
     return undefined;
-  }
-}
-
-// Scoped so a pull grant can never pass for a sandbox grant or snapshot link signed with the
-// same secret.
-function signature(payload: string, secret: string): string {
-  return createHmac("sha256", secret).update(`registry:${payload}`).digest("base64url");
+  if (typeof expiresAt !== "number" || expiresAt <= now) return undefined;
+  return { images, expiresAt };
 }

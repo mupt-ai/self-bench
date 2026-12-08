@@ -31,6 +31,9 @@ export function record(value: unknown): Record<string, unknown> {
     ? (value as Record<string, unknown>)
     : {};
 }
+/** Whether `value` is a whole, non-negative number, as a token count is. */
+export const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 /** The verifier's scores in Harbor's trial result: its finite numbers only. */
 export function verifierRewards(result: unknown): Record<string, number> {
   return Object.fromEntries(

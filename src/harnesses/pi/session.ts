@@ -1,5 +1,5 @@
-/** Last assistant text in a pi session, for surfacing an agent's explanation when it submits nothing. */
-export function finalAssistantMessage(bytes: Uint8Array): string | undefined {
+/** The assistant messages of a pi session, newest first; lines that are not messages are skipped. */
+function* assistantMessages(bytes: Uint8Array): Generator<Record<string, unknown>> {
   const lines = Buffer.from(bytes)
     .toString("utf8")
     .split("\n")
@@ -23,7 +23,13 @@ export function finalAssistantMessage(bytes: Uint8Array): string | undefined {
     ) {
       continue;
     }
-    const content = (message as { content?: unknown }).content;
+    yield message as Record<string, unknown>;
+  }
+}
+
+/** Last assistant text in a pi session, for surfacing an agent's explanation when it submits nothing. */
+export function finalAssistantMessage(bytes: Uint8Array): string | undefined {
+  for (const { content } of assistantMessages(bytes)) {
     const text =
       typeof content === "string"
         ? content
@@ -50,39 +56,12 @@ export function finalAssistantMessage(bytes: Uint8Array): string | undefined {
  * `stopReason: "error"` (pi still exits 0 in print mode, so the wrapper cannot tell).
  */
 export function sessionProviderError(bytes: Uint8Array): string | undefined {
-  const lines = Buffer.from(bytes)
-    .toString("utf8")
-    .split("\n")
-    .filter((line) => line.trim().length > 0);
-  for (const line of lines.reverse()) {
-    let entry: unknown;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (typeof entry !== "object" || entry === null) {
-      continue;
-    }
-    const message = (entry as { type?: unknown; message?: unknown }).message;
-    if (
-      (entry as { type?: unknown }).type !== "message" ||
-      typeof message !== "object" ||
-      message === null ||
-      (message as { role?: unknown }).role !== "assistant"
-    ) {
-      continue;
-    }
-    const { stopReason, errorMessage } = message as {
-      stopReason?: unknown;
-      errorMessage?: unknown;
-    };
-    if (stopReason !== "error") {
-      return undefined;
-    }
-    return typeof errorMessage === "string" && errorMessage.trim()
-      ? errorMessage.trim()
-      : "provider error";
+  const [last] = assistantMessages(bytes);
+  if (last?.stopReason !== "error") {
+    return undefined;
   }
-  return undefined;
+  const { errorMessage } = last;
+  return typeof errorMessage === "string" && errorMessage.trim()
+    ? errorMessage.trim()
+    : "provider error";
 }

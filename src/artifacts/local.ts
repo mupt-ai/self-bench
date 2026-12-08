@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import type { ArtifactRef } from "../contracts/index.js";
 import { sha256 } from "../lib/hash.js";
 import {
+  assertSafeKey,
   copyWithDigest,
   fileDigest,
   hasCode,
@@ -44,12 +45,8 @@ export class LocalArtifactStore implements ArtifactStore {
       await link(temporaryPath, path);
     } catch (error) {
       if (!hasCode(error, "EEXIST")) throw error;
-      await this.#assertRegularFile(path);
-      const existing = await fileDigest(path).catch(() => undefined);
-      if (!existing || existing.sha256 !== digest || existing.sizeBytes !== value.byteLength) {
+      if (!(await this.#holdsSame(path, { sha256: digest, sizeBytes: value.byteLength })))
         throw error;
-      }
-      await chmod(path, 0o600);
     } finally {
       await rm(temporaryPath, { force: true });
     }
@@ -73,18 +70,11 @@ export class LocalArtifactStore implements ArtifactStore {
         if (!hasCode(error, "EEXIST")) {
           throw error;
         }
-        await this.#assertRegularFile(path);
-        const existing = await fileDigest(path).catch(() => undefined);
-        if (
-          !existing ||
-          existing.sha256 !== digest.sha256 ||
-          existing.sizeBytes !== digest.sizeBytes
-        ) {
+        if (!(await this.#holdsSame(path, digest))) {
           throw new Error(
             `artifact already exists with different contents: ${pathToFileURL(path).href}`,
           );
         }
-        await chmod(path, 0o600);
       }
       return {
         uri: pathToFileURL(path).href,
@@ -97,12 +87,7 @@ export class LocalArtifactStore implements ArtifactStore {
   }
 
   async get(reference: ArtifactRef): Promise<Uint8Array> {
-    const url = new URL(reference.uri);
-    if (url.protocol !== "file:") {
-      throw new Error(`local artifact store cannot read ${reference.uri}`);
-    }
-    const path = resolve(decodeURIComponent(url.pathname));
-    this.#assertInsideRoot(path);
+    const path = this.#pathForReference(reference);
     await this.#assertRegularFile(path);
     const value = await readFile(path);
     verifyArtifact(reference, value);
@@ -124,21 +109,14 @@ export class LocalArtifactStore implements ArtifactStore {
       await this.#assertRegularFile(path);
       return await readFile(path);
     } catch (error) {
-      if (isNotFound(error)) {
-        return undefined;
-      }
+      if (isNotFound(error)) return undefined;
       throw error;
     }
   }
 
   async stat(key: string): Promise<Omit<ArtifactRef, "contentType"> | undefined> {
-    const path = this.#pathFor(key);
-    try {
-      await this.#assertRegularFile(path);
-    } catch (error) {
-      if (isNotFound(error)) return undefined;
-      throw error;
-    }
+    const path = await this.#existingFile(key);
+    if (path === undefined) return undefined;
     return { uri: pathToFileURL(path).href, ...(await fileDigest(path)) };
   }
 
@@ -146,15 +124,8 @@ export class LocalArtifactStore implements ArtifactStore {
     key: string,
     options: { readonly start?: number } = {},
   ): Promise<Readable | undefined> {
-    const path = this.#pathFor(key);
-    try {
-      await this.#assertRegularFile(path);
-    } catch (error) {
-      if (isNotFound(error)) {
-        return undefined;
-      }
-      throw error;
-    }
+    const path = await this.#existingFile(key);
+    if (path === undefined) return undefined;
     return createReadStream(path, options.start ? { start: options.start } : {});
   }
 
@@ -232,16 +203,33 @@ export class LocalArtifactStore implements ArtifactStore {
     return path;
   }
 
-  #pathFor(key: string): string {
-    if (
-      !key ||
-      key.startsWith("/") ||
-      key.includes("\\") ||
-      key.includes("\0") ||
-      key.split("/").some((part) => !part || part === "." || part === "..")
-    ) {
-      throw new Error(`unsafe artifact key: ${key}`);
+  /** The path of the regular file at `key`; undefined when there is none. */
+  async #existingFile(key: string): Promise<string | undefined> {
+    const path = this.#pathFor(key);
+    try {
+      await this.#assertRegularFile(path);
+    } catch (error) {
+      if (isNotFound(error)) return undefined;
+      throw error;
     }
+    return path;
+  }
+
+  /** Whether the file already at `path` holds exactly `digest`; if so it is made owner-only. */
+  async #holdsSame(
+    path: string,
+    digest: { readonly sha256: string; readonly sizeBytes: number },
+  ): Promise<boolean> {
+    await this.#assertRegularFile(path);
+    const existing = await fileDigest(path).catch(() => undefined);
+    if (!existing || existing.sha256 !== digest.sha256 || existing.sizeBytes !== digest.sizeBytes)
+      return false;
+    await chmod(path, 0o600);
+    return true;
+  }
+
+  #pathFor(key: string): string {
+    assertSafeKey(key);
     const path = resolve(this.#root, key);
     this.#assertInsideRoot(path);
     return path;

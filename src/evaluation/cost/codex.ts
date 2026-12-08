@@ -1,12 +1,11 @@
 import type { ModelPricing } from "../../contracts/models.js";
 import { codexCallUsage, type HarborCallUsage, harborCost } from "../../harnesses/harbor/cost.js";
-import { record } from "../trials/output.js";
+import { isCount, record } from "../trials/output.js";
 import type { EvaluationRun, TokenUsage } from "../types.js";
 import type { RequestUsage } from "./requests.js";
 import { requestsCost, sameUsage, sumUsage } from "./requests.js";
+import { readAgentSteps } from "./trajectory.js";
 
-const count = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const OPENAI_MIN_CACHE_TOKENS = 1024;
 
 /**
@@ -54,28 +53,17 @@ export function measureCodexCost(
   pricing: ModelPricing | undefined,
   matches: (value: unknown) => boolean,
 ): CodexCostMeasurement | undefined {
-  const text = [...files].find(([name]) => name.endsWith("/trajectory.json"))?.[1];
-  if (!text) return undefined;
-  let trajectory: Record<string, unknown>;
-  try {
-    trajectory = record(JSON.parse(text));
-  } catch {
-    return undefined;
-  }
-  const steps = Array.isArray(trajectory.steps)
-    ? trajectory.steps.map(record).filter((step) => step.source === "agent")
-    : [];
-  const modelVerified =
-    steps.length > 0 &&
-    steps.every((step) => matches(step.model_name ?? record(trajectory.agent).model_name));
+  const agent = readAgentSteps(files, matches);
+  if (!agent) return undefined;
+  const { trajectory, modelVerified } = agent;
   const tokens = record(record(result).agent_result);
   const cacheWrite =
     record(record(trajectory.final_metrics).extra).total_cache_write_input_tokens ?? 0;
   if (
-    !count(tokens.n_input_tokens) ||
-    !count(tokens.n_output_tokens) ||
-    !count(tokens.n_cache_tokens) ||
-    !count(cacheWrite) ||
+    !isCount(tokens.n_input_tokens) ||
+    !isCount(tokens.n_output_tokens) ||
+    !isCount(tokens.n_cache_tokens) ||
+    !isCount(cacheWrite) ||
     tokens.n_cache_tokens + cacheWrite > tokens.n_input_tokens
   )
     return { modelVerified };

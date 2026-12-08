@@ -2,14 +2,9 @@ import { createHash } from "node:crypto";
 import { CommandExitError, type CommandHandle, E2B, RateLimitError } from "e2b";
 import type { SelfBenchWorkerConfig } from "../../../contracts/config/index.js";
 import { raceAbort, shellQuote } from "../../../lib/util.js";
-import {
-  SandboxCapacityError,
-  type SandboxExecutor,
-  type SandboxRequest,
-  type SandboxRunOptions,
-  type StartedSandbox,
-} from "../../contracts.js";
-import { runSandbox, type SandboxSession, startSandbox } from "../../session.js";
+import { SandboxCapacityError, type SandboxRequest, type StartedSandbox } from "../../contracts.js";
+import type { SandboxSession } from "../../session.js";
+import { SessionSandboxExecutor } from "../../session-executor.js";
 
 type E2BExecutionConfig = Extract<SelfBenchWorkerConfig["execution"], { readonly kind: "e2b" }>;
 
@@ -24,31 +19,21 @@ const COMMAND_READ_MAX_BYTES = 1024 * 1024;
 const COMMAND_READ_TIMEOUT_MS = 15_000;
 
 /** E2B: a sandbox from the SelfBench template that E2B kills itself if we never get to. */
-export class E2BSandboxExecutor implements SandboxExecutor {
+export class E2BSandboxExecutor extends SessionSandboxExecutor {
   readonly #sandbox: E2B["Sandbox"];
 
   constructor(private readonly config: E2BExecutionConfig) {
+    super();
     this.#sandbox = new E2B(config.credentials).Sandbox;
   }
 
-  run(request: SandboxRequest, options?: SandboxRunOptions) {
-    return runSandbox(() => this.open(request), request, options);
-  }
-
-  start(
-    request: SandboxRequest,
-    secretsFor?: (sandbox: StartedSandbox) => Readonly<Record<string, string>>,
-  ) {
-    return startSandbox(() => this.open(request), request, secretsFor);
-  }
-
-  async stop(sandbox: StartedSandbox): Promise<void> {
+  override async stop(sandbox: StartedSandbox): Promise<void> {
     await this.#sandbox.kill(sandbox.sandboxId);
   }
 
-  close(): void {}
+  override close(): void {}
 
-  private async open(request: SandboxRequest): Promise<SandboxSession> {
+  protected override async open(request: SandboxRequest): Promise<SandboxSession> {
     const creating = this.#sandbox.create(this.config.image, {
       lifecycle: { onTimeout: "kill" },
       metadata: {

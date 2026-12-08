@@ -8,15 +8,10 @@ import {
 } from "@daytonaio/sdk";
 import type { SelfBenchWorkerConfig } from "../../../contracts/config/index.js";
 import { raceAbort, shellQuote, sleep } from "../../../lib/util.js";
-import {
-  SandboxCapacityError,
-  type SandboxExecutor,
-  type SandboxRequest,
-  type SandboxRunOptions,
-  type StartedSandbox,
-} from "../../contracts.js";
+import { SandboxCapacityError, type SandboxRequest, type StartedSandbox } from "../../contracts.js";
 import { parseSandboxDockerfile, readSandboxDockerfile } from "../../runtime-dockerfile.js";
-import { runSandbox, type SandboxSession, startSandbox } from "../../session.js";
+import type { SandboxSession } from "../../session.js";
+import { SessionSandboxExecutor } from "../../session-executor.js";
 
 type DaytonaConfig = Extract<SelfBenchWorkerConfig["execution"], { readonly kind: "daytona" }>;
 /** The part of Daytona's client the executor uses. */
@@ -34,12 +29,13 @@ const DISK_GIB = 10;
  * itself once the request's timeout passes. Auto-stop is off, since a detached command makes no
  * API calls to keep it alive.
  */
-export class DaytonaSandboxExecutor implements SandboxExecutor {
+export class DaytonaSandboxExecutor extends SessionSandboxExecutor {
   readonly #credentials: DaytonaConfig["credentials"];
   #client: DaytonaClient | undefined;
   #image: Image | undefined;
 
   constructor(config: DaytonaConfig, client?: DaytonaClient) {
+    super();
     this.#credentials = config.credentials;
     this.#client = client;
   }
@@ -50,28 +46,17 @@ export class DaytonaSandboxExecutor implements SandboxExecutor {
     return this.#client;
   }
 
-  run(request: SandboxRequest, options?: SandboxRunOptions) {
-    return runSandbox(() => this.open(request), request, options);
-  }
-
-  start(
-    request: SandboxRequest,
-    secretsFor?: (sandbox: StartedSandbox) => Readonly<Record<string, string>>,
-  ) {
-    return startSandbox(() => this.open(request), request, secretsFor);
-  }
-
-  async stop(sandbox: StartedSandbox): Promise<void> {
+  override async stop(sandbox: StartedSandbox): Promise<void> {
     const found = await this.#daytona.get(sandbox.sandboxId).catch(() => undefined);
     await found?.delete(DELETE_TIMEOUT_S);
   }
 
   /** Ends the client's event connection to Daytona. */
-  close(): void {
+  override close(): void {
     Promise.resolve(this.#client?.[Symbol.asyncDispose]?.()).catch(() => undefined);
   }
 
-  private async open(request: SandboxRequest): Promise<SandboxSession> {
+  protected override async open(request: SandboxRequest): Promise<SandboxSession> {
     this.#image ??= sandboxImage();
     const name = `selfbench-${`${request.runId}-${request.stage}`.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 40)}-${crypto.randomUUID().slice(0, 12)}`;
     const sandbox = await this.#daytona

@@ -95,6 +95,18 @@ export function clientWentAway(error: unknown, responseStarted = false): boolean
   return code === "ERR_STREAM_PREMATURE_CLOSE" || code === "ECONNRESET" || code === "EPIPE";
 }
 
+/**
+ * For a request handler that threw after it began its response: reports the error, unless the
+ * client just hung up, and cuts the response off, since it can no longer carry an error. False
+ * when nothing was sent yet, so the caller answers with the error instead.
+ */
+export function abortStartedResponse(response: ServerResponse, error: unknown): boolean {
+  if (!response.headersSent) return false;
+  if (!clientWentAway(error, true)) reportError(error);
+  response.destroy(error instanceof Error ? error : new Error(String(error)));
+  return true;
+}
+
 export function sendApiError(response: ServerResponse, error: unknown): void {
   const status = apiErrorStatus(error);
   if (status === 500) {

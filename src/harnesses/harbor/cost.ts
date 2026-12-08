@@ -1,8 +1,5 @@
-import { record } from "../../evaluation/trials/output.js";
+import { isCount, record } from "../../evaluation/trials/output.js";
 import type { TokenUsage } from "../../evaluation/types.js";
-
-const count = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 export interface HarborCallUsage {
   input: number;
@@ -39,11 +36,11 @@ export function harborCallUsage(
     const hour = record(extra.cache_creation).ephemeral_1h_input_tokens ?? 0;
     const cost = metrics.cost_usd;
     if (
-      !count(prompt) ||
-      !count(output) ||
-      !count(cached) ||
-      !count(written) ||
-      !count(hour) ||
+      !isCount(prompt) ||
+      !isCount(output) ||
+      !isCount(cached) ||
+      !isCount(written) ||
+      !isCount(hour) ||
       hour > written ||
       cached + written > prompt
     )
