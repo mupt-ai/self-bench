@@ -2,12 +2,12 @@ import React from "react";
 import { useNavigate } from "react-router";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
+import { credentialProvider } from "../credentials/credential-presentation";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, fieldStyles, Notice, Select } from "../ui";
+import { Button, fieldStyles, Notice, Select } from "../primitives/ui";
+import { submitRunBatch } from "../run/run-batch-submission";
 import { type EvaluationRun, evaluationRequest, evaluationRequestId, type Harness } from "./api";
-import { credentialProvider } from "./credential-presentation";
-import { submitRunBatch } from "./run-batch-submission";
 import { retryModelCredentials, retrySandboxes, retrySelection } from "./run-retry";
 
 /**

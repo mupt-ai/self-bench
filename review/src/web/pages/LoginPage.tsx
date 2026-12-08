@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
-import { GitHubMark } from "../GitHubMark";
-import { GitHubRepoLink } from "../GitHubStars";
-import { AppLockup } from "../Lockup";
+import { GitHubMark } from "../primitives/GitHubMark";
+import { GitHubRepoLink } from "../primitives/GitHubStars";
+import { AppLockup } from "../primitives/Lockup";
+import { buttonStyles, Notice } from "../primitives/ui";
 import { useDocumentTitle, useSession } from "../session";
-import { buttonStyles, Notice } from "../ui";
 
 const PUBLIC_SITE_URL = "https://selfbench.dev";
 

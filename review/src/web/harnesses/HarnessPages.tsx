@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { MAX_SKILL_LENGTH, MAX_SKILLS } from "../../../../src/contracts/conditions";
 import { cn } from "../primitives/cn";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, controlStyles, fieldStyles, Input, Select } from "../ui";
+import { Button, controlStyles, fieldStyles, Input, Select } from "../primitives/ui";
 import {
   type HarnessDraft,
   instructionsWhere,

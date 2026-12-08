@@ -2,7 +2,7 @@ import React from "react";
 import { isEvalName } from "../../../../src/contracts/evals";
 import { groupsUrl } from "../groups/api";
 import { publicPagePath, repoPagePath, useRepoParams } from "../paths";
-import { useOrg } from "../SiteLayout";
+import { useOrg } from "../shell/SiteLayout";
 import { benchmarkUrl, evaluationUrl } from "./api";
 
 /**

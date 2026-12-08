@@ -1,7 +1,7 @@
 import { Check, CircleX } from "lucide-react";
 import React from "react";
 import { clearReview, formatAgo, putReview, type TaskItem } from "../api";
-import { Button, Input } from "../ui";
+import { Button, Input } from "../primitives/ui";
 import { isTyping } from "./review-queue";
 
 /**

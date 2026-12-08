@@ -1,7 +1,7 @@
 import React from "react";
-import { type BatchRepoId, cancelBatch } from "../batch-api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { Button, Notice } from "../ui";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { Button, Notice } from "../primitives/ui";
+import { type BatchRepoId, cancelBatch } from "./batch-api";
 
 export function CancelBatch({
   repoId,

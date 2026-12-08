@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router";
-import { passShade } from "../ResultsMatrix";
+import { passShade } from "../primitives/ResultsMatrix";
 import type { EvaluationRun } from "./api";
 import { ConfigurationRows } from "./ResultsConfigurationRows";
 import { ResultsStatus } from "./ResultsMarks";

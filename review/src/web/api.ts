@@ -159,7 +159,7 @@ export interface TaskDetail {
 }
 
 export function fetchGenerationOptions(org: string, fullName: string) {
-  return requestJson<import("./GenerationFields").GenerationOptions>(
+  return requestJson<import("./generation/GenerationFields").GenerationOptions>(
     `${repoPath(org, fullName)}/generation-options`,
   );
 }

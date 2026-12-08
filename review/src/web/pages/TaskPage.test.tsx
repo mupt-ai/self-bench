@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import type { TaskItem } from "../api";
-import type { OrgContext } from "../SiteLayout";
+import type { OrgContext } from "../shell/SiteLayout";
 import { queueState } from "../task/review-queue";
 import { TaskPage } from "./TaskPage";
 

@@ -2,13 +2,13 @@ import React from "react";
 import { useParams } from "react-router";
 import type { TaskSource } from "../../sources/types";
 import type { CandidateArtifacts } from "../../types";
-import { pageGutter } from "../layout";
 import { publicPagePath } from "../paths";
+import { pageGutter } from "../primitives/layout";
 import { InfoTooltip } from "../primitives/tooltip";
-import { useOrg } from "../SiteLayout";
+import { Breadcrumbs } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import { TaskView } from "../task/TaskView";
-import { Breadcrumbs } from "../ui";
 import { benchmarkTaskFiles } from "./api";
 
 /**

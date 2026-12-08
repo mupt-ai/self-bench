@@ -2,7 +2,7 @@ import { useParams } from "react-router";
 import { BENCHMARKS } from "../../../../src/public/paths";
 import { publicPageUrl } from "../releases/api";
 import { Releases } from "../releases/ReleasesPage";
-import { useOrg } from "../SiteLayout";
+import { useOrg } from "../shell/SiteLayout";
 
 /**
  * A public benchmark's Releases tab: the repository's, over the benchmark's runs, with the same

@@ -1,9 +1,9 @@
 import React from "react";
-import { Avatar } from "../Dropdown";
-import { GitHubMark } from "../GitHubMark";
+import { Avatar } from "../primitives/Dropdown";
+import { GitHubMark } from "../primitives/GitHubMark";
 import { InfoTooltip } from "../primitives/tooltip";
+import { Button, Input, SectionHeader, Select } from "../primitives/ui";
 import type { SiteOrg } from "../session";
-import { Button, Input, SectionHeader, Select } from "../ui";
 import {
   connectGitHub,
   type GitHubConnection,

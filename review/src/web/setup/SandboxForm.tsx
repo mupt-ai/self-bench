@@ -1,7 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import React from "react";
 import type { CredentialDraft } from "../../../../src/db/credentials";
-import { Button, fieldStyles, Input } from "../ui";
+import { Button, fieldStyles, Input } from "../primitives/ui";
 
 /** Where each sandbox provider issues the token the form asks for, and the ids it needs beside it. */
 const providers = {

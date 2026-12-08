@@ -4,10 +4,10 @@ import { MAX_FEEDBACK_LENGTH } from "../../../../src/generation/tasks/feedback-l
 import { Block } from "../../components/Script";
 import { sheetBody, viewerLink } from "../../components/viewer-ui";
 import { formatAgo, sendTaskFeedback, type TaskItem } from "../api";
-import { GenerationFields } from "../GenerationFields";
+import { GenerationFields } from "../generation/GenerationFields";
+import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { cn } from "../primitives/cn";
-import { Button, controlStyles, fieldStyles, Notice } from "../ui";
-import { useGenerationSettings } from "../useGenerationSettings";
+import { Button, controlStyles, fieldStyles, Notice } from "../primitives/ui";
 import { useFeedbackRequest } from "./feedback-link";
 import { taskPath } from "./review-queue";
 import { SteeringForm } from "./SteeringForm";

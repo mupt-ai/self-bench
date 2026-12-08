@@ -1,14 +1,14 @@
 import React from "react";
 import { Link, useParams } from "react-router";
 import type { EvaluationOptions } from "../evaluation/api";
-import { ListSkeleton } from "../LoadingSkeleton";
 import { repoPagePath } from "../paths";
-import { useOrg } from "../SiteLayout";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { DataTable, Notice, PageContent, PageHeader, SearchInput } from "../primitives/ui";
+import { matchesQuery } from "../primitives/word-search";
 import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import { taskPath } from "../task/review-queue";
 import { DifficultyStamp } from "../task/state";
-import { DataTable, Notice, PageContent, PageHeader, SearchInput } from "../ui";
-import { matchesQuery } from "../word-search";
 import { fetchGroup, type GroupView, groupRequest, groupsUrl } from "./api";
 
 /** A group's dataset: its members, and every approved task of theirs, each opening its own page. */

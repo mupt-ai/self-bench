@@ -1,8 +1,8 @@
 import type { DiscoveryShardProgress } from "../../../../src/contracts/index";
-import { type BatchStatus, batchIsTerminal } from "../batch-api";
-import { GenerationCost } from "../GenerationCost";
-import { GhostDiscovery } from "../ghosts";
-import { EmptyState, SectionHeader } from "../ui";
+import { GenerationCost } from "../generation/GenerationCost";
+import { GhostDiscovery } from "../primitives/ghosts";
+import { EmptyState, SectionHeader } from "../primitives/ui";
+import { type BatchStatus, batchIsTerminal } from "./batch-api";
 import { DiscoveryFeed } from "./DiscoveryFeed";
 
 export function Discovery({ status }: { status: BatchStatus }) {

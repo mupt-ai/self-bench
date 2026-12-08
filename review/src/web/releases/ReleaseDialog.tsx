@@ -1,10 +1,10 @@
 import { CircleAlert, X } from "lucide-react";
 import React from "react";
 import { formatAgo, plural } from "../api";
-import { Dialog, DialogBody } from "../Dialog";
-import { ListSkeleton } from "../LoadingSkeleton";
+import { Dialog, DialogBody } from "../primitives/Dialog";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, Notice } from "../ui";
+import { Button, Notice } from "../primitives/ui";
 import { ReleaseRequestError, type ReleaseSummary, type ReleaseView, releaseRequest } from "./api";
 import {
   PUBLISH_DEFAULTS,

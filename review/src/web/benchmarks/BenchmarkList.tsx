@@ -1,7 +1,7 @@
 import { Package } from "lucide-react";
 import { formatAgo } from "../api";
 import { publicPagePath } from "../paths";
-import { ScopeCard } from "../ScopeCard";
+import { ScopeCard } from "../shell/ScopeCard";
 import { AddBenchmarkCard } from "./AddBenchmarkCard";
 import type { Benchmark, RegistryDataset } from "./api";
 

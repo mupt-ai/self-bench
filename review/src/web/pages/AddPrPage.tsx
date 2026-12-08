@@ -1,8 +1,8 @@
 import { useNavigate } from "react-router";
-import { AddPrSheet } from "../AddPrSheet";
+import { AddPrSheet } from "../generation/AddPrSheet";
 import { repoPagePath, useRepoParams } from "../paths";
-import { useOrg } from "../SiteLayout";
 import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import { RepoPage } from "./RepoPage";
 
 export function AddPrPage() {

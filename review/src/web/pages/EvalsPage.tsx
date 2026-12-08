@@ -10,15 +10,15 @@ import {
   formatAgo,
   type RepoTaskCounts,
 } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
 import { createEval } from "../evals-api";
-import { CardGridSkeleton } from "../LoadingSkeleton";
 import { repoPagePath } from "../paths";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
 import { InfoTooltip } from "../primitives/tooltip";
-import { AddScopeButton, ScopeCard } from "../ScopeCard";
-import { useOrg } from "../SiteLayout";
+import { Button, fieldStyles, Input, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, fieldStyles, Input, Notice, PageFrame, PageHeader } from "../ui";
+import { AddScopeButton, ScopeCard } from "../shell/ScopeCard";
+import { useOrg } from "../shell/SiteLayout";
 
 /**
  * Evals: the workspace's own collections of workspace scenarios, with no repository behind them.

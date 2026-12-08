@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../primitives/dropdown-menu";
-import { Button } from "../ui";
+import { Button } from "../primitives/ui";
 
 export function TaskRowActions({
   task,

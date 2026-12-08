@@ -1,7 +1,7 @@
 import { ChevronDown, ListChecks } from "lucide-react";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { Button } from "../primitives/ui";
 import { SettingsPicker } from "../releases/SettingsPicker";
-import { Button } from "../ui";
 import type { ChartOption } from "./results-chart";
 
 /**

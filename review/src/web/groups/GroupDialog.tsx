@@ -3,10 +3,10 @@ import React from "react";
 import { GROUP_SLUG, GROUP_SLUG_MAX } from "../../../../src/public/paths";
 import { slugOf } from "../../../../src/public/release-groups";
 import { plural } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { Button, controlStyles, fieldStyles, Input, Notice, SearchInput } from "../primitives/ui";
+import { matchesQuery } from "../primitives/word-search";
 import { Tick } from "../releases/SettingsPicker";
-import { Button, controlStyles, fieldStyles, Input, Notice, SearchInput } from "../ui";
-import { matchesQuery } from "../word-search";
 import { type GroupInput, type GroupList, type GroupView, groupRequest, groupsUrl } from "./api";
 import { GroupLogoField } from "./GroupLogoField";
 

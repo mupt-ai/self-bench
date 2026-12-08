@@ -2,8 +2,9 @@ import { SkipForward } from "lucide-react";
 import React from "react";
 import { useNavigate } from "react-router";
 import { plural } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { Button, fieldStyles, Notice, Select } from "../ui";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { Button, fieldStyles, Notice, Select } from "../primitives/ui";
+import { submitRunBatch } from "../run/run-batch-submission";
 import {
   type EvaluationOptions,
   type EvaluationRun,
@@ -12,7 +13,6 @@ import {
 } from "./api";
 import { useRepoRuns } from "./RepoRuns";
 import { BATCH_INDENT, Elbow } from "./ResultsTree";
-import { submitRunBatch } from "./run-batch-submission";
 import { missingWork } from "./run-missing";
 import { retrySandboxes } from "./run-retry";
 

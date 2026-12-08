@@ -1,4 +1,4 @@
-import { type BatchStatus, batchIsTerminal } from "../batch-api";
+import { type BatchStatus, batchIsTerminal } from "./batch-api";
 
 export type BatchTask = NonNullable<BatchStatus["tasks"]>[number];
 export const activityLabels = {

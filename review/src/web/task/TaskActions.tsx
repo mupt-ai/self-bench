@@ -2,7 +2,7 @@ import { MessageSquareText } from "lucide-react";
 import React from "react";
 import { Link, useNavigate } from "react-router";
 import type { TaskItem } from "../api";
-import { buttonStyles } from "../ui";
+import { buttonStyles } from "../primitives/ui";
 import { feedbackLink } from "./feedback-link";
 import { ReviewBar } from "./ReviewBar";
 import { isTyping } from "./review-queue";

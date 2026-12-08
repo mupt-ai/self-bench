@@ -2,12 +2,10 @@ import { ArrowUpRight } from "lucide-react";
 import React from "react";
 import { useSearchParams } from "react-router";
 import { formatAgo, plural } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { GhostRelease } from "../ghosts";
-import { ListSkeleton } from "../LoadingSkeleton";
 import { useRepoParams } from "../paths";
-import { useOrg } from "../SiteLayout";
-import { useDocumentTitle } from "../session";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { GhostRelease } from "../primitives/ghosts";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import {
   Button,
   buttonStyles,
@@ -16,7 +14,9 @@ import {
   Notice,
   PageContent,
   PageHeader,
-} from "../ui";
+} from "../primitives/ui";
+import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import {
   publicPageUrl,
   type ReleaseList,

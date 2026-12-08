@@ -1,7 +1,7 @@
 import React from "react";
 import type { TaskItem } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { Button } from "../ui";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { Button } from "../primitives/ui";
 
 export function DeleteTasksDialog({
   tasks,

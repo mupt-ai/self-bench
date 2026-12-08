@@ -3,9 +3,9 @@ import { AGENT_MINUTES } from "../../../../src/contracts/agent-limit";
 import { requestJson } from "../api";
 import { useRepoParams } from "../paths";
 import { InfoTooltip } from "../primitives/tooltip";
-import { useOrg } from "../SiteLayout";
+import { Button, Input, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, Input, Notice, PageContent, PageHeader } from "../ui";
+import { useOrg } from "../shell/SiteLayout";
 
 type Result = { tone: "success" | "error"; text: string; retry?: boolean };
 

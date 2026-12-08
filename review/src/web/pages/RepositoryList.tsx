@@ -2,7 +2,7 @@ import { type ConnectedRepo, formatAgo } from "../api";
 import type { GroupView } from "../groups/api";
 import { GroupCard } from "../groups/GroupCard";
 import { repoPagePath } from "../paths";
-import { AddScopeButton, ScopeCard } from "../ScopeCard";
+import { AddScopeButton, ScopeCard } from "../shell/ScopeCard";
 
 export interface RepoStats {
   tasks: number;

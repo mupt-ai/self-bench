@@ -3,9 +3,9 @@ import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
 import { defaultThinking, type Harness } from "../../../../src/evaluation/models";
 import { subagentCredentials, subagentThinkingLevels } from "../../../../src/evaluation/subagents";
-import { ModelPicker } from "../ModelPicker";
+import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, fieldStyles, Select } from "../ui";
+import { Button, fieldStyles, Select } from "../primitives/ui";
 import { type HarnessDraft, subagentOn } from "./harness-draft";
 
 /** The credentials that can serve a subagent model to `agent`, on the served catalog. */

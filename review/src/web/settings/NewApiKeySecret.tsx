@@ -1,6 +1,6 @@
 import { Check, Copy, KeyRound } from "lucide-react";
 import React from "react";
-import { Button } from "../ui";
+import { Button } from "../primitives/ui";
 import type { CreatedApiKey } from "./api-keys";
 
 export function NewApiKeySecret({

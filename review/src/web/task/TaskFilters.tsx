@@ -1,6 +1,6 @@
 import { type ReactNode, useId } from "react";
 import type { TaskState } from "../api";
-import { SearchInput, Select } from "../ui";
+import { SearchInput, Select } from "../primitives/ui";
 import { STATE_LABEL } from "./state";
 
 export type Filter = "all" | TaskState;

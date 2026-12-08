@@ -9,18 +9,14 @@ import { BenchmarkLayout } from "./benchmarks/BenchmarkLayout";
 import { BenchmarkReleasesPage } from "./benchmarks/BenchmarkReleasesPage";
 import { BenchmarksPage } from "./benchmarks/BenchmarksPage";
 import { BenchmarkTaskPage } from "./benchmarks/BenchmarkTaskPage";
-import { ErrorBoundary } from "./ErrorBoundary";
+import { CredentialsPage } from "./credentials/CredentialsPage";
 import { EnvironmentsPage } from "./environments/EnvironmentsPage";
-import { CredentialsPage } from "./evaluation/CredentialsPage";
-import { DemoRunPage } from "./evaluation/DemoRunPage";
 import { EvaluationPage } from "./evaluation/EvaluationPage";
-import { RunPage } from "./evaluation/RunPage";
 import { GroupDatasetPage } from "./groups/GroupDatasetPage";
 import { GroupLayout } from "./groups/GroupLayout";
 import { GroupReleasesPage } from "./groups/GroupReleasesPage";
 import { GroupSettingsPage } from "./groups/GroupSettingsPage";
 import { HarnessesPage } from "./harnesses/HarnessesPage";
-import { SiteSkeleton } from "./LoadingSkeleton";
 import { AddPrPage } from "./pages/AddPrPage";
 import { AddScenarioPage } from "./pages/AddScenarioPage";
 import { EvalsPage } from "./pages/EvalsPage";
@@ -29,9 +25,11 @@ import { RepoPage } from "./pages/RepoPage";
 import { RepoSettingsPage } from "./pages/RepoSettingsPage";
 import { ReposPage } from "./pages/ReposPage";
 import { TaskPage } from "./pages/TaskPage";
-import { RepoLayout } from "./RepoLayout";
+import { ErrorBoundary } from "./primitives/ErrorBoundary";
+import { SiteSkeleton } from "./primitives/LoadingSkeleton";
 import { ReleasesPage } from "./releases/ReleasesPage";
-import { SiteLayout } from "./SiteLayout";
+import { DemoRunPage } from "./run/DemoRunPage";
+import { RunPage } from "./run/RunPage";
 import {
   fetchSession,
   requestSignOut,
@@ -42,6 +40,8 @@ import {
 import { ApiKeysPage } from "./settings/ApiKeysPage";
 import { BillingPage } from "./settings/BillingPage";
 import { MembersPage } from "./settings/MembersPage";
+import { RepoLayout } from "./shell/RepoLayout";
+import { SiteLayout } from "./shell/SiteLayout";
 
 /**
  * selfbench.dev. One session probe on boot decides between the login page and the shell;

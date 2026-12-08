@@ -7,7 +7,7 @@ import type { HarnessOptionValue } from "../../../../src/contracts/harness-optio
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { evaluationCatalog } from "../../../../src/evaluation/catalog";
 import { subagentCredentials } from "../../../../src/evaluation/subagents";
-import { runCredentials } from "../evaluation/run-readiness";
+import { runCredentials } from "../run/run-readiness";
 import { HarnessOptionFields } from "./HarnessOptionFields";
 import { type HarnessDraft, subagentOn } from "./harness-draft";
 import { SubagentFields, staleSubagentCredential } from "./SubagentFields";

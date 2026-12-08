@@ -1,6 +1,6 @@
 import React from "react";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { Button } from "../ui";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { Button } from "../primitives/ui";
 import type { ApiKey } from "./api-keys";
 
 export function RevokeApiKeyDialog({

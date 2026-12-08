@@ -1,7 +1,7 @@
 import { parsePatchFiles } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import React from "react";
-import { useTheme } from "../web/use-theme";
+import { useTheme } from "../web/primitives/use-theme";
 import { prose } from "./viewer-ui";
 
 export function DiffView({ patch }: { patch: string }) {

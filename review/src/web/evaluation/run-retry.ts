@@ -3,8 +3,8 @@ import type { HarnessOptions } from "../../../../src/contracts/harness-options";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { type CatalogModel, hostedSandboxes } from "../../../../src/evaluation/catalog";
 import { credentialRoute, linkedOnly } from "../../../../src/evaluation/trials/link-routes";
+import { isSandbox } from "../credentials/credential-presentation";
 import type { EvaluationRun, Harness } from "./api";
-import { isSandbox } from "./credential-presentation";
 import { outcomeOf } from "./results-model";
 
 /** A batch request that runs a finished run's errored or cancelled tasks again, as it ran them. */

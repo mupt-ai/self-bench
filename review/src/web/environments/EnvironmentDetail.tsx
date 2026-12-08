@@ -1,9 +1,9 @@
 import React from "react";
 import { Link } from "react-router";
+import { useGenerationSettings } from "../generation/useGenerationSettings";
+import { Button, Notice } from "../primitives/ui";
 import { taskPath } from "../task/review-queue";
 import { StateStamp } from "../task/state";
-import { Button, Notice } from "../ui";
-import { useGenerationSettings } from "../useGenerationSettings";
 import {
   buildEnvironment,
   deleteEnvironment,

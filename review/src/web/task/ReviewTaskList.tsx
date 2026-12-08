@@ -1,7 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { deleteTask, type TaskItem } from "../api";
-import { Button } from "../ui";
+import { Button } from "../primitives/ui";
 import { DeleteTasksDialog } from "./DeleteTasksDialog";
 import { TaskList } from "./TaskList";
 import { deleteSelectedTasks, taskKey } from "./task-deletion";

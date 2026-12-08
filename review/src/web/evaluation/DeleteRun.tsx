@@ -1,6 +1,6 @@
 import React from "react";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { Button, Notice } from "../ui";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { Button, Notice } from "../primitives/ui";
 import { type EvaluationRun, evaluationRequest } from "./api";
 
 /**

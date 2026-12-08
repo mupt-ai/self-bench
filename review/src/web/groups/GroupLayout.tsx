@@ -1,5 +1,5 @@
 import { GroupScope } from "../evaluation/useEvaluationScope";
-import { ScopeLayout } from "../ScopeLayout";
+import { ScopeLayout } from "../shell/ScopeLayout";
 
 /**
  * One repository group: a repository's Dataset, Run, and Results pages over every member's

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { GhostUsage } from "../ghosts";
+import { GhostUsage } from "../primitives/ghosts";
 import { InfoTooltip } from "../primitives/tooltip";
-import { EmptyState } from "../ui";
+import { EmptyState } from "../primitives/ui";
 import { type BillingUsageSummary, formatBillingDollars } from "./billing";
 
 function duration(seconds: number): string {

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { catalog } from "../../../../src/evaluation/catalog";
 import { resultsBySetting } from "../../../../src/public/release-results";
-import { hasModelSelection } from "./model-selection";
+import { hasModelSelection } from "../run/model-selection";
 import { credentials, NOW, passed, run } from "./results-fixture";
 import { configurationsOf } from "./results-model";
 import { retrySelection } from "./run-retry";
