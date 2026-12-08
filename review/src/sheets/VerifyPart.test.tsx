@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { VerifyRound } from "../lib/verify-rounds";
 import type { TaskSource } from "../sources/types";
+import { installGlobals } from "../test-globals";
 import { VerifyPart } from "./VerifyPart";
 
 async function render(round: VerifyRound, files: Record<string, string>, active: boolean) {
@@ -14,11 +15,7 @@ async function render(round: VerifyRound, files: Record<string, string>, active:
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const source = {
     kind: "run",
     label: "run",
@@ -35,10 +32,7 @@ async function render(round: VerifyRound, files: Record<string, string>, active:
   const html = container.innerHTML;
   await act(async () => root.unmount());
   // Later test files check for a real DOM; leave the globals as they were.
-  for (const [key, descriptor] of previous) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  uninstall();
   await browser.happyDOM.close();
   return html;
 }

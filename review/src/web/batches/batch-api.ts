@@ -2,6 +2,7 @@ import { MAX_CANDIDATES_PER_RUN } from "../../../../src/contracts/config/executi
 import type { BatchStatus } from "../../../../src/generation/batches/progress";
 import type { GenerationSettings } from "../../../../src/generation/settings/settings";
 import { checkSessionExpired } from "../../session-expired";
+import { repoPath } from "../api";
 
 export type { BatchStatus };
 export interface BatchRepoId {
@@ -30,8 +31,7 @@ export class BatchRequestError extends Error {
     this.name = "BatchRequestError";
   }
 }
-const root = ({ org, fullName }: BatchRepoId) =>
-  `/api/orgs/${encodeURIComponent(org)}/repos/${fullName.split("/").map(encodeURIComponent).join("/")}/batches`;
+const root = ({ org, fullName }: BatchRepoId) => `${repoPath(org, fullName)}/batches`;
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, headers: { "content-type": "application/json" } });
   checkSessionExpired(response);

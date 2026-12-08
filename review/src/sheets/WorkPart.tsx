@@ -1,4 +1,5 @@
 import type React from "react";
+import { formatClockTime } from "../lib/format";
 
 /** One collapsible row of the agent work sheet: an agent run or a verification. */
 export function WorkPart({
@@ -25,18 +26,11 @@ export function WorkPart({
       <div className="border-t border-border">
         {capturedAt && (
           <p className="m-0 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground sm:px-4">
-            Updated {formatCapturedAt(capturedAt)}
+            Updated {formatClockTime(capturedAt)}
           </p>
         )}
         {children}
       </div>
     </details>
   );
-}
-
-function formatCapturedAt(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }

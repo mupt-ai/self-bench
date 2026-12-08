@@ -21,11 +21,21 @@ export interface SettingMarks {
   onRowHover: (id: string | null) => void;
 }
 
-/** Marks that start clear, for a page showing one set of settings. */
-export function useSettingMarks(): SettingMarks {
+/**
+ * Marks that start clear, for a page showing one set of settings. A page that is reused for
+ * other settings passes `releaseId`, and nothing stays marked from the last one.
+ */
+export function useSettingMarks(releaseId?: string): SettingMarks {
   const [activeId, onActiveChange] = useState<string | null>(null);
   const [highlighted, onHighlightChange] = useState<ReadonlySet<string> | null>(null);
   const [rowId, onRowHover] = useState<string | null>(null);
+  const [markedRelease, setMarkedRelease] = useState(releaseId);
+  if (markedRelease !== releaseId) {
+    setMarkedRelease(releaseId);
+    onActiveChange(null);
+    onHighlightChange(null);
+    onRowHover(null);
+  }
   return {
     activeId,
     rowId,

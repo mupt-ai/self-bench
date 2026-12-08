@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { catalog } from "../../../../src/evaluation/catalog";
+import { installGlobals } from "../../test-globals";
 import { useGenerationSettings } from "./useGenerationSettings";
 
 test("generation defaults select compatible credentials and remember choices within each repository", async () => {
@@ -13,11 +14,7 @@ test("generation defaults select compatible credentials and remember choices wit
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const root = createRoot(document.createElement("div"));
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   let empty = false;
@@ -183,10 +180,7 @@ test("generation defaults select compatible credentials and remember choices wit
   } finally {
     await act(async () => root.unmount());
     fetch.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 });

@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { catalog } from "../../../../src/evaluation/catalog";
+import { installGlobals } from "../../test-globals";
 import { GenerateBatch } from "./GenerateBatch";
 
 // Generation on a stored credential, which may be a Dari connection: its models are offered, and a
@@ -20,11 +21,7 @@ async function mountGenerateBatch(credentials: unknown[]) {
     CustomEvent: browser.CustomEvent,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -60,10 +57,7 @@ async function mountGenerateBatch(credentials: unknown[]) {
     async cleanup() {
       await act(async () => root.unmount());
       fetch.mockRestore();
-      for (const [key, descriptor] of previous) {
-        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-        else Reflect.deleteProperty(globalThis, key);
-      }
+      uninstall();
       await browser.happyDOM.close();
     },
   };

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { FileTree } from "../../components/FileTree";
 import { firstFile } from "../../lib/task-model";
@@ -6,7 +6,7 @@ import { FilePane } from "../components/TaskFileView";
 import { Difficulty } from "../components/TaskList";
 import type { PublicResults, PublicTask, PublicTaskFiles } from "../contract";
 import { useSource } from "../source-context";
-import { ViewerDialog } from "./ViewerDialog";
+import { ViewerCloseButton, ViewerDialog, ViewerRetryButton } from "./ViewerDialog";
 import "./task-viewer.css";
 
 /**
@@ -121,16 +121,7 @@ export default function TaskViewer({
             <Download className="size-4" aria-hidden="true" />
             Download
           </a>
-          <button
-            type="button"
-            aria-label="Close"
-            title="Close"
-            ref={close}
-            onClick={onClose}
-            className="hit relative ml-1 inline-flex size-8 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
+          <ViewerCloseButton ref={close} onClose={onClose} />
         </div>
       </header>
       {current?.failed ? (
@@ -139,13 +130,7 @@ export default function TaskViewer({
             {tasks && !task ? "This release has no task by that name." : "The task didn't load."}
           </span>
           {(!tasks || task) && (
-            <button
-              type="button"
-              onClick={() => setAttempt((count) => count + 1)}
-              className="hit relative font-medium underline underline-offset-4"
-            >
-              Try Again
-            </button>
+            <ViewerRetryButton onRetry={() => setAttempt((count) => count + 1)} />
           )}
         </p>
       ) : (

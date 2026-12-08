@@ -1,4 +1,5 @@
 import type { AgentFeedEvent } from "../../../src/harnesses/pi/agent-feed";
+import { formatClockTime } from "../lib/format";
 
 const eventText = "max-w-[96ch] whitespace-pre-wrap wrap-anywhere text-foreground";
 const codeText = `${eventText} font-mono text-xs leading-5`;
@@ -6,7 +7,7 @@ const summaryClass =
   "grid min-h-10 cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 px-3 py-2 text-left leading-4 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden sm:px-4";
 
 export function AgentTraceEvent({ event }: { event: AgentFeedEvent }) {
-  const time = event.timestamp ? formatEventTime(event.timestamp) : "";
+  const time = event.timestamp ? formatClockTime(event.timestamp) : "";
 
   if (event.kind === "message") {
     return (
@@ -143,13 +144,6 @@ export function eventPreview(text: string, empty = "(empty)"): string {
     }
   }
   return truncatePreview(value.split("\n")[0]?.trim() || empty);
-}
-
-function formatEventTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
 
 function structuredPreview(value: unknown): string {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { installGlobals } from "../../test-globals";
 import { SetupStatusContext, useOrgCredentials, useSetupStatusSource } from "./SetupStatus";
 
 let browser: Window;
@@ -19,21 +20,14 @@ beforeEach(() => {
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   canManage = true;
   credentials = [];
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (_input: unknown) =>
     Response.json({ credentials, canManage })) as typeof globalThis.fetch);
   restore = () => {
     fetch.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
   };
   container = document.createElement("div");
   document.body.append(container);

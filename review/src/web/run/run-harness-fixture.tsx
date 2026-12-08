@@ -1,5 +1,6 @@
 import { Window } from "happy-dom";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import { installGlobals } from "../../test-globals";
 import type { EnvironmentItem } from "../environments/environment-api";
 import type { SavedHarness } from "../harnesses/harness-api";
 import type { RunDraft } from "./RunExecution";
@@ -55,21 +56,14 @@ export async function inBrowser(
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-  );
-  for (const [name, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   document.body.append(container);
   try {
     await verify(browser, container);
   } finally {
     container.remove();
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 }

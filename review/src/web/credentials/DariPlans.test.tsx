@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { DariLinkStatus } from "../../../../src/gateway/dari-link/connection";
+import { installGlobals } from "../../test-globals";
 import { DariPlans } from "./DariPlans";
 
 let browser: Window;
@@ -20,17 +21,8 @@ beforeEach(() => {
     IS_REACT_ACT_ENVIRONMENT: true,
     fetch: globalThis.fetch,
   };
-  const previous = Object.keys(globals).map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-  );
-  for (const [name, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-  restoreGlobals = () => {
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
-  };
+  const uninstall = installGlobals(globals);
+  restoreGlobals = uninstall;
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

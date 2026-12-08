@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DiscoveryShardProgress } from "../../../../src/contracts/index";
 import { type AgentFeedEvent, agentFeedEvents } from "../../../../src/harnesses/pi/agent-feed";
 import { AgentTraceEvent } from "../../components/AgentTraceEvent";
+import { formatClockTime } from "../../lib/format";
 import { createApiClient } from "../../sources/types";
 
 const api = createApiClient("");
@@ -59,7 +60,7 @@ export function DiscoveryFeed({
     <div className="border-t border-border">
       {capturedAt && (
         <p className="m-0 px-4 py-1.5 text-[11px] text-muted-foreground">
-          Updated {formatCapturedAt(capturedAt)}
+          Updated {formatClockTime(capturedAt)}
         </p>
       )}
       {shard.error && (
@@ -85,11 +86,4 @@ export function DiscoveryFeed({
       </div>
     </div>
   );
-}
-
-function formatCapturedAt(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }

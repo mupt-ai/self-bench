@@ -4,7 +4,7 @@ import { MAX_FEEDBACK_LENGTH } from "../../../../src/generation/tasks/feedback-l
 import { Block } from "../../components/Script";
 import { sheetBody, viewerLink } from "../../components/viewer-ui";
 import { formatAgo, sendTaskFeedback, type TaskItem } from "../api";
-import { GenerationFields } from "../generation/GenerationFields";
+import { GenerationPanel } from "../generation/GenerationPanel";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { cn } from "../primitives/cn";
 import { Button, controlStyles, fieldStyles, Notice } from "../primitives/ui";
@@ -31,14 +31,8 @@ export function FeedbackSheet({
   onSent: (revision: TaskItem) => void;
 }) {
   const finished = task.state !== "in_progress";
-  const {
-    settings,
-    setSettings,
-    options,
-    error: optionsError,
-    valid,
-    reload,
-  } = useGenerationSettings(org, fullName, finished);
+  const generation = useGenerationSettings(org, fullName, finished);
+  const { settings, valid } = generation;
   const request = useFeedbackRequest();
   const [feedback, setFeedback] = React.useState(request.text);
   const box = React.useRef<HTMLTextAreaElement>(null);
@@ -101,22 +95,7 @@ export function FeedbackSheet({
                 onChange={(event) => setFeedback(event.target.value)}
               />
             </label>
-            {optionsError ? (
-              <Notice>
-                {optionsError} <Button onClick={reload}>Try Again</Button>
-              </Notice>
-            ) : !options ? (
-              <p role="status" className="text-sm text-muted-foreground">
-                Loading generation settings…
-              </p>
-            ) : (
-              <GenerationFields
-                value={settings}
-                onChange={setSettings}
-                options={options}
-                disabled={busy}
-              />
-            )}
+            <GenerationPanel generation={generation} disabled={busy} />
             {error && <Notice>{error}</Notice>}
             {sent && !error && (
               <Notice tone="success">

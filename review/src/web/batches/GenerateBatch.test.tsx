@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { MAX_CANDIDATES_PER_RUN } from "../../../../src/contracts/config/execution-limits";
 import { catalog } from "../../../../src/evaluation/catalog";
+import { installGlobals } from "../../test-globals";
 import { GenerateBatch } from "./GenerateBatch";
 
 test("batch creation is one dialog that closes and opens the submitted batch once", async () => {
@@ -19,11 +20,7 @@ test("batch creation is one dialog that closes and opens the submitted batch onc
     CustomEvent: browser.CustomEvent,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -208,10 +205,7 @@ test("batch creation is one dialog that closes and opens the submitted batch onc
   } finally {
     await act(async () => root.unmount());
     fetch.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 });

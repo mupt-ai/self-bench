@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { installGlobals } from "../../test-globals";
 import { CredentialActions } from "./CredentialActions";
 
 let browser: Window;
@@ -16,17 +17,8 @@ beforeEach(async () => {
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-  );
-  for (const [name, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-  restoreGlobals = () => {
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
-  };
+  const uninstall = installGlobals(globals);
+  restoreGlobals = uninstall;
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

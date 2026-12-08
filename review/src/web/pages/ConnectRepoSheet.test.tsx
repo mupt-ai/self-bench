@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { installGlobals } from "../../test-globals";
 import * as api from "../api";
 import { ConnectRepoSheet } from "./ConnectRepoSheet";
 
@@ -13,11 +14,7 @@ test("connect sheet lists fetched repositories with a Connect action", async () 
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const list = spyOn(api, "fetchGitHubRepos").mockResolvedValue([
     {
       githubId: 1,
@@ -55,9 +52,6 @@ test("connect sheet lists fetched repositories with a Connect action", async () 
       root.unmount();
     });
     list.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
   }
 });

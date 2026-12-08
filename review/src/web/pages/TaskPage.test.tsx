@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { installGlobals } from "../../test-globals";
 import type { TaskItem } from "../api";
 import type { OrgContext } from "../shell/SiteLayout";
 import { queueState } from "../task/review-queue";
@@ -27,11 +28,7 @@ test("a transient refresh failure preserves the task and cancellation state", as
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   const root = createRoot(container);
   let taskReads = 0;
@@ -91,10 +88,7 @@ test("a transient refresh failure preserves the task and cancellation state", as
   } finally {
     await act(async () => root.unmount());
     fetch.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
   }
 });
 
@@ -106,11 +100,7 @@ test("approving moves to the next task in the list the page was opened from", as
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   const root = createRoot(container);
   const reviewable = (taskId: string): TaskItem => ({
@@ -173,9 +163,6 @@ test("approving moves to the next task in the list the page was opened from", as
   } finally {
     await act(async () => root.unmount());
     fetch.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
   }
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { installGlobals } from "../../test-globals";
 import { ApiKeysPage } from "./ApiKeysPage";
 
 const root_ = "/api/api-keys";
@@ -31,17 +32,8 @@ beforeEach(async () => {
     navigator: browser.navigator,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-  );
-  for (const [name, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-  restoreGlobals = () => {
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
-  };
+  const uninstall = installGlobals(globals);
+  restoreGlobals = uninstall;
   requests = [];
   keys = [];
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {

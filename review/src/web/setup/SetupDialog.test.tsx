@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import { installGlobals } from "../../test-globals";
 import { SetupDialog } from "./SetupDialog";
 
 const claude: CredentialInfo = {
@@ -51,11 +52,7 @@ beforeEach(() => {
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   posts = [];
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
     posts.push({ url: String(input), body: JSON.parse(String(init?.body ?? "null")) });
@@ -63,10 +60,7 @@ beforeEach(() => {
   }) as typeof globalThis.fetch);
   restore = () => {
     fetch.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
   };
   refresh.mockClear();
   onClose.mockClear();

@@ -7,6 +7,7 @@ import type { HarnessOptionValue } from "../../../../src/contracts/harness-optio
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { evaluationCatalog } from "../../../../src/evaluation/catalog";
 import { subagentCredentials } from "../../../../src/evaluation/subagents";
+import { installGlobals } from "../../test-globals";
 import { runCredentials } from "../run/run-readiness";
 import { HarnessOptionFields } from "./HarnessOptionFields";
 import { type HarnessDraft, subagentOn } from "./harness-draft";
@@ -28,11 +29,7 @@ async function onPage(
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -53,10 +50,7 @@ async function onPage(
   } finally {
     await act(async () => root.unmount());
     container.remove();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 }

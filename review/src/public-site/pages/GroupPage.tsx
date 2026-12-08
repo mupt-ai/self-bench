@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 import { mostAccurate } from "../../../../src/public/release-groups";
 import { Avatar } from "../components/Avatar";
 import { GroupLogo } from "../components/GroupLogo";
+import { NoPage } from "../components/NoPage";
 import { ReleaseSections, ReleaseViewers } from "../components/ReleaseSections";
 import { ResultHead } from "../components/ResultHead";
 import { SettingsPanels, useSettingMarks } from "../components/SettingsPanels";
@@ -12,7 +13,6 @@ import { pageBody, revealGroup, shownLine } from "../effects/marks";
 import { bodyHeld, watchBodyHold } from "../effects/transition-run";
 import { percent, settingLabel } from "../format";
 import { AdaptiveTable, type Column } from "../mobile/AdaptiveTable";
-import { APP_URL } from "../PublicLayout";
 import { groupKey, groupPages } from "../page-preload";
 import { groupTitle } from "../seo";
 import { useSource } from "../source-context";
@@ -201,18 +201,9 @@ function Members({ group, shownId }: { group: PublicGroup; shownId: string | nul
 
 function NoGroup() {
   return (
-    <section
-      {...pageBody}
-      className="mx-auto flex max-w-xl flex-col items-center gap-3 py-16 text-center"
-    >
-      <h1 className="text-2xl font-semibold">Group Not Found</h1>
-      <p className="text-muted-foreground">Nothing is released for this group.</p>
-      <a
-        href={APP_URL}
-        className="hit relative border border-foreground px-3 py-1.5 text-sm hover:bg-foreground hover:text-background"
-      >
-        Run SelfBench on It
-      </a>
-    </section>
+    <NoPage
+      heading={<h1 className="text-2xl font-semibold">Group Not Found</h1>}
+      message="Nothing is released for this group."
+    />
   );
 }

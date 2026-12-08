@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 /**
@@ -67,5 +68,40 @@ export function ViewerDialog({
     >
       {children}
     </dialog>
+  );
+}
+
+/** The viewer header's close button; give it the `initialFocus` ref so a keyboard reader starts there. */
+export function ViewerCloseButton({
+  ref,
+  onClose,
+}: {
+  ref: RefObject<HTMLButtonElement | null>;
+  onClose(): void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label="Close"
+      title="Close"
+      ref={ref}
+      onClick={onClose}
+      className="hit relative ml-1 inline-flex size-8 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      <X className="size-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** The "Try Again" button beside a viewer's message that something didn't load. */
+export function ViewerRetryButton({ onRetry }: { onRetry(): void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRetry}
+      className="hit relative font-medium underline underline-offset-4"
+    >
+      Try Again
+    </button>
   );
 }

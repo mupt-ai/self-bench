@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { installGlobals } from "../../test-globals";
 import { BatchProvider, useBatches } from "./BatchProvider";
 
 function Probe() {
@@ -17,11 +18,7 @@ test("repository history polls active batches, preserves terminal status and ret
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   const root = createRoot(container);
   let phase = "discovering",
@@ -81,10 +78,7 @@ test("repository history polls active batches, preserves terminal status and ret
     await act(async () => root.unmount());
     fetch.mockRestore();
     timer.mockRestore();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 });

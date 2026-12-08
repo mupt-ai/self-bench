@@ -98,12 +98,11 @@ export function ReviewTaskList({
       {pendingDelete && (
         <DeleteTasksDialog
           tasks={pendingDelete}
-          busy={deleting}
           onCancel={() => {
             setPendingDelete(null);
             onDeleting(false);
           }}
-          onConfirm={() => void removeTasks(pendingDelete)}
+          onConfirm={() => removeTasks(pendingDelete)}
         />
       )}
       {result && (

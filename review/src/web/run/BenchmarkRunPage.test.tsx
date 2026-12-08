@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { installGlobals } from "../../test-globals";
 import { RepoRunsProvider } from "../evaluation/RepoRuns";
 import { BenchmarkScope } from "../evaluation/useEvaluationScope";
 import { RunPage } from "./RunPage";
@@ -32,11 +33,7 @@ test("a benchmark's Run page is a repository's: it picks tasks and asks for a ju
     CustomEvent: browser.CustomEvent,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-  );
-  for (const [name, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   document.body.append(container);
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input) => {
@@ -112,10 +109,7 @@ test("a benchmark's Run page is a repository's: it picks tasks and asks for a ju
     await act(async () => root.unmount());
     fetch.mockRestore();
     container.remove();
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 });

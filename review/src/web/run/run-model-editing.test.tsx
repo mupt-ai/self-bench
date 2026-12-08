@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import { installGlobals } from "../../test-globals";
 import { hasDuplicateModelSelections } from "./model-selection";
 import { RunModelTable } from "./RunModelTable";
 
@@ -41,11 +42,7 @@ async function withEditor(
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -81,10 +78,7 @@ async function withEditor(
   } finally {
     await act(async () => root.unmount());
     container.remove();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 }

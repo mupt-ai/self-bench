@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import type { TaskSource } from "../../sources/types";
+import { installGlobals } from "../../test-globals";
 import { TaskView } from "./TaskView";
 
 const source: TaskSource = {
@@ -55,11 +56,7 @@ test("a status poll on a task without files keeps the tab the person opened", as
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   try {
     // The task page builds a new source on every poll, with no bundles yet.
     const polled = (): TaskSource => ({
@@ -116,10 +113,7 @@ test("a status poll on a task without files keeps the tab the person opened", as
     expect(container.textContent).toContain("Feedback Form");
     await act(async () => root.unmount());
   } finally {
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 });

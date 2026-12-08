@@ -1,53 +1,30 @@
-import React from "react";
 import type { TaskItem } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
-import { Button } from "../primitives/ui";
+import { ConfirmDialog } from "../primitives/ConfirmDialog";
 
 export function DeleteTasksDialog({
   tasks,
-  busy,
   onCancel,
   onConfirm,
 }: {
   tasks: readonly TaskItem[];
-  busy: boolean;
   onCancel(): void;
-  onConfirm(): void;
+  /** Deletes the tasks; the dialog stays busy until it settles and the caller then closes it. */
+  onConfirm(): Promise<void>;
 }) {
-  const cancel = React.useRef<HTMLButtonElement>(null);
-  const titleId = React.useId();
-  const descriptionId = React.useId();
+  const single = tasks.length === 1;
   return (
-    <Dialog
-      initialFocus={cancel}
-      onDismiss={onCancel}
-      busy={busy}
-      size="small"
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
+    <ConfirmDialog
+      title={single ? "Delete Task?" : `Delete ${tasks.length} Tasks?`}
+      confirmLabel={single ? "Delete Task" : "Delete Tasks"}
+      busyLabel="Deleting…"
+      failure="Could not delete the tasks."
+      onConfirm={onConfirm}
+      onClose={onCancel}
     >
-      <DialogHeader
-        title={tasks.length === 1 ? "Delete Task?" : `Delete ${tasks.length} Tasks?`}
-        titleId={titleId}
-        onClose={onCancel}
-        busy={busy}
-      />
-      <DialogBody>
-        <p id={descriptionId} className="break-words text-sm leading-6 text-muted-foreground">
-          {tasks.length === 1
-            ? `Remove “${tasks[0]?.taskId}” from this dataset?`
-            : `Remove these ${tasks.length} selected tasks from this dataset?`}{" "}
-          They will stay removed after sync. Historical results and artifacts are kept.
-        </p>
-      </DialogBody>
-      <DialogFooter>
-        <Button ref={cancel} disabled={busy} onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button variant="destructive" disabled={busy} onClick={onConfirm}>
-          {busy ? "Deleting…" : tasks.length === 1 ? "Delete Task" : "Delete Tasks"}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+      {single
+        ? `Remove “${tasks[0]?.taskId}” from this dataset?`
+        : `Remove these ${tasks.length} selected tasks from this dataset?`}{" "}
+      They will stay removed after sync. Historical results and artifacts are kept.
+    </ConfirmDialog>
   );
 }

@@ -10,7 +10,7 @@ import { Dialog, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, controlStyles, fieldStyles, Input, Notice, Select } from "../primitives/ui";
 import type { SiteOrg } from "../session";
-import { GenerationFields } from "./GenerationFields";
+import { GenerationPanel } from "./GenerationPanel";
 import { GenerationSteps } from "./GenerationSteps";
 import { addScenario, type ScenarioInput } from "./task-start-api";
 import { useGenerationSettings } from "./useGenerationSettings";
@@ -72,14 +72,8 @@ export function AddScenarioSheet({
   const greenfield = start === "workspace" && kind === "greenfield";
   const copy = COPY[greenfield ? "greenfield" : start];
   const [step, setStep] = React.useState<1 | 2>(1);
-  const {
-    settings,
-    setSettings,
-    options,
-    error: optionsError,
-    valid,
-    reload,
-  } = useGenerationSettings(org.login, fullName);
+  const generation = useGenerationSettings(org.login, fullName);
+  const { settings, valid } = generation;
   const [title, setTitle] = React.useState("");
   const [commit, setCommit] = React.useState("");
   const [scenario, setScenario] = React.useState("");
@@ -248,21 +242,8 @@ export function AddScenarioSheet({
                 </Notice>
               )}
             </div>
-          ) : optionsError ? (
-            <Notice>
-              {optionsError} <Button onClick={reload}>Try Again</Button>
-            </Notice>
-          ) : !options ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading generation settings…
-            </p>
           ) : (
-            <GenerationFields
-              value={settings}
-              onChange={setSettings}
-              options={options}
-              disabled={busy}
-            />
+            <GenerationPanel generation={generation} disabled={busy} />
           )}
           {error && <Notice className="mt-4">{error}</Notice>}
         </div>
