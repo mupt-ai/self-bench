@@ -3,9 +3,9 @@ import { z } from "zod";
 import type { User } from "../../db/users.js";
 import { WorkspaceError } from "../../db/workspaces.js";
 import { apiHeaders } from "../../third_party/github/oauth.js";
-import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
+import { openAdminOrg } from "./org-scope.js";
 
 const pattern =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/(members|invites|settings|github)(?:\/([A-Za-z0-9_.-]+)(?:\/(delete|role))?)?$/;
@@ -38,23 +38,10 @@ export async function memberRoutes(
   if (url.pathname === "/api/orgs") return createRoute(options, request, response, user);
   const match = pattern.exec(url.pathname);
   if (!match) return false;
-  response.setHeader("cache-control", "no-store");
-  const org = await tenantFor(options.users, user, match[1] ?? "");
-  if (!org) {
-    sendJson(response, 404, { error: "Organization not found" });
-    return true;
-  }
+  const opened = await openAdminOrg(options, request, response, user, match[1] ?? "");
+  if (!opened) return true;
+  const { org, mutation } = opened;
   const [collection, target, action] = [match[2], match[3], match[4]];
-  const mutation = request.method !== "GET";
-  if (
-    mutation &&
-    (org.role !== "admin" ||
-      request.method !== "POST" ||
-      !trustedMutation(request, options.publicUrl, user))
-  ) {
-    sendJson(response, 403, { error: "Organization admin and same-origin JSON request required" });
-    return true;
-  }
   const { users } = options;
   await answer(response, async () => {
     const body = async () => JSON.parse((await readBody(request, 4096)).toString());

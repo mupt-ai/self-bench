@@ -35,7 +35,7 @@ export async function prepareGenerationBatch(options: {
   attempt: number;
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<GenerationBatch["shards"]> {
-  const { run, artifacts } = options;
+  const { run } = options;
   if (run.unit === "feature") return await prepareFeatureBatch(options);
   // One discovery agent can fill a small request from a single PR window. Larger
   // requests widen each window rather than exceeding the workflow shard bound.
@@ -69,37 +69,13 @@ export async function prepareGenerationBatch(options: {
   const selected = takeNewestShards(chunks, shardCount, prsPerShard);
   // A focus's matches cluster in a few windows, so a focused shard may propose a few times its
   // share of each tier, and planning trims each tier to its count.
-  const targetCountsForShard = (shardIndex: number): RunRequest["candidateCounts"] =>
-    Object.fromEntries(
-      Object.entries(run.candidateCounts).map(([tier, count]) => [
-        tier,
-        run.focus
-          ? Math.min(count, FOCUSED_SHARD_SURPLUS * Math.ceil(count / selected.length))
-          : Math.floor(count / selected.length) + (shardIndex < count % selected.length ? 1 : 0),
-      ]),
-    ) as RunRequest["candidateCounts"];
-  const input = `runs/${run.runId}/input/attempt-${options.attempt}`;
-  return await Promise.all(
-    selected.map(async (chunk, index) => {
-      const provenance = await artifacts.put(
-        `${input}/shard-${index}.jsonl`,
-        Buffer.from(`${chunk.map((message) => JSON.stringify(message)).join("\n")}\n`),
-        "application/x-ndjson",
-      );
-      return {
-        workflowId: `${run.runId}/discovery/${index}`,
-        input: {
-          run: { ...run, provenance },
-          partitioned: true,
-          wave: 0,
-          shardIndex: index,
-          shardCount: selected.length,
-          targetCounts: targetCountsForShard(index),
-          excludedSourcePrs: [],
-        },
-      };
-    }),
-  );
+  const targetCountsForShard = (shardIndex: number) =>
+    shareOfCounts(run.candidateCounts, (count) =>
+      run.focus
+        ? Math.min(count, FOCUSED_SHARD_SURPLUS * Math.ceil(count / selected.length))
+        : evenShare(count, selected.length, shardIndex),
+    );
+  return await stageShards(options, selected, targetCountsForShard);
 }
 
 /**
@@ -114,7 +90,7 @@ async function prepareFeatureBatch(options: {
   attempt: number;
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<GenerationBatch["shards"]> {
-  const { run, artifacts } = options;
+  const { run } = options;
   const needed = Math.max(1, Math.max(...Object.values(run.candidateCounts)));
   const shardCount = run.focus ? 1 : Math.min(MAX_DISCOVERY_SHARDS, needed);
   const prsPerShard = run.focus ? REQUESTED_FEATURE_INDEX : FEATURE_PRS_PER_SHARD;
@@ -131,17 +107,37 @@ async function prepareFeatureBatch(options: {
   const chunks = partitionPullRequests(github.filter((message) => message.sourcePr !== undefined));
   if (!chunks.length) throw new NoEligiblePullRequestsError();
   const selected = takeNewestShards(chunks, shardCount, prsPerShard);
-  const targetCountsForShard = (shardIndex: number): RunRequest["candidateCounts"] =>
-    Object.fromEntries(
-      Object.entries(run.candidateCounts).map(([tier, count]) => [
-        tier,
-        Math.floor(count / selected.length) + (shardIndex < count % selected.length ? 1 : 0),
-      ]),
-    ) as RunRequest["candidateCounts"];
+  const targetCountsForShard = (shardIndex: number) =>
+    shareOfCounts(run.candidateCounts, (count) => evenShare(count, selected.length, shardIndex));
+  return await stageShards(options, selected, targetCountsForShard);
+}
+
+/** What a tier's count gives shard `index` of `shards`: counts split evenly, the first shards taking the remainder. */
+function evenShare(count: number, shards: number, index: number): number {
+  return Math.floor(count / shards) + (index < count % shards ? 1 : 0);
+}
+
+/** A shard's target counts: each tier's count turned into the shard's share of it. */
+function shareOfCounts(
+  counts: RunRequest["candidateCounts"],
+  share: (count: number) => number,
+): RunRequest["candidateCounts"] {
+  return Object.fromEntries(
+    Object.entries(counts).map(([tier, count]) => [tier, share(count)]),
+  ) as RunRequest["candidateCounts"];
+}
+
+/** Writes each PR window as a shard's input and names the discovery workflow that reads it. */
+async function stageShards(
+  options: { run: RunRequest; artifacts: ArtifactStore; attempt: number },
+  selected: readonly (readonly object[])[],
+  targetCountsForShard: (shardIndex: number) => RunRequest["candidateCounts"],
+): Promise<GenerationBatch["shards"]> {
+  const { run } = options;
   const input = `runs/${run.runId}/input/attempt-${options.attempt}`;
   return await Promise.all(
     selected.map(async (chunk, index) => {
-      const provenance = await artifacts.put(
+      const provenance = await options.artifacts.put(
         `${input}/shard-${index}.jsonl`,
         Buffer.from(`${chunk.map((message) => JSON.stringify(message)).join("\n")}\n`),
         "application/x-ndjson",

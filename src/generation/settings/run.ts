@@ -2,6 +2,7 @@ import { z } from "zod";
 import { loadConfig, type SelfBenchConfig } from "../../contracts/config/index.js";
 import {
   artifactRefSchema,
+  type Difficulty,
   MAX_CANDIDATES_PER_RUN,
   type RunRequest,
   repositoryRefSchema,
@@ -35,6 +36,15 @@ const submissionSchema = z.object({
 });
 
 export type RunSubmission = z.input<typeof submissionSchema>;
+
+/** The candidate counts of a run that authors one task, of this difficulty. */
+export function oneCandidate(difficulty: Difficulty): RunSubmission["candidateCounts"] {
+  return {
+    easy: difficulty === "easy" ? 1 : 0,
+    medium: difficulty === "medium" ? 1 : 0,
+    hard: difficulty === "hard" ? 1 : 0,
+  };
+}
 
 export function buildRunRequest(config: SelfBenchConfig, submission: RunSubmission): RunRequest {
   const parsed = submissionSchema.parse(submission);

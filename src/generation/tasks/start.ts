@@ -10,7 +10,7 @@ import {
 } from "../../contracts/index.js";
 import type { PullRequestCandidate } from "../../third_party/github/pr-candidate.js";
 import type { ProvenanceMessage } from "../../third_party/github/provenance.js";
-import { buildRunRequest, configureGenerationRun } from "../settings/run.js";
+import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
 import type { GenerationReference } from "../settings/settings.js";
 
 /** Starts one candidate workflow; the Temporal client in production, a recorder in tests. */
@@ -76,11 +76,7 @@ export async function startTaskFromPullRequest(options: TaskStartOptions): Promi
       commit: pullRequest.candidate.completedCommit,
     },
     provenance: runProvenance,
-    candidateCounts: {
-      easy: pullRequest.candidate.difficulty === "easy" ? 1 : 0,
-      medium: pullRequest.candidate.difficulty === "medium" ? 1 : 0,
-      hard: pullRequest.candidate.difficulty === "hard" ? 1 : 0,
-    },
+    candidateCounts: oneCandidate(pullRequest.candidate.difficulty),
     selfbenchCommit: buildCommit,
   });
   if (options.generation) configureGenerationRun(run, options.generation, config);

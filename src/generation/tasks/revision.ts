@@ -4,6 +4,7 @@ import {
   type ArtifactRef,
   type AuthoredTaskDraft,
   authoredTaskDraftSchema,
+  type TaskRevision,
 } from "../../contracts/index.js";
 import { authoringRoundResultKey } from "../pipeline/authoring.js";
 import { compiledBundleKey } from "./task-images.js";
@@ -63,6 +64,26 @@ export async function stageRevisionDraft(
     draft.sourceBundle.contentType,
   );
   return { ...draft, sourceBundle };
+}
+
+/**
+ * The revision a task's workflow starts from: `draft` with the person's feedback. A variant's is
+ * `verifyOnly` and reads `cacheFrom`'s image cache (TaskRevision).
+ */
+export function taskRevision(
+  draft: AuthoredTaskDraft,
+  options: {
+    readonly feedback: string;
+    readonly verifyOnly?: boolean;
+    readonly cacheFrom?: string;
+  },
+): TaskRevision {
+  return {
+    draft,
+    feedback: options.feedback,
+    ...(options.verifyOnly ? { verifyOnly: true } : {}),
+    ...(options.cacheFrom ? { cacheFrom: options.cacheFrom } : {}),
+  };
 }
 
 /** A submission's files as one tarball, as authors hand them off. */

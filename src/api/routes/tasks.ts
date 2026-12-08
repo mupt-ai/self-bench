@@ -12,6 +12,7 @@ import type { TaskWorkflows } from "../../generation/tasks/workflow-client.js";
 import type { SandboxCostSnapshot } from "../../sandbox/contracts.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 
 const RUN_ID = "([a-z0-9][a-z0-9-]{2,62})";
 const TASK_ID = "([A-Za-z0-9][A-Za-z0-9._-]*)";
@@ -105,12 +106,15 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       }
       const match = tasksRoute.exec(url.pathname) ?? taskRoute.exec(url.pathname);
       if (!match?.[1] || !match[2] || !match[3]) return false;
-      const tenant = await tenantFor(users, user, match[1]);
-      const repo = tenant ? await repos.find(tenant.id, `${match[2]}/${match[3]}`) : undefined;
-      if (!repo || !tenant) {
-        sendJson(response, 404, { error: "repository is not connected here" });
-        return true;
-      }
+      const connected = await connectedRepo(
+        { users, repos },
+        user,
+        match[1],
+        `${match[2]}/${match[3]}`,
+        response,
+      );
+      if (!connected) return true;
+      const { tenant, repo } = connected;
       if (tasksRoute.test(url.pathname) && request.method === "GET") {
         sendJson(response, 200, {
           tasks: (await tasks.listForRepo(repo.id)).map((task) => taskItem(task)),

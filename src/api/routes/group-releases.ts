@@ -3,34 +3,32 @@ import type { Database } from "../../db/client.js";
 import type { GroupStore, RepositoryGroup } from "../../db/groups.js";
 import type { ReleaseStore } from "../../db/releases.js";
 import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
-import type { UserStore } from "../../db/users.js";
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { type GroupMember, groupHref, membersOf } from "../../public/release-groups.js";
 import type { ReleaseTask } from "../../public/release-rule.js";
 import { lineInputs, lookupRepositoryById, releaseTasks } from "../../public/release-sources.js";
+import type { Reply } from "./org-scope.js";
 import {
   buildRequested,
   createLineRoutes,
   isReply,
   type LineKind,
+  type LineRoutesOptions,
   publisherOf,
-  type Reply,
 } from "./release-line.js";
 
 /** `[org, slug, section?, action?]`. */
 const route =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/groups\/([a-z0-9-]{1,60})\/releases(?:\/(preview|[a-f0-9-]{36}))?(?:\/(withdraw))?$/;
 
-export interface GroupReleaseRoutesOptions {
+export interface GroupReleaseRoutesOptions extends LineRoutesOptions {
   readonly db: Database;
   readonly artifacts: ArtifactStore;
-  readonly users: UserStore;
   readonly repos: RepoStore;
   readonly groups: GroupStore;
   readonly releases: ReleaseStore;
-  readonly publicUrl: string;
   readonly githubApiUrl: string;
   readonly resultsSiteUrl: string | null;
   readonly fetchImpl?: typeof fetch;

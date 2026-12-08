@@ -18,7 +18,7 @@ import {
 } from "../../contracts/index.js";
 import { runCommand } from "../../lib/process.js";
 import { withTemporaryDirectory } from "../../sandbox/temporary.js";
-import { buildRunRequest, configureGenerationRun } from "../settings/run.js";
+import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
 import type { GenerationReference } from "../settings/settings.js";
 import type { WorkflowStarter } from "./start.js";
 
@@ -165,11 +165,7 @@ export async function startTaskFromScenario(options: {
       commit: candidate.baseCommit ?? NO_COMMIT,
     },
     provenance: options.runProvenance,
-    candidateCounts: {
-      easy: candidate.difficulty === "easy" ? 1 : 0,
-      medium: candidate.difficulty === "medium" ? 1 : 0,
-      hard: candidate.difficulty === "hard" ? 1 : 0,
-    },
+    candidateCounts: oneCandidate(candidate.difficulty),
     selfbenchCommit: buildCommit,
   });
   if (options.generation) configureGenerationRun(run, options.generation, config);
@@ -195,7 +191,8 @@ async function packAttachments(files: ScenarioRequest["attachments"]): Promise<U
   });
 }
 
-function slug(value: string, length: number): string {
+/** A name's lowercase, hyphenated form, cut to `length` characters. */
+export function slug(value: string, length: number): string {
   return value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

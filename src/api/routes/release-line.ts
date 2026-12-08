@@ -22,6 +22,7 @@ import { type ReleaseList, summaryOf, viewOf } from "../../public/release-views.
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
+import type { Reply } from "./org-scope.js";
 
 const releaseRequest = z
   .object({
@@ -39,9 +40,6 @@ const releaseRequest = z
   })
   .strict();
 export type ReleaseRequest = z.infer<typeof releaseRequest>;
-
-/** A reply that ends a release: its status and body. */
-export type Reply = readonly [status: number, body: unknown];
 
 /** What a line's rule reads now: its inputs, and the Model Summaries report it may publish. */
 interface Gathered {
