@@ -1,6 +1,11 @@
 import { executionEnvironment } from "../../contracts/config/execution-environment.js";
-import { type GatewayId, gatewayIds, gateways, modelApiKeyVariable } from "../../gateways/index.js";
 import { platformModelKey } from "../../generation/billing/managed.js";
+import {
+  type GatewayId,
+  gatewayIds,
+  gateways,
+  modelApiKeyVariable,
+} from "../../model-gateways/index.js";
 
 type PiModelAuthProvider = "openai" | "anthropic" | "dari-link" | GatewayId;
 

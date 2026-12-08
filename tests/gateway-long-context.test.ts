@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { refreshGateway } from "../src/gateways/catalog.js";
+import { refreshGateway } from "../src/model-gateways/catalog.js";
 import {
   type GatewayId,
   gatewayIds,
   gatewayPricing,
   setGatewayListing,
-} from "../src/gateways/index.js";
+} from "../src/model-gateways/index.js";
 
 afterEach(() => {
   for (const gateway of gatewayIds) setGatewayListing(gateway, { models: [], rates: new Map() });

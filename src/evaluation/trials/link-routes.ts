@@ -4,7 +4,7 @@ import {
   type DariLinkOnly,
   linkedModel,
 } from "../../gateway/dari-link/connection.js";
-import { catalogModelId, isGateway } from "../../gateways/index.js";
+import { catalogModelId, isGateway } from "../../model-gateways/index.js";
 import type { CatalogModel } from "../catalog.js";
 import { type Harness, modelRoutes, openHarnesses, routeFor } from "../models.js";
 

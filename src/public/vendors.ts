@@ -1,4 +1,4 @@
-import { catalogModelId, isGateway } from "../gateways/index.js";
+import { catalogModelId, isGateway } from "../model-gateways/index.js";
 
 /**
  * Model vendors: one color and one display name each, for every place that shows a model, the

@@ -7,7 +7,7 @@ import {
   harborEnvironmentLabels,
 } from "../../contracts/config/providers.js";
 import { modelIdPattern } from "../../contracts/models.js";
-import { gatewayIds } from "../../gateways/index.js";
+import { gatewayIds } from "../../model-gateways/index.js";
 import { sandboxImageIssue } from "../../sandbox/runtime-image-rules.js";
 
 /** Sandbox choices for a generation run. "managed" runs in SelfBench's own E2B account. */

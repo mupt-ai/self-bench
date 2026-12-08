@@ -1,5 +1,5 @@
 import type { ParetoPlotProps, ParetoPoint } from "@mupt-ai/dari-pareto";
-import { gateways, isGateway } from "../../../src/gateways/index";
+import { gateways, isGateway } from "../../../src/model-gateways/index";
 import {
   CUSTOM_VENDOR,
   type ModelSource,

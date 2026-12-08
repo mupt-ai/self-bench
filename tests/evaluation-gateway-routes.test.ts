@@ -13,7 +13,7 @@ import {
   trialRoute,
 } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
-import { isGateway } from "../src/gateways/index.js";
+import { isGateway } from "../src/model-gateways/index.js";
 import { credentialedInput } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 

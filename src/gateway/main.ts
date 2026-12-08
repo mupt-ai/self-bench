@@ -2,8 +2,8 @@ import { createServer } from "node:http";
 import { clientWentAway, sendApiError, sendJson } from "../api/http.js";
 import { openDatabase } from "../db/client.js";
 import { createVault } from "../db/vault.js";
-import { keepGatewaysFresh } from "../gateways/catalog.js";
 import { closeSentry, initSentry, reportError } from "../lib/telemetry/sentry.js";
+import { keepGatewaysFresh } from "../model-gateways/catalog.js";
 import { selfBenchGateway } from "./serve.js";
 
 /**

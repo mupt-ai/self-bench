@@ -7,7 +7,7 @@ import { dariJudgeModel } from "../../src/gateway/dari-link/judge.js";
 import { recordDariLinkUsage } from "../../src/gateway/dari-link/link.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";
 import type { GatewayUsage } from "../../src/gateway/platform.js";
-import { servedModelCost } from "../../src/gateways/catalog.js";
+import { servedModelCost } from "../../src/model-gateways/catalog.js";
 import { GPT, startDariLink } from "../support/dari-link.js";
 import { responses } from "../support/gateway-trial-api.js";
 

@@ -30,8 +30,8 @@ import { evaluationCredentialOrg } from "../src/evaluation/execution.js";
 import { record } from "../src/evaluation/trials/output.js";
 import { evaluationPrefix, getEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationRun, EvaluationTrial } from "../src/evaluation/types.js";
-import { isGateway } from "../src/gateways/index.js";
-import { refreshGateway } from "../src/gateways/catalog.js";
+import { isGateway } from "../src/model-gateways/index.js";
+import { refreshGateway } from "../src/model-gateways/catalog.js";
 import { HOUR_CACHE_WRITE_MULTIPLIER } from "../src/harnesses/claude-code/cost.js";
 import { releaseCredentials } from "../src/public/release-sources.js";
 

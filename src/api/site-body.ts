@@ -1,6 +1,6 @@
 import { knownCostLabel } from "../evaluation/cost/total.js";
 import { harnessLabels } from "../evaluation/models.js";
-import { gateways, isGateway } from "../gateways/index.js";
+import { gateways, isGateway } from "../model-gateways/index.js";
 import { directoryOf } from "../public/directory.js";
 import { resultsName } from "../public/paths.js";
 import { groupHref, type PublishedGroup } from "../public/release-groups.js";

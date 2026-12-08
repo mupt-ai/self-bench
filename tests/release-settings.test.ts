@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { paretoFrontier } from "@mupt-ai/dari-pareto";
-import { setGatewayListing } from "../src/gateways/index.js";
+import { setGatewayListing } from "../src/model-gateways/index.js";
 import { previewRelease } from "../src/public/release-build.js";
 import { frontierOf } from "../src/public/release-rule.js";
 import { approvedTasks, full, inputs, names, run } from "./support/release-fixture.js";

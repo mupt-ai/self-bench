@@ -8,7 +8,7 @@ import {
 import type { CredentialStore } from "../../db/credentials.js";
 import { type EncryptedRecordStore, orgRecords } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
-import { gateways, modelApiKeyVariable } from "../../gateways/index.js";
+import { gateways, modelApiKeyVariable } from "../../model-gateways/index.js";
 import {
   providerCredentialEnvironment,
   WORKER_PROVIDER_CREDENTIALS,

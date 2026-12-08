@@ -11,7 +11,7 @@ import {
   listedModels,
   piModelOverrides,
   piModels,
-} from "../../gateways/index.js";
+} from "../../model-gateways/index.js";
 import type { PiModelsFiles } from "./settings.js";
 
 /** The catalog by id, as of the gateway listings it was built from. */

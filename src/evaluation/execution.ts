@@ -3,11 +3,11 @@ import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
 import { MANAGED_MODEL_CREDENTIAL } from "../gateway/trial-key.js";
-import { modelApiKeyVariable } from "../gateways/index.js";
 import {
   managedModalEnvironment,
   managedSandboxCredentials,
 } from "../generation/billing/managed.js";
+import { modelApiKeyVariable } from "../model-gateways/index.js";
 import { providerCredentialEnvironment } from "../sandbox/provider-environment.js";
 import { sameScope } from "./scope.js";
 import { withBatchId } from "./store.js";

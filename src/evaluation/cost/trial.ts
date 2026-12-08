@@ -1,4 +1,4 @@
-import { isGateway } from "../../gateways/index.js";
+import { isGateway } from "../../model-gateways/index.js";
 import { gatewayRequestModel } from "../trials/gateway.js";
 import type { EvaluationRun, EvaluationTrial, Harness, TokenUsage } from "../types.js";
 import { measureClaudeCodeCost } from "./claude-code.js";

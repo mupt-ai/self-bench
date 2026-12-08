@@ -18,7 +18,7 @@ import {
   isGateway,
   type ListedModel,
   listedModels,
-} from "../gateways/index.js";
+} from "../model-gateways/index.js";
 import type { Harness } from "./models.js";
 
 export { catalogVersion } from "../contracts/models.js";
