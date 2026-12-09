@@ -147,22 +147,13 @@ describe("a real trial's path through the gateway", () => {
     });
   }
 
-  // What Codex sends unless GatewayCodex configures it otherwise: its hosted web search tool on a
-  // model that is not OpenAI's own, which the gateway refuses before calling the provider, so every
-  // turn would fail. The adapter turns it off. The reasoning summary is served.
-  test("Codex's reasoning summary is served, and its web search is refused off OpenAI's own models", async () => {
-    const send = (credential: Credential, extra: Record<string, unknown>) => {
-      const { trial } = api.trialFor("codex", credential, `trial-codex-defaults-${credential}`);
-      return responses(trial.child, trial.model.replace(/^openai\//, ""), extra);
-    };
-    api.upstream.calls.length = 0;
-    const summary = await send("openai", { reasoning: { effort: "low", summary: "auto" } });
+  // Codex asks for a reasoning summary unless GatewayCodex configures it otherwise.
+  test("Codex's reasoning summary is served", async () => {
+    const { trial } = api.trialFor("codex", "openai", "trial-codex-defaults-openai");
+    const summary = await responses(trial.child, trial.model.replace(/^openai\//, ""), {
+      reasoning: { effort: "low", summary: "auto" },
+    });
     expect(summary.status).toBe(200);
     await summary.text();
-    api.upstream.calls.length = 0;
-    const search = await send("openrouter", { tools: [{ type: "web_search" }] });
-    expect(search.status).toBe(400);
-    expect(await search.text()).toContain("Hosted web search requires");
-    expect(api.upstream.calls).toEqual([]);
   });
 });

@@ -9,8 +9,9 @@ import {
   gatewayTrial,
   pinnedThinking,
   subagentKey,
+  webToolsAllowed,
 } from "../../src/evaluation/trials/gateway.js";
-import type { EvaluationInput, Harness } from "../../src/evaluation/types.js";
+import type { EvaluationInput, EvaluationRun, Harness } from "../../src/evaluation/types.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";
 import type { SelfBenchGatewayDeps } from "../../src/gateway/platform.js";
@@ -167,6 +168,8 @@ export async function startTrialApi(
       model: string;
       subagent: { credential: Credential; model: string; thinking?: PinnedThinking };
     },
+    /** The run condition it runs under. */
+    condition?: EvaluationRun["condition"],
   ) {
     const { kind, auth } = CREDENTIALS[credential];
     const model = mixed?.model ?? CREDENTIALS[credential].model;
@@ -190,6 +193,7 @@ export async function startTrialApi(
       model: gatewayModelId(input),
       ...(subagent ? { subagent: subagentKey(subagent) } : {}),
       ...(thinking ? { thinking } : {}),
+      ...(webToolsAllowed(condition, harness, false) ? { webTools: true as const } : {}),
       tags: { run: "run-e2e", trial, harness },
     });
     // The worker's host environment holds every raw provider key; none may reach the trial.

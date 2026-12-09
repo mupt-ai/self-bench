@@ -14,6 +14,7 @@ import { hostVariables } from "../../harnesses/harbor/host-variables.js";
 import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import {
   prepareHarborRun,
+  publicAgentNetwork,
   readTaskConfig,
   refuseWithoutRetry,
 } from "../../harnesses/harbor/task-safety.js";
@@ -31,6 +32,7 @@ import {
   gatewayTrialTag,
   pinnedThinking,
   subagentKey,
+  webToolsAllowed,
 } from "./gateway.js";
 import { judgeEnvironment, judgeTrial } from "./judge.js";
 import { refuseTrial } from "./refusal.js";
@@ -92,11 +94,8 @@ export async function setUpTrial(
   });
   // A task asking for more than one of the account's sandboxes may use fails here, before any
   // image build or agent spends, rather than partway through.
-  const fit = checkResources(
-    requestedResources(await readTaskConfig(taskPath).catch(refuseWithoutRetry)),
-    execution.sandboxLimits,
-    run.sandbox,
-  );
+  const taskConfig = await readTaskConfig(taskPath).catch(refuseWithoutRetry);
+  const fit = checkResources(requestedResources(taskConfig), execution.sandboxLimits, run.sandbox);
   if (fit.errors.length)
     throw refuseTrial(`This task ${fit.errors.join(", ")} (the sandbox credential's limits)`);
   // The trial reaches its model through the gateway, under a key that pins the model, unless its
@@ -141,6 +140,13 @@ export async function setUpTrial(
       ...customEndpointApi(input, trial.harness),
       ...(endpointPicksEffort(input, trial.harness, execution.credential.endpoint)
         ? { endpointEffort: true as const }
+        : {}),
+      ...(webToolsAllowed(
+        run.condition,
+        trial.harness,
+        !!task.registry && publicAgentNetwork(taskConfig),
+      )
+        ? { webTools: true as const }
         : {}),
       tags,
     });

@@ -60,6 +60,12 @@ export interface TrialKey {
    * a model it has no metadata for (`shift-1`) for effort "none", which Shift's models refuse.
    */
   readonly endpointEffort?: true;
+  /**
+   * The trial's agent may use web tools (webToolsAllowed): its network is public, or the run turned
+   * the harness's on. The gateway then serves the provider's own web search and fetch; absent, it
+   * takes them out of every call (provider-tools.ts).
+   */
+  readonly webTools?: true;
   /** A task's LLM judge: any model of its credential's provider (TrialJudge). */
   readonly judge?: TrialJudge;
   /** Attribution for the requests it makes, recorded with their usage and cost. */
@@ -92,6 +98,7 @@ const keySchema = z
     thinking: z.enum(pinnedLevels).optional(),
     api: z.enum(customEndpointApis).optional(),
     endpointEffort: z.literal(true).optional(),
+    webTools: z.literal(true).optional(),
     judge: z.object({ credentialId: z.uuid(), provider: z.string().min(1) }).optional(),
     tags: z.record(z.string(), z.string()),
     expiresAt: z.number(),
@@ -100,7 +107,7 @@ const keySchema = z
   .refine(
     (key) =>
       (key.model && key.credentialId && !key.judge) ||
-      (key.judge && !key.credentialId && !key.model && !key.subagent),
+      (key.judge && !key.credentialId && !key.model && !key.subagent && !key.webTools),
   )
   .refine((key) => !key.subagent || key.subagent.model !== key.model);
 

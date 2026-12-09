@@ -85,6 +85,40 @@ harbor("Claude Code on the gateway pins every tier to the gateway's model id", a
   });
 });
 
+// A SelfBench task's agent network is an allowlist, so Harbor turns each harness's own web tools
+// off unless the run's options keep them on: the same rule the gateway applies to the provider's
+// hosted tools (webToolsAllowed, provider-tools.ts).
+const WEB_ON = { name: "With Web Search" } as const;
+const webOn = (harness: string) => ({
+  ...WEB_ON,
+  harnessOptions: { [harness]: { disable_web_search: false } },
+});
+
+harbor("On the trial's network, Codex and Claude Code run without web tools", async () => {
+  const codex = await run(input("openai", "openai/gpt-6-sol"), "codex");
+  expect(codex.recorded.files["/installed-agent/codex-home/config.toml"] ?? "").toContain(
+    'web_search = "disabled"',
+  );
+  const claude = await run(input("anthropic", "anthropic/claude-opus-5-5"), "claude-code");
+  expect(claude.start("claude --verbose").command).toMatch(
+    /--disallowedTools \S*WebSearch,WebFetch/,
+  );
+});
+
+harbor("A condition that turns web search on keeps the harnesses' web tools", async () => {
+  const codex = await run(input("openai", "openai/gpt-6-sol"), "codex", {}, webOn("codex"));
+  expect(codex.recorded.files["/installed-agent/codex-home/config.toml"] ?? "").not.toContain(
+    'web_search = "disabled"',
+  );
+  const claude = await run(
+    input("anthropic", "anthropic/claude-opus-5-5"),
+    "claude-code",
+    {},
+    webOn("claude-code"),
+  );
+  expect(claude.start("claude --verbose").command).not.toContain("WebSearch");
+});
+
 harbor("A condition's options reach Claude Code as its flags and settings", async () => {
   const { recorded, start, key } = await run(
     input("anthropic", "anthropic/claude-opus-5-5"),

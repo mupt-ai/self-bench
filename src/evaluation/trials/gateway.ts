@@ -106,6 +106,20 @@ export function subagentKey(
   };
 }
 
+/**
+ * Whether the trial's agent may use web tools, as Harbor decides for the harness's own: when its
+ * network is public (a published task that leaves it so, publicAgentNetwork), or when the run's
+ * condition turns them on (`disable_web_search: false`). The gateway then serves the provider's
+ * own search too (TrialKey.webTools); otherwise it takes it out of every call.
+ */
+export function webToolsAllowed(
+  condition: EvaluationRun["condition"],
+  harness: Harness,
+  publicNetwork: boolean,
+): boolean {
+  return publicNetwork || condition?.harnessOptions?.[harness]?.disable_web_search === false;
+}
+
 /** Variables any model key or endpoint could travel under; a gateway trial's agent gets none. */
 const MODEL_VARIABLES = [
   "OPENAI_API_KEY",
