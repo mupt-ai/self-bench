@@ -3,11 +3,12 @@ import React from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { isEvalName } from "../../../../src/contracts/evals";
 import { fetchTask, type TaskItem } from "../api";
-import { GitHubMark } from "../GitHubMark";
-import { pageGutter } from "../layout";
 import { repoPagePath, useRepoParams } from "../paths";
-import { useOrg } from "../SiteLayout";
+import { GitHubMark } from "../primitives/GitHubMark";
+import { pageGutter } from "../primitives/layout";
+import { Breadcrumbs, Button, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import { FeaturePullRequests } from "../task/FeaturePullRequests";
 import { FeedbackSheet } from "../task/FeedbackSheet";
 import { LiveTaskState } from "../task/LiveTaskState";
@@ -26,7 +27,6 @@ import { TaskSkeleton } from "../task/TaskSkeleton";
 import { TaskView } from "../task/TaskView";
 import { taskTitle } from "../task/task-title";
 import { taskTechnicalDetails } from "../task/technical-details";
-import { Breadcrumbs, Button, Notice, PageFrame } from "../ui";
 
 /** Whether a link goes to GitHub, so it can carry GitHub's mark. */
 function isGitHub(url: string): boolean {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { MAX_SUMMARY_CONFIGURATIONS } from "../../contracts/model-summary-limit.js";
 import type { ResultsReport } from "../../evaluation/results-report.js";
-import type { TaskAudit } from "../../evaluation/task-audit.js";
+import type { TaskAudit } from "../../evaluation/summaries/task-audit.js";
 import { requestJson } from "./api-client.js";
 import {
   flag,

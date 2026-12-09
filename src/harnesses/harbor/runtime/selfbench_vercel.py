@@ -7,7 +7,7 @@ import base64
 from harbor.environments.vercel import VercelSandboxEnvironment
 from harbor.environments.vercel import environment as runtime
 from harbor.models.task.config import NetworkMode
-from registry_auth import registry_login, stage_compose_login
+from registry_auth import clear_compose_login, registry_login, stage_compose_login
 
 
 class PullAuthenticatedBuilder:
@@ -75,6 +75,9 @@ class SelfBenchVercelEnvironment(VercelSandboxEnvironment):
         allow.update(injection)
         return runtime.VercelNetworkPolicy.custom(allow=allow)
 
+    def _root_exec(self, command):
+        return self._sandbox_exec(command, sudo=True)
+
     async def _prepare_vcr_image(self, *, force_build):
         login = registry_login()
         image = self.task_env_config.docker_image
@@ -91,18 +94,13 @@ class SelfBenchVercelEnvironment(VercelSandboxEnvironment):
         return True
 
     async def _sdk_upload_dir(self, source_dir, target_dir):
-        if self._compose and registry_login():
-            result = await self._sandbox_exec("mkdir -p /root/.docker", sudo=True)
-            if result.return_code != 0:
-                raise RuntimeError("Could not prepare compose registry authentication")
-            await stage_compose_login(self._sdk_upload_file)
+        if self._compose:
+            await stage_compose_login(self._root_exec, self._sdk_upload_file)
         return await super()._sdk_upload_dir(source_dir, target_dir)
 
     async def start(self, force_build):
         try:
             return await super().start(force_build)
         finally:
-            if self._compose and self._sandbox and registry_login():
-                result = await self._sandbox_exec("rm -f /root/.docker/config.json", sudo=True)
-                if result.return_code != 0:
-                    raise RuntimeError("Could not clear compose registry authentication")
+            if self._compose and self._sandbox:
+                await clear_compose_login(self._root_exec)

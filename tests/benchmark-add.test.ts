@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { benchmarks } from "../src/db/evaluation-schema.js";
-import { addBenchmarkWith } from "../src/evaluation/benchmark-add.js";
+import { addBenchmarkWith } from "../src/evaluation/benchmarks/add.js";
 import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";

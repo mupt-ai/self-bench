@@ -1,4 +1,8 @@
-import { ResultsMatrix, type ResultsMatrixCell, type ResultsMatrixRow } from "../ResultsMatrix";
+import {
+  ResultsMatrix,
+  type ResultsMatrixCell,
+  type ResultsMatrixRow,
+} from "../primitives/ResultsMatrix";
 import type { Configuration, TaskResult } from "./results-model";
 import { configurationColor, configurationDetail } from "./results-presentation";
 

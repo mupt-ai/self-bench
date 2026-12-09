@@ -1,6 +1,8 @@
 import type { DatasetTask } from "../../../../src/evaluation/dataset";
 import type { EvaluationRun } from "../../../../src/evaluation/types";
 import type { JudgeNeeds } from "../../../../src/harnesses/harbor/host-variables";
+import { signInOn401 } from "../../session-expired";
+import { repoPath } from "../api";
 
 export type { EvaluationRun, EvaluationTrial, Harness } from "../../../../src/evaluation/types";
 /** The tasks a scope's batches pick from, and what their LLM judge reads (EvaluationDataset). */
@@ -9,7 +11,7 @@ export interface EvaluationOptions {
   judge?: JudgeNeeds;
 }
 export function evaluationUrl(org: string, repo: string): string {
-  return `/api/orgs/${encodeURIComponent(org)}/repos/${repo.split("/").map(encodeURIComponent).join("/")}/evaluations`;
+  return `${repoPath(org, repo)}/evaluations`;
 }
 /** A benchmark's evaluations: a Harbor registry dataset (`org/name`), run apart from any repository. */
 export function benchmarkUrl(org: string, name: string): string {
@@ -58,10 +60,7 @@ export async function runsRequest(
   return next ? { runs, tag: next } : { runs };
 }
 async function succeeded(response: Response): Promise<Response> {
-  if (response.status === 401) {
-    window.location.assign("/login");
-    throw new Error("Session expired. Please sign in again.");
-  }
+  signInOn401(response);
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     throw new EvaluationRequestError(

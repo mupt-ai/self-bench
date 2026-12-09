@@ -1,9 +1,9 @@
 import { useNavigate } from "react-router";
 import { isEvalName } from "../../../../src/contracts/evals";
-import { AddScenarioSheet } from "../AddScenarioSheet";
+import { AddScenarioSheet } from "../generation/AddScenarioSheet";
 import { repoPagePath, useRepoParams } from "../paths";
-import { useOrg } from "../SiteLayout";
 import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import { RepoPage } from "./RepoPage";
 
 /**

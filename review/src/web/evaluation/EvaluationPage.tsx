@@ -1,7 +1,7 @@
 import { Link } from "react-router";
-import { ListSkeleton } from "../LoadingSkeleton";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { buttonStyles, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { buttonStyles, EmptyState, Notice, PageContent, PageHeader } from "../ui";
 import { ChartPreview } from "./ChartPreview";
 import { CustomerExportButton } from "./CustomerExportDialog";
 import { GhostChart } from "./GhostChart";

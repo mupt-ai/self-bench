@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { judgeEnvironment } from "../../src/evaluation/judge.js";
+import { judgeEnvironment } from "../../src/evaluation/trials/judge.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
 import { dariJudgeModel } from "../../src/gateway/dari-link/judge.js";
 import { recordDariLinkUsage } from "../../src/gateway/dari-link/link.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";
 import type { GatewayUsage } from "../../src/gateway/platform.js";
-import { servedModelCost } from "../../src/gateways/catalog.js";
+import { servedModelCost } from "../../src/model-gateways/catalog.js";
 import { GPT, startDariLink } from "../support/dari-link.js";
 import { responses } from "../support/gateway-trial-api.js";
 

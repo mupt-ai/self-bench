@@ -1,7 +1,7 @@
 import React from "react";
-import { useOrg } from "../SiteLayout";
+import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { type SiteOrg, useDocumentTitle } from "../session";
-import { Button, Notice, PageFrame, PageHeader } from "../ui";
+import { useOrg } from "../shell/SiteLayout";
 import { InviteSection } from "./InviteSection";
 import { GitHubSection, MemberTable, WorkspaceNameForm } from "./MemberSections";
 import { fetchInvites, fetchMembers, type Invite, type Members } from "./members";

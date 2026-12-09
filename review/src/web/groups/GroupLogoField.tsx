@@ -1,7 +1,7 @@
 import { GROUP_LOGO, isGroupLogo } from "../../../../src/public/release-groups";
 import { GroupLogo } from "../../public-site/components/GroupLogo";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button } from "../ui";
+import { Button } from "../primitives/ui";
 
 const REFUSED = "Choose a PNG, JPEG, WebP, or SVG image under 48 KB.";
 

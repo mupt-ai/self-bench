@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { BatchStatus } from "../batch-api";
+import type { BatchStatus } from "./batch-api";
 import { activityCounts, repeatedFailure, retryDetail, taskActivity } from "./task-activity";
 
 const task = (

@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
 import { routeFor } from "../src/evaluation/models.js";
-import { gatewayIds, setGatewayListing } from "../src/gateways/index.js";
 import { managedModelCostUsd } from "../src/generation/billing/pricing.js";
 import { generationRoutes, stageAuthoring } from "../src/generation/settings/credentials.js";
 import {
@@ -10,6 +9,7 @@ import {
   generationModelRoute,
 } from "../src/generation/settings/models.js";
 import type { GenerationSettings } from "../src/generation/settings/settings.js";
+import { gatewayIds, setGatewayListing } from "../src/model-gateways/index.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 
 afterEach(() => {

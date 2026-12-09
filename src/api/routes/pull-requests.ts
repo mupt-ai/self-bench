@@ -8,7 +8,7 @@ import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../evaluation/catalog.js";
-import { linkedCatalogModels } from "../../evaluation/link-routes.js";
+import { linkedCatalogModels } from "../../evaluation/trials/link-routes.js";
 import { managedOffer } from "../../generation/billing/managed.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import {
@@ -26,8 +26,8 @@ import {
 } from "../../third_party/github/pr-candidate.js";
 import { listMergedPullRequests, MAX_PR_PAGE } from "../../third_party/github/pull-requests.js";
 import type { AuthConfig } from "../auth/config.js";
-import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 import { environmentsRoute } from "./environments.js";
 import { requestedGeneration } from "./generation-request.js";
 import { scenarioRoute } from "./scenarios.js";
@@ -90,12 +90,15 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
       const listing = match[4] === "pull-requests";
       const configuring = match[4] === "generation-options";
       if (request.method !== (listing || configuring ? "GET" : "POST")) return false;
-      const tenant = await tenantFor(users, user, match[1]);
-      const repo = tenant ? await repos.find(tenant.id, `${match[2]}/${match[3]}`) : undefined;
-      if (!repo || !tenant) {
-        sendJson(response, 404, { error: "repository is not connected here" });
-        return true;
-      }
+      const connected = await connectedRepo(
+        { users, repos },
+        user,
+        match[1],
+        `${match[2]}/${match[3]}`,
+        response,
+      );
+      if (!connected) return true;
+      const { tenant, repo } = connected;
       // An eval has no GitHub repository, so no pull requests; it still has generation options.
       if (!configuring && repo.kind === "eval") {
         sendJson(response, 409, {

@@ -1,13 +1,12 @@
-import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { trialMinutes } from "../../../../src/evaluation/attempt-minutes";
+import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 import { TrialDetails } from "../../web/evaluation/TrialDetails";
 import { resultMark } from "../components/ResultsGrid";
 import { TrialGrading } from "../components/TrialGrading";
 import type { PublicResults, PublicTrial } from "../contract";
 import { dollars, harnessLabel, reasoningLabel, settingLabel } from "../format";
 import { useSource } from "../source-context";
-import { ViewerDialog } from "./ViewerDialog";
+import { ViewerCloseButton, ViewerDialog, ViewerRetryButton } from "./ViewerDialog";
 
 /**
  * One setting's attempt at one task, over the page: whether it passed, how the verifier graded
@@ -83,16 +82,7 @@ export default function TraceViewer({
           >
             View Task
           </button>
-          <button
-            type="button"
-            aria-label="Close"
-            title="Close"
-            ref={close}
-            onClick={onClose}
-            className="hit relative ml-1 inline-flex size-8 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
+          <ViewerCloseButton ref={close} onClose={onClose} />
         </div>
       </header>
       {trial && (
@@ -117,13 +107,7 @@ export default function TraceViewer({
         {current?.failed ? (
           <p className="flex flex-wrap items-center gap-3">
             <span className="text-muted-foreground">The transcript didn't load.</span>
-            <button
-              type="button"
-              onClick={() => setAttempt((count) => count + 1)}
-              className="hit relative font-medium underline underline-offset-4"
-            >
-              Try Again
-            </button>
+            <ViewerRetryButton onRetry={() => setAttempt((count) => count + 1)} />
           </p>
         ) : current && !trial ? (
           <p className="text-muted-foreground">

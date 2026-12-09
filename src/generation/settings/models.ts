@@ -1,7 +1,7 @@
 import type { CredentialInfo } from "../../db/credentials.js";
 import { type CatalogModel, evaluationCatalog } from "../../evaluation/catalog.js";
-import { credentialRoute, linkedOnly } from "../../evaluation/link-routes.js";
 import { modelRoutes, routeFor } from "../../evaluation/models.js";
+import { credentialRoute, linkedOnly } from "../../evaluation/trials/link-routes.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
 import {
   type GatewayId,
@@ -11,7 +11,7 @@ import {
   listedModels,
   piModelOverrides,
   piModels,
-} from "../../gateways/index.js";
+} from "../../model-gateways/index.js";
 import type { PiModelsFiles } from "./settings.js";
 
 /** The catalog by id, as of the gateway listings it was built from. */

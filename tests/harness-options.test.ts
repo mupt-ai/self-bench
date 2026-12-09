@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { harnessOptionsFromFlags } from "../src/api/cli/harness-flags.js";
 import { conditionSchema } from "../src/contracts/conditions.js";
 import { harnessOptionsSchema } from "../src/contracts/harness-options.js";
+import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { conditionArguments, runCondition } from "../src/evaluation/conditions.js";
-import type { RunBatchDraft } from "../src/evaluation/run-batches.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 
 const problem = (options: unknown) =>

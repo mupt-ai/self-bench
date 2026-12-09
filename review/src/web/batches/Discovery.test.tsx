@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { BatchStatus } from "../batch-api";
+import type { BatchStatus } from "./batch-api";
 import { Discovery } from "./Discovery";
 
 const status = (overrides: Partial<BatchStatus> = {}): BatchStatus => ({

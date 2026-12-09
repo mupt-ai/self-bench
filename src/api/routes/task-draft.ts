@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { User } from "../../db/users.js";
 import { submittedDraft } from "../../generation/tasks/revision.js";
-import { tenantFor } from "../auth/tenant.js";
 import { sendJson } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
 
 const route =
@@ -23,13 +23,9 @@ export async function taskDraftRoute(
   const match = route.exec(url.pathname);
   if (!match || request.method !== "GET") return false;
   const [, org = "", owner, name, runId = "", taskId = ""] = match;
-  const tenant = await tenantFor(options.users, user, org);
-  const repo = tenant ? await options.repos.find(tenant.id, `${owner}/${name}`) : undefined;
-  if (!repo) {
-    sendJson(response, 404, { error: "repository is not connected here" });
-    return true;
-  }
-  const task = await options.tasks.find(repo.id, runId, taskId);
+  const connected = await connectedRepo(options, user, org, `${owner}/${name}`, response);
+  if (!connected) return true;
+  const task = await options.tasks.find(connected.repo.id, runId, taskId);
   if (!task) {
     sendJson(response, 404, { error: "task not found" });
     return true;

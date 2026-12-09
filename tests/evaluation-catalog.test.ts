@@ -17,7 +17,7 @@ import {
   gatewayIds,
   type ListedModel,
   setGatewayListing,
-} from "../src/gateways/index.js";
+} from "../src/model-gateways/index.js";
 
 // These tests cover the gateway catalog; Dari is a separate built-in direct route.
 const evaluationCatalog = () =>

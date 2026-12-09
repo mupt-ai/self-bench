@@ -1,8 +1,8 @@
 import { sheetBody, tab, tabList } from "../../components/viewer-ui";
-import { Skeleton } from "../LoadingSkeleton";
-import { pageGutter } from "../layout";
 import { repoPagePath } from "../paths";
-import { Breadcrumbs } from "../ui";
+import { Skeleton } from "../primitives/LoadingSkeleton";
+import { pageGutter } from "../primitives/layout";
+import { Breadcrumbs } from "../primitives/ui";
 import { taskTitle } from "./task-title";
 
 /** Reserve the same frame as the loaded task to avoid layout shifts. */

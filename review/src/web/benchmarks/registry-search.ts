@@ -2,7 +2,7 @@ import {
   MAX_REGISTRY_TASKS,
   type RegistryDataset,
 } from "../../../../src/contracts/harbor-registry";
-import { matchesQuery } from "../word-search";
+import { matchesQuery } from "../primitives/word-search";
 
 /** Widely used datasets, listed first before anything is typed and ahead of equal matches. */
 const POPULAR = [

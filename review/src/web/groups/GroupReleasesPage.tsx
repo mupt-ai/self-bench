@@ -1,7 +1,7 @@
 import { useParams } from "react-router";
 import { groupHref } from "../../../../src/public/release-groups";
 import { Releases } from "../releases/ReleasesPage";
-import { useOrg } from "../SiteLayout";
+import { useOrg } from "../shell/SiteLayout";
 import { groupsUrl } from "./api";
 
 /**

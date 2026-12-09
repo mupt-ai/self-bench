@@ -9,14 +9,13 @@ import { createRegistryGrantStore } from "../db/registry-grants.js";
 import { selfBenchGateway } from "../gateway/serve.js";
 import { createGenerationBatches, RunNotFoundError } from "../generation/batches/service.js";
 import { googleAccessToken } from "../lib/google-access-token.js";
-import { reportError } from "../lib/telemetry/sentry.js";
 import { connectTemporalClient } from "../temporal/connection.js";
 import type { AuthConfig } from "./auth/config.js";
 import { sendExpiredSession } from "./auth/session-expired.js";
 import {
+  abortStartedResponse,
   authorized,
   bearerMatches,
-  clientWentAway,
   isReviewAssetPath,
   isSitePage,
   sendApiError,
@@ -172,11 +171,7 @@ export async function startApi(
         return;
       sendJson(response, 404, { error: "not found" });
     } catch (error) {
-      if (response.headersSent) {
-        if (!clientWentAway(error, true)) reportError(error);
-        response.destroy(error instanceof Error ? error : new Error(String(error)));
-        return;
-      }
+      if (abortStartedResponse(response, error)) return;
       if (options.auth && sendIdentityError(response, error, options.auth.publicUrl)) return;
       if (options.auth && sendExpiredSession(response, error, options.auth.publicUrl)) return;
       sendApiError(response, error);

@@ -159,9 +159,13 @@ const HELD_LEASE_MS = 72 * 60 * 60_000;
 /** Longer than a task's image builds may take (PREPARE_TIMEOUT_MS, src/evaluation/prepare.ts). */
 const BUILD_LEASE_MS = 2 * 60 * 60_000;
 
-/** A lease of `capacity`, refused as the SandboxCapacityError a workflow waits on. */
-async function leaseOrWait(capacity: CredentialCapacity, timeoutMs: number): Promise<string> {
-  return await capacity.acquire(timeoutMs).catch((error: unknown) => {
+/** Runs `run` holding a lease of `capacity`, refused as the SandboxCapacityError a workflow waits on. */
+async function holding<T>(
+  capacity: CredentialCapacity,
+  timeoutMs: number,
+  run: () => Promise<T>,
+): Promise<T> {
+  const lease = await capacity.acquire(timeoutMs).catch((error: unknown) => {
     if (!(error instanceof SandboxCapacityError)) throw error;
     throw ApplicationFailure.create({
       type: SandboxCapacityError.type,
@@ -169,6 +173,11 @@ async function leaseOrWait(capacity: CredentialCapacity, timeoutMs: number): Pro
       nonRetryable: true,
     });
   });
+  try {
+    return await run();
+  } finally {
+    await capacity.release(lease);
+  }
 }
 
 /**
@@ -185,12 +194,7 @@ export async function holdingCapacity<T>(
 ): Promise<T> {
   const capacity = await credentialsCapacity(vault, orgId, ids, unlimited);
   if (!capacity) return run();
-  const lease = await leaseOrWait(capacity, HELD_LEASE_MS);
-  try {
-    return await run();
-  } finally {
-    await capacity.release(lease);
-  }
+  return holding(capacity, HELD_LEASE_MS, run);
 }
 
 /**
@@ -212,10 +216,5 @@ export async function holdingBuildSlot<T>(
     credential.maxBuilds,
     "build",
   );
-  const lease = await leaseOrWait(capacity, BUILD_LEASE_MS);
-  try {
-    return await run();
-  } finally {
-    await capacity.release(lease);
-  }
+  return holding(capacity, BUILD_LEASE_MS, run);
 }

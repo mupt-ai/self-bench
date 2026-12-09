@@ -87,7 +87,7 @@ try {
     "dist/extension-authoring.bundle.js",
     "dist/extension-reviewer.bundle.js",
     "dist/generation/pipeline/prompts/authoring.md",
-    "dist/evaluation/prompts/model-summaries.md",
+    "dist/evaluation/summaries/prompts/model-summaries.md",
     "dist/sandbox-check.bundle.js",
     "dist/sandbox-compiler.bundle.js",
     "dist/sandbox-job.bundle.js",
@@ -134,7 +134,7 @@ try {
     }
   }
   if (
-    (await digest(join(root, "src/evaluation/dari/capture.cjs"))) !==
+    (await digest(join(root, "src/evaluation/cost/dari/capture.cjs"))) !==
     (await digest(join(installedRoot, "dist/harnesses/harbor/runtime/dari_capture.cjs")))
   ) {
     throw new Error("packed Dari Pi capture extension differs from source");

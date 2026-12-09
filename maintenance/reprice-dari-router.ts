@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { type ArtifactStore, createArtifactStore } from "../src/artifacts/index.js";
 import { loadConfig } from "../src/contracts/config/index.js";
-import { dariTrialCost, isDariRun } from "../src/evaluation/dari/cost.js";
+import { dariTrialCost, isDariRun } from "../src/evaluation/cost/dari/cost.js";
 import { getEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import { storedHarborFiles } from "./recompute-cost.js";
 

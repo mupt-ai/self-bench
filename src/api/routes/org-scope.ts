@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Org, User } from "../../db/users.js";
-import { unfinished } from "../../evaluation/run-batches.js";
+import { unfinished } from "../../evaluation/batches/create.js";
 import type { EvaluationScope } from "../../evaluation/scope.js";
 import { tenantFor } from "../auth/tenant.js";
 import { sendJson, trustedMutation } from "../http.js";
@@ -33,6 +33,37 @@ export async function openOrgScope(
   if (request.method !== "GET" && !trustedMutation(request, options.publicUrl, user))
     return { sent: send([403, { error: "Same-origin JSON request required" }]) };
   return { tenant, send };
+}
+
+/**
+ * What an org's credentials and membership routes check first: the org is the person's, and a
+ * change is a POST from an org admin through the app itself. Answers 404 or 403 and returns
+ * undefined when not; otherwise the org and whether the request changes anything.
+ */
+export async function openAdminOrg(
+  options: Pick<EvaluationRoutesOptions, "users" | "publicUrl">,
+  request: IncomingMessage,
+  response: ServerResponse,
+  user: User,
+  login: string,
+): Promise<{ org: Org; mutation: boolean } | undefined> {
+  response.setHeader("cache-control", "no-store");
+  const org = await tenantFor(options.users, user, login);
+  if (!org) {
+    sendJson(response, 404, { error: "Organization not found" });
+    return undefined;
+  }
+  const mutation = request.method !== "GET";
+  if (
+    mutation &&
+    (org.role !== "admin" ||
+      request.method !== "POST" ||
+      !trustedMutation(request, options.publicUrl, user))
+  ) {
+    sendJson(response, 403, { error: "Organization admin and same-origin JSON request required" });
+    return undefined;
+  }
+  return { org, mutation };
 }
 
 /** Why a scope cannot be removed yet: its runs are followed and cancelled only through it. */

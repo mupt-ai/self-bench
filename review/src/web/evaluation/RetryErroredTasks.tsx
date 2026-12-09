@@ -2,13 +2,14 @@ import React from "react";
 import { useNavigate } from "react-router";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
+import { credentialProvider } from "../credentials/credential-presentation";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, fieldStyles, Notice, Select } from "../ui";
+import { Button, fieldStyles, Notice, Select } from "../primitives/ui";
+import { submitRunBatch } from "../run/run-batch-submission";
 import { type EvaluationRun, evaluationRequest, evaluationRequestId, type Harness } from "./api";
-import { credentialProvider } from "./credential-presentation";
-import { submitRunBatch } from "./run-batch-submission";
 import { retryModelCredentials, retrySandboxes, retrySelection } from "./run-retry";
+import { SandboxField } from "./SandboxField";
 
 /**
  * Runs a finished run's errored and cancelled tasks again after confirmation, as a new batch with the
@@ -157,24 +158,13 @@ export function RetryErroredTasks({
                       : "Add one under Credentials."}
               </p>
             )}
-            <label className={fieldStyles} htmlFor={`${titleId}-sandbox`}>
-              Sandbox
-              <Select
-                id={`${titleId}-sandbox`}
-                value={chosen}
-                disabled={busy}
-                onChange={(event) => setSandbox(event.target.value)}
-              >
-                <option value="" disabled>
-                  {sandboxes.length ? "Select Sandbox" : "No Sandbox Credentials"}
-                </option>
-                {sandboxes.map((choice) => (
-                  <option key={choice.id} value={choice.id}>
-                    {choice.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
+            <SandboxField
+              id={`${titleId}-sandbox`}
+              value={chosen}
+              choices={sandboxes}
+              disabled={busy}
+              onChange={setSandbox}
+            />
             {!chosen && (
               <p className="mt-2 text-sm text-muted-foreground">
                 This run's sandbox credential no longer exists. Choose another, or add one under

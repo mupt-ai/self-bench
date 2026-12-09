@@ -1,7 +1,7 @@
 import React from "react";
 import type { CustomerExport } from "../../../../src/customer-exports/types";
-import { Dialog, DialogBody } from "../Dialog";
-import { Button, fieldStyles, Input, Notice } from "../ui";
+import { Dialog, DialogBody } from "../primitives/Dialog";
+import { Button, fieldStyles, Input, Notice } from "../primitives/ui";
 import type { EvaluationRun } from "./api";
 import { evaluationRequest, evaluationRequestId } from "./api";
 

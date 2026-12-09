@@ -1,13 +1,11 @@
 import type { ModelUsage } from "../../sandbox/contracts.js";
+import { LineSplitter } from "./line-splitter.js";
 
 /**
  * Accumulates Pi's per-message token usage from its JSON event stream: sandbox stdout is a
  * stream of JSON events, where each assistant `message_end` carries the message's usage.
  */
 export class PiUsageMeter {
-  private decoder = new TextDecoder();
-  private buffer = "";
-  private dropping = false;
   private totals: { input: number; output: number; cacheRead: number; cacheWrite: number } = {
     input: 0,
     output: 0,
@@ -16,20 +14,10 @@ export class PiUsageMeter {
   };
   private messages = 0;
 
+  private lines = new LineSplitter((line) => this.accept(line));
+
   push(chunk: Uint8Array): void {
-    this.buffer += this.decoder.decode(chunk, { stream: true });
-    let newline = this.buffer.indexOf("\n");
-    while (newline >= 0) {
-      const line = this.buffer.slice(0, newline);
-      this.buffer = this.buffer.slice(newline + 1);
-      if (!this.dropping && line.length <= 1048576) this.accept(line);
-      this.dropping = false;
-      newline = this.buffer.indexOf("\n");
-    }
-    if (this.buffer.length > 1048576) {
-      this.buffer = "";
-      this.dropping = true;
-    }
+    this.lines.push(chunk);
   }
 
   private accept(line: string) {

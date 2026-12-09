@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { resultsName } from "../../../../src/public/paths";
 import { Avatar } from "../components/Avatar";
 import { ReleaseSections } from "../components/ReleaseSections";
-import { SettingsPanels } from "../components/SettingsPanels";
+import { type SettingMarks, SettingsPanels } from "../components/SettingsPanels";
 import type { PublicRepoPage } from "../contract";
 import { revealGroup } from "../effects/marks";
 import { plainClick } from "../effects/page-reveal";
@@ -27,23 +27,13 @@ export function RepoBody({
   page,
   side,
   lines,
-  activeId,
-  rowId,
-  highlighted,
-  onActiveChange,
-  onHighlightChange,
-  onRowHover,
+  marks,
 }: {
   page: PublicRepoPage;
   /** The chart beside the table, on a wide window, rather than above it. */
   side: boolean;
   lines: RefObject<HTMLElement | null>;
-  activeId: string | null;
-  rowId: string | null;
-  highlighted: ReadonlySet<string> | null;
-  onActiveChange: (id: string | null) => void;
-  onHighlightChange: (ids: ReadonlySet<string> | null) => void;
-  onRowHover: (id: string | null) => void;
+  marks: SettingMarks;
 }) {
   const { release } = page;
   const navigate = useNavigate();
@@ -53,15 +43,10 @@ export function RepoBody({
         settings={release.settings}
         chartKey={release.releaseId}
         side={side}
-        activeId={activeId}
-        rowId={rowId}
-        highlighted={highlighted}
-        onActiveChange={onActiveChange}
-        onHighlightChange={onHighlightChange}
-        onRowHover={onRowHover}
+        {...marks}
       />
 
-      <ReleaseSections release={release} activeId={activeId ?? rowId} />
+      <ReleaseSections release={release} activeId={marks.activeId ?? marks.rowId} />
 
       {page.lines.length > 1 && (
         <section ref={lines} className="flex flex-col gap-3" data-morph="lines" {...revealGroup}>

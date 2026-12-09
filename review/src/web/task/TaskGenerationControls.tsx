@@ -1,7 +1,7 @@
 import React from "react";
 import { cancelTaskGeneration, type TaskItem } from "../api";
-import { costLabel } from "../GenerationCost";
-import { Button } from "../ui";
+import { costLabel } from "../generation/GenerationCost";
+import { Button } from "../primitives/ui";
 
 export function TaskGenerationControls({
   task,

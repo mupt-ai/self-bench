@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
-import { clientWentAway, sendApiError, sendJson } from "../api/http.js";
+import { abortStartedResponse, sendApiError, sendJson } from "../api/http.js";
 import { openDatabase } from "../db/client.js";
 import { createVault } from "../db/vault.js";
-import { keepGatewaysFresh } from "../gateways/catalog.js";
-import { closeSentry, initSentry, reportError } from "../lib/telemetry/sentry.js";
+import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
+import { keepGatewaysFresh } from "../model-gateways/catalog.js";
 import { selfBenchGateway } from "./serve.js";
 
 /**
@@ -36,11 +36,7 @@ const server = createServer(async (request, response) => {
     if (await gateway(request, url, response)) return;
     sendJson(response, 404, { error: "not found" });
   } catch (error) {
-    if (response.headersSent) {
-      if (!clientWentAway(error, true)) reportError(error);
-      response.destroy(error instanceof Error ? error : new Error(String(error)));
-      return;
-    }
+    if (abortStartedResponse(response, error)) return;
     sendApiError(response, error);
   }
 });

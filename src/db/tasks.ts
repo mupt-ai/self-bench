@@ -10,7 +10,7 @@ import { reserveTaskStart } from "../generation/tasks/start-reservation.js";
 import type { Database } from "./client.js";
 import { tasks, users } from "./schema.js";
 import { taskCountsForRepos } from "./task-counts.js";
-import { type PlannedTask, taskLifecycle } from "./task-lifecycle.js";
+import { inProgressRow, type PlannedTask, taskLifecycle } from "./task-lifecycle.js";
 import { taskFrom } from "./task-record.js";
 import { createTaskVariantStore, type TaskVariantStore } from "./task-variants.js";
 
@@ -152,18 +152,7 @@ export function createTaskStore(db: Database, options: { now?: () => Date } = {}
     async reserveStarted(row) {
       return byId(
         await reserveTaskStart(db, {
-          repoId: row.repoId,
-          runId: row.runId,
-          candidateId: row.candidateId,
-          taskId: row.taskId,
-          sourcePr: row.sourcePr ?? null,
-          sourceUrl: row.sourceUrl ?? null,
-          baseCommit: row.baseCommit ?? null,
-          title: row.title ?? null,
-          sourcePrs: row.sourcePrs ? [...row.sourcePrs] : null,
-          difficulty: row.difficulty,
-          pipelineStatus: "in_progress",
-          stage: row.stage,
+          ...inProgressRow(row),
           syncedAt: now(),
           startedBy: row.startedBy,
           startedAt: now(),

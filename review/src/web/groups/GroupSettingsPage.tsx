@@ -1,9 +1,9 @@
 import React from "react";
 import { useNavigate, useParams } from "react-router";
-import { ListSkeleton } from "../LoadingSkeleton";
-import { useOrg } from "../SiteLayout";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { Button, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, Notice, PageContent, PageHeader } from "../ui";
+import { useOrg } from "../shell/SiteLayout";
 import { deleteGroup, type GroupList, type GroupView, groupRequest, groupsUrl } from "./api";
 import { GroupDialog } from "./GroupDialog";
 

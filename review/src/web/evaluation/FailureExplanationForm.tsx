@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { ModelPicker } from "../ModelPicker";
+import { credentialProvider, isSandbox } from "../credentials/credential-presentation";
+import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, Input, Notice, Select } from "../ui";
+import { Button, Input, Notice, Select } from "../primitives/ui";
+import { credentialRunsAll, customModel } from "../run/model-selection";
 import { evaluationRequest } from "./api";
-import { credentialProvider, isSandbox } from "./credential-presentation";
-import { credentialRunsAll, customModel } from "./model-selection";
 import type { ExplanationSelection } from "./useFailureExplanation";
 
 /** Saved keys only: an explanation uses Pi, independently of the trial's solver harness. */

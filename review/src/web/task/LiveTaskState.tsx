@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { TaskItem } from "../api";
-import { type BatchStatus, batchIsTerminal, fetchBatch } from "../batch-api";
+import { type BatchStatus, batchIsTerminal, fetchBatch } from "../batches/batch-api";
 import { StateStamp } from "./state";
 
 export function LiveTaskState({

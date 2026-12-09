@@ -1,5 +1,5 @@
 import type { ResultsReport, TaskResults } from "../../evaluation/results-report.js";
-import type { TaskAudit } from "../../evaluation/task-audit.js";
+import type { TaskAudit } from "../../evaluation/summaries/task-audit.js";
 import { requestJson } from "./api-client.js";
 import { flag, parse, scopePath, taskArguments, type Values } from "./args.js";
 import { results } from "./evaluations.js";

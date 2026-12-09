@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
+import { installGlobals } from "../../test-globals";
 import { LoginPage } from "./LoginPage";
 
 test("GitHub sign-in shows progress, blocks repeat clicks, and resets on return", async () => {
@@ -18,11 +19,7 @@ test("GitHub sign-in shows progress, blocks repeat clicks, and resets on return"
         ? Response.json({ stargazers_count: 1234 })
         : new Response(null, { status: 404 }),
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -87,10 +84,7 @@ test("GitHub sign-in shows progress, blocks repeat clicks, and resets on return"
     expect(link.getAttribute("aria-busy")).toBe("true");
   } finally {
     await act(async () => root.unmount());
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 });

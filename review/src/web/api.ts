@@ -159,7 +159,7 @@ export interface TaskDetail {
 }
 
 export function fetchGenerationOptions(org: string, fullName: string) {
-  return requestJson<import("./GenerationFields").GenerationOptions>(
+  return requestJson<import("./generation/GenerationFields").GenerationOptions>(
     `${repoPath(org, fullName)}/generation-options`,
   );
 }
@@ -179,8 +179,9 @@ export async function fetchTaskCounts(org: string): Promise<Record<string, RepoT
   return body.counts;
 }
 
+/** A repository's API root, with each part of its name encoded. */
 export const repoPath = (org: string, fullName: string) =>
-  `/api/orgs/${encodeURIComponent(org)}/repos/${fullName}`;
+  `/api/orgs/${encodeURIComponent(org)}/repos/${fullName.split("/").map(encodeURIComponent).join("/")}`;
 
 export async function fetchTasks(org: string, fullName: string): Promise<TaskItem[]> {
   return (await requestJson<{ tasks: TaskItem[] }>(`${repoPath(org, fullName)}/tasks`)).tasks;

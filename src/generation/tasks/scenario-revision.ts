@@ -5,6 +5,7 @@ import type { TaskRecord, TaskStart } from "../../db/tasks.js";
 import type { Vault } from "../../db/vault.js";
 import { saveGenerationRecords } from "../settings/credentials.js";
 import type { GenerationReference } from "../settings/settings.js";
+import { taskRevision } from "./revision.js";
 import {
   scenarioKeys,
   scenarioRunId,
@@ -79,12 +80,7 @@ export async function reviseScenario<Row extends { readonly runId: string }>(opt
     runId: row.runId,
     ...staged,
     ...(options.generation ? { generation: options.generation } : {}),
-    revision: {
-      draft: await options.stage(row.runId),
-      feedback: options.feedback,
-      ...(options.verifyOnly ? { verifyOnly: true } : {}),
-      ...(options.cacheFrom ? { cacheFrom: options.cacheFrom } : {}),
-    },
+    revision: taskRevision(await options.stage(row.runId), options),
   });
   return row;
 }

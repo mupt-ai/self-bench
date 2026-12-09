@@ -1,10 +1,10 @@
 import { CreditCard, RefreshCw } from "lucide-react";
 import React from "react";
-import { Skeleton } from "../LoadingSkeleton";
+import { Skeleton } from "../primitives/LoadingSkeleton";
 import { InfoTooltip } from "../primitives/tooltip";
-import { useOrg } from "../SiteLayout";
+import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, Notice, PageFrame, PageHeader } from "../ui";
+import { useOrg } from "../shell/SiteLayout";
 import { BillingUsage } from "./BillingUsage";
 import {
   type BillingStatus,

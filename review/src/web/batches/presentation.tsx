@@ -1,6 +1,6 @@
-import type { BatchStatus } from "../batch-api";
 import { repoPagePath } from "../paths";
 import { cn } from "../primitives/cn";
+import type { BatchStatus } from "./batch-api";
 
 export const batchPath = (fullName: string, runId?: string) =>
   `${repoPagePath(fullName)}/batches${runId ? `/${encodeURIComponent(runId)}` : ""}`;

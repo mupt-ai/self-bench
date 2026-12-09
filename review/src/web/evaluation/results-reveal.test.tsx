@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
+import { installGlobals } from "../../test-globals";
 import { ResultsTable } from "./ResultsTable";
 import { credentials, passed, run } from "./results-fixture";
 
@@ -17,11 +18,7 @@ test("a run link reveals the run and leaves the address once", async () => {
     cancelAnimationFrame: browser.cancelAnimationFrame.bind(browser),
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-  );
-  for (const [key, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   // Safari refuses more than 100 replacements in 10 seconds; a loop would reach it here.
   let replacements = 0;
   const replaceState = browser.history.replaceState.bind(browser.history);
@@ -56,9 +53,6 @@ test("a run link reveals the run and leaves the address once", async () => {
     await act(async () => {
       root.unmount();
     });
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    uninstall();
   }
 });

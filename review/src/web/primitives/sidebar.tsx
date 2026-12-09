@@ -3,8 +3,8 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva } from "class-variance-authority";
 import { PanelLeft } from "lucide-react";
 import type { ComponentProps } from "react";
-import { Button } from "../ui";
 import { cn } from "./cn";
+import { Button } from "./ui";
 
 export function SidebarTrigger({ className, ...props }: ComponentProps<typeof Button>) {
   return (

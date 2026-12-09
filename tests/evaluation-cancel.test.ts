@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { RunBatchDraft } from "../src/evaluation/run-batches.js";
+import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { getEvaluation, initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";

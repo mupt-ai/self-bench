@@ -1,8 +1,8 @@
 import React from "react";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
+import { Button, fieldStyles, Input } from "../primitives/ui";
 import { rememberOrg } from "../session";
-import { Button, fieldStyles, Input } from "../ui";
 import { createWorkspace } from "./members";
 
 /** Makes a shared workspace, then reloads into its Members page, since the session lists orgs. */

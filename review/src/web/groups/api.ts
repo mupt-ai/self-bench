@@ -1,4 +1,5 @@
 import type { GroupView } from "../../../../src/public/group-views";
+import { signInOn401 } from "../../session-expired";
 
 export type {
   GroupInput,
@@ -29,10 +30,7 @@ export async function groupRequest<Result>(
         }
       : undefined,
   );
-  if (response.status === 401) {
-    window.location.assign("/login");
-    throw new Error("Session expired. Please sign in again.");
-  }
+  signInOn401(response);
   const value = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) throw new Error(value.error ?? `Request failed (${response.status})`);
   return value as Result;

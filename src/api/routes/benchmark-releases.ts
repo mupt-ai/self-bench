@@ -3,10 +3,9 @@ import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { Database } from "../../db/client.js";
 import type { ReleaseStore } from "../../db/releases.js";
-import type { UserStore } from "../../db/users.js";
 import { catalogVersion } from "../../evaluation/catalog.js";
-import { readModelSummaries } from "../../evaluation/model-summary.js";
 import { evaluationTaskKey } from "../../evaluation/models.js";
+import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { BENCHMARKS } from "../../public/paths.js";
 import type { ReleaseTask } from "../../public/release-rule.js";
@@ -16,6 +15,7 @@ import {
   createLineRoutes,
   isReply,
   type LineKind,
+  type LineRoutesOptions,
   publisherOf,
 } from "./release-line.js";
 
@@ -25,13 +25,11 @@ const route = new RegExp(
   `^/api/orgs/([A-Za-z0-9_.-]+)/benchmarks/(${NAME}/${NAME})/releases(?:/(preview|[a-f0-9-]{36}))?(?:/(withdraw))?$`,
 );
 
-export interface BenchmarkReleaseRoutesOptions {
+export interface BenchmarkReleaseRoutesOptions extends LineRoutesOptions {
   readonly db: Database;
   readonly artifacts: ArtifactStore;
-  readonly users: UserStore;
   readonly benchmarks: BenchmarkStore;
   readonly releases: ReleaseStore;
-  readonly publicUrl: string;
   readonly resultsSiteUrl: string | null;
   /** Told the paths whose public pages a release or withdrawal changed. */
   readonly onPublicChange?: (paths: string[]) => void;

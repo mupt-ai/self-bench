@@ -1,9 +1,9 @@
 import { Check, X } from "lucide-react";
 import React from "react";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import { Dialog } from "../Dialog";
 import { cn } from "../primitives/cn";
-import { Button } from "../ui";
+import { Dialog } from "../primitives/Dialog";
+import { Button } from "../primitives/ui";
 import { covered, type setupCoverage } from "./readiness";
 
 export type Choice = "modal" | "e2b" | "daytona" | "vercel";

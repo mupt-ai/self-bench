@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { gatewayTrial } from "../../src/evaluation/gateway-trial.js";
+import { gatewayTrial } from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
 import {
   connectDari,
@@ -8,8 +8,8 @@ import {
   recordDariLinkUsage,
 } from "../../src/gateway/dari-link/link.js";
 import type { GatewayUsage } from "../../src/gateway/platform.js";
-import { servedModelCost } from "../../src/gateways/catalog.js";
 import { generationDariLink } from "../../src/generation/settings/dari-link.js";
+import { servedModelCost } from "../../src/model-gateways/catalog.js";
 import { CLAUDE, GPT, startDariLink } from "../support/dari-link.js";
 import { responses } from "../support/gateway-trial-api.js";
 

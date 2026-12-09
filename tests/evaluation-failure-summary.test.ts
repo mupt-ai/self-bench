@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { explainTrialFailure } from "../src/evaluation/failure-summary.js";
 import { getEvaluation } from "../src/evaluation/store.js";
+import { explainTrialFailure } from "../src/evaluation/summaries/failure-summary.js";
 import type { EvaluationInput, EvaluationTrial } from "../src/evaluation/types.js";
 import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import type { CommandOptions, CommandResult } from "../src/lib/process.js";

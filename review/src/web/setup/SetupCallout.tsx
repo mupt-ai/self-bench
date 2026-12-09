@@ -1,6 +1,6 @@
 import { cn } from "../primitives/cn";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button } from "../ui";
+import { Button } from "../primitives/ui";
 import type { Coverage } from "./readiness";
 import { useSetupStatus } from "./SetupStatus";
 

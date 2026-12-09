@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recomputeEvaluationCost } from "../maintenance/recompute-cost.js";
 import { LocalArtifactStore } from "../src/artifacts/index.js";
-import { trialLog } from "../src/evaluation/output.js";
 import {
   evaluationPrefix,
   getEvaluation,
   initialEvaluation,
   saveEvaluation,
 } from "../src/evaluation/store.js";
+import { trialLog } from "../src/evaluation/trials/output.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
 
 const directories: string[] = [];

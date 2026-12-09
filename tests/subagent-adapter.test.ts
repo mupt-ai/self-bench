@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
-import { acceptsImages, gatewayTrial, subagentKey } from "../src/evaluation/gateway-trial.js";
+import { acceptsImages, gatewayTrial, subagentKey } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
 import { runCommand } from "../src/lib/process.js";

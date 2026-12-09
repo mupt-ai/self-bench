@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { trialCost } from "../../src/evaluation/cost.js";
+import { trialCost } from "../../src/evaluation/cost/trial.js";
 import { initialEvaluation } from "../../src/evaluation/store.js";
-import { transcriptSteps } from "../../src/evaluation/transcript.js";
+import { transcriptSteps } from "../../src/evaluation/trials/transcript.js";
 import { runCommand } from "../../src/lib/process.js";
 import { evaluationInput } from "../support/evaluation-fixture.js";
 

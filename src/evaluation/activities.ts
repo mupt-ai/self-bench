@@ -4,14 +4,14 @@ import type { Vault } from "../db/vault.js";
 import type { SandboxCallback } from "../generation/pipeline/sandbox-job.js";
 import { runCommand } from "../lib/process.js";
 import { holdingBuildSlot, holdingCapacity } from "../sandbox/capacity.js";
-import { explainTrialFailure } from "./failure-summary.js";
-import type { TrialGateway } from "./gateway-cost.js";
+import type { TrialGateway } from "./cost/gateway.js";
 import { failEvaluation, failTrial, finishEvaluation, startEvaluation } from "./lifecycle.js";
-import { type ModelSummaryRequest, summarizeModels } from "./model-summary.js";
-import { environmentSecrets, redactOutput } from "./output.js";
 import { prepareTaskImages } from "./prepare.js";
-import { executeTrial, type RunnerOptions } from "./runner.js";
-import { auditTask, type TaskAuditRequest } from "./task-audit.js";
+import { explainTrialFailure } from "./summaries/failure-summary.js";
+import { type ModelSummaryRequest, summarizeModels } from "./summaries/model-summary.js";
+import { auditTask, type TaskAuditRequest } from "./summaries/task-audit.js";
+import { environmentSecrets, redactOutput } from "./trials/output.js";
+import { executeTrial, type RunnerOptions } from "./trials/runner.js";
 import type { EvaluationInput, FailedTrial } from "./types.js";
 
 export interface EvaluationActivities {
@@ -31,6 +31,9 @@ function retries({ attempt, retryPolicy }: Info): boolean {
   const maximum = retryPolicy?.maximumAttempts;
   return maximum !== undefined && (maximum === 0 || attempt < maximum);
 }
+
+/** The organization whose sandbox and model account limits a run counts against. */
+const orgOf = (input: EvaluationInput) => input.credentialOrgId ?? input.credentialOwnerId;
 
 export function createEvaluationActivities(
   store: ArtifactStore,
@@ -59,7 +62,7 @@ export function createEvaluationActivities(
   // A trial's sandbox holds a slot of the sandbox account and of the model credential its agent
   // calls; building images calls no model.
   const limited = async <T>(input: EvaluationInput, usesModel: boolean, run: () => Promise<T>) => {
-    const orgId = input.credentialOrgId ?? input.credentialOwnerId;
+    const orgId = orgOf(input);
     const ids = input.credentials;
     if (!vault || !orgId || !ids) return run();
     return holdingCapacity(
@@ -78,10 +81,17 @@ export function createEvaluationActivities(
   };
   // Building a task's images also holds one of the sandbox account's build slots.
   const building = async <T>(input: EvaluationInput, run: () => Promise<T>) => {
-    const orgId = input.credentialOrgId ?? input.credentialOwnerId;
+    const orgId = orgOf(input);
     if (!vault || !orgId) return run();
     return holdingBuildSlot(vault, orgId, input.credentials?.sandboxCredentialId, run);
   };
+  // How the failure explanation, task audit and model summary run their model command.
+  const summarizing = () => ({
+    command: runCommand,
+    ...(vault ? { vault } : {}),
+    redact: (text: string) => redactOutput(text, environmentSecrets(process.env)),
+    signal: Context.current().cancellationSignal,
+  });
   return {
     startSolverEvaluation: (input) => startEvaluation(store, input),
     prepareTaskImages: (input) =>
@@ -96,27 +106,9 @@ export function createEvaluationActivities(
           executeTrial(store, input, index, { ...options, retry: retries(Context.current().info) }),
         ),
       ),
-    explainSolverTrial: (trial) =>
-      explainTrialFailure(store, trial, {
-        command: runCommand,
-        ...(vault ? { vault } : {}),
-        redact: (text) => redactOutput(text, environmentSecrets(process.env)),
-        signal: Context.current().cancellationSignal,
-      }),
-    auditSolverTask: (request) =>
-      auditTask(store, request, {
-        command: runCommand,
-        ...(vault ? { vault } : {}),
-        redact: (text) => redactOutput(text, environmentSecrets(process.env)),
-        signal: Context.current().cancellationSignal,
-      }),
-    summarizeSolverModels: (request) =>
-      summarizeModels(store, request, {
-        command: runCommand,
-        ...(vault ? { vault } : {}),
-        redact: (text) => redactOutput(text, environmentSecrets(process.env)),
-        signal: Context.current().cancellationSignal,
-      }),
+    explainSolverTrial: (trial) => explainTrialFailure(store, trial, summarizing()),
+    auditSolverTask: (request) => auditTask(store, request, summarizing()),
+    summarizeSolverModels: (request) => summarizeModels(store, request, summarizing()),
     failSolverTrial: (input, index, error) => failTrial(store, input, index, error),
     finishSolverEvaluation: (input) => finishEvaluation(store, input),
     failSolverEvaluation: (input) =>

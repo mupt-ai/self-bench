@@ -1,6 +1,6 @@
 import React from "react";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, EmptyState, Input, Select } from "../ui";
+import { Button, EmptyState, Input, Select } from "../primitives/ui";
 import { type Invite, inviteMember, type MemberRole, revokeInvite, roleLabels } from "./members";
 import { useAction } from "./use-action";
 

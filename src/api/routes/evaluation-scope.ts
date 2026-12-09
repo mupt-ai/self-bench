@@ -5,6 +5,14 @@ import { harborAgentOptions } from "../../contracts/harbor-agent-options.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { User } from "../../db/users.js";
+import {
+  createRunBatch,
+  dispatchRunBatch,
+  type RunBatchOwner,
+  runBatchSchema,
+  runBatchStatus,
+} from "../../evaluation/batches/create.js";
+import { runBatchProgress } from "../../evaluation/batches/progress.js";
 import { cancelEvaluation, cancelRunBatch, deleteEvaluation } from "../../evaluation/cancel.js";
 import {
   catalogVersion,
@@ -14,14 +22,6 @@ import {
 } from "../../evaluation/catalog.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { evaluationTaskKey } from "../../evaluation/models.js";
-import { runBatchProgress } from "../../evaluation/run-batch-progress.js";
-import {
-  createRunBatch,
-  dispatchRunBatch,
-  type RunBatchOwner,
-  runBatchSchema,
-  runBatchStatus,
-} from "../../evaluation/run-batches.js";
 import { listRuns } from "../../evaluation/run-list.js";
 import { sameScope } from "../../evaluation/scope.js";
 import { runScope, scopedRun, scopedRuns } from "../../evaluation/scoped-runs.js";

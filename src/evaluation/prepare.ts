@@ -19,10 +19,10 @@ import {
 import { runCommand } from "../lib/process.js";
 import { checkResources, requestedResources } from "../sandbox/resources.js";
 import { credentialExecution } from "./execution.js";
-import { taskImagesFailed } from "./refusal.js";
-import type { RunnerOptions } from "./runner.js";
 import { unpackTrialTask } from "./task-bundle.js";
-import { preparesTaskImages } from "./trial-input.js";
+import { preparesTaskImages } from "./trials/input.js";
+import { taskImagesFailed } from "./trials/refusal.js";
+import type { RunnerOptions } from "./trials/runner.js";
 import type { EvaluationInput } from "./types.js";
 
 // A cold build of a large task's two images takes minutes; Harbor gives each build this long.

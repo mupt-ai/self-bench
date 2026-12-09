@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { installGlobals } from "../../test-globals";
 import { RepoRunsProvider } from "./RepoRuns";
 import { RunMissing } from "./RunMissing";
 
@@ -17,11 +18,7 @@ test("Run Missing starts every setting's missing tasks, as each ran before, in o
     HTMLElement: browser.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-  );
-  for (const [name, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   const posted: unknown[] = [];
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
     const endpoint = String(input);
@@ -119,10 +116,7 @@ test("Run Missing starts every setting's missing tasks, as each ran before, in o
   } finally {
     await act(async () => root.unmount());
     fetch.mockRestore();
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
+    uninstall();
     await browser.happyDOM.close();
   }
 });

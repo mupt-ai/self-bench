@@ -3,9 +3,8 @@ import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { Database } from "../../db/client.js";
 import type { ReleaseLine, ReleaseStore } from "../../db/releases.js";
 import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
-import type { UserStore } from "../../db/users.js";
 import { catalogVersion } from "../../evaluation/catalog.js";
-import { readModelSummaries } from "../../evaluation/model-summary.js";
+import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import {
   type GitHubRepository,
@@ -18,6 +17,7 @@ import {
   createLineRoutes,
   isReply,
   type LineKind,
+  type LineRoutesOptions,
   publisherOf,
 } from "./release-line.js";
 
@@ -27,16 +27,12 @@ const route = new RegExp(
   `^/api/orgs/(${NAME})/repos/(${NAME}/${NAME})/releases(?:/(preview|[a-f0-9-]{36}))?(?:/(withdraw))?$`,
 );
 
-export interface ReleaseRoutesOptions {
+export interface ReleaseRoutesOptions extends LineRoutesOptions {
   readonly db: Database;
   readonly artifacts: ArtifactStore;
-  readonly users: UserStore;
   readonly repos: RepoStore;
   readonly releases: ReleaseStore;
-  readonly publicUrl: string;
   readonly githubApiUrl: string;
-  /** Origin of the results site, for links to released pages; null when there is none. */
-  readonly resultsSiteUrl: string | null;
   readonly fetchImpl?: typeof fetch;
   /**
    * Told when what the public sees changes (a release or a withdrawal), and for which repository

@@ -3,13 +3,13 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
+import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import {
   type ModelSummaryRequest,
   readModelSummaries,
   reportSections,
   summarizeModels,
-} from "../src/evaluation/model-summary.js";
-import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
+} from "../src/evaluation/summaries/model-summary.js";
 import type { EvaluationInput, EvaluationRun } from "../src/evaluation/types.js";
 import type { CommandOptions } from "../src/lib/process.js";
 import { evaluationEnv, evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";

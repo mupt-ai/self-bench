@@ -3,8 +3,8 @@ import React from "react";
 import type { ThinkingLevel } from "../../../../src/contracts/models";
 import { type Harness, harnessLabels } from "../../../../src/evaluation/models";
 import { thinkingLabel } from "../evaluation/run-presentation";
-import { checkboxStyles, SearchInput } from "../ui";
-import { matchesQuery } from "../word-search";
+import { checkboxStyles, SearchInput } from "../primitives/ui";
+import { matchesQuery } from "../primitives/word-search";
 
 /** What a row shows: a release preview's setting, or a configuration the Results chart can plot. */
 export interface PickerSetting {

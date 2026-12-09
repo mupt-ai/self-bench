@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { DARI_BILLING } from "../src/evaluation/dari/billing.js";
+import { DARI_BILLING } from "../src/evaluation/cost/dari/billing.js";
 import { scopeOf } from "../src/evaluation/scope.js";
 import {
   evaluationPrefix,

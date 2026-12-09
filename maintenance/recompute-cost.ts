@@ -24,14 +24,14 @@ import { loadConfig } from "../src/contracts/config/index.js";
 import { openDatabase } from "../src/db/client.js";
 import { baseRatesLimit } from "../src/contracts/models.js";
 import { referencePricing } from "../src/evaluation/catalog.js";
-import { trialCost } from "../src/evaluation/cost.js";
-import { referenceCost } from "../src/evaluation/request-cost.js";
+import { trialCost } from "../src/evaluation/cost/trial.js";
+import { referenceCost } from "../src/evaluation/cost/requests.js";
 import { evaluationCredentialOrg } from "../src/evaluation/execution.js";
-import { record } from "../src/evaluation/output.js";
+import { record } from "../src/evaluation/trials/output.js";
 import { evaluationPrefix, getEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationRun, EvaluationTrial } from "../src/evaluation/types.js";
-import { isGateway } from "../src/gateways/index.js";
-import { refreshGateway } from "../src/gateways/catalog.js";
+import { isGateway } from "../src/model-gateways/index.js";
+import { refreshGateway } from "../src/model-gateways/catalog.js";
 import { HOUR_CACHE_WRITE_MULTIPLIER } from "../src/harnesses/claude-code/cost.js";
 import { releaseCredentials } from "../src/public/release-sources.js";
 
@@ -81,6 +81,35 @@ export async function storedHarborFiles(
   }
   const result = [...files].find(([name]) => /^solver\/[^/]+\/result\.json$/.test(name))?.[1];
   return { files, result };
+}
+
+/** The sign-in type given as `--auth=` on the command line, if any. */
+export function authFlag(): ModelAuth | undefined {
+  const flag = process.argv.find((arg) => arg.startsWith("--auth="))?.slice("--auth=".length);
+  if (flag !== undefined && flag !== "codex-login" && flag !== "api-key")
+    throw new Error("--auth must be codex-login or api-key");
+  return flag;
+}
+
+/**
+ * Runs `run` with a lookup of saved credentials' sign-in types, which needs SELFBENCH_DATABASE_URL;
+ * without it the lookup is undefined. The database closes afterwards.
+ */
+export async function withModelAuthLookup<T>(
+  run: (lookup: ModelAuthLookup | undefined) => Promise<T>,
+): Promise<T> {
+  const url = process.env.SELFBENCH_DATABASE_URL;
+  const database = url ? await openDatabase(url, { light: true }) : undefined;
+  try {
+    return await run(
+      database
+        ? async (orgId, credentialId) =>
+            (await releaseCredentials(database.db, orgId)).get(credentialId)?.auth
+        : undefined,
+    );
+  } finally {
+    await database?.close();
+  }
 }
 
 /** The sign-in type a run's model credential used: recorded, saved, or else `fallback`. */
@@ -275,21 +304,13 @@ export async function main(): Promise<void> {
     throw new Error(
       "Usage: recompute-cost.js <repoId> <evaluationId> [--apply] [--auth=codex-login|api-key]",
     );
-  const flag = process.argv.find((arg) => arg.startsWith("--auth="))?.slice("--auth=".length);
-  if (flag !== undefined && flag !== "codex-login" && flag !== "api-key")
-    throw new Error("--auth must be codex-login or api-key");
+  const flag = authFlag();
   const store = createArtifactStore(loadConfig().artifact);
   // A gateway route's bound comes from its gateway's listing, so a listing that fails to load
   // stops the recompute rather than falling back to reference rates.
   const provider = (await getEvaluation(store, { repoId: Number(repoId) }, id))?.credentials?.provider;
   if (isGateway(provider)) await refreshGateway(provider);
-  const url = process.env.SELFBENCH_DATABASE_URL;
-  const database = url ? await openDatabase(url, { light: true }) : undefined;
-  try {
-    const lookup: ModelAuthLookup | undefined = database
-      ? async (orgId, credentialId) =>
-          (await releaseCredentials(database.db, orgId)).get(credentialId)?.auth
-      : undefined;
+  await withModelAuthLookup(async (lookup) => {
     const report = await recomputeEvaluationCost(
       store,
       Number(repoId),
@@ -299,7 +320,5 @@ export async function main(): Promise<void> {
       flag,
     );
     console.log(JSON.stringify(report, null, 2));
-  } finally {
-    await database?.close();
-  }
+  });
 }

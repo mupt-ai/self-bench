@@ -1,11 +1,11 @@
 import type { ServerResponse } from "node:http";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
-import { summarizable } from "../../evaluation/model-summary.js";
 import { resultsReport } from "../../evaluation/results-report.js";
 import type { EvaluationScope } from "../../evaluation/scope.js";
 import { listEvaluations } from "../../evaluation/store.js";
-import { readTaskAudit } from "../../evaluation/task-audit.js";
+import { summarizable } from "../../evaluation/summaries/model-summary.js";
+import { readTaskAudit } from "../../evaluation/summaries/task-audit.js";
 import { sendJson } from "../http.js";
 
 /**

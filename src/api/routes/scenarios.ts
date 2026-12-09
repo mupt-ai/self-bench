@@ -13,8 +13,8 @@ import {
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
 import { CommitNotFoundError, resolveCommit } from "../../third_party/github/commit.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
-import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 import { requestedGeneration } from "./generation-request.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
 import { taskItem } from "./tasks.js";
@@ -46,12 +46,9 @@ export async function scenarioRoute(
     return true;
   }
   const { users, repos, tasks, artifacts } = options;
-  const tenant = await tenantFor(users, user, org);
-  const repo = tenant ? await repos.find(tenant.id, `${owner}/${name}`) : undefined;
-  if (!repo || !tenant) {
-    sendJson(response, 404, { error: "repository is not connected here" });
-    return true;
-  }
+  const connected = await connectedRepo({ users, repos }, user, org, `${owner}/${name}`, response);
+  if (!connected) return true;
+  const { tenant, repo } = connected;
   let raw: unknown;
   try {
     raw = JSON.parse((await readBody(request, SCENARIO_BODY_LIMIT)).toString("utf8"));

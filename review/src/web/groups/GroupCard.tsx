@@ -1,6 +1,6 @@
 import { GroupLogo } from "../../public-site/components/GroupLogo";
 import { formatAgo } from "../api";
-import { ScopeCard } from "../ScopeCard";
+import { ScopeCard } from "../shell/ScopeCard";
 import type { GroupView } from "./api";
 
 /** A repository group as a card on the Repo Benchmarks page, opening its own pages. */

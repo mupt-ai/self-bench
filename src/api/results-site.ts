@@ -182,10 +182,7 @@ export function createResultsSite(options: ResultsSiteOptions) {
           ? { ok: true as const }
           : (options.limiter?.take(clientIp(request)) ?? { ok: true as const });
         if (!verdict.ok) {
-          response.setHeader("cache-control", "no-store");
-          response.setHeader("retry-after", String(verdict.retryAfter));
-          sendJson(response, 429, { error: "Too many requests; try again shortly" });
-          return true;
+          return refuse(response, verdict.retryAfter);
         }
         const png = cardFor(release);
         response.writeHead(200, {
@@ -217,10 +214,7 @@ export function createResultsSite(options: ResultsSiteOptions) {
       // browser.
       const verdict = options.limiter?.take(clientIp(request)) ?? { ok: true };
       if (!verdict.ok) {
-        response.setHeader("cache-control", "no-store");
-        response.setHeader("retry-after", String(verdict.retryAfter));
-        sendJson(response, 429, { error: "Too many requests; try again shortly" });
-        return true;
+        return refuse(response, verdict.retryAfter);
       }
       // Every page the site can show, read from the released lines like the pages themselves, so
       // it lists a release as soon as its page shows it. Kept by the CDN as briefly as pages are.
@@ -268,4 +262,12 @@ export function createResultsSite(options: ResultsSiteOptions) {
     },
   };
 }
+/** Answers a client past its limit, which should retry after `retryAfter` seconds. */
+function refuse(response: ServerResponse, retryAfter: number): true {
+  response.setHeader("cache-control", "no-store");
+  response.setHeader("retry-after", String(retryAfter));
+  sendJson(response, 429, { error: "Too many requests; try again shortly" });
+  return true;
+}
+
 export type ResultsSite = ReturnType<typeof createResultsSite>;

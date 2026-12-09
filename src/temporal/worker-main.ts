@@ -12,18 +12,18 @@ import { createTaskStore } from "../db/tasks.js";
 import { createUsageStore } from "../db/usage.js";
 import { createVault } from "../db/vault.js";
 import { createEvaluationActivities } from "../evaluation/activities.js";
-import { createBenchmarkAddActivities } from "../evaluation/benchmark-add-activities.js";
+import { createBenchmarkAddActivities } from "../evaluation/benchmarks/add-activities.js";
 import { keepRunSummaries } from "../evaluation/store.js";
 import { dariLinkApp, dariLinkGrants } from "../gateway/dari-link/link.js";
 import type { GatewayUsage } from "../gateway/platform.js";
 import { createGatewayUsageStore } from "../gateway/usage-store.js";
-import { keepGatewaysFresh } from "../gateways/catalog.js";
 import { createBatchActivities } from "../generation/batches/activities.js";
 import { taskImageBuilder } from "../generation/images/builder.js";
 import { createActivities } from "../generation/pipeline/activities.js";
 import { createTaskActivities } from "../generation/tasks/activities.js";
 import { taskImageWorkerActivities } from "../generation/tasks/task-images-activity.js";
 import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
+import { keepGatewaysFresh } from "../model-gateways/catalog.js";
 import { checkSandboxBackends } from "../sandbox/index.js";
 import { removeEmptyModalCredentialOverrides } from "../sandbox/providers/modal/auth.js";
 import { activityErrorInterceptor } from "./activity-errors.js";
@@ -44,7 +44,7 @@ removeEmptyModalCredentialOverrides();
 const config = loadWorkerConfig();
 const { role, shutdownGraceMs, idleExitMs } = workerProcessSettings(process.env);
 await checkSandboxBackends(config);
-// Managed usage is billed at OpenRouter's live list prices; see gateways/refresh.ts.
+// Managed usage is billed at OpenRouter's live list prices; see model-gateways/refresh.ts.
 await keepGatewaysFresh().ready;
 
 const connection = await connectTemporalWorker(config.temporal);

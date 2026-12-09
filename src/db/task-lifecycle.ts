@@ -45,6 +45,24 @@ export interface TaskVerdict extends TaskProgressPatch {
   readonly images?: TaskImages;
 }
 
+/** The columns a new in-progress row starts with, from what planned or started it. */
+export function inProgressRow(row: Omit<PlannedTask, "workflowId">) {
+  return {
+    repoId: row.repoId,
+    runId: row.runId,
+    candidateId: row.candidateId,
+    taskId: row.taskId,
+    sourcePr: row.sourcePr ?? null,
+    sourceUrl: row.sourceUrl ?? null,
+    baseCommit: row.baseCommit ?? null,
+    title: row.title ?? null,
+    sourcePrs: row.sourcePrs ? [...row.sourcePrs] : null,
+    difficulty: row.difficulty,
+    pipelineStatus: "in_progress" as const,
+    stage: row.stage,
+  };
+}
+
 /** The row of one candidate of a run, while its workflow still owns it. */
 const running = (runId: string, candidateId?: string) =>
   and(
@@ -63,18 +81,7 @@ export function taskLifecycle(db: Database, now: () => Date) {
         .insert(tasks)
         .values(
           rows.map((row) => ({
-            repoId: row.repoId,
-            runId: row.runId,
-            candidateId: row.candidateId,
-            taskId: row.taskId,
-            sourcePr: row.sourcePr ?? null,
-            sourceUrl: row.sourceUrl ?? null,
-            baseCommit: row.baseCommit ?? null,
-            title: row.title ?? null,
-            sourcePrs: row.sourcePrs ? [...row.sourcePrs] : null,
-            difficulty: row.difficulty,
-            pipelineStatus: "in_progress" as const,
-            stage: row.stage,
+            ...inProgressRow(row),
             workflowId: row.workflowId,
             syncedAt: now(),
           })),

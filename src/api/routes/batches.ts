@@ -29,8 +29,8 @@ import type { GenerationReference } from "../../generation/settings/settings.js"
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
-import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 
 const route =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/batches(?:\/(batch-[a-z0-9-]+)(?:\/(cancel))?)?$/;
@@ -63,12 +63,15 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
     async handle(request, url, response, user) {
       const match = route.exec(url.pathname);
       if (!match?.[1] || !match[2] || !match[3]) return false;
-      const tenant = await tenantFor(users, user, match[1]);
-      const repo = tenant ? await repos.find(tenant.id, `${match[2]}/${match[3]}`) : undefined;
-      if (!repo || !tenant) {
-        sendJson(response, 404, { error: "repository is not connected here" });
-        return true;
-      }
+      const connected = await connectedRepo(
+        { users, repos },
+        user,
+        match[1],
+        `${match[2]}/${match[3]}`,
+        response,
+      );
+      if (!connected) return true;
+      const { tenant, repo } = connected;
       const runId = match[4];
       if (!runId && request.method === "POST" && repo.kind === "eval") {
         sendJson(response, 409, { error: "An eval has no pull requests to batch." });

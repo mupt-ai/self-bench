@@ -1,7 +1,7 @@
 import { type ComponentType, lazy, Suspense, useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { BENCHMARKS } from "../../../src/public/paths";
-import { Lockup } from "../web/Lockup";
+import { Lockup } from "../web/primitives/Lockup";
 import { GITHUB_MARK } from "./components/Avatar";
 import { OutLink } from "./components/OutLink";
 import { CursorAura } from "./effects/CursorAura";

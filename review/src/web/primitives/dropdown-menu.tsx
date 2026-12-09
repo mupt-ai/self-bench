@@ -43,23 +43,27 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
     />
   );
 }
+/** The look of the items that carry a check on the right: radio and checkbox items. */
+const indicatedItemStyles =
+  "relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 pr-8 outline-none transition-colors data-[highlighted]:bg-foreground/10";
+
+/** The check a radio or checkbox item shows while it is selected. */
+function ItemCheck() {
+  return (
+    <Primitive.ItemIndicator className="absolute right-2">
+      <Check className="size-3.5 text-brand" />
+    </Primitive.ItemIndicator>
+  );
+}
 export function DropdownMenuRadioItem({
   className,
   children,
   ...props
 }: ComponentProps<typeof Primitive.RadioItem>) {
   return (
-    <Primitive.RadioItem
-      className={cn(
-        "relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 pr-8 outline-none transition-colors data-[highlighted]:bg-foreground/10",
-        className,
-      )}
-      {...props}
-    >
+    <Primitive.RadioItem className={cn(indicatedItemStyles, className)} {...props}>
       {children}
-      <Primitive.ItemIndicator className="absolute right-2">
-        <Check className="size-3.5 text-brand" />
-      </Primitive.ItemIndicator>
+      <ItemCheck />
     </Primitive.RadioItem>
   );
 }
@@ -69,17 +73,9 @@ export function DropdownMenuCheckboxItem({
   ...props
 }: ComponentProps<typeof Primitive.CheckboxItem>) {
   return (
-    <Primitive.CheckboxItem
-      className={cn(
-        "relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 pr-8 outline-none transition-colors data-[highlighted]:bg-foreground/10",
-        className,
-      )}
-      {...props}
-    >
+    <Primitive.CheckboxItem className={cn(indicatedItemStyles, className)} {...props}>
       {children}
-      <Primitive.ItemIndicator className="absolute right-2">
-        <Check className="size-3.5 text-brand" />
-      </Primitive.ItemIndicator>
+      <ItemCheck />
     </Primitive.CheckboxItem>
   );
 }

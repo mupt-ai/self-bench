@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { gatewayRequestModel } from "../../src/evaluation/gateway-trial.js";
+import { gatewayRequestModel } from "../../src/evaluation/trials/gateway.js";
 import type { Harness } from "../../src/evaluation/types.js";
 import { readTrialKey } from "../../src/gateway/trial-key.js";
-import { gatewayModelPrice } from "../../src/gateways/catalog.js";
+import { gatewayModelPrice } from "../../src/model-gateways/catalog.js";
 import {
   CREDENTIALS,
   type Credential,

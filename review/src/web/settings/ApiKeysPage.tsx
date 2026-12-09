@@ -1,8 +1,8 @@
 import { KeyRound, Plus, ShieldCheck } from "lucide-react";
 import React from "react";
 import { InfoTooltip } from "../primitives/tooltip";
+import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, Notice, PageFrame, PageHeader } from "../ui";
 import { ApiKeyList } from "./ApiKeyList";
 import { type ApiKey, type CreatedApiKey, fetchApiKeys, revokeApiKey } from "./api-keys";
 import { CreateApiKeyDialog } from "./CreateApiKeyDialog";

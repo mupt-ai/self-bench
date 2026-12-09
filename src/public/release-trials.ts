@@ -1,6 +1,6 @@
 import type { AnyLine } from "../db/releases.js";
 import { evaluationTaskKey } from "../evaluation/models.js";
-import { transcriptSteps } from "../evaluation/transcript.js";
+import { transcriptSteps } from "../evaluation/trials/transcript.js";
 import type { EvaluationRun, EvaluationTrial, SolverStep } from "../evaluation/types.js";
 import { redactSecrets } from "../lib/redact.js";
 import type { PublishedTrial } from "./release-types.js";

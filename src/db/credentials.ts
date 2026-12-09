@@ -3,7 +3,7 @@ import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { createSecretBox } from "../api/auth/crypto.js";
 import { type DariLinkModels, linkModelsOf } from "../gateway/dari-link/connection.js";
-import { gatewayIds } from "../gateways/index.js";
+import { gatewayIds } from "../model-gateways/index.js";
 import {
   type ResourceLimits,
   resourceLimitsSchema,

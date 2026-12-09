@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { responseCost } from "../src/evaluation/dari/billing.js";
+import { responseCost } from "../src/evaluation/cost/dari/billing.js";
 
 const id = "35fcb4c6-5902-40a7-adfe-e9289cab6855";
 const request = (index: number) => JSON.stringify({ type: "request", index });

@@ -1,11 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { GenerateBatch } from "../GenerateBatch";
-import { GhostBatches } from "../ghosts";
-import { ListSkeleton } from "../LoadingSkeleton";
+import { GhostBatches } from "../primitives/ghosts";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { Button, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, EmptyState, Notice, PageContent, PageHeader } from "../ui";
 import { useBatches } from "./BatchProvider";
+import { GenerateBatch } from "./GenerateBatch";
 import { BatchState, batchDate, batchName, batchPath } from "./presentation";
 
 const columns =

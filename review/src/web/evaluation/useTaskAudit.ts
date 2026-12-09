@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { TaskAudit, TaskAuditFailure } from "../../../../src/evaluation/task-audit";
+import type { TaskAudit, TaskAuditFailure } from "../../../../src/evaluation/summaries/task-audit";
 import { evaluationRequest } from "./api";
 import type { ExplanationSelection } from "./useFailureExplanation";
 

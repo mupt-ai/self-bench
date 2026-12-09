@@ -10,14 +10,15 @@ import {
   readResultsLayout,
   rememberResultsLayout,
 } from "../components/LayoutToggle";
+import { NoPage } from "../components/NoPage";
 import { ReleaseViewers } from "../components/ReleaseSections";
 import { ResultHead } from "../components/ResultHead";
+import { useSettingMarks } from "../components/SettingsPanels";
 import type { PublicPublisher, PublicRepoPage, PublicRepoSummary } from "../contract";
-import { pageBody, shownLine } from "../effects/marks";
+import { shownLine } from "../effects/marks";
 import { bodyHeld, watchBodyHold } from "../effects/transition-run";
 import { cleanDescription, compactNumber } from "../format";
 import { motionOff } from "../motion";
-import { APP_URL } from "../PublicLayout";
 import { pageKey, repoPages } from "../page-preload";
 import { scrollArea } from "../scroll-area";
 import { repositoryTitle } from "../seo";
@@ -120,19 +121,10 @@ function Results({ head, page }: { head: PageHead; page?: PublicRepoPage }) {
   const [owner, name] = repository.fullName.split("/");
   const address = resultsName(head);
   // The chart's pointer and vendor chips mark the same settings in the table, and the table
-  // row under the pointer lights up its point.
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [highlighted, setHighlighted] = useState<ReadonlySet<string> | null>(null);
-  const [rowId, setRowId] = useState<string | null>(null);
-  // Another line of this repository reuses the page with other settings: nothing stays marked
-  // from the last one (the chart, keyed by release, starts afresh too).
-  const [markedRelease, setMarkedRelease] = useState(release?.releaseId);
-  if (markedRelease !== release?.releaseId) {
-    setMarkedRelease(release?.releaseId);
-    setActiveId(null);
-    setHighlighted(null);
-    setRowId(null);
-  }
+  // row under the pointer lights up its point. Another line of this repository reuses the page
+  // with other settings: nothing stays marked from the last one (the chart, keyed by release,
+  // starts afresh too).
+  const marks = useSettingMarks(release?.releaseId);
   // Chart above the table, or beside it on a wide window; remembered across visits.
   const [layout, setLayout] = useState<ResultsLayout>(readResultsLayout);
   const article = useRef<HTMLElement>(null);
@@ -219,19 +211,7 @@ function Results({ head, page }: { head: PageHead; page?: PublicRepoPage }) {
         endorsed={head.endorsed}
       />
 
-      {page && (
-        <RepoBody
-          page={page}
-          side={side}
-          lines={lines}
-          activeId={activeId}
-          rowId={rowId}
-          highlighted={highlighted}
-          onActiveChange={setActiveId}
-          onHighlightChange={setHighlighted}
-          onRowHover={setRowId}
-        />
-      )}
+      {page && <RepoBody page={page} side={side} lines={lines} marks={marks} />}
       {release && <ReleaseViewers release={release} />}
     </article>
   );
@@ -239,19 +219,9 @@ function Results({ head, page }: { head: PageHead; page?: PublicRepoPage }) {
 
 function NoResults({ fullName }: { fullName: string }) {
   return (
-    // The whole page, with no title to fly to: an opening assembles it as it is.
-    <section
-      {...pageBody}
-      className="mx-auto flex max-w-xl flex-col items-center gap-3 py-16 text-center"
-    >
-      <h1 className="font-mono text-2xl font-medium">{fullName}</h1>
-      <p className="text-muted-foreground">No evals for this repo yet.</p>
-      <a
-        href={APP_URL}
-        className="hit relative border border-foreground px-3 py-1.5 text-sm hover:bg-foreground hover:text-background"
-      >
-        Run SelfBench on It
-      </a>
-    </section>
+    <NoPage
+      heading={<h1 className="font-mono text-2xl font-medium">{fullName}</h1>}
+      message="No evals for this repo yet."
+    />
   );
 }

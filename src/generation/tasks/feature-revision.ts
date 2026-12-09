@@ -13,8 +13,10 @@ import {
 import type { TaskRecord, TaskStart } from "../../db/tasks.js";
 import type { Vault } from "../../db/vault.js";
 import { saveGenerationRecords } from "../settings/credentials.js";
-import { buildRunRequest, configureGenerationRun } from "../settings/run.js";
+import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
 import type { GenerationReference } from "../settings/settings.js";
+import { taskRevision } from "./revision.js";
+import { slug } from "./scenario-start.js";
 import type { WorkflowStarter } from "./start.js";
 
 /** What discovery recorded of a feature (discovery.ts), which a revision builds its candidate from. */
@@ -31,13 +33,7 @@ const recordedFeatureSchema = z.object({
 
 /** A feature's revision runs under its own run, as a scenario's does. */
 function featureRunId(fullName: string): string {
-  const slug = fullName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/g, "");
-  return `feat-${slug}-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  return `feat-${slug(fullName, 40)}-${randomUUID().replaceAll("-", "").slice(0, 12)}`;
 }
 
 /** The feature a task was authored from, as its run's provenance recorded it. */
@@ -125,11 +121,7 @@ export async function reviseFeature<Row extends { readonly runId: string }>(opti
       commit: candidate.completedCommit,
     },
     provenance: runProvenance,
-    candidateCounts: {
-      easy: candidate.difficulty === "easy" ? 1 : 0,
-      medium: candidate.difficulty === "medium" ? 1 : 0,
-      hard: candidate.difficulty === "hard" ? 1 : 0,
-    },
+    candidateCounts: oneCandidate(candidate.difficulty),
     selfbenchCommit: buildCommit,
   });
   run.unit = "feature";
@@ -137,12 +129,7 @@ export async function reviseFeature<Row extends { readonly runId: string }>(opti
   await options.start(candidateWorkflowId(row.runId, candidate.candidateId), {
     run,
     candidate,
-    revision: {
-      draft: await options.stage(row.runId),
-      feedback: options.feedback,
-      ...(options.verifyOnly ? { verifyOnly: true } : {}),
-      ...(options.cacheFrom ? { cacheFrom: options.cacheFrom } : {}),
-    },
+    revision: taskRevision(await options.stage(row.runId), options),
   });
   return row;
 }

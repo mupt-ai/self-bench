@@ -15,7 +15,7 @@ import { createUserStore } from "../../src/db/users.js";
 import { createVault, type Vault } from "../../src/db/vault.js";
 import { scopeKey, scopeOf } from "../../src/evaluation/scope.js";
 import { keepRunSummaries } from "../../src/evaluation/store.js";
-import type { TaskAuditRequest } from "../../src/evaluation/task-audit.js";
+import type { TaskAuditRequest } from "../../src/evaluation/summaries/task-audit.js";
 import type { EvaluationInput, FailedTrial } from "../../src/evaluation/types.js";
 import { type FixtureRoutes, inlineBenchmarkAdder } from "./benchmark-adder.js";
 import { testAuthConfig, testDatabase } from "./site-fixture.js";

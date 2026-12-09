@@ -3,36 +3,23 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SelfBenchConfig } from "../../../contracts/config/index.js";
 import { runCommand } from "../../../lib/process.js";
-import type {
-  SandboxExecutor,
-  SandboxRequest,
-  SandboxRunOptions,
-  StartedSandbox,
-} from "../../contracts.js";
-import { runSandbox, type SandboxSession, startSandbox } from "../../session.js";
+import type { SandboxRequest, StartedSandbox } from "../../contracts.js";
+import type { SandboxSession } from "../../session.js";
+import { SessionSandboxExecutor } from "../../session-executor.js";
 
 /** Local Docker: a sleeping container with a /work volume; commands run with `docker exec`. */
-export class DockerSandboxExecutor implements SandboxExecutor {
-  constructor(private readonly config: Extract<SelfBenchConfig["execution"], { kind: "docker" }>) {}
-
-  run(request: SandboxRequest, options?: SandboxRunOptions) {
-    return runSandbox(() => this.open(request), request, options);
+export class DockerSandboxExecutor extends SessionSandboxExecutor {
+  constructor(private readonly config: Extract<SelfBenchConfig["execution"], { kind: "docker" }>) {
+    super();
   }
 
-  start(
-    request: SandboxRequest,
-    secretsFor?: (sandbox: StartedSandbox) => Readonly<Record<string, string>>,
-  ) {
-    return startSandbox(() => this.open(request), request, secretsFor);
-  }
-
-  async stop(sandbox: StartedSandbox): Promise<void> {
+  override async stop(sandbox: StartedSandbox): Promise<void> {
     await removeContainer(sandbox.sandboxId);
   }
 
-  close(): void {}
+  override close(): void {}
 
-  private async open(request: SandboxRequest): Promise<SandboxSession> {
+  protected override async open(request: SandboxRequest): Promise<SandboxSession> {
     const name =
       `selfbench-${request.runId.slice(0, 20)}-${request.stage.slice(0, 16)}-${crypto.randomUUID().slice(0, 8)}`
         .toLowerCase()

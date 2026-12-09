@@ -5,7 +5,7 @@ import { isSandboxKind } from "../../db/credential-kinds.js";
 import { credentialSchema, maxSandboxesSchema, savedModelsSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { User } from "../../db/users.js";
-import { assertCredentialUnused } from "../../evaluation/run-batches.js";
+import { assertCredentialUnused } from "../../evaluation/batches/create.js";
 import {
   connectDari,
   DARI_LINK_CALLBACK_PATH,
@@ -17,9 +17,9 @@ import { dariLinkStatus } from "../../gateway/dari-link/status.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
 import { inferResourceLimits } from "../../sandbox/resource-inference.js";
 import { resourceLimitsSchema, savedResourceLimits } from "../../sandbox/resources.js";
-import { tenantFor } from "../auth/tenant.js";
-import { readBody, sendJson, trustedMutation } from "../http.js";
+import { readBody, sendJson } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
+import { openAdminOrg } from "./org-scope.js";
 
 const pattern =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/credentials(?:\/([a-f0-9-]{36})\/(delete|limit|update|infer-limits|dari-status)|\/(dari-link))?$/;
@@ -51,24 +51,13 @@ export async function credentialRoutes(
 ) {
   const match = pattern.exec(url.pathname);
   if (!match) return false;
-  response.setHeader("cache-control", "no-store");
-  const org = await tenantFor(options.users, user, match[1] ?? "");
-  if (!org) {
-    sendJson(response, 404, { error: "Organization not found" });
-    return true;
-  }
+  const opened = await openAdminOrg(options, request, response, user, match[1] ?? "");
+  if (!opened) return true;
+  const { org, mutation } = opened;
   const dariLink =
     options.dariLinkApp === undefined
       ? dariLinkApp(options.env ?? process.env)
       : options.dariLinkApp;
-  const mutation = request.method !== "GET";
-  if (
-    (mutation && org.role !== "admin") ||
-    (mutation && (request.method !== "POST" || !trustedMutation(request, options.publicUrl, user)))
-  ) {
-    sendJson(response, 403, { error: "Organization admin and same-origin JSON request required" });
-    return true;
-  }
   const [credentialId, action] = [match[2], match[3]];
   const linking = match[4] !== undefined;
   const infer = options.inferResourceLimits ?? inferResourceLimits;

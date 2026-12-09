@@ -3,9 +3,9 @@ import type { CredentialInfo } from "../src/db/credentials.js";
 import {
   explanationModel,
   explanationSelectionSchema,
-} from "../src/evaluation/explanation-model.js";
-import { refreshGateway } from "../src/gateways/catalog.js";
-import { setGatewayListing } from "../src/gateways/index.js";
+} from "../src/evaluation/summaries/explanation-model.js";
+import { refreshGateway } from "../src/model-gateways/catalog.js";
+import { setGatewayListing } from "../src/model-gateways/index.js";
 
 const key = (
   kind: CredentialInfo["kind"],

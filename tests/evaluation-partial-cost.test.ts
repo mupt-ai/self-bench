@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { partialCodexCost, prefixSteps } from "../maintenance/partial-cost.js";
-import { costTotal, knownCostLabel } from "../src/evaluation/cost-total.js";
-import { responseCost } from "../src/evaluation/dari/billing.js";
+import { responseCost } from "../src/evaluation/cost/dari/billing.js";
+import { costTotal, knownCostLabel } from "../src/evaluation/cost/total.js";
 import { initialEvaluation } from "../src/evaluation/store.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
 

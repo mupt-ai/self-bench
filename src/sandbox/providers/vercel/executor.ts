@@ -1,39 +1,25 @@
 import { APIError, type Command, Sandbox } from "@vercel/sandbox";
 import { sleep } from "../../../lib/util.js";
-import type {
-  SandboxExecutor,
-  SandboxRequest,
-  SandboxRunOptions,
-  StartedSandbox,
-} from "../../contracts.js";
-import { runSandbox, type SandboxSession, startSandbox } from "../../session.js";
+import type { SandboxRequest, StartedSandbox } from "../../contracts.js";
+import type { SandboxSession } from "../../session.js";
+import { SessionSandboxExecutor } from "../../session-executor.js";
 import { preventAmbiguousVercelCommandStartRetries, VercelCommandStartError } from "./fetch.js";
 import { type VercelExecutionConfig, validateConfig, validateRequest } from "./validation.js";
 
 const CREATE_RATE_LIMIT_RETRIES = 2;
 
 /** Vercel Sandbox: a nonpersistent sandbox from the digest-pinned runtime image. */
-export class VercelSandboxExecutor implements SandboxExecutor {
+export class VercelSandboxExecutor extends SessionSandboxExecutor {
   readonly #config: VercelExecutionConfig;
   readonly #fetch: typeof globalThis.fetch;
 
   constructor(config: VercelExecutionConfig, fetch = globalThis.fetch) {
+    super();
     this.#config = validateConfig(config);
     this.#fetch = preventAmbiguousVercelCommandStartRetries(fetch);
   }
 
-  run(request: SandboxRequest, options?: SandboxRunOptions) {
-    return runSandbox(() => this.open(request), request, options);
-  }
-
-  start(
-    request: SandboxRequest,
-    secretsFor?: (sandbox: StartedSandbox) => Readonly<Record<string, string>>,
-  ) {
-    return startSandbox(() => this.open(request), request, secretsFor);
-  }
-
-  async stop(sandbox: StartedSandbox): Promise<void> {
+  override async stop(sandbox: StartedSandbox): Promise<void> {
     const found = await Sandbox.get({
       ...this.#config.credentials,
       fetch: this.#fetch,
@@ -43,9 +29,9 @@ export class VercelSandboxExecutor implements SandboxExecutor {
     await found?.delete({ signal: AbortSignal.timeout(60_000) });
   }
 
-  close(): void {}
+  override close(): void {}
 
-  private async open(request: SandboxRequest): Promise<SandboxSession> {
+  protected override async open(request: SandboxRequest): Promise<SandboxSession> {
     const { vcpus } = validateRequest(request);
     const name = `selfbench-${`${request.runId}-${request.stage}`.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 100)}-${crypto.randomUUID().slice(0, 12)}`;
     const sandbox = await this.#create(name, vcpus, request);

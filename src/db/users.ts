@@ -110,29 +110,18 @@ export function createUserStore(
     ...createWorkspaceStore(db),
     async upsert(profile) {
       return db.transaction(async (tx) => {
+        const profileColumns = {
+          login: profile.login,
+          name: profile.name ?? null,
+          avatarUrl: profile.avatarUrl ?? null,
+          githubToken: Buffer.from(box.seal(profile.token)).toString("base64"),
+          githubScopes: profile.scopes,
+          lastSeenAt: now(),
+        };
         const [row] = await tx
           .insert(users)
-          .values({
-            githubId: profile.githubId,
-            login: profile.login,
-            name: profile.name ?? null,
-            avatarUrl: profile.avatarUrl ?? null,
-            githubToken: Buffer.from(box.seal(profile.token)).toString("base64"),
-            githubScopes: profile.scopes,
-            createdAt: now(),
-            lastSeenAt: now(),
-          })
-          .onConflictDoUpdate({
-            target: users.githubId,
-            set: {
-              login: profile.login,
-              name: profile.name ?? null,
-              avatarUrl: profile.avatarUrl ?? null,
-              githubToken: Buffer.from(box.seal(profile.token)).toString("base64"),
-              githubScopes: profile.scopes,
-              lastSeenAt: now(),
-            },
-          })
+          .values({ githubId: profile.githubId, ...profileColumns, createdAt: now() })
+          .onConflictDoUpdate({ target: users.githubId, set: profileColumns })
           .returning();
         if (!row) throw new Error("user upsert returned no row");
         // Each GitHub account the user belongs to maps to its workspace, made on first sight.

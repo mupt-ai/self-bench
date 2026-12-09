@@ -1,8 +1,8 @@
 import { useRef } from "react";
-import { Dialog, DialogHeader } from "../Dialog";
+import { Dialog, DialogHeader } from "../primitives/Dialog";
+import { buttonStyles, Notice } from "../primitives/ui";
 import { useSession } from "../session";
 import { feedbackLink } from "../task/feedback-link";
-import { buttonStyles, Notice } from "../ui";
 import { FailureExplanationForm } from "./FailureExplanationForm";
 import { OutcomeCircle } from "./ResultsMarks";
 import type { Configuration, TaskResult } from "./results-model";

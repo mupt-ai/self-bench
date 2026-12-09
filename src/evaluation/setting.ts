@@ -1,5 +1,5 @@
 import { findModel, type Model, models, type ThinkingLevel } from "../contracts/models.js";
-import { findListedModel, isGateway } from "../gateways/index.js";
+import { findListedModel, isGateway } from "../model-gateways/index.js";
 import type { Harness } from "./models.js";
 import type { EvaluationInput, EvaluationRun, SubagentModel } from "./types.js";
 

@@ -1,9 +1,9 @@
 import { Clock3, KeyRound, ShieldCheck } from "lucide-react";
 import { formatAgo } from "../api";
-import { GhostKeys } from "../ghosts";
-import { Skeleton } from "../LoadingSkeleton";
+import { GhostKeys } from "../primitives/ghosts";
+import { Skeleton } from "../primitives/LoadingSkeleton";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, badgeStyles, chipStyles, EmptyState } from "../ui";
+import { Button, badgeStyles, chipStyles, EmptyState } from "../primitives/ui";
 import { type ApiKey, scopeLabels } from "./api-keys";
 
 export function ApiKeyList({

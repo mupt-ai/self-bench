@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { installGlobals } from "../../test-globals";
 import type { SiteOrg } from "../session";
 import { MembersPage } from "./MembersPage";
 
@@ -28,11 +29,7 @@ beforeEach(() => {
     navigator: browser.navigator,
     IS_REACT_ACT_ENVIRONMENT: true,
   };
-  const previous = Object.keys(globals).map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
-  );
-  for (const [name, value] of Object.entries(globals))
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+  const uninstall = installGlobals(globals);
   requests = [];
   invites = [{ id: 7, githubLogin: "linus", role: "member", createdAt: "2026-11-11T00:00:00Z" }];
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
@@ -54,10 +51,7 @@ beforeEach(() => {
   }) as typeof globalThis.fetch);
   restore = () => {
     fetch.mockRestore();
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
+    uninstall();
   };
   container = document.createElement("div");
   document.body.append(container);

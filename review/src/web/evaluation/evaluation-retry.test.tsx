@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import { installGlobals } from "../../test-globals";
 import { EvaluationPage } from "./EvaluationPage";
 import { RepoRunsProvider } from "./RepoRuns";
 import { at, credentials, errored, passed, run } from "./results-fixture";
@@ -21,11 +22,7 @@ test.each([false, true])(
       HTMLElement: browser.HTMLElement,
       IS_REACT_ACT_ENVIRONMENT: true,
     };
-    const previous = Object.keys(globals).map(
-      (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-    );
-    for (const [key, value] of Object.entries(globals))
-      Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    const uninstall = installGlobals(globals);
     const original = run("original", { status: "failed" }, [
       passed("passed-task"),
       errored("errored-task", "Sandbox timed out"),
@@ -120,10 +117,7 @@ test.each([false, true])(
       await act(async () => root.unmount());
       router.dispose();
       fetch.mockRestore();
-      for (const [key, descriptor] of previous) {
-        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-        else Reflect.deleteProperty(globalThis, key);
-      }
+      uninstall();
       await browser.happyDOM.close();
     }
   },

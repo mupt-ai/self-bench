@@ -10,8 +10,8 @@ import {
   stopVariantChecks,
 } from "../../generation/tasks/variant.js";
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
-import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 import { environmentItem, environmentTasks } from "./environment-items.js";
 import { requestedGeneration } from "./generation-request.js";
 import { type RevisionRouteOptions, startRevision } from "./task-feedback.js";
@@ -55,12 +55,9 @@ export async function environmentsRoute(
     return true;
   }
   const { users, repos, tasks } = options;
-  const tenant = await tenantFor(users, user, org);
-  const repo = tenant ? await repos.find(tenant.id, `${owner}/${name}`) : undefined;
-  if (!repo || !tenant) {
-    sendJson(response, 404, { error: "repository is not connected here" });
-    return true;
-  }
+  const connected = await connectedRepo({ users, repos }, user, org, `${owner}/${name}`, response);
+  if (!connected) return true;
+  const { tenant, repo } = connected;
   const store = tasks.variants;
   if (!id && method === "GET") {
     const [environments, variants] = await Promise.all([

@@ -2,12 +2,10 @@ import { ArrowUpRight } from "lucide-react";
 import React from "react";
 import { useSearchParams } from "react-router";
 import { formatAgo, plural } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { GhostRelease } from "../ghosts";
-import { ListSkeleton } from "../LoadingSkeleton";
 import { useRepoParams } from "../paths";
-import { useOrg } from "../SiteLayout";
-import { useDocumentTitle } from "../session";
+import { ConfirmDialog } from "../primitives/ConfirmDialog";
+import { GhostRelease } from "../primitives/ghosts";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import {
   Button,
   buttonStyles,
@@ -16,7 +14,9 @@ import {
   Notice,
   PageContent,
   PageHeader,
-} from "../ui";
+} from "../primitives/ui";
+import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import {
   publicPageUrl,
   type ReleaseList,
@@ -205,10 +205,13 @@ export function Releases({ target }: { target: ReleaseTarget }) {
         />
       )}
       {withdrawing && (
-        <WithdrawDialog
-          release={withdrawing}
+        <ConfirmDialog
+          title="Withdraw Release"
+          confirmLabel="Withdraw"
+          busyLabel="Withdrawing…"
+          failure="Could not withdraw"
           onClose={() => setWithdrawing(undefined)}
-          onWithdraw={async () => {
+          onConfirm={async () => {
             await releaseRequest(`${url}/${withdrawing.id}/withdraw`, {});
             setWithdrawing(undefined);
             setNotice(
@@ -218,68 +221,13 @@ export function Releases({ target }: { target: ReleaseTarget }) {
             );
             await load();
           }}
-        />
-      )}
-    </PageContent>
-  );
-}
-
-function WithdrawDialog({
-  release,
-  onWithdraw,
-  onClose,
-}: {
-  release: ReleaseSummary;
-  onWithdraw(): Promise<void>;
-  onClose(): void;
-}) {
-  const cancel = React.useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
-  return (
-    <Dialog
-      initialFocus={cancel}
-      onDismiss={onClose}
-      busy={busy}
-      size="small"
-      aria-labelledby="withdraw-release-title"
-      aria-describedby="withdraw-release-description"
-    >
-      <DialogHeader
-        title="Withdraw Release"
-        titleId="withdraw-release-title"
-        onClose={onClose}
-        busy={busy}
-      />
-      <DialogBody>
-        <p id="withdraw-release-description" className="text-sm leading-6 text-muted-foreground">
-          {release.current
+        >
+          {withdrawing.current
             ? "Within a minute the public page goes back to this workspace's previous release, or disappears if there is none."
             : "This release is not public now. Withdrawing it means it is never shown again."}{" "}
           Withdrawing cannot be undone, but you can release again at any time.
-        </p>
-        {error && <Notice>{error}</Notice>}
-      </DialogBody>
-      <DialogFooter>
-        <Button ref={cancel} disabled={busy} onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          variant="destructive"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await onWithdraw();
-            } catch (cause) {
-              setError(cause instanceof Error ? cause.message : "Could not withdraw");
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? "Withdrawing…" : "Withdraw"}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+        </ConfirmDialog>
+      )}
+    </PageContent>
   );
 }

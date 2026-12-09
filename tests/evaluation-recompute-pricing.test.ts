@@ -10,7 +10,7 @@ import {
   initialEvaluation,
   saveEvaluation,
 } from "../src/evaluation/store.js";
-import { gatewayIds, setGatewayListing } from "../src/gateways/index.js";
+import { gatewayIds, setGatewayListing } from "../src/model-gateways/index.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
 
 const directories: string[] = [];

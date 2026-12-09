@@ -1,5 +1,5 @@
-import { trialMinutes } from "../evaluation/attempt-minutes.js";
-import type { ModelSummaryReport } from "../evaluation/model-summary.js";
+import type { ModelSummaryReport } from "../evaluation/summaries/model-summary.js";
+import { trialMinutes } from "../evaluation/trials/attempt-minutes.js";
 import type { EvaluationRun } from "../evaluation/types.js";
 import { canonicalJson, sha256 } from "../lib/hash.js";
 import { detailOf } from "./release-detail.js";

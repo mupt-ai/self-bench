@@ -3,18 +3,18 @@ import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
 import { MANAGED_MODEL_CREDENTIAL } from "../gateway/trial-key.js";
-import { modelApiKeyVariable } from "../gateways/index.js";
 import {
   managedModalEnvironment,
   managedSandboxCredentials,
 } from "../generation/billing/managed.js";
+import { modelApiKeyVariable } from "../model-gateways/index.js";
 import { providerCredentialEnvironment } from "../sandbox/provider-environment.js";
-import { type TrialRoute, trialRoute } from "./gateway-trial.js";
-import { judgeCredentialRefusal } from "./judge.js";
-import { refuseTrial } from "./refusal.js";
 import { sameScope } from "./scope.js";
 import { withBatchId } from "./store.js";
 import { SUBAGENT_NEEDS_GATEWAY, subagentRefusal } from "./subagents.js";
+import { type TrialRoute, trialRoute } from "./trials/gateway.js";
+import { judgeCredentialRefusal } from "./trials/judge.js";
+import { refuseTrial } from "./trials/refusal.js";
 import type { EvaluationInput, Harness } from "./types.js";
 /** The organization whose credentials an evaluation uses. */
 export function evaluationCredentialOrg(

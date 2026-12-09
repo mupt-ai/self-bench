@@ -2,10 +2,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
-import { Storage } from "@google-cloud/storage";
+import { type File, Storage } from "@google-cloud/storage";
 import type { ArtifactRef } from "../contracts/index.js";
 import { sha256 } from "../lib/hash.js";
-import { copyWithDigest, verifiedArtifactReadStream, verifyArtifact } from "./common.js";
+import {
+  assertSafeKey,
+  copyWithDigest,
+  verifiedArtifactReadStream,
+  verifyArtifact,
+} from "./common.js";
 import type { ArtifactEntry, ArtifactStore, ArtifactUpload, SignedUpload } from "./types.js";
 
 export class GcsArtifactStore implements ArtifactStore {
@@ -21,7 +26,7 @@ export class GcsArtifactStore implements ArtifactStore {
   async put(key: string, value: Uint8Array, contentType: string): Promise<ArtifactRef> {
     const object = this.#objectFor(key);
     const digest = sha256(value);
-    const file = this.#storage.bucket(this.#bucket).file(object);
+    const file = this.#file(object);
     try {
       await file.save(value, {
         resumable: false,
@@ -32,19 +37,10 @@ export class GcsArtifactStore implements ArtifactStore {
         },
       });
     } catch (error) {
-      const [exists] = await file.exists();
-      if (!exists) {
-        throw error;
-      }
-      const [metadata] = await file.getMetadata();
-      if (metadata.metadata?.sha256 !== digest) {
-        throw new Error(
-          `artifact already exists with different contents: gs://${this.#bucket}/${object}`,
-        );
-      }
+      await this.#assertSameObject(file, error, { sha256: digest });
     }
     return {
-      uri: `gs://${this.#bucket}/${object}`,
+      uri: this.#uri(object),
       sha256: digest,
       sizeBytes: value.byteLength,
       contentType,
@@ -53,14 +49,13 @@ export class GcsArtifactStore implements ArtifactStore {
 
   async putFile(key: string, sourcePath: string, contentType: string): Promise<ArtifactRef> {
     const object = this.#objectFor(key);
-    const bucket = this.#storage.bucket(this.#bucket);
-    const file = bucket.file(object);
+    const file = this.#file(object);
     const snapshotDirectory = await mkdtemp(join(tmpdir(), "selfbench-artifact-"));
     const snapshotPath = join(snapshotDirectory, "upload");
     try {
       const digest = await copyWithDigest(sourcePath, snapshotPath);
       try {
-        await bucket.upload(snapshotPath, {
+        await this.#storage.bucket(this.#bucket).upload(snapshotPath, {
           destination: object,
           resumable: true,
           preconditionOpts: { ifGenerationMatch: 0 },
@@ -70,22 +65,10 @@ export class GcsArtifactStore implements ArtifactStore {
           },
         });
       } catch (error) {
-        const [exists] = await file.exists();
-        if (!exists) {
-          throw error;
-        }
-        const [metadata] = await file.getMetadata();
-        if (
-          metadata.metadata?.sha256 !== digest.sha256 ||
-          Number(metadata.size) !== digest.sizeBytes
-        ) {
-          throw new Error(
-            `artifact already exists with different contents: gs://${this.#bucket}/${object}`,
-          );
-        }
+        await this.#assertSameObject(file, error, digest);
       }
       return {
-        uri: `gs://${this.#bucket}/${object}`,
+        uri: this.#uri(object),
         ...digest,
         contentType,
       };
@@ -95,18 +78,7 @@ export class GcsArtifactStore implements ArtifactStore {
   }
 
   async get(reference: ArtifactRef): Promise<Uint8Array> {
-    const match = /^gs:\/\/([^/]+)\/(.+)$/.exec(reference.uri);
-    if (!match) {
-      throw new Error(`GCS artifact store cannot read ${reference.uri}`);
-    }
-    const [, bucket, object] = match;
-    if (bucket !== this.#bucket || !object) {
-      throw new Error(`artifact is outside configured bucket: ${reference.uri}`);
-    }
-    if (this.#prefix && object !== this.#prefix && !object.startsWith(`${this.#prefix}/`)) {
-      throw new Error(`artifact is outside configured bucket: ${reference.uri}`);
-    }
-    const [value] = await this.#storage.bucket(bucket).file(object).download();
+    const [value] = await this.#fileForReference(reference).download();
     verifyArtifact(reference, value);
     return value;
   }
@@ -125,24 +97,19 @@ export class GcsArtifactStore implements ArtifactStore {
       "x-goog-meta-sha256": upload.sha256,
       "x-goog-if-generation-match": "0",
     };
-    const [url] = await this.#storage
-      .bucket(this.#bucket)
-      .file(this.#objectFor(key))
-      .getSignedUrl({
-        version: "v4",
-        action: "write",
-        expires: Date.now() + ttlMs,
-        contentType: upload.contentType,
-        extensionHeaders: headers,
-      });
+    const [url] = await this.#file(this.#objectFor(key)).getSignedUrl({
+      version: "v4",
+      action: "write",
+      expires: Date.now() + ttlMs,
+      contentType: upload.contentType,
+      extensionHeaders: headers,
+    });
     return { url, headers: { ...headers, "content-type": upload.contentType } };
   }
 
   async stat(key: string): Promise<Omit<ArtifactRef, "contentType"> | undefined> {
     const object = this.#objectFor(key);
-    const [metadata] = await this.#storage
-      .bucket(this.#bucket)
-      .file(object)
+    const [metadata] = await this.#file(object)
       .getMetadata()
       .catch((error: unknown) => {
         if ((error as { code?: unknown }).code === 404) return [undefined];
@@ -150,7 +117,7 @@ export class GcsArtifactStore implements ArtifactStore {
       });
     const sha256 = metadata?.metadata?.sha256;
     if (!metadata || typeof sha256 !== "string") return undefined;
-    return { uri: `gs://${this.#bucket}/${object}`, sha256, sizeBytes: Number(metadata.size) };
+    return { uri: this.#uri(object), sha256, sizeBytes: Number(metadata.size) };
   }
 
   async openRead(reference: ArtifactRef): Promise<Readable> {
@@ -166,7 +133,7 @@ export class GcsArtifactStore implements ArtifactStore {
   }
 
   async getByKey(key: string): Promise<Uint8Array | undefined> {
-    const file = this.#storage.bucket(this.#bucket).file(this.#objectFor(key));
+    const file = this.#file(this.#objectFor(key));
     const [exists] = await file.exists();
     if (!exists) {
       return undefined;
@@ -179,7 +146,7 @@ export class GcsArtifactStore implements ArtifactStore {
     key: string,
     options: { readonly start?: number } = {},
   ): Promise<Readable | undefined> {
-    const file = this.#storage.bucket(this.#bucket).file(this.#objectFor(key));
+    const file = this.#file(this.#objectFor(key));
     const [exists] = await file.exists();
     if (!exists) {
       return undefined;
@@ -224,13 +191,11 @@ export class GcsArtifactStore implements ArtifactStore {
   }
 
   async copy(from: string, to: string): Promise<Omit<ArtifactRef, "contentType">> {
-    const bucket = this.#storage.bucket(this.#bucket);
     const original = await this.stat(from);
     if (!original) throw new Error(`no artifact to copy at ${from}`);
     // Server-side, keeping the sha256 metadata; never over an existing object.
-    await bucket
-      .file(this.#objectFor(from))
-      .copy(bucket.file(this.#objectFor(to)), { preconditionOpts: { ifGenerationMatch: 0 } })
+    await this.#file(this.#objectFor(from))
+      .copy(this.#file(this.#objectFor(to)), { preconditionOpts: { ifGenerationMatch: 0 } })
       .catch((error: unknown) => {
         if ((error as { code?: unknown }).code !== 412) throw error;
       });
@@ -241,10 +206,7 @@ export class GcsArtifactStore implements ArtifactStore {
   }
 
   async delete(key: string): Promise<void> {
-    await this.#storage
-      .bucket(this.#bucket)
-      .file(this.#objectFor(key))
-      .delete({ ignoreNotFound: true });
+    await this.#file(this.#objectFor(key)).delete({ ignoreNotFound: true });
   }
 
   #fileForReference(reference: ArtifactRef) {
@@ -262,16 +224,36 @@ export class GcsArtifactStore implements ArtifactStore {
     return this.#storage.bucket(bucket).file(object);
   }
 
-  #objectFor(key: string): string {
+  #file(object: string) {
+    return this.#storage.bucket(this.#bucket).file(object);
+  }
+
+  #uri(object: string): string {
+    return `gs://${this.#bucket}/${object}`;
+  }
+
+  /**
+   * After a create-only write failed: rethrows `error` unless the object is already there with
+   * the same digest (and size, when known), which makes the write a repeat of an earlier one.
+   */
+  async #assertSameObject(
+    file: File,
+    error: unknown,
+    digest: { readonly sha256: string; readonly sizeBytes?: number },
+  ): Promise<void> {
+    const [exists] = await file.exists();
+    if (!exists) throw error;
+    const [metadata] = await file.getMetadata();
     if (
-      !key ||
-      key.startsWith("/") ||
-      key.includes("\\") ||
-      key.includes("\0") ||
-      key.split("/").some((part) => !part || part === "." || part === "..")
+      metadata.metadata?.sha256 !== digest.sha256 ||
+      (digest.sizeBytes !== undefined && Number(metadata.size) !== digest.sizeBytes)
     ) {
-      throw new Error(`unsafe artifact key: ${key}`);
+      throw new Error(`artifact already exists with different contents: ${this.#uri(file.name)}`);
     }
+  }
+
+  #objectFor(key: string): string {
+    assertSafeKey(key);
     return this.#prefix ? `${this.#prefix}/${key}` : key;
   }
 }

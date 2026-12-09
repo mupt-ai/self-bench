@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import { Link } from "react-router";
-import { ResultsMatrix, type ResultsMatrixRow } from "../../web/ResultsMatrix";
+import { ResultsMatrix, type ResultsMatrixRow } from "../../web/primitives/ResultsMatrix";
 
-export { resultMark } from "../../web/ResultsMatrix";
+export { resultMark } from "../../web/primitives/ResultsMatrix";
 
 import type { PublicResults } from "../contract";
 import { revealGroup } from "../effects/marks";

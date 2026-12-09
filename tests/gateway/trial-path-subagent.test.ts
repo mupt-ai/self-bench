@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { measureTrial } from "../../src/evaluation/gateway-cost.js";
+import { measureTrial } from "../../src/evaluation/cost/gateway.js";
 import { initialEvaluation } from "../../src/evaluation/store.js";
 import { readTrialKey } from "../../src/gateway/trial-key.js";
-import { gatewayModelPrice } from "../../src/gateways/catalog.js";
+import { gatewayModelPrice } from "../../src/model-gateways/catalog.js";
 import { evaluationInput } from "../support/evaluation-fixture.js";
 import { messages, ORG, responses, SECRET, startTrialApi } from "../support/gateway-trial-api.js";
 import { VAULT_SECRETS } from "../support/gateway-upstream.js";

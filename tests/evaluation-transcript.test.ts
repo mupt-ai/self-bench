@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { boundedSteps, piSteps, transcriptSteps } from "../src/evaluation/transcript.js";
+import { boundedSteps, piSteps, transcriptSteps } from "../src/evaluation/trials/transcript.js";
 import type { SolverStep } from "../src/evaluation/types.js";
 
 const step = (index: number, input: string, output: string): SolverStep => ({

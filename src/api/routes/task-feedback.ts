@@ -7,7 +7,11 @@ import type { User } from "../../db/users.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import { reviseFeature } from "../../generation/tasks/feature-revision.js";
 import { MAX_FEEDBACK_LENGTH } from "../../generation/tasks/feedback-limit.js";
-import { stageRevisionDraft, submittedDraft } from "../../generation/tasks/revision.js";
+import {
+  stageRevisionDraft,
+  submittedDraft,
+  taskRevision,
+} from "../../generation/tasks/revision.js";
 import { reviseScenario } from "../../generation/tasks/scenario-revision.js";
 import { startTaskFromPullRequest, taskRevisionRunId } from "../../generation/tasks/start.js";
 import {
@@ -21,8 +25,8 @@ import {
   candidateFromPullRequest,
   PullRequestError,
 } from "../../third_party/github/pr-candidate.js";
-import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 import { requestedGeneration } from "./generation-request.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
 import { taskItem } from "./tasks.js";
@@ -63,12 +67,9 @@ export async function taskFeedbackRoute(
     return true;
   }
   const { users, repos, tasks, artifacts } = options;
-  const tenant = await tenantFor(users, user, org);
-  const repo = tenant ? await repos.find(tenant.id, `${owner}/${name}`) : undefined;
-  if (!repo || !tenant) {
-    sendJson(response, 404, { error: "repository is not connected here" });
-    return true;
-  }
+  const connected = await connectedRepo({ users, repos }, user, org, `${owner}/${name}`, response);
+  if (!connected) return true;
+  const { tenant, repo } = connected;
   let body: z.infer<typeof bodySchema>;
   try {
     body = bodySchema.parse(JSON.parse((await readBody(request, BODY_LIMIT)).toString("utf8")));
@@ -265,12 +266,7 @@ async function revisePullRequest<Row extends { readonly runId: string }>(
     attempt: 1,
     runId: row.runId,
     ...(generation ? { generation } : {}),
-    revision: {
-      draft: await stage(row.runId),
-      feedback: start.feedback,
-      ...(start.verifyOnly ? { verifyOnly: true } : {}),
-      ...(start.cacheFrom ? { cacheFrom: start.cacheFrom } : {}),
-    },
+    revision: taskRevision(await stage(row.runId), start),
   });
   return { row };
 }

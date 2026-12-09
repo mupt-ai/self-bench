@@ -1,4 +1,6 @@
 import type { ReleaseView } from "../../../../src/public/release-views";
+import { signInOn401 } from "../../session-expired";
+import { repoPath } from "../api";
 
 export type { ReleasePreview } from "../../../../src/public/release-build";
 export type {
@@ -8,7 +10,7 @@ export type {
 } from "../../../../src/public/release-views";
 
 export function releasesUrl(org: string, repo: string): string {
-  return `/api/orgs/${encodeURIComponent(org)}/repos/${repo.split("/").map(encodeURIComponent).join("/")}/releases`;
+  return `${repoPath(org, repo)}/releases`;
 }
 
 /** A refused request. A 409 carries the fresh view the dialog should show instead. */
@@ -33,10 +35,7 @@ export async function releaseRequest<Result>(url: string, body?: object): Promis
         }
       : undefined,
   );
-  if (response.status === 401) {
-    window.location.assign("/login");
-    throw new Error("Session expired. Please sign in again.");
-  }
+  signInOn401(response);
   const value = (await response.json().catch(() => ({}))) as Partial<ReleaseView> & {
     error?: string;
   };

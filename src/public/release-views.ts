@@ -1,5 +1,5 @@
 import { currentOf, headOf, type LinePayload, type ReleaseRow } from "../db/releases.js";
-import type { ModelSummaryReport } from "../evaluation/model-summary.js";
+import type { ModelSummaryReport } from "../evaluation/summaries/model-summary.js";
 import type { ReleasePreview } from "./release-build.js";
 
 /** A release row as the Releases tab lists it; private detail stays on the server. */

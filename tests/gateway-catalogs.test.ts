@@ -1,6 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { findModel, nativePricing } from "../src/contracts/models.js";
-import { gatewayModelPrice, refreshGateway, servedModelCost } from "../src/gateways/catalog.js";
+import {
+  gatewayModelPrice,
+  refreshGateway,
+  servedModelCost,
+} from "../src/model-gateways/catalog.js";
 import {
   catalogModelId,
   type GatewayId,
@@ -10,7 +14,7 @@ import {
   gatewayServes,
   listedModels,
   setGatewayListing,
-} from "../src/gateways/index.js";
+} from "../src/model-gateways/index.js";
 
 afterEach(() => {
   for (const gateway of gatewayIds) setGatewayListing(gateway, { models: [], rates: new Map() });

@@ -6,7 +6,7 @@ import {
   batchIsTerminal,
   fetchBatch,
   listBatches,
-} from "../batch-api";
+} from "./batch-api";
 
 interface BatchHistory {
   repoId: BatchRepoId;

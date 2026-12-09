@@ -1,5 +1,5 @@
 import type { ThinkingLevel } from "../contracts/models.js";
-import { type GatewayId, gatewayIds, gatewayModelId, isGateway } from "../gateways/index.js";
+import { type GatewayId, gatewayIds, gatewayModelId, isGateway } from "../model-gateways/index.js";
 import { type CatalogModel, withReferencePricing } from "./catalog.js";
 
 export const harnessIds = [

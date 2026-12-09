@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
-import { auditTask, readTaskAudit, taskAttempts, verdictOf } from "../src/evaluation/task-audit.js";
+import {
+  auditTask,
+  readTaskAudit,
+  taskAttempts,
+  verdictOf,
+} from "../src/evaluation/summaries/task-audit.js";
 import type { EvaluationRun } from "../src/evaluation/types.js";
 import type { CommandOptions } from "../src/lib/process.js";
 import { evaluationEnv, evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";

@@ -2,8 +2,9 @@ import { SkipForward } from "lucide-react";
 import React from "react";
 import { useNavigate } from "react-router";
 import { plural } from "../api";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
-import { Button, fieldStyles, Notice, Select } from "../ui";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
+import { Button, Notice } from "../primitives/ui";
+import { submitRunBatch } from "../run/run-batch-submission";
 import {
   type EvaluationOptions,
   type EvaluationRun,
@@ -12,9 +13,9 @@ import {
 } from "./api";
 import { useRepoRuns } from "./RepoRuns";
 import { BATCH_INDENT, Elbow } from "./ResultsTree";
-import { submitRunBatch } from "./run-batch-submission";
 import { missingWork } from "./run-missing";
 import { retrySandboxes } from "./run-retry";
+import { SandboxField } from "./SandboxField";
 
 /**
  * The top of the Run page: how many results the settings already run here are missing, and one
@@ -127,24 +128,13 @@ export function RunMissing({
             </li>
           ))}
         </ul>
-        <label className={fieldStyles} htmlFor={`${titleId}-sandbox`}>
-          Sandbox
-          <Select
-            id={`${titleId}-sandbox`}
-            value={chosen}
-            disabled={busy}
-            onChange={(event) => setSandbox(event.target.value)}
-          >
-            <option value="" disabled>
-              {sandboxes.length ? "Select Sandbox" : "No Sandbox Credentials"}
-            </option>
-            {sandboxes.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {choice.label}
-              </option>
-            ))}
-          </Select>
-        </label>
+        <SandboxField
+          id={`${titleId}-sandbox`}
+          value={chosen}
+          choices={sandboxes}
+          disabled={busy}
+          onChange={setSandbox}
+        />
         {error && <Notice>{error}</Notice>}
       </DialogBody>
       <DialogFooter>

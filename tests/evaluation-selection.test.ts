@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { RunBatchDraft } from "../src/evaluation/run-batches.js";
+import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
-import { setGatewayListing } from "../src/gateways/index.js";
+import { setGatewayListing } from "../src/model-gateways/index.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 
 test("one model row resolves its saved route and rejects unsupported thinking before dispatch", async () => {

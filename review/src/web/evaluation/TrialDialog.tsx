@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findModel } from "../../../../src/contracts/models";
-import { trialMinutes } from "../../../../src/evaluation/attempt-minutes";
 import { harnessLabels } from "../../../../src/evaluation/models";
-import { Dialog, DialogHeader } from "../Dialog";
-import { ListSkeleton } from "../LoadingSkeleton";
+import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
+import { Dialog, DialogHeader } from "../primitives/Dialog";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { Notice } from "../primitives/ui";
 import { useSession } from "../session";
 import { feedbackLink } from "../task/feedback-link";
-import { Notice } from "../ui";
 import { type EvaluationRun, type EvaluationTrial, evaluationRequest } from "./api";
 import { dollars } from "./benchmark";
 import { FailureExplanationForm } from "./FailureExplanationForm";

@@ -8,7 +8,6 @@ import {
   fetchTaskCounts,
   type RepoTaskCounts,
 } from "../api";
-import { ConnectRepoSheet } from "../ConnectRepoSheet";
 import {
   deleteGroup,
   type GroupList,
@@ -17,10 +16,11 @@ import {
   groupsUrl,
 } from "../groups/api";
 import { GroupDialog } from "../groups/GroupDialog";
-import { CardGridSkeleton } from "../LoadingSkeleton";
-import { useOrg } from "../SiteLayout";
+import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
+import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, Notice, PageFrame, PageHeader } from "../ui";
+import { useOrg } from "../shell/SiteLayout";
+import { ConnectRepoSheet } from "./ConnectRepoSheet";
 import { type RepoStats, RepositoryList } from "./RepositoryList";
 
 type Repos = { status: "loading" } | { status: "ok"; repos: ConnectedRepo[] };

@@ -1,13 +1,13 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router";
-import { BatchProgress } from "../BatchProgress";
-import { batchIsTerminal } from "../batch-api";
-import { GenerationCost } from "../GenerationCost";
-import { ListSkeleton } from "../LoadingSkeleton";
+import { GenerationCost } from "../generation/GenerationCost";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { Button, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Button, EmptyState, Notice, PageContent, PageHeader } from "../ui";
+import { BatchProgress } from "./BatchProgress";
 import { useBatches } from "./BatchProvider";
 import { BatchTasks } from "./BatchTasks";
+import { batchIsTerminal } from "./batch-api";
 import { CancelBatch } from "./CancelBatch";
 import { Discovery } from "./Discovery";
 import { BatchState, batchDate, batchName, batchPath } from "./presentation";

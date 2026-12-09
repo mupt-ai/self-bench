@@ -1,5 +1,5 @@
 import { BenchmarkScope } from "../evaluation/useEvaluationScope";
-import { ScopeLayout } from "../ScopeLayout";
+import { ScopeLayout } from "../shell/ScopeLayout";
 
 /**
  * One benchmark: a Harbor registry dataset the org added, with a repository's Dataset, Run,

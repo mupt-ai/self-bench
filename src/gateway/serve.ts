@@ -2,9 +2,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Database } from "../db/client.js";
 import { validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
-import { gatewayModelPrice, listedModelConfig, servedModelCost } from "../gateways/catalog.js";
 import { platformModelKey } from "../generation/billing/managed.js";
 import { reportError } from "../lib/telemetry/sentry.js";
+import {
+  gatewayModelPrice,
+  listedModelConfig,
+  servedModelCost,
+} from "../model-gateways/catalog.js";
 import { dariLinkApp } from "./dari-link/link.js";
 import { gatewayRoute } from "./mount.js";
 import { withManagedModel } from "./platform.js";

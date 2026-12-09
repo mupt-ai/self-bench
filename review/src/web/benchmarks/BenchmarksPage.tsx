@@ -1,8 +1,8 @@
 import React from "react";
-import { CardGridSkeleton } from "../LoadingSkeleton";
-import { useOrg } from "../SiteLayout";
+import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
+import { Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { Notice, PageFrame, PageHeader } from "../ui";
+import { useOrg } from "../shell/SiteLayout";
 import {
   addBenchmark,
   type Benchmark,

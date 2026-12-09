@@ -2,8 +2,8 @@ import React from "react";
 import { REGISTRY_REFERENCE, registryReference } from "../../../../src/contracts/harbor-registry";
 import { cn } from "../primitives/cn";
 import { InfoTooltip } from "../primitives/tooltip";
-import { AddScopeButton } from "../ScopeCard";
-import { Button, Input } from "../ui";
+import { Button, Input } from "../primitives/ui";
+import { AddScopeButton } from "../shell/ScopeCard";
 import type { RegistryDataset } from "./api";
 import { datasetBlock, searchRegistry } from "./registry-search";
 

@@ -3,13 +3,13 @@ import {
   MAX_ENVIRONMENT_SCRIPT_BYTES,
   MAX_VARIANT_LABEL_LENGTH,
 } from "../../../../src/contracts/variants";
-import { Dialog, DialogFooter, DialogHeader } from "../Dialog";
-import { GenerationFields } from "../GenerationFields";
-import { GenerationSteps } from "../GenerationSteps";
+import { GenerationFields } from "../generation/GenerationFields";
+import { GenerationSteps } from "../generation/GenerationSteps";
+import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { cn } from "../primitives/cn";
+import { Dialog, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, controlStyles, fieldStyles, Input, Notice } from "../ui";
-import { useGenerationSettings } from "../useGenerationSettings";
+import { Button, controlStyles, fieldStyles, Input, Notice } from "../primitives/ui";
 import { createEnvironment, type EnvironmentBuild } from "./environment-api";
 
 /** What the script field shows empty: the two changes environments are most often made for. */

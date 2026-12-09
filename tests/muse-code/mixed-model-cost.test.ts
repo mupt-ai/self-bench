@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { referencePricing } from "../../src/evaluation/catalog.js";
-import { trialCost } from "../../src/evaluation/cost.js";
+import { trialCost } from "../../src/evaluation/cost/trial.js";
 import { initialEvaluation } from "../../src/evaluation/store.js";
 import { evaluationInput } from "../support/evaluation-fixture.js";
 

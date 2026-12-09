@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import type { ArtifactStore } from "../artifacts/index.js";
-import { withAgentTimings } from "./agent-timing.js";
 import { type EvaluationScope, scopeKey, scopeOf } from "./scope.js";
 import {
   evaluationPrefix,
@@ -11,6 +10,7 @@ import {
   runSummary,
   savedSince,
 } from "./store.js";
+import { withAgentTimings } from "./trials/agent-timing.js";
 import type { EvaluationRun } from "./types.js";
 
 /**

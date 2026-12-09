@@ -1,10 +1,10 @@
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { harnessLabels } from "../../../../src/evaluation/models";
 import { settingOf } from "../../../../src/evaluation/setting";
-import { isGateway } from "../../../../src/gateways";
+import { isGateway } from "../../../../src/model-gateways";
 import { vendorColor, vendorName } from "../../public-site/format";
+import { endpointLabel, providers, signIns } from "../credentials/credential-presentation";
 import type { EvaluationRun } from "./api";
-import { endpointLabel, providers, signIns } from "./credential-presentation";
 import type { Configuration, Outcome, TaskResult } from "./results-model";
 import { thinkingLabel } from "./run-presentation";
 

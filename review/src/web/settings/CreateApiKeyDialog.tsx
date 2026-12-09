@@ -1,7 +1,7 @@
 import React from "react";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../Dialog";
+import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, fieldStyles, Input, Select } from "../ui";
+import { Button, fieldStyles, Input, Select } from "../primitives/ui";
 import { type ApiKeyScope, type CreatedApiKey, createApiKey, scopeLabels } from "./api-keys";
 
 export function CreateApiKeyDialog({

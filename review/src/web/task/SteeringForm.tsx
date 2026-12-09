@@ -4,7 +4,7 @@ import { Block } from "../../components/Script";
 import { formatAgo, type TaskItem } from "../api";
 import { cn } from "../primitives/cn";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, controlStyles, fieldStyles, Notice } from "../ui";
+import { Button, controlStyles, fieldStyles, Notice } from "../primitives/ui";
 import { getSteeringNotes, type SteeringNote, sendSteeringNote } from "./steering-api";
 
 /**

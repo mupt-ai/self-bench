@@ -1,4 +1,5 @@
 import { type AgentFeedEvent, agentFeedEvents } from "./agent-feed.js";
+import { LineSplitter } from "./line-splitter.js";
 
 interface PiEvent {
   type: string;
@@ -19,34 +20,21 @@ interface PiEvent {
 
 /** Incremental JSONL framing with bounded state and no hidden reasoning in public output. */
 export class PiEventFeed {
-  private decoder = new TextDecoder();
-  private buffer = "";
-  private dropping = false;
   private rows: { id: string; event: AgentFeedEvent }[] = [];
   private snapshot: AgentFeedEvent[] | undefined;
   private turn = 0;
   constructor(private readonly secrets: readonly string[] = []) {}
 
+  private lines = new LineSplitter((line) => {
+    try {
+      this.accept(JSON.parse(line));
+    } catch {
+      /* Ignore non-event command output. */
+    }
+  });
+
   push(chunk: Uint8Array): void {
-    this.buffer += this.decoder.decode(chunk, { stream: true });
-    let newline = this.buffer.indexOf("\n");
-    while (newline >= 0) {
-      const line = this.buffer.slice(0, newline);
-      this.buffer = this.buffer.slice(newline + 1);
-      if (!this.dropping && line.length <= 1048576) {
-        try {
-          this.accept(JSON.parse(line));
-        } catch {
-          /* Ignore non-event command output. */
-        }
-      }
-      this.dropping = false;
-      newline = this.buffer.indexOf("\n");
-    }
-    if (this.buffer.length > 1048576) {
-      this.buffer = "";
-      this.dropping = true;
-    }
+    this.lines.push(chunk);
   }
 
   events(): AgentFeedEvent[] {

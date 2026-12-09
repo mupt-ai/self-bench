@@ -1,9 +1,9 @@
 import { HOSTED_EXECUTION_BACKENDS } from "../../../../src/contracts/config/providers";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { catalog, hostedSandboxes } from "../../../../src/evaluation/catalog";
-import { linkedCatalogModels } from "../../../../src/evaluation/link-routes";
+import { linkedCatalogModels } from "../../../../src/evaluation/trials/link-routes";
 import { generationCredentialRuns } from "../../../../src/generation/settings/models";
-import { isSandbox } from "../evaluation/credential-presentation";
+import { isSandbox } from "../credentials/credential-presentation";
 
 /** Whether a workflow has a model and a sandbox to run on. */
 export interface Coverage {

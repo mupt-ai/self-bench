@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { catalog, evaluationCatalog } from "../../src/evaluation/catalog.js";
 import { modelRoutes, openHarnesses, thinkingOptions } from "../../src/evaluation/models.js";
-import { gatewayIds, setGatewayListing } from "../../src/gateways/index.js";
+import { gatewayIds, setGatewayListing } from "../../src/model-gateways/index.js";
 
 afterEach(() => {
   for (const gateway of gatewayIds) setGatewayListing(gateway, { models: [], rates: new Map() });

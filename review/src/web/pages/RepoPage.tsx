@@ -5,13 +5,20 @@ import { isEvalName } from "../../../../src/contracts/evals";
 import { type ConnectedRepo, fetchConnectedRepos, fetchTasks, type TaskItem } from "../api";
 import { useBatches } from "../batches/BatchProvider";
 import { repoPagePath, useRepoParams } from "../paths";
-import { useOrg } from "../SiteLayout";
+import {
+  Button,
+  buttonStyles,
+  EmptyState,
+  Notice,
+  PageContent,
+  PageHeader,
+} from "../primitives/ui";
 import { useDocumentTitle } from "../session";
+import { useOrg } from "../shell/SiteLayout";
 import { ReviewTaskList } from "../task/ReviewTaskList";
 import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
 import { taskKey } from "../task/task-deletion";
-import { Button, buttonStyles, EmptyState, Notice, PageContent, PageHeader } from "../ui";
 
 export function RepoPage() {
   const { org } = useOrg();

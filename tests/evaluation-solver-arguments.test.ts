@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { gatewayTrial } from "../src/evaluation/gateway-trial.js";
-import { solverArguments } from "../src/evaluation/solver-arguments.js";
+import { gatewayTrial } from "../src/evaluation/trials/gateway.js";
+import { solverArguments } from "../src/evaluation/trials/solver-arguments.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 
 test("solver invocation carries the trial's agent, model and arguments", () => {

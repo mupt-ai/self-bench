@@ -7,16 +7,16 @@ from uuid import uuid4
 from daytona_api_client_async.api.docker_registry_api import DockerRegistryApi
 from daytona_api_client_async.models.create_docker_registry import CreateDockerRegistry
 from harbor.environments.daytona import DaytonaEnvironment
-from registry_auth import registry_login, stage_compose_login
+from registry_auth import clear_compose_login, registry_login, stage_compose_login
 
 
 class SelfBenchDaytonaEnvironment(DaytonaEnvironment):
+    def _root_exec(self, command):
+        return self._sandbox_exec(command, user="root")
+
     async def _sdk_upload_dir(self, source_dir, target_dir):
-        if self._compose_mode and registry_login():
-            result = await self._sandbox_exec("mkdir -p /root/.docker", user="root")
-            if result.return_code != 0:
-                raise RuntimeError("Could not prepare compose registry authentication")
-            await stage_compose_login(self._sdk_upload_file)
+        if self._compose_mode:
+            await stage_compose_login(self._root_exec, self._sdk_upload_file)
         return await super()._sdk_upload_dir(source_dir, target_dir)
 
     async def _create_sandbox(self, params, daytona=None):
@@ -42,7 +42,5 @@ class SelfBenchDaytonaEnvironment(DaytonaEnvironment):
         try:
             return await super().start(force_build)
         finally:
-            if self._compose_mode and self._sandbox and registry_login():
-                result = await self._sandbox_exec("rm -f /root/.docker/config.json", user="root")
-                if result.return_code != 0:
-                    raise RuntimeError("Could not clear compose registry authentication")
+            if self._compose_mode and self._sandbox:
+                await clear_compose_login(self._root_exec)

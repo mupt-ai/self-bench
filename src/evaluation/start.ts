@@ -5,11 +5,11 @@ import {
   WorkflowNotFoundError,
 } from "@temporalio/common";
 import { productionRegistryCatalog } from "../harnesses/harbor/registry-catalog.js";
-import type { BenchmarkAddInput } from "./benchmark-add.js";
+import type { BenchmarkAddInput } from "./benchmarks/add.js";
 import type { StopEvaluation } from "./cancel.js";
-import type { ModelSummaryRequest } from "./model-summary.js";
 import { type EvaluationScope, scopeKey } from "./scope.js";
-import type { TaskAuditRequest, TaskRef } from "./task-audit.js";
+import type { ModelSummaryRequest } from "./summaries/model-summary.js";
+import type { TaskAuditRequest, TaskRef } from "./summaries/task-audit.js";
 import type { EvaluationInput, FailedTrial } from "./types.js";
 
 function evaluationWorkflowId(scope: EvaluationScope, id: string): string {

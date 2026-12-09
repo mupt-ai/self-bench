@@ -1,7 +1,7 @@
 import { loadConfig } from "../contracts/config/index.js";
-import { keepGatewaysFresh } from "../gateways/catalog.js";
 import { closeAnalytics, initAnalytics } from "../lib/telemetry/posthog.js";
 import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
+import { keepGatewaysFresh } from "../model-gateways/catalog.js";
 import { loadAuthConfig } from "./auth/config.js";
 import { startApi } from "./server.js";
 

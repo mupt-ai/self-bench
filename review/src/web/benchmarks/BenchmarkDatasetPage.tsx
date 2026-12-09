@@ -1,10 +1,10 @@
 import React from "react";
 import { Link, useParams } from "react-router";
-import { ListSkeleton } from "../LoadingSkeleton";
 import { publicPagePath } from "../paths";
-import { useOrg } from "../SiteLayout";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { DataTable, Notice, PageContent, PageHeader, SearchInput } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { DataTable, Notice, PageContent, PageHeader, SearchInput } from "../ui";
+import { useOrg } from "../shell/SiteLayout";
 import { type BenchmarkTask, fetchBenchmarkTasks } from "./api";
 
 /** A benchmark's tasks, as frozen when it was added; each opens its own task page. */
