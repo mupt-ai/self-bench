@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
-import { Readable } from "node:stream";
+import { Transform, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {
   createBrotliDecompress,
   createGunzip,
@@ -36,12 +37,20 @@ export async function decodedBody(request: IncomingMessage): Promise<Buffer> {
     .filter((value) => value && value !== "identity");
   if (encodings.length > MAX_ENCODING_LAYERS)
     throw new UnreadableBodyError("Too many Content-Encoding layers.", 415);
-  let stream: AsyncIterable<Uint8Array> = bounded(request);
-  for (const encoding of encodings.reverse()) {
-    stream = bounded(Readable.from(stream).pipe(decompressor(encoding)));
-  }
-  const chunks: Uint8Array[] = [];
-  for await (const chunk of stream) chunks.push(chunk);
+  // pipeline, not pipe: an error in any layer, or on the request, must reach the reader.
+  const decoders = encodings.reverse().flatMap((encoding) => [decompressor(encoding), bounded()]);
+  const chunks: Buffer[] = [];
+  await pipeline([
+    request,
+    bounded(),
+    ...decoders,
+    new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        chunks.push(chunk);
+        done();
+      },
+    }),
+  ]);
   return Buffer.concat(chunks);
 }
 
@@ -53,11 +62,14 @@ function decompressor(encoding: string) {
   throw new UnreadableBodyError(`Unsupported Content-Encoding '${encoding}'.`, 415);
 }
 
-async function* bounded(stream: AsyncIterable<Uint8Array>): AsyncIterable<Uint8Array> {
+/** Passes bytes through until there are more than the gateway would take. */
+function bounded(): Transform {
   let bytes = 0;
-  for await (const chunk of stream) {
-    bytes += chunk.byteLength;
-    if (bytes > MAX_BODY_BYTES) throw new UnreadableBodyError("Request body is too large.", 413);
-    yield chunk;
-  }
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      bytes += chunk.byteLength;
+      if (bytes > MAX_BODY_BYTES) done(new UnreadableBodyError("Request body is too large.", 413));
+      else done(null, chunk);
+    },
+  });
 }

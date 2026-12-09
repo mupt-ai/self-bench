@@ -150,6 +150,10 @@ describe("provider-side network tools through the gateway", () => {
     const unknown = await send("x-custom", body);
     expect(unknown.status).toBe(415);
     await unknown.text();
+    // A corrupt inner layer is refused, not left waiting for the outer one.
+    const corrupt = await send("gzip, gzip", body);
+    expect(corrupt.status).toBe(400);
+    await corrupt.text();
     expect(api.upstream.bodies).toEqual([]);
   });
 
