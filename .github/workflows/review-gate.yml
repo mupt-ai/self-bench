@@ -1,0 +1,113 @@
+name: Review Gate
+
+# A PR needs a second pair of eyes before it merges: either another person
+# approves its head commit, or Cursor Bugbot passes on it. Neutral (Bugbot
+# found something) and skipped do not pass.
+#
+# The result is posted as the `review-gate` commit status on the PR's head
+# commit. Every trigger here runs this file as it is on the default branch, so
+# a PR cannot change the rule it is judged by, and nothing from the PR is
+# checked out or run:
+# - pull_request_target: a PR is opened or pushed to, from a fork too.
+# - check_run: Cursor Bugbot finished.
+# - workflow_call from review-gate-sweep.yml, on a schedule: picks up
+#   approvals. Reviews only trigger workflows that run the PR's own copy of a
+#   file, which the PR could edit to post success, so they are not a trigger.
+#   An approval counts within a few minutes. The schedule lives in its own file
+#   because GitHub disables a scheduled workflow after 60 quiet days on a
+#   public repo, and that must not take the gate down with it.
+# There is no workflow_dispatch: it runs the chosen branch's copy.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  check_run:
+    types: [completed]
+  workflow_call:
+
+permissions:
+  # Required by GET /repos/{owner}/{repo}/collaborators/{username}/permission.
+  # This workflow never checks out or executes PR code.
+  contents: write
+  pull-requests: read
+  checks: read
+  statuses: write
+
+jobs:
+  # Named apart from the `review-gate` status: a passing job check with the
+  # same name would satisfy the required check regardless of the status.
+  post-review-gate:
+    name: post-review-gate
+    if: github.event_name != 'check_run' || github.event.check_run.app.slug == 'cursor'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Post review-gate status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PRS: ${{ github.event.pull_request.number || join(github.event.check_run.pull_requests.*.number, ' ') }}
+          SHA: ${{ github.event.check_run.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          prs="$PRS"
+          if [ "$EVENT" = schedule ]; then
+            prs=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[].number')
+          elif [ -z "$prs" ] && [ -n "$SHA" ]; then
+            # check_run lists no PRs for one from a fork; find it by its head commit.
+            prs=$(gh api -X GET search/issues -f q="repo:$REPO is:pr is:open $SHA" --jq '.items[].number')
+          fi
+          for pr in $prs; do
+            read -r sha author < <(gh api "repos/$REPO/pulls/$pr" --jq '"\(.head.sha) \(.user.login)"')
+
+            # Latest decisive review per maintainer (write, maintain, or admin), counted only on the head commit.
+            candidates=$(gh api --paginate "repos/$REPO/pulls/$pr/reviews" | jq -rs --arg author "$author" --arg sha "$sha" '
+              add
+              | map(select(.user.type == "User" and .user.login != $author and .state != "COMMENTED"))
+              | group_by(.user.login) | map(last)
+              | map(select(.state == "APPROVED" and .commit_id == $sha))
+              | .[].user.login')
+            approver=""
+            for candidate in $candidates; do
+              [[ "$candidate" =~ ^[A-Za-z0-9_-]+$ ]] || continue
+              if ! perm_json=$(gh api "repos/$REPO/collaborators/$candidate/permission" 2>&1); then
+                if printf '%s' "$perm_json" | grep -q 'HTTP 404'; then
+                  continue
+                fi
+                echo "$perm_json" >&2
+                exit 1
+              fi
+              perm=$(printf '%s' "$perm_json" | jq -r '.permission // empty')
+              if [ "$perm" = admin ] || [ "$perm" = maintain ] || [ "$perm" = write ]; then
+                approver="$candidate"
+                break
+              fi
+            done
+
+            bugbot=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=Cursor%20Bugbot" --jq '
+              [.check_runs[] | select(.app.slug == "cursor")] | first
+              | if . == null then "missing" elif .status != "completed" then "running" else .conclusion end')
+
+            if [ -n "$approver" ]; then
+              state=success; description="Approved by $approver"
+            elif [ "$bugbot" = success ]; then
+              state=success; description="Cursor Bugbot passed"
+            elif [ "$bugbot" = missing ] || [ "$bugbot" = running ]; then
+              state=pending; description="Waiting for Cursor Bugbot or a maintainer's approval"
+            else
+              state=failure; description="Cursor Bugbot is $bugbot: fix it or get a maintainer's approval"
+            fi
+
+            # The sweep revisits every open PR; post only a change, since a commit keeps every status posted to it.
+            current=$(gh api "repos/$REPO/commits/$sha/status" --jq '.statuses[] | select(.context == "review-gate") | "\(.state) \(.description)"')
+            if [ "$current" = "$state $description" ]; then
+              continue
+            fi
+
+            echo "#$pr $sha: $state ($description)"
+            gh api "repos/$REPO/statuses/$sha" \
+              -f state="$state" -f context=review-gate \
+              -f description="$description" -f target_url="$RUN_URL" > /dev/null
+          done

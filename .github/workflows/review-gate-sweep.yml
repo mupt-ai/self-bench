@@ -1,0 +1,21 @@
+name: Review Gate Sweep
+
+# Re-checks every open PR's review-gate every few minutes, so an approval counts
+# without a push. It runs from the default branch, like the gate itself. If GitHub
+# disables this after 60 quiet days, only that pickup stops: the gate still runs
+# on every push and every Bugbot result.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  # Required by review-gate.yml for GET /repos/{owner}/{repo}/collaborators/{username}/permission.
+  contents: write
+  pull-requests: read
+  checks: read
+  statuses: write
+
+jobs:
+  sweep:
+    uses: ./.github/workflows/review-gate.yml
