@@ -193,6 +193,8 @@ function completionStream(model: string): Response {
 /** Starts the stand-in on a free local port, recording each call it receives. */
 export function startUpstream() {
   const calls: UpstreamCall[] = [];
+  /** Each call's whole body as the provider received it, in the order of `calls`. */
+  const bodies: Record<string, unknown>[] = [];
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -210,6 +212,7 @@ export function startUpstream() {
         output_config?: { effort?: string };
         reasoning?: { effort?: string };
       };
+      bodies.push(body as Record<string, unknown>);
       const authorization = request.headers.get("authorization");
       const xApiKey = request.headers.get("x-api-key");
       // Pi keeps Anthropic's top-level effort at a fixed anchor so the cached prefix holds, and
@@ -244,6 +247,7 @@ export function startUpstream() {
   const url = `http://127.0.0.1:${server.port}`;
   return {
     calls,
+    bodies,
     /** The base URL each vendor's credential points the gateway at (the stand-in's wire path). */
     base: {
       openai: `${url}/v1`,

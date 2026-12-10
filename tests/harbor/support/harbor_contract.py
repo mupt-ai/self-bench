@@ -67,5 +67,13 @@ AgentFactory.run_preflight(config)
 with tempfile.TemporaryDirectory() as logs:
     instance = AgentFactory.create_agent_from_config(config, logs_dir=Path(logs))
     sandbox = RecordingSandbox()
-    asyncio.run(instance.run(trial["instruction"], sandbox, None))
+
+    async def agent_phase():
+        # As Harbor's trial starts the agent phase: a SelfBench task's agent network is an
+        # allowlist (task-safety.ts), so Harbor turns the harness's web tools off unless the run's
+        # options keep them (`disable_web_search: false`).
+        await instance.set_web_tools_disabled(True, sandbox)
+        await instance.run(trial["instruction"], sandbox, None)
+
+    asyncio.run(agent_phase())
 print(json.dumps({"commands": sandbox.commands, "files": sandbox.files}))

@@ -154,6 +154,20 @@ const PACKAGE_REGISTRY_HOSTS = [
   "release-assets.githubusercontent.com",
 ] as const;
 
+/**
+ * Whether Harbor gives a published task's agent the public network: its `[agent]` mode when it
+ * sets one, else its environment's, which defaults to public (and the deprecated
+ * `allow_internet = false` makes no-network). SelfBench's own tasks are always an allowlist
+ * (assertHostSafeTask). Harbor leaves a harness's web tools on exactly when this holds.
+ */
+export function publicAgentNetwork(config: Record<string, unknown>): boolean {
+  const agent = isRecord(config.agent) ? config.agent : {};
+  const environment = isRecord(config.environment) ? config.environment : {};
+  if (typeof agent.network_mode === "string") return agent.network_mode === "public";
+  if (typeof environment.network_mode === "string") return environment.network_mode === "public";
+  return environment.allow_internet !== false;
+}
+
 /** SelfBench's compiler marks a greenfield task in its metadata (render.ts); authors can't. */
 function greenfieldTask(config: Record<string, unknown>): boolean {
   return isRecord(config.metadata) && config.metadata.greenfield === true;

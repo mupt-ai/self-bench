@@ -29,7 +29,7 @@ Hidden tests must share no files with the reference patch, and they may not impo
 
 ## What the Agent Sees
 
-The agent gets the base snapshot, the instruction, and its environment. It never sees the held-out tests or the reference solution. Its network reaches only its model's host. The verifier applies its patch to a clean copy, then restores the held-out test files, so tampering can only produce a tree it could have written directly.
+The agent gets the base snapshot, the instruction, and its environment. It never sees the held-out tests or the reference solution. Its network reaches only its model's host, and its model calls can't use the provider's own web search, web fetch, or remote MCP servers either: the gateway takes them out of every call, unless the harness's options turn web search on (`disable_web_search: false`). A public benchmark's task that gives its agent the public network keeps them, as Harbor keeps the harness's own. The verifier applies its patch to a clean copy, then restores the held-out test files, so tampering can only produce a tree it could have written directly.
 
 ## Feature Tasks
 
@@ -74,7 +74,7 @@ On the Run page, each model row's **Harness** is an agent as it is or one of you
 | Agent | The one agent it changes: Claude Code, Codex, Pi, … Its skills, options and subagent model are for it alone, and it runs only on that agent. |
 | Skills | GitHub repositories whose `skills/` folder Harbor installs for the agent: `org/repo`, `org/repo@ref`, or a URL. Claude Code, Codex, and Pi load them. |
 | Instructions | Added to the end of every task's instruction, or to the agent's system prompt instead (Claude Code and Codex) |
-| Options | Options on the agent, as Harbor takes them: Claude Code's turn limit, CLI version, and `settings.json`; Codex's web search, reasoning summary, and `config.toml`; and so on. Claude Code always runs with its permission checks bypassed. |
+| Options | Options on the agent, as Harbor takes them: Claude Code's turn limit, CLI version, and `settings.json`; Codex's reasoning summary and `config.toml`; and so on. Web search is off unless `disable_web_search` is `false`, which also lets the gateway serve the provider's hosted search. Claude Code always runs with its permission checks bypassed. |
 | Subagent Model | Runs Claude Code's and Codex's subagents on another model, through the credential the harness picks, at the thinking level it picks, starting on the model's default (`high` where it has one). Picking one starts Instructions on a system prompt telling the agent to plan itself and move all implementation to subagents; edit or clear it there. See [Subagent Models](/api/evaluate#subagent-models). |
 
 A **repo ablation** changes every approved task's files with one script, run in `/app` as the task's image is built: `rm -f AGENTS.md` removes a file, `pnpm add next@15.5.0` installs another build of a package. Each task is built and checked once, never re-authored, so its instruction, tests, and reference solution stay the same; **Build Missing Tasks** builds tasks approved since and ones whose check failed. A run in a repo ablation runs the tasks it has ready and leaves out the rest.

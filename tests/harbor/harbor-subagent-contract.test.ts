@@ -125,7 +125,8 @@ harbor("Codex without a subagent model sets none", async () => {
   const config = recorded.files["/installed-agent/codex-home/config.toml"] ?? "";
   expect(config).not.toContain("[agents]");
   expect(config).not.toContain("developer_instructions");
-  expect(config).not.toContain("web_search");
+  // Off on the trial's allowlisted network, as for every harness (harbor-contract.test.ts).
+  expect(config).toContain('web_search = "disabled"');
 });
 
 harbor(

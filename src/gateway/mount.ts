@@ -3,9 +3,12 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { createPrioritySelectorBackend, createRequestHandler } from "@mupt-ai/dari-gateway";
+import { isRecord } from "../lib/util.js";
 import { GATEWAY_PATH } from "./connection.js";
 import { DARI_LINK_JUDGE, forwardDariJudge } from "./dari-link/judge.js";
 import { type SelfBenchGatewayDeps, selfBenchPlatform } from "./platform.js";
+import { withoutProviderTools } from "./provider-tools.js";
+import { decodedBody, UnreadableBodyError } from "./request-body.js";
 import { withServedModel } from "./served-model.js";
 import { readTrialKey, type TrialKey } from "./trial-key.js";
 
@@ -74,83 +77,89 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
     headers: [string, string][],
     signal: AbortSignal,
   ) {
-    const judge = hasBody ? key?.judge : undefined;
+    let body: Buffer | string | undefined;
+    if (hasBody) {
+      try {
+        body = callBody(await decodedBody(request), key);
+      } catch (error) {
+        return unreadable(error);
+      }
+    }
     return await handle(
       new Request(target, {
         method: request.method,
-        headers,
-        ...(hasBody
-          ? {
-              body: judge
-                ? judgeBody(Buffer.concat(await request.toArray()), judge.provider)
-                : key?.endpointEffort
-                  ? withoutEffort(Buffer.concat(await request.toArray()))
-                  : key?.subagent
-                    ? subagentBody(Buffer.concat(await request.toArray()), key.subagent.model)
-                    : (Readable.toWeb(request) as unknown as ReadableStream),
-              duplex: "half",
-            }
-          : {}),
+        // The body goes on decoded (request-body.ts): its old encoding and length no longer hold.
+        headers: hasBody ? headers.filter(([name]) => !REWRITTEN.has(name.toLowerCase())) : headers,
+        ...(hasBody ? { body, duplex: "half" } : {}),
         signal,
       } as RequestInit),
     );
   }
 }
 
+const REWRITTEN = new Set(["content-encoding", "content-length"]);
+
 /**
- * A harness's call without the reasoning effort it asks for, for an endpoint that picks its own:
- * Chat Completions' `reasoning_effort` and `reasoning`, Responses' `reasoning`, and Messages'
- * `thinking` and `output_config.effort`.
+ * The body the gateway serves for a call: without provider-side network tools (provider-tools.ts)
+ * unless the trial's agent may use web tools; a judge's with its model named as the gateway names
+ * it; and a solver's without a reasoning effort where the endpoint picks it. A body that is not a
+ * JSON object goes on as it came, for the gateway to refuse.
  */
-function withoutEffort(body: Buffer): Buffer | string {
+function callBody(raw: Buffer, key: TrialKey | undefined): Buffer | string {
+  let payload: unknown;
   try {
-    const payload = JSON.parse(body.toString());
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return body;
-    const {
-      reasoning: _reasoning,
-      reasoning_effort: _effort,
-      thinking: _thinking,
-      ...rest
-    } = payload;
-    const output = rest.output_config;
-    if (output && typeof output === "object" && "effort" in output) {
-      const { effort: _outputEffort, ...kept } = output;
-      rest.output_config = kept;
-    }
-    return JSON.stringify(rest);
+    payload = JSON.parse(raw.toString());
   } catch {
-    return body;
+    return raw;
   }
+  if (!isRecord(payload)) return raw;
+  // Judges too: an agent holding a judge's key could otherwise ask for search through it.
+  let served = key?.webTools ? payload : withoutProviderTools(payload);
+  if (key?.judge) served = judgeBody(served, key.judge.provider);
+  else if (
+    key?.endpointEffort ||
+    (key?.subagent && served.model === `dari/model/${key.subagent.model}`)
+  )
+    served = withoutEffort(served);
+  return served === payload ? raw : JSON.stringify(served);
+}
+
+function unreadable(error: unknown): Response {
+  const status = error instanceof UnreadableBodyError ? error.status : 400;
+  const message =
+    error instanceof UnreadableBodyError ? error.message : "Request body could not be decoded.";
+  return Response.json({ error: { type: "invalid_request_error", message } }, { status });
 }
 
 /**
- * A call for a trial's subagent model, without the reasoning effort its harness asks for. The
- * harness asks its subagents' model for the level it runs its own model at, which the subagent
- * model may not have, and a strict router refuses a call for a level its model lacks. Without
- * one, the gateway serves the subagent model at the level its key pins it to (platform.ts).
+ * A harness's call without the reasoning effort it asks for, for an endpoint that picks its own:
+ * Chat Completions' `reasoning_effort` and `reasoning`, Responses' `reasoning`, and Messages'
+ * `thinking` and `output_config.effort`. A call for a trial's subagent model goes without it too:
+ * the harness asks its subagents' model for the level it runs its own model at, which the subagent
+ * model may not have, and a strict router refuses a call for a level its model lacks. Without one,
+ * the gateway serves the subagent model at the level its key pins it to (platform.ts).
  */
-function subagentBody(body: Buffer, model: string): Buffer | string {
-  try {
-    return JSON.parse(body.toString())?.model === `dari/model/${model}`
-      ? withoutEffort(body)
-      : body;
-  } catch {
-    return body;
+function withoutEffort(payload: Record<string, unknown>): Record<string, unknown> {
+  const {
+    reasoning: _reasoning,
+    reasoning_effort: _effort,
+    thinking: _thinking,
+    ...rest
+  } = payload;
+  if (isRecord(rest.output_config) && "effort" in rest.output_config) {
+    const { effort: _outputEffort, ...kept } = rest.output_config;
+    rest.output_config = kept;
   }
+  return rest;
 }
 
 /**
  * A judge names its model as its provider's API would (`gpt-5-mini`, or `openai/gpt-5-mini`
  * through a library): the gateway serves the provider's models as `dari/model/<provider>/<id>`.
  */
-function judgeBody(body: Buffer, provider: string): Buffer | string {
-  try {
-    const payload = JSON.parse(body.toString());
-    const model = payload?.model;
-    if (typeof model !== "string" || model.startsWith("dari/model/")) return body;
-    const id = model.startsWith(`${provider}/`) ? model.slice(provider.length + 1) : model;
-    return JSON.stringify({ ...payload, model: `dari/model/${provider}/${id}` });
-  } catch {
-    return body;
-  }
+function judgeBody(payload: Record<string, unknown>, provider: string): Record<string, unknown> {
+  const model = payload.model;
+  if (typeof model !== "string" || model.startsWith("dari/model/")) return payload;
+  const id = model.startsWith(`${provider}/`) ? model.slice(provider.length + 1) : model;
+  return { ...payload, model: `dari/model/${provider}/${id}` };
 }
