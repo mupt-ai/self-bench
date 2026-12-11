@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { revoke } from "@mupt-ai/dari-gateway/link/client";
 import { gatewayTrial } from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
+import { connectDari } from "../../src/gateway/dari-link/connect.js";
 import {
-  connectDari,
   dariLinkConnection,
   dariRefusal,
   recordDariLinkUsage,
@@ -21,7 +22,7 @@ describe("Dari Link", () => {
   let link: Awaited<ReturnType<typeof startDariLink>>;
   let credentialId = "";
   beforeAll(async () => {
-    link = await startDariLink();
+    link = await startDariLink({ keep: ["dari"] });
     const connected = await link.connect();
     expect(connected.status).toBe(201);
     credentialId = ((await connected.json()) as { id: string }).id;
@@ -100,7 +101,7 @@ describe("Dari Link", () => {
     const response = await responses(run.env, GPT.replace(/^openai\//, ""));
     await response.text();
     expect(response.status).toBe(200);
-    expect(link.dari.calls.at(-1)).toMatchObject({ model: "gpt-5.5", effort: "low" });
+    expect(link.dari.calls.at(-1)).toMatchObject({ model: "gpt-6.1-sol", effort: "low" });
     const rows: GatewayUsage[] = [];
     for (let attempt = 0; attempt < 50 && rows.length === 0; attempt += 1) {
       await recordDariLinkUsage(
@@ -118,22 +119,29 @@ describe("Dari Link", () => {
     expect(dariRefusal(refused)).toStartWith("Dari refused this model:");
   });
 
-  test("connecting again updates the one connection and ends the grant it replaced", async () => {
-    const before = await link.vault.credentials.secret(link.orgId, credentialId);
-    const old = JSON.parse(before?.value ?? "{}") as { refreshToken: string };
+  test("connecting again opens Dari on the same grant, and on a new one once that grant is gone", async () => {
+    const sealed = async () =>
+      JSON.parse(
+        (await link.vault.credentials.secret(link.orgId, credentialId))?.value ?? "{}",
+      ) as { refreshToken: string; grant: { grantId: string } };
+    const before = await sealed();
     expect((await link.connect()).status).toBe(201);
     const { credentials } = await link.list();
     expect(credentials.map((credential) => credential.id)).toEqual([credentialId]);
-    const after = JSON.parse(
-      (await link.vault.credentials.secret(link.orgId, credentialId))?.value ?? "{}",
-    ) as { refreshToken: string };
-    expect(after.refreshToken).not.toBe(old.refreshToken);
-    // The replaced grant is gone on Dari; the credential runs on the new one.
-    const replaced = await dariLinkConnection(
-      async () => ({ ...link.dari.app, refreshToken: old.refreshToken }),
-      { orgId: link.orgId, credentialId, model: GPT, tags: {} },
-    ).catch((error: unknown) => error);
-    expect(dariRefusal(replaced)).toContain("Connect again");
+    // Update mode: the grant keeps its id, so nothing is ended on Dari.
+    expect((await sealed()).grant.grantId).toBe(before.grant.grantId);
+    expect((await trial(GPT)).env.OPENAI_API_KEY).toStartWith("dlk_ct_");
+
+    // The user disconnected SelfBench on Dari: Connect with Dari starts a new grant.
+    await revoke({ ...link.dari.app, token: (await sealed()).refreshToken });
+    expect(dariRefusal(await trial(GPT).catch((error: unknown) => error))).toContain(
+      "Connect again",
+    );
+    expect((await link.connect()).status).toBe(201);
+    expect((await sealed()).grant.grantId).not.toBe(before.grant.grantId);
+    expect((await link.list()).credentials.map((credential) => credential.id)).toEqual([
+      credentialId,
+    ]);
     expect((await trial(GPT)).env.OPENAI_API_KEY).toStartWith("dlk_ct_");
   });
 
@@ -191,7 +199,7 @@ describe("Dari Link", () => {
   test("deleting the credential ends the grant on Dari: running trials stop", async () => {
     const running = await trial(GPT);
     expect((await link.remove(credentialId)).status).toBe(200);
-    const response = await responses(running.env, "gpt-5.5");
+    const response = await responses(running.env, "gpt-6.1-sol");
     expect(response.status).toBe(401);
     const refused = await trial(GPT).catch((error: unknown) => error);
     expect(dariRefusal(refused)).toContain("Connect again");

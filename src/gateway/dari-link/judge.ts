@@ -8,9 +8,8 @@ import {
   dariRequestName,
   linkedModel,
   linkModelsOf,
-  readDariLinkSecret,
 } from "./connection.js";
-import { DARI_JUDGE_TAG, type DariLinkApp, dariRefusal } from "./link.js";
+import { DARI_JUDGE_TAG, type DariLinkGrants, dariRefusal } from "./link.js";
 
 // A task's LLM judge on a Dari connection. The judge's model is chosen by the task's code as it
 // runs, and a child token must name its models up front, so the judge never holds a Dari token:
@@ -60,7 +59,7 @@ const DROPPED_RESPONSE = new Set(["content-encoding", "content-length", "transfe
  * the same path. Resolves to Dari's answer, or to the reason it could not be asked.
  */
 export async function forwardDariJudge(
-  app: DariLinkApp | undefined,
+  grants: DariLinkGrants | undefined,
   secret: (orgId: number, id: string) => Promise<Pick<CredentialSecret, "value"> | undefined>,
   key: TrialKey & { judge: NonNullable<TrialKey["judge"]> },
   call: {
@@ -71,26 +70,37 @@ export async function forwardDariJudge(
     signal: AbortSignal;
   },
 ): Promise<Response> {
-  if (!app)
+  let grant: Awaited<ReturnType<DariLinkGrants>>;
+  let value: string | undefined;
+  try {
+    if (!grants) throw new LinkError("not_configured", "Dari Link is not configured", 503);
+    // What the connection serves, read first: a connection deleted since is gone either way.
+    value = (await secret(key.orgId, key.judge.credentialId))?.value;
+    if (!value) throw new LinkError("not_linked", "The Dari connection is gone", 401);
+    grant = await grants(key.orgId, key.judge.credentialId);
+  } catch (error) {
+    if (!(error instanceof LinkError)) throw error;
     return errorResponse(
-      new HttpError(503, "Dari Link is not configured on this gateway.", "dari_link_unavailable"),
+      error.code === "not_configured"
+        ? new HttpError(
+            503,
+            "Dari Link is not configured on this gateway.",
+            "dari_link_unavailable",
+          )
+        : new HttpError(
+            401,
+            "The judge's Dari connection is gone. Connect again under Credentials.",
+            "dari_link_unavailable",
+          ),
     );
-  const value = (await secret(key.orgId, key.judge.credentialId))?.value;
-  const grant = value ? readDariLinkSecret(value) : undefined;
-  if (!value || !grant)
-    return errorResponse(
-      new HttpError(
-        401,
-        "The judge's Dari connection is gone. Connect again under Credentials.",
-        "dari_link_unavailable",
-      ),
-    );
+  }
   const headers = new Headers();
   for (const [name, entry] of call.headers)
     if (!DROPPED_REQUEST.has(name.toLowerCase())) headers.append(name, entry);
   headers.set("x-dari-tags", dariJudgeTags(key.tags));
   try {
-    const answer = await linkFetch({ ...app, refreshToken: grant.refreshToken })(call.path, {
+    // The sign-ins SelfBench keeps go with the call, and are refreshed and saved when expired.
+    const answer = await linkFetch(grant)(call.path, {
       method: call.method,
       headers,
       ...(call.body ? { body: judgeBody(call.body, linkModelsOf(value)) } : {}),

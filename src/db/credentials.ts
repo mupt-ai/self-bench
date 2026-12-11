@@ -275,12 +275,14 @@ export function createCredentialStore(db: Database, key: string) {
         .returning({ id: credentials.id });
       if (!renamed) throw new Error("Credential not found");
     },
-    /** Puts a new Dari Link grant on the workspace's connection (gateway/dari-link/link.ts). */
-    async renew(orgId: number, id: string, value: string): Promise<void> {
-      await db
-        .update(credentials)
-        .set({ secret: seal(id, { value }) })
-        .where(live(orgId, id));
+    /** Swaps a Dari Link connection's value under a row lock: `change` returns it, or undefined. */
+    async renew(orgId: number, id: string, change: (value?: string) => string | undefined) {
+      await db.transaction(async (tx) => {
+        const [row] = await tx.select().from(credentials).where(live(orgId, id)).for("update");
+        const value = row && change(open(row)?.value);
+        const secret = value === undefined ? undefined : seal(id, { value });
+        if (secret) await tx.update(credentials).set({ secret }).where(live(orgId, id));
+      });
     },
     /** Soft delete: the row stays for history, the secret is erased. */
     async remove(orgId: number, id: string): Promise<void> {

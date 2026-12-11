@@ -1,14 +1,13 @@
 import { DariLink, LinkError } from "@mupt-ai/dari-gateway/link/client";
 import React from "react";
-import {
-  type DariLinkBrowserConfig,
-  dariLinkRequest,
-} from "../../../../src/gateway/dari-link/connection";
+import type { DariLinkBrowserConfig } from "../../../../src/gateway/dari-link/connection";
 import { evaluationRequest } from "../evaluation/api";
 
 /**
- * Connect with Dari: Dari opens in a popup, where the user picks the plans and API keys SelfBench
- * may use and approves; SelfBench's server redeems the code. `onChange` runs once it is saved.
+ * Connect with Dari: Dari opens in a popup on a link token SelfBench's server makes, where the user
+ * picks the plans and API keys SelfBench may use (or changes the ones it has) and approves;
+ * SelfBench's server redeems the code and keeps the plans' sign-ins. `onChange` runs once it is
+ * saved.
  */
 export function useDariConnect(
   org: string,
@@ -21,17 +20,28 @@ export function useDariConnect(
     if (!config || connecting) return;
     setError("");
     setConnecting(true);
-    // Called straight from the click, so the browser lets Dari's popup open.
-    DariLink.open({ ...config, ...dariLinkRequest })
+    const url = `/api/orgs/${encodeURIComponent(org)}/credentials/dari-link`;
+    // Called straight from the click, so the browser lets Dari's popup open; the link token is
+    // fetched once it has.
+    DariLink.open(() =>
+      evaluationRequest<{ gatewayUrl: string; linkToken: string }>(`${url}/token`, {}),
+    )
       .then(async ({ code, codeVerifier }) => {
-        await evaluationRequest(`/api/orgs/${encodeURIComponent(org)}/credentials/dari-link`, {
-          code,
-          codeVerifier,
-        });
+        await evaluationRequest(url, { code, ...(codeVerifier ? { codeVerifier } : {}) });
         await onChange?.();
       })
-      .catch((cause) => {
+      .catch(async (cause) => {
         if (cause instanceof LinkError && cause.code === "popup_closed") return;
+        if (cause instanceof LinkError && cause.code === "grant_revoked") {
+          // Disconnected in the popup: the connection here no longer serves.
+          setError("You disconnected SelfBench on Dari. Connect again to run on your plans.");
+          try {
+            await onChange?.();
+          } catch {
+            // The list shows the connection as revoked; one that fails to reload keeps this message.
+          }
+          return;
+        }
         setError(
           cause instanceof LinkError && cause.code === "popup_blocked"
             ? "Your browser blocked the Dari window. Allow pop-ups for this site, then connect again."

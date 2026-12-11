@@ -7,12 +7,15 @@ export const DARI_API_KEY = "api_key";
 
 /**
  * What a Dari Link credential seals: the grant's refresh token, the one string a confidential
- * client keeps (it never changes, and is useless without SelfBench's client secret), and what the
- * grant shared when it was connected, which the Run page offers without asking Dari.
+ * client keeps (it never changes, and is useless without SelfBench's client secret), what the
+ * grant shared when it was connected, which the Run page offers without asking Dari, and the
+ * provider sign-ins SelfBench keeps itself (`keep: "app"`): Dari's `dcr_` bundle, which it hands
+ * over once at code exchange and after each refresh, and takes back on every call.
  */
 export interface DariLinkSecret {
   readonly refreshToken: string;
   readonly grant: Pick<LinkGrant, "grantId" | "plans" | "models">;
+  readonly credentials?: string;
 }
 
 const model = z.object({ id: z.string() }).loose();
@@ -26,6 +29,7 @@ const secretSchema = z
         models: z.array(model),
       })
       .loose(),
+    credentials: z.string().startsWith("dcr_").optional(),
   })
   .strict();
 
@@ -49,10 +53,17 @@ export function linkModelsOf(value: string | undefined): DariLinkModels | undefi
  * Claude plan, Muse Code for a Muse plan.
  */
 export type DariLinkOnly = "claude-code" | "muse-code";
-const onlyHarness: Readonly<Record<string, DariLinkOnly>> = {
+const clientHarness: Readonly<Record<string, DariLinkOnly>> = {
+  claude_code: "claude-code",
+  muse_code: "muse-code",
+};
+/** Grants saved before Dari named a plan's one `client` said `serves: "claude_code_only"`. */
+const legacyHarness: Readonly<Record<string, DariLinkOnly>> = {
   claude_code_only: "claude-code",
   muse_code_only: "muse-code",
 };
+const onlyHarness = (plan: Pick<LinkPlan, "client"> & { serves?: string }) =>
+  clientHarness[plan.client ?? ""] ?? legacyHarness[plan.serves ?? ""];
 
 /**
  * What one Dari connection lets SelfBench run. `models` are Dari's model ids
@@ -92,7 +103,7 @@ function grantModels(grant: Pick<LinkGrant, "plans" | "models">): DariLinkModels
   };
   for (const entry of grant.models) anyApp.add(note(entry));
   for (const plan of grant.plans) {
-    const harness = onlyHarness[plan.serves];
+    const harness = onlyHarness(plan);
     for (const entry of plan.models) {
       const id = note(entry);
       if (!harness) anyApp.add(id);
@@ -108,7 +119,7 @@ function grantModels(grant: Pick<LinkGrant, "plans" | "models">): DariLinkModels
     prefixes: [
       ...new Set(
         grant.plans.flatMap((plan) =>
-          plan.model_prefix && !onlyHarness[plan.serves] ? [plan.model_prefix] : [],
+          plan.model_prefix && !onlyHarness(plan) ? [plan.model_prefix] : [],
         ),
       ),
     ],
@@ -184,6 +195,7 @@ export type DariLinkStatus =
         LinkPlan,
         "id" | "kind" | "title" | "plan" | "account_email" | "available_at" | "usage"
       > &
+        Partial<Pick<LinkPlan, "kept_by" | "device" | "reason">> &
         DariKeyLimit)[];
     }
   | { readonly error: string; readonly unlinked: boolean };

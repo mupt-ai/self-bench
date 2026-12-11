@@ -6,12 +6,11 @@ import { credentialSchema, maxSandboxesSchema, savedModelsSchema } from "../../d
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { User } from "../../db/users.js";
 import { assertCredentialUnused } from "../../evaluation/batches/create.js";
+import { connectDari, dariLinkToken, revokeDari } from "../../gateway/dari-link/connect.js";
 import {
-  connectDari,
   DARI_LINK_CALLBACK_PATH,
   dariLinkApp,
   dariLinkGrants,
-  revokeDari,
 } from "../../gateway/dari-link/link.js";
 import { dariLinkStatus } from "../../gateway/dari-link/status.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
@@ -22,10 +21,16 @@ import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openAdminOrg } from "./org-scope.js";
 
 const pattern =
-  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/credentials(?:\/([a-f0-9-]{36})\/(delete|limit|update|infer-limits|dari-status)|\/(dari-link))?$/;
-/** What `DariLink.open` resolved with in the browser. */
+  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/credentials(?:\/([a-f0-9-]{36})\/(delete|limit|update|infer-limits|dari-status)|\/(dari-link)(\/token)?)?$/;
+/**
+ * What `DariLink.open` resolved with in the browser: a code from a link token comes without a PKCE
+ * verifier (the client secret redeems it), one from an authorize URL with one.
+ */
 const dariLinkSchema = z
-  .object({ code: z.string().min(1).max(2048), codeVerifier: z.string().min(43).max(128) })
+  .object({
+    code: z.string().min(1).max(2048),
+    codeVerifier: z.string().min(43).max(128).nullable().optional(),
+  })
   .strict();
 // Each field left out stays as it is; a null limit clears it. (`limit` is the old name of `update`.)
 const updateSchema = z
@@ -65,11 +70,24 @@ export async function credentialRoutes(
     if (!options.vault) throw new RecordStoreError(503);
     const vault = options.vault;
     const { credentials, batches } = vault;
-    if (linking && mutation) {
-      // Connect with Dari: the browser's approved code and its PKCE verifier, redeemed here.
+    if (linking && mutation && match[5]) {
+      // Connect with Dari's link token: what the popup offers, and who keeps each sign-in.
       if (!dariLink) throw new RecordStoreError(503, "Dari Link is not configured here.");
-      const approved = dariLinkSchema.parse(JSON.parse((await readBody(request, 4096)).toString()));
-      sendJson(response, 201, await connectDari(vault, org.id, dariLink, approved));
+      sendJson(response, 200, await dariLinkToken(vault, org.id, dariLink));
+    } else if (linking && mutation) {
+      // Connect with Dari: the browser's approved code, redeemed here.
+      if (!dariLink) throw new RecordStoreError(503, "Dari Link is not configured here.");
+      const { code, codeVerifier } = dariLinkSchema.parse(
+        JSON.parse((await readBody(request, 4096)).toString()),
+      );
+      sendJson(
+        response,
+        201,
+        await connectDari(vault, org.id, dariLink, {
+          code,
+          ...(codeVerifier ? { codeVerifier } : {}),
+        }),
+      );
     } else if (!mutation && !credentialId && !linking) {
       const { gatewayUrl, clientId, redirectUri } = dariLink ?? {};
       sendJson(response, 200, {

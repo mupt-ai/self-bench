@@ -76,3 +76,28 @@ test("a key at its owner's limit says so, and its bar is full", async () => {
   const meter = document.querySelector('[role="meter"][aria-label="Monthly Spend Usage"]');
   expect(meter?.getAttribute("aria-valuenow")).toBe("100");
 });
+
+test("a plan says who keeps its sign-in, and asks for a reconnect when Dari lost it", async () => {
+  const plan = {
+    ...key,
+    id: "plan-chatgpt",
+    kind: "openai_codex",
+    title: "ChatGPT",
+    plan: "Pro",
+    account_email: "ada@example.com",
+  };
+  await show([
+    { ...plan, state: "ready", kept_by: "app" },
+    {
+      ...plan,
+      id: "plan-moved",
+      account_email: "grace@example.com",
+      state: "unavailable",
+      reason: "credentials_missing",
+      kept_by: "app",
+    },
+  ]);
+  expect(document.body.textContent).toContain("Kept by SelfBench");
+  expect(document.body.textContent).toContain("Reconnect Needed");
+  expect(document.body.textContent).not.toContain("At Limit");
+});
