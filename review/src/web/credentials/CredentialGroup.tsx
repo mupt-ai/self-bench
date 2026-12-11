@@ -80,6 +80,13 @@ export function CredentialGroup({
                     title={credential.endpoint}
                   >
                     {credentialProvider(credential)} · {credentialAccess(credential)}
+                    {credential.last4 && <> · Ends in {credential.last4}</>}
+                    {credential.fingerprint && (
+                      <>
+                        {" "}
+                        · Fingerprint <span className="font-mono">{credential.fingerprint}</span>
+                      </>
+                    )}
                     {credential.endpoint && <> · {credential.endpoint}</>}
                     {credential.maxSandboxes && <> · Up to {credential.maxSandboxes} at once</>}
                     {credential.maxBuilds && <> · Up to {credential.maxBuilds} builds at once</>}

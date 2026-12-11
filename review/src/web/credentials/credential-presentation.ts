@@ -6,6 +6,7 @@ export const providers = [
   { id: "openai", label: "OpenAI" },
   { id: "anthropic", label: "Anthropic" },
   { id: "meta", label: "Meta" },
+  { id: "amazon-bedrock", label: "Amazon Bedrock" },
   ...gatewayIds.map((id) => ({ id, label: gateways[id].label })),
   { id: "custom", label: "Custom Endpoint" },
   { id: "dari-link", label: "Dari Link" },
@@ -56,6 +57,11 @@ export function credentialAccess(
   if (credential.auth === "dari-link")
     return credential.linkModels?.plans?.join(", ") || "Nothing Shared";
   return (
-    signInOf(credential.auth)?.label ?? (credential.kind === "modal" ? "Token Pair" : "API Key")
+    signInOf(credential.auth)?.label ??
+    (credential.kind === "modal"
+      ? "Token Pair"
+      : credential.kind === "amazon-bedrock"
+        ? "AWS Credential"
+        : "API Key")
   );
 }

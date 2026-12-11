@@ -7,10 +7,13 @@ export function CredentialSecret({
   draft,
   setDraft,
   keyLabel,
+  placeholder,
 }: {
   draft: CredentialDraft;
   setDraft: React.Dispatch<React.SetStateAction<CredentialDraft>>;
   keyLabel: string;
+  /** What the provider's keys look like (`sk-ant-…`). */
+  placeholder?: string | undefined;
 }) {
   const [visible, setVisible] = React.useState(false);
   return (
@@ -24,6 +27,7 @@ export function CredentialSecret({
           type={visible ? "text" : "password"}
           autoComplete="new-password"
           maxLength={4096}
+          placeholder={placeholder}
           value={draft.value}
           onChange={(event) => setDraft({ ...draft, value: event.target.value })}
         />

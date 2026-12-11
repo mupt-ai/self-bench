@@ -12,11 +12,11 @@ export type CatalogProvider =
   | "openai"
   | "anthropic"
   | "meta"
+  | "amazon-bedrock"
   | GatewayId
   | "dari"
   | "custom"
-  // A Dari Link connection: its route's `model` is Dari's id, `provider/model`.
-  | "dari-link";
+  | "dari-link"; // A Dari Link connection: its route's `model` is Dari's id, `provider/model`.
 
 /**
  * An API key (a model provider's or gateway's, a sandbox's, or a custom endpoint's), which

@@ -79,7 +79,10 @@ const providerHarnesses: Partial<Record<CatalogModel["provider"], Harness[]>> = 
   meta: ["muse-code", ...openHarnesses],
 };
 
-/** Every credential route for a model: its native provider (if any) and each gateway serving it. */
+/**
+ * Every credential route for a model: its native provider (if any), each gateway serving it, and
+ * Amazon Bedrock where it serves it.
+ */
 export function modelRoutes(model: CatalogModel): CatalogModel[] {
   // A model only a Dari connection lists (linkedCatalogModels) has that one route.
   if (model.provider === "dari-link") return [model];
@@ -114,6 +117,17 @@ export function modelRoutes(model: CatalogModel): CatalogModel[] {
           ]
         : [];
     }),
+    // Bedrock is called through the gateway, which speaks every harness's protocol to it.
+    ...(model.bedrock
+      ? [
+          withReferencePricing({
+            ...gatewayModel,
+            provider: "amazon-bedrock" as const,
+            model: model.bedrock,
+            harnesses: [...openHarnesses],
+          }),
+        ]
+      : []),
   ];
 }
 

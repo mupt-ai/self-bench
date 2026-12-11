@@ -7,6 +7,7 @@ import { solverArguments } from "../src/evaluation/trials/solver-arguments.js";
 import type { EvaluationRun } from "../src/evaluation/types.js";
 import { resultsBySetting } from "../src/public/release-results.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
+import { testKey } from "./support/test-key.js";
 
 test("a skill is always a GitHub URL, never a path on the worker", () => {
   expect(skillSource("vercel/next.js")).toBe("https://github.com/vercel/next.js");
@@ -78,7 +79,7 @@ test("a batch runs every model under the baseline and each condition, kept apart
         await (
           await fixture.request(
             "/api/orgs/avyay/credentials",
-            post({ kind, name: kind, value: `fake-${kind}` }),
+            post({ kind, name: kind, value: testKey(kind) }),
           )
         ).json()
       ).id as string;
@@ -187,7 +188,7 @@ test("a condition with an environment runs each ready task from its variant, as 
         await (
           await fixture.request(
             "/api/orgs/avyay/credentials",
-            post({ kind, name: kind, value: `fake-${kind}` }),
+            post({ kind, name: kind, value: testKey(kind) }),
           )
         ).json()
       ).id as string;

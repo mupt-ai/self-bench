@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   type CatalogModel,
   catalog,
@@ -12,6 +12,7 @@ import {
   routeFor,
   thinkingOptions,
 } from "../src/evaluation/models.js";
+import { setBedrockModels } from "../src/model-gateways/bedrock.js";
 import {
   type GatewayId,
   gatewayIds,
@@ -23,8 +24,11 @@ import {
 const evaluationCatalog = () =>
   fullEvaluationCatalog().filter((model) => model.provider !== "dari");
 
+// Server processes load Bedrock's models when they import its catalog; these tests start bare.
+beforeEach(() => setBedrockModels(new Map()));
 afterEach(() => {
   for (const gateway of gatewayIds) setGatewayListing(gateway, { models: [], rates: new Map() });
+  setBedrockModels(new Map());
 });
 
 const listModels = (gateway: GatewayId, models: ListedModel[]) =>

@@ -101,7 +101,11 @@ describe("api keys and evaluation mutations", () => {
     try {
       const writer = await fixture.apiKeys.create(fixture.user.id, { name: "w", scope: "write" });
       const reader = await fixture.apiKeys.create(fixture.user.id, { name: "r", scope: "read" });
-      const body = JSON.stringify({ name: "openai", kind: "openai", value: "model-secret" });
+      const body = JSON.stringify({
+        name: "openai",
+        kind: "openai",
+        value: "sk-model-secret-for-tests",
+      });
       const foreignOrigin = { origin: "https://evil.example" };
       const cookieCrossSite = await fixture.request("/api/orgs/avyay/credentials", {
         method: "POST",

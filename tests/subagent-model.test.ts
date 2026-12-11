@@ -5,6 +5,7 @@ import { subagentRefusal, subagentSupport } from "../src/evaluation/subagents.js
 import { type GatewayUsage, selfBenchPlatform } from "../src/gateway/platform.js";
 import { readTrialKey, signTrialKey } from "../src/gateway/trial-key.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
+import { testKey } from "./support/test-key.js";
 
 const secret = "s".repeat(40);
 const parent = "8d6b2c4e-1f3a-4b5c-9d7e-0a1b2c3d4e5f";
@@ -114,7 +115,7 @@ test("batches freeze a subagent model, and refuse one the gateway cannot serve a
     const credential = async (kind: string) => {
       const response = await fixture.request(
         "/api/orgs/avyay/credentials",
-        post({ kind, name: kind, value: `fake-${kind}` }),
+        post({ kind, name: kind, value: testKey(kind) }),
       );
       expect(response.status).toBe(201);
       return (await response.json()).id as string;

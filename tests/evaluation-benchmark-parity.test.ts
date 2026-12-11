@@ -4,6 +4,7 @@ import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { fakeHarbor, publishedTask } from "./support/harbor-registry.js";
+import { testKey } from "./support/test-key.js";
 
 const hello = publishedTask("hello-world/hello-world", {}, "1".repeat(64));
 const build = publishedTask("terminal-bench/build", {}, "2".repeat(64));
@@ -18,7 +19,7 @@ test("a benchmark picks tasks and audits them as a repository does", async () =>
         await (
           await fixture.request(
             "/api/orgs/avyay/credentials",
-            post({ name: kind, kind, value: "mock-only" }),
+            post({ name: kind, kind, value: testKey(kind) }),
           )
         ).json()
       ).id as string;

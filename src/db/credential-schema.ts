@@ -7,7 +7,9 @@ const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode
  * Organization model and sandbox credentials. `secret` is the sealed JSON of the credential's
  * value (plus the Modal token ID or Vercel team/project); only the worker and create path open it.
  * `max_sandboxes`/`max_builds` limit its work at once; `resource_limits` is the most one of its
- * sandboxes may use (ResourceLimits); `models` are a custom endpoint's model IDs.
+ * sandboxes may use (ResourceLimits); `models` are a custom endpoint's model IDs. `key_last4` and
+ * `key_fingerprint` name a model API key without opening it (verifyKey in
+ * @mupt-ai/dari-gateway/keys).
  */
 export const credentials = pgTable(
   "credentials",
@@ -23,6 +25,8 @@ export const credentials = pgTable(
     resourceLimits: jsonb("resource_limits").$type<ResourceLimits>(),
     models: text("models").array(),
     secret: text("secret"),
+    keyLast4: text("key_last4"),
+    keyFingerprint: text("key_fingerprint"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     deletedAt: timestamptz("deleted_at"),
   },

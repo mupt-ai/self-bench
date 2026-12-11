@@ -3,6 +3,7 @@ import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import { setGatewayListing } from "../src/model-gateways/index.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
+import { testKey } from "./support/test-key.js";
 
 test("one model row resolves its saved route and rejects unsupported thinking before dispatch", async () => {
   const fixture = await evaluationServer();
@@ -14,7 +15,7 @@ test("one model row resolves its saved route and rejects unsupported thinking be
         post({
           kind,
           name: kind,
-          value: `fake-${kind}`,
+          value: testKey(kind),
         }),
       );
       expect(response.status).toBe(201);
@@ -73,7 +74,7 @@ test("a Meta key runs any harness; an OpenAI key cannot run Claude Code", async 
     const credential = async (kind: string) => {
       const response = await fixture.request(
         "/api/orgs/avyay/credentials",
-        post({ kind, name: kind, value: `fake-${kind}` }),
+        post({ kind, name: kind, value: testKey(kind) }),
       );
       expect(response.status).toBe(201);
       return (await response.json()).id as string;
@@ -118,7 +119,7 @@ test("missing-task runs skip only completed model, harness, thinking and task pa
     const save = async (kind: string) => {
       const response = await fixture.request(
         "/api/orgs/avyay/credentials",
-        post({ kind, name: kind, value: `fake-${kind}` }),
+        post({ kind, name: kind, value: testKey(kind) }),
       );
       return (await response.json()).id as string;
     };
@@ -186,7 +187,7 @@ test("OpenRouter credentials allow separate harnesses for one model and reject r
     const save = async (kind: string) => {
       const response = await fixture.request(
         "/api/orgs/avyay/credentials",
-        post({ kind, name: kind, value: `fake-${kind}` }),
+        post({ kind, name: kind, value: testKey(kind) }),
       );
       expect(response.status).toBe(201);
       return (await response.json()).id as string;
@@ -247,7 +248,7 @@ test.each([
       const save = async (kind: string) => {
         const response = await fixture.request(
           "/api/orgs/avyay/credentials",
-          post({ kind, name: kind, value: `fake-${kind}` }),
+          post({ kind, name: kind, value: testKey(kind) }),
         );
         return (await response.json()).id as string;
       };

@@ -47,7 +47,7 @@ test("durable batch, scoped credentials, frozen tasks, partial dispatch and dele
       expect(JSON.stringify(info)).not.toContain(value);
       return info.id as string;
     };
-    const modelKey = await create("openai", "model-secret");
+    const modelKey = await create("openai", "sk-model-secret-for-tests");
     const sandboxKey = await create("e2b", "sandbox-secret");
     const draft: RunBatchDraft = {
       id: crypto.randomUUID(),
@@ -146,7 +146,11 @@ test("a Vercel evaluation hands its trials the whole Vercel credential", async (
   try {
     const create = async (value: Record<string, string>) =>
       (await (await fixture.request(credentialsUrl, post(value))).json()).id as string;
-    const modelKey = await create({ name: "Model", kind: "openai", value: "model-secret" });
+    const modelKey = await create({
+      name: "Model",
+      kind: "openai",
+      value: "sk-model-secret-for-tests",
+    });
     const vercel = await create({
       name: "Vercel",
       kind: "vercel",
@@ -237,14 +241,16 @@ test("the credentials API still takes an OpenRouter management key from older cl
       post({
         name: "OpenRouter",
         kind: "openrouter",
-        value: "inference-secret",
+        value: "sk-or-inference-secret",
         managementKey: "management-secret",
       }),
     );
     expect(response.status).toBe(201);
     const saved = await response.json();
     expect(JSON.stringify(saved)).not.toContain("management-secret");
-    expect(await records.credentials.secret(1, saved.id)).toEqual({ value: "inference-secret" });
+    expect(await records.credentials.secret(1, saved.id)).toEqual({
+      value: "sk-or-inference-secret",
+    });
   } finally {
     await fixture.close();
   }

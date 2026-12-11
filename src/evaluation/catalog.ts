@@ -8,6 +8,7 @@ import {
   nativePricing,
   type ThinkingLevel,
 } from "../contracts/models.js";
+import { BEDROCK, bedrockModelId, bedrockPricing } from "../model-gateways/bedrock.js";
 import {
   catalogModelId,
   type GatewayId,
@@ -36,6 +37,8 @@ export interface CatalogModel {
   source: string;
   /** The model's id on each gateway that serves it; custom endpoints have none. */
   gateways?: Partial<Record<GatewayId, string>>;
+  /** Its id on Amazon Bedrock, when Bedrock serves it (bedrockModelId). */
+  bedrock?: string;
   /** Selectable reasoning levels; absent means the provider default only. */
   thinking?: ThinkingLevel[];
   /**
@@ -159,7 +162,17 @@ export function evaluationCatalog(): CatalogModel[] {
       merged.set(id, model);
     }
   }
-  return [dariRouter, ...merged.values(), ...curated.values()];
+  return [dariRouter, ...[...merged, ...curated].map(([id, model]) => onBedrock(id, model))];
+}
+
+/**
+ * The model with its Bedrock id: by its vendor's own id (`anthropic/claude-opus-5-5`, which
+ * OpenRouter spells `claude-opus-5.5`), else by its catalog id as OpenRouter spells it.
+ */
+function onBedrock(id: string, model: CatalogModel): CatalogModel {
+  const vendor = findModel(model.id)?.vendor;
+  const bedrock = (vendor && bedrockModelId(`${vendor}/${model.id}`)) || bedrockModelId(id);
+  return bedrock ? { ...model, bedrock } : model;
 }
 
 /** A name as gateways spell it either way: "Qwen3-14B" is "Qwen3 14B". */
@@ -202,6 +215,7 @@ export function referencePricing(
   provider: CatalogProvider,
   model: string,
 ): ModelPricing | undefined {
+  if (provider === BEDROCK) return bedrockPricing(model);
   const entry = findModel(id);
   return isGateway(provider)
     ? gatewayPricing(provider, model, entry?.rates?.gateway, longContextOf(entry))

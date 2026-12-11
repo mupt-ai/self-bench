@@ -7,7 +7,16 @@ All commands default to a dry run. Inspect the report before passing `--apply`:
 ```sh
 node dist/maintenance/reprice-dari-router.js <repoId> <evaluationId> [--apply]
 node dist/maintenance/compact-task-bundles.js <runId>... | --all [--apply]
+node dist/maintenance/reseal-vault.js [--apply]
 ```
+
+## Rotate the Credential Key
+
+`SELFBENCH_EVAL_CREDENTIAL_KEY` is a key ring: one or more 32-byte keys (`openssl rand -hex 32`),
+comma-separated. The first seals; any of them opens. To rotate, put a new key first and keep the
+old one after it, deploy the API, worker and gateway, then run `reseal-vault.js --apply`, which
+re-seals every credential secret and encrypted record under the new key. Drop the old key only
+once a dry run counts nothing left. It needs `SELFBENCH_DATABASE_URL` and the key ring.
 
 ## Task Images for Older Tasks
 

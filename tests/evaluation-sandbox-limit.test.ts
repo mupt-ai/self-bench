@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { testKey } from "./support/test-key.js";
 
 const credentialsUrl = "/api/orgs/avyay/credentials";
 const post = (value: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(value) });
@@ -9,7 +10,10 @@ test("sandbox and model credential limits cap their evaluations' trials, split a
   const fixture = await evaluationServer(memoryVault());
   try {
     const create = async (body: Record<string, unknown>) =>
-      await fixture.request(credentialsUrl, post({ name: "Key", value: "secret", ...body }));
+      await fixture.request(
+        credentialsUrl,
+        post({ name: "Key", value: "sk-secret-key-for-tests", ...body }),
+      );
     const modelKey = (await (await create({ kind: "openai" })).json()).id as string;
     expect((await (await create({ kind: "meta", maxSandboxes: 4 })).json()).maxSandboxes).toBe(4);
     const created = await create({ kind: "e2b", maxSandboxes: 20 });
@@ -81,7 +85,7 @@ test("org spend-cap route persists monthly limits and batch creation propagates 
     });
     const cred = (kind: string) =>
       fixture
-        .request(credentialsUrl, post({ name: "Key", value: "secret", kind }))
+        .request(credentialsUrl, post({ name: "Key", value: testKey(kind), kind }))
         .then((r) => r.json())
         .then((c) => c.id as string);
     const started = await fixture.request(

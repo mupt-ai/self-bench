@@ -8,6 +8,7 @@ import { harnessOptionsSchema } from "../src/contracts/harness-options.js";
 import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { conditionArguments, runCondition } from "../src/evaluation/conditions.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
+import { testKey } from "./support/test-key.js";
 
 const problem = (options: unknown) =>
   harnessOptionsSchema.safeParse(options).error?.issues[0]?.message;
@@ -162,7 +163,7 @@ test("a condition with harness options runs only on the harnesses it names", asy
         await (
           await fixture.request(
             "/api/orgs/avyay/credentials",
-            post({ kind, name: kind, value: `fake-${kind}` }),
+            post({ kind, name: kind, value: testKey(kind) }),
           )
         ).json()
       ).id as string;

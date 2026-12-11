@@ -40,7 +40,7 @@ Workspace admins connect the model access and sandboxes runs use. Secrets never 
 | `workspace credential add --kind KIND (--value-env VAR \| --value-stdin) [--name NAME]` | Add a key without prompts |
 | `workspace credential rename ID NAME` · `workspace credential remove ID` | Rename or remove one |
 
-`KIND` is `openai`, `anthropic`, `meta`, `openrouter`, `vercel-ai-gateway`, `dari`, `custom` (with `--endpoint`), `e2b`, `modal` (with `--token-id`), `daytona`, or `vercel` (with `--team-id` and `--project-id`). See [Credentials](/concepts/credentials).
+`KIND` is `openai`, `anthropic`, `meta`, `amazon-bedrock` (its value JSON, such as `{"region":"us-east-1","apiKey":"ABSK…"}`; see [Amazon Bedrock](/concepts/credentials#amazon-bedrock)), `openrouter`, `vercel-ai-gateway`, `dari`, `custom` (with `--endpoint`), `e2b`, `modal` (with `--token-id`), `daytona`, or `vercel` (with `--team-id` and `--project-id`). See [Credentials](/concepts/credentials).
 
 ```bash
 sbench workspace credential add --kind anthropic --value-env ANTHROPIC_API_KEY --name "Team Anthropic"

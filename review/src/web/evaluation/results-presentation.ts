@@ -67,7 +67,10 @@ export function routeLabel(
   const signIn = signIns.find((entry) => entry.id === auth);
   if (signIn) return signIn.label;
   const name = providers.find((entry) => entry.id === provider)?.label ?? provider;
-  return auth === "api-key" && !isGateway(provider) ? `${name} API Key` : name;
+  // A gateway's key, or Bedrock's AWS credential, is named for the service alone.
+  return auth === "api-key" && !isGateway(provider) && provider !== "amazon-bedrock"
+    ? `${name} API Key`
+    : name;
 }
 
 /** Reasoning, harness and the routes its runs took, under the model's name. */

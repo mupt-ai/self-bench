@@ -102,7 +102,7 @@ test("cancelling a batch stops its runs and keeps resume from submitting the res
       );
       return (await response.json()).id as string;
     };
-    const modelKey = await credential("openai", "model-secret");
+    const modelKey = await credential("openai", "sk-model-secret-for-tests");
     const draft: RunBatchDraft = {
       id: crypto.randomUUID(),
       tasks: [{ runId: "run-one", taskId: "task-one" }],

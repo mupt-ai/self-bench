@@ -3,6 +3,7 @@ import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { fakeHarbor, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
+import { testKey } from "./support/test-key.js";
 
 /** A task graded by an LLM judge, as harveyai/lab's are: its verifier reads an Anthropic key. */
 const judged = publishedTask(
@@ -24,7 +25,7 @@ test("a benchmark graded by an LLM judge runs with the judge credential the user
     const credential = async (kind: string) => {
       const response = await fixture.request(
         "/api/orgs/avyay/credentials",
-        post({ name: kind, kind, value: "mock-only" }),
+        post({ name: kind, kind, value: testKey(kind) }),
       );
       expect(response.status).toBe(201);
       return (await response.json()).id as string;
