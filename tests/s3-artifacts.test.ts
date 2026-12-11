@@ -281,5 +281,20 @@ describe("S3ArtifactStore", () => {
       store.get(ref("s3://private-benchmarks/selfbench/../unrelated/a.json")),
     ).rejects.toThrow("unsafe");
     await expect(store.put("../escape", Buffer.from("x"), "text/plain")).rejects.toThrow("unsafe");
+    expect(
+      () =>
+        new S3ArtifactStore({
+          bucket: "private-benchmarks",
+          prefix: "a//b",
+          region: "us-east-1",
+        }),
+    ).toThrow("unsafe");
+    expect(() =>
+      loadConfig({
+        SELFBENCH_ARTIFACT_BACKEND: "s3",
+        SELFBENCH_S3_BUCKET: "private-benchmarks",
+        SELFBENCH_S3_PREFIX: "a/../b",
+      }),
+    ).toThrow("unsafe");
   });
 });

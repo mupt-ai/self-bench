@@ -41,6 +41,8 @@ export function artifactConfig(value: z.infer<typeof artifactEnvironmentSchema>)
       };
     case "s3": {
       const bucket = value.SELFBENCH_S3_BUCKET ?? fail("SELFBENCH_S3_BUCKET is required for S3");
+      const prefix = value.SELFBENCH_S3_PREFIX.replace(/^\/+|\/+$/g, "");
+      if (prefix) assertSafePrefix(prefix);
       const endpoint = parseS3Endpoint(value.SELFBENCH_S3_ENDPOINT);
       const forcePathStyle = parseBooleanFlag(
         value.SELFBENCH_S3_FORCE_PATH_STYLE,
@@ -49,7 +51,7 @@ export function artifactConfig(value: z.infer<typeof artifactEnvironmentSchema>)
       return {
         kind: "s3",
         bucket,
-        prefix: value.SELFBENCH_S3_PREFIX,
+        prefix,
         ...(value.SELFBENCH_S3_REGION ? { region: value.SELFBENCH_S3_REGION } : {}),
         ...(endpoint ? { endpoint } : {}),
         ...(forcePathStyle ? { forcePathStyle } : {}),
@@ -76,4 +78,14 @@ function parseBooleanFlag(raw: string | undefined, name: string): boolean {
   if (raw === undefined || raw === "false") return false;
   if (raw === "true") return true;
   fail(`${name} must be "true" or "false"`);
+}
+
+function assertSafePrefix(prefix: string): void {
+  if (
+    prefix.includes("\\") ||
+    prefix.includes("\0") ||
+    prefix.split("/").some((part) => !part || part === "." || part === "..")
+  ) {
+    fail(`unsafe artifact key prefix: ${prefix}`);
+  }
 }

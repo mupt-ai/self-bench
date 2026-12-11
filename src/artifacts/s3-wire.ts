@@ -116,14 +116,3 @@ export function isS3InvalidRange(error: unknown): boolean {
   const { name, code, status } = s3ErrorInfo(error);
   return status === 416 || name === "InvalidRange" || code === "InvalidRange";
 }
-
-export function isS3PreconditionFailed(error: unknown): boolean {
-  const { name, code, status } = s3ErrorInfo(error);
-  return (
-    status === 412 ||
-    status === 409 ||
-    name === "PreconditionFailed" ||
-    code === "PreconditionFailed" ||
-    code === "ConditionalRequestConflict"
-  );
-}

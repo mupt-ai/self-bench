@@ -26,7 +26,6 @@ import {
   expiresInSeconds,
   isS3InvalidRange,
   isS3NotFound,
-  isS3PreconditionFailed,
   listS3Pages,
   readS3Body,
   type S3ArtifactStoreOptions,
@@ -43,6 +42,7 @@ export class S3ArtifactStore implements ArtifactStore {
   constructor(options: S3ArtifactStoreOptions) {
     this.#bucket = options.bucket;
     this.#prefix = options.prefix.replace(/^\/+|\/+$/g, "");
+    if (this.#prefix) assertSafeKey(this.#prefix);
     this.#client = createS3Client(options);
   }
 
@@ -231,21 +231,20 @@ export class S3ArtifactStore implements ArtifactStore {
       }
       throw new Error(`artifact already exists with different contents: ${to}`);
     }
+    const destination = this.#objectFor(to);
     const command = new CopyObjectCommand({
       Bucket: this.#bucket,
       CopySource: encodeCopySource(this.#bucket, this.#objectFor(from)),
-      Key: this.#objectFor(to),
+      Key: destination,
       MetadataDirective: "COPY",
       IfNoneMatch: "*",
     });
-    await this.#client.send(command).catch((error: unknown) => {
-      if (!isS3PreconditionFailed(error)) throw error;
-    });
-    const copied = await this.stat(to);
-    if (copied?.sha256 !== original.sha256 || copied.sizeBytes !== original.sizeBytes) {
-      throw new Error(`artifact already exists with different contents: ${to}`);
+    try {
+      await this.#client.send(command);
+    } catch (error) {
+      await this.#assertSameObject(destination, error, original);
     }
-    return copied;
+    return { uri: this.#uri(destination), sha256: original.sha256, sizeBytes: original.sizeBytes };
   }
 
   async delete(key: string): Promise<void> {
