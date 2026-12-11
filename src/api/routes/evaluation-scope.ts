@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { sameScope } from "../../contracts/evaluation-scope.js";
 import { harborAgentOptions } from "../../contracts/harbor-agent-options.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
@@ -24,7 +25,6 @@ import {
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { evaluationTaskKey } from "../../evaluation/models.js";
 import { listRuns } from "../../evaluation/run-list.js";
-import { sameScope } from "../../evaluation/scope.js";
 import { runScope, scopedRun, scopedRuns } from "../../evaluation/scoped-runs.js";
 import { evaluationPrefix, getEvaluation, live } from "../../evaluation/store.js";
 import { managedHarborEnvironment, managedOffer } from "../../generation/billing/managed.js";

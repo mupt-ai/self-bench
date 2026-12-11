@@ -1,7 +1,7 @@
 import { findModel, nativePricing } from "../../contracts/models.js";
-import { claudeCodeUsage } from "../../harnesses/claude-code/cost.js";
 import { record } from "../trials/output.js";
 import type { TokenUsage } from "../types.js";
+import { claudeCodeUsage } from "./claude-code.js";
 import { requestsCost } from "./requests.js";
 import { readTrajectory } from "./trajectory.js";
 

@@ -7,48 +7,12 @@ import {
   SKILL_HARNESSES,
   type SubagentThinking,
 } from "../contracts/conditions.js";
-import {
-  canonicalOptions,
-  type HarnessOptions,
-  harnessOptionArguments,
-} from "../contracts/harness-options.js";
+import type { RunCondition } from "../contracts/evaluation.js";
+import { canonicalOptions, harnessOptionArguments } from "../contracts/harness-options.js";
 import { type Harness, harnessLabels } from "./models.js";
 import { subagentSupport } from "./subagents.js";
 
-/**
- * A run condition: what a batch changes for every task it picks. Skills are installed into the
- * agent's skills directory and instructions appended to each task's instruction, both by Harbor
- * (`--skill`, `--extra-instruction`); harness options set the agent's own options
- * (`--agent-kwarg`), and run only on the harnesses they name; an environment runs each task as a
- * repository environment built it, from its variant's bundle; a subagent model runs the harness's
- * delegated agents on another model (subagents.ts). Results keep each condition apart from the
- * baseline, so the two can be compared on the same tasks.
- */
-export interface RunCondition {
-  /** A digest of what it changes: two conditions that change the same things are one. */
-  readonly id: string;
-  readonly name: string;
-  /** GitHub sources, each `https://github.com/org/repo[/tree/ref]`, whose `skills/` Harbor installs. */
-  readonly skills: readonly string[];
-  readonly instructions?: string;
-  /** The repository environment its tasks ran in, by id and name. */
-  readonly environment?: { readonly id: number; readonly name: string };
-  /** The one harness it changes, when it changes one: its options, skills, and subagents. */
-  readonly harness?: Harness;
-  /** That harness's Harbor agent options; a condition with any runs only on that harness. */
-  readonly harnessOptions?: HarnessOptions;
-  /**
-   * The model its subagents run on, by catalog id, and what the harness is told about delegating
-   * (empty for nothing), with the thinking level it picked for them, when it picked one. A
-   * condition with one runs only on the harnesses that take one, and its runs record the model
-   * as served (EvaluationInput.subagent).
-   */
-  readonly subagent?: {
-    readonly catalogId: string;
-    readonly prompt: string;
-    readonly thinking?: SubagentThinking;
-  };
-}
+export type { RunCondition };
 
 /** A condition as a batch names it; `environment` is its environment's name, once found. */
 export function runCondition(

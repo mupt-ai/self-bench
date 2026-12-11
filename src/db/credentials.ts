@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { createSecretBox } from "../api/auth/crypto.js";
 import { type DariLinkModels, linkModelsOf } from "../gateway/dari-link/connection.js";
+import { createSecretBox } from "../lib/crypto.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { gatewayIds } from "../model-gateways/index.js";
 import {

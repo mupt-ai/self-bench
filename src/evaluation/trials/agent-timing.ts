@@ -1,5 +1,5 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
-import type { EvaluationScope } from "../scope.js";
+import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import { evaluationPrefix } from "../store.js";
 import type { EvaluationRun } from "../types.js";
 

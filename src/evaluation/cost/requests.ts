@@ -1,6 +1,8 @@
 import { baseRatesLimit, type ModelPricing } from "../../contracts/models.js";
-import { HOUR_CACHE_WRITE_MULTIPLIER } from "../../harnesses/claude-code/cost.js";
 import type { TokenUsage } from "../types.js";
+
+/** Anthropic bills one-hour cache writes at twice the input rate, five-minute ones at 1.25×. */
+export const HOUR_CACHE_WRITE_MULTIPLIER = 2;
 
 /** One request's token buckets, with `hourCacheWrite` of its cache writes kept for an hour. */
 export type RequestUsage = TokenUsage & { readonly hourCacheWrite?: number };

@@ -1,9 +1,9 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
+import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
 import type { Setting, SettingResults } from "../../public/release-results.js";
 import { evaluationCatalog } from "../catalog.js";
 import { evaluationTaskKey, harnessLabels } from "../models.js";
-import type { EvaluationScope } from "../scope.js";
 import { evaluationPrefix } from "../store.js";
 import type { EvaluationTrial } from "../types.js";
 import { excerpt, VERIFIER_FILE } from "./failure-material.js";

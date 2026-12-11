@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import { MAX_SUMMARY_CONFIGURATIONS } from "../../contracts/model-summary-limit.js";
 import type { User } from "../../db/users.js";
-import type { EvaluationScope } from "../../evaluation/scope.js";
 import { listEvaluations } from "../../evaluation/store.js";
 import {
   explanationModel,

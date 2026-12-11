@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
 import { listRuns } from "../../evaluation/run-list.js";
-import type { EvaluationScope } from "../../evaluation/scope.js";
 import { live } from "../../evaluation/store.js";
 import {
   explanationModel,

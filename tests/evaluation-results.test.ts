@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { scopePath } from "../src/evaluation/scope.js";
+import { scopePath } from "../src/contracts/evaluation-scope.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../src/evaluation/types.js";
 import { evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";

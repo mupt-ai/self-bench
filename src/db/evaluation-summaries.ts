@@ -1,5 +1,5 @@
 import { eq, lt } from "drizzle-orm";
-import type { EvaluationScope } from "../evaluation/scope.js";
+import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import type { evaluationSummaries } from "./schema.js";
 import { scopeTables } from "./scope-tables.js";

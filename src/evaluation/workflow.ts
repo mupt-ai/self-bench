@@ -15,6 +15,7 @@ import {
 } from "@temporalio/workflow";
 import { trialTimeouts } from "../contracts/agent-limit.js";
 import { MAX_PENDING_TRIAL_WORKFLOWS } from "../contracts/config/execution-limits.js";
+import { scopeOf } from "../contracts/evaluation-scope.js";
 import { harbor, record, task } from "../temporal/activity-options.js";
 import { whenSandboxFree } from "../temporal/sandbox-capacity.js";
 import type { EvaluationActivities } from "./activities.js";
@@ -23,7 +24,6 @@ import {
   type BenchmarkAddActivities,
   type BenchmarkAddInput,
 } from "./benchmarks/add.js";
-import { scopeOf } from "./scope.js";
 import type { ModelSummaryRequest } from "./summaries/model-summary.js";
 import type { TaskAuditRequest } from "./summaries/task-audit.js";
 import { preparesTaskImages, trialInput } from "./trials/input.js";

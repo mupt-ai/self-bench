@@ -9,7 +9,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { TaskImages } from "../contracts/index.js";
-import { repos, tasks, users } from "./schema.js";
+import { repos, tasks, users } from "./core-schema.js";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 

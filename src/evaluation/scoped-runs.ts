@@ -1,7 +1,7 @@
 import type { ArtifactStore } from "../artifacts/index.js";
+import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { EvaluationDataset } from "./dataset.js";
 import { listRuns, type RunList } from "./run-list.js";
-import type { EvaluationScope } from "./scope.js";
 import { getEvaluation } from "./store.js";
 import { withAgentTimings } from "./trials/agent-timing.js";
 import type { EvaluationRun } from "./types.js";

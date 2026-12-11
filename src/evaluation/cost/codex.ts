@@ -1,10 +1,9 @@
 import type { ModelPricing } from "../../contracts/models.js";
-import { codexCallUsage, type HarborCallUsage, harborCost } from "../../harnesses/harbor/cost.js";
 import { isCount, record } from "../trials/output.js";
 import type { EvaluationRun, TokenUsage } from "../types.js";
 import type { RequestUsage } from "./requests.js";
 import { requestsCost, sameUsage, sumUsage } from "./requests.js";
-import { readAgentSteps } from "./trajectory.js";
+import { codexCallUsage, type HarborCallUsage, harborCost, readAgentSteps } from "./trajectory.js";
 
 const OPENAI_MIN_CACHE_TOKENS = 1024;
 

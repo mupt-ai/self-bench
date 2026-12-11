@@ -1,3 +1,4 @@
+import type { JudgeNeeds } from "../../contracts/evaluation.js";
 import { isRecord } from "../../lib/util.js";
 
 /**
@@ -101,14 +102,7 @@ export function hostVariableRefusal(config: Record<string, unknown>): string | u
   return elsewhere && `task.toml reads the host variable ${elsewhere} outside its env tables`;
 }
 
-/**
- * What a task's LLM judge (or simulated user) reads: every judge variable, which a judge credential
- * fills, and those with no default, which it must.
- */
-export interface JudgeNeeds {
-  variables: string[];
-  required: string[];
-}
+export type { JudgeNeeds };
 
 export function judgeNeeds(config: Record<string, unknown>): JudgeNeeds {
   return mergeJudgeNeeds([
