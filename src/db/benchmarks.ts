@@ -1,10 +1,10 @@
 import { and, asc, count, eq, getTableColumns, lt, or } from "drizzle-orm";
-import type { EvaluationInput } from "../evaluation/types.js";
+import type { EvaluationTask } from "../contracts/evaluation.js";
 import type { Database } from "./client.js";
 import { benchmarkSummaries, benchmarks } from "./schema.js";
 
 /** A task frozen from the registry (freezeRegistryTasks): its digest, name, and bundle. */
-export type FrozenTask = EvaluationInput["tasks"][number];
+export type FrozenTask = EvaluationTask;
 
 /** A Harbor registry dataset an org added to run models on (schema's `benchmarks`). */
 export interface Benchmark {

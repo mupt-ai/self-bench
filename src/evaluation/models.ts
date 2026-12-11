@@ -1,16 +1,9 @@
+import { type Harness, harnessIds, harnessLabels } from "../contracts/harnesses.js";
 import type { ThinkingLevel } from "../contracts/models.js";
 import { type GatewayId, gatewayIds, gatewayModelId, isGateway } from "../model-gateways/index.js";
 import { type CatalogModel, withReferencePricing } from "./catalog.js";
 
-export const harnessIds = [
-  "codex",
-  "claude-code",
-  "pi",
-  "mini-swe-agent",
-  "terminus-2",
-  "muse-code",
-] as const;
-export type Harness = (typeof harnessIds)[number];
+export { type Harness, harnessIds, harnessLabels };
 
 /** Every level but the provider default, as most Harbor adapters spell them ("none" for off). */
 const reasoningEfforts = {
@@ -24,7 +17,6 @@ const reasoningEfforts = {
 } as const satisfies Partial<Record<ThinkingLevel, string>>;
 
 interface HarnessSpec {
-  label: string;
   /** The Harbor agent argument a thinking level travels as. */
   thinkingArgument: string;
   /** The levels its Harbor adapter accepts, as that adapter spells them. */
@@ -34,14 +26,12 @@ interface HarnessSpec {
 }
 
 const harnessSpecs: Record<Harness, HarnessSpec> = {
-  codex: { label: "Codex", thinkingArgument: "reasoning_effort", thinking: reasoningEfforts },
+  codex: { thinkingArgument: "reasoning_effort", thinking: reasoningEfforts },
   "claude-code": {
-    label: "Claude Code",
     thinkingArgument: "reasoning_effort",
     thinking: { low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
   },
   pi: {
-    label: "Pi",
     thinkingArgument: "thinking",
     thinking: {
       off: "off",
@@ -53,25 +43,19 @@ const harnessSpecs: Record<Harness, HarnessSpec> = {
     },
   },
   "mini-swe-agent": {
-    label: "Mini-SWE-Agent",
     thinkingArgument: "reasoning_effort",
     thinking: reasoningEfforts,
   },
   "terminus-2": {
-    label: "Terminus 2",
     thinkingArgument: "reasoning_effort",
     thinking: reasoningEfforts,
   },
   "muse-code": {
-    label: "Muse Code",
     thinkingArgument: "reasoning_effort",
     thinking: reasoningEfforts,
     provider: "meta",
   },
 };
-export const harnessLabels = Object.fromEntries(
-  harnessIds.map((id) => [id, harnessSpecs[id].label]),
-) as Record<Harness, string>;
 export const harnessOptions = harnessIds.map((id) => ({ id, label: harnessLabels[id] }));
 /** Harnesses any OpenAI- or Anthropic-compatible endpoint can drive, gateways included. */
 export const openHarnesses = harnessIds.filter((harness) => !harnessSpecs[harness].provider);

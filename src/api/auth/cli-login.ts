@@ -3,10 +3,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { ApiKeyStore } from "../../db/api-keys.js";
 import type { User, UserStore } from "../../db/users.js";
+import { constantTimeEqual, deriveKey, hmacSign } from "../../lib/crypto.js";
 import { readBody, sendJson } from "../http.js";
 import type { AuthConfig } from "./config.js";
 import { sendRedirect } from "./cookies.js";
-import { constantTimeEqual, deriveKey, hmacSign } from "./crypto.js";
 
 /** How long the browser's code may wait for the CLI to exchange it. */
 const CODE_TTL_MS = 5 * 60_000;

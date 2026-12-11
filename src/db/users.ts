@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { createSecretBox, deriveKey } from "../api/auth/crypto.js";
+import { createSecretBox, deriveKey } from "../lib/crypto.js";
 import type { GitHubProfile, OrgMembership } from "../third_party/github/oauth.js";
 import type { Database } from "./client.js";
 import { githubConnections, orgMembers, orgs, users } from "./schema.js";

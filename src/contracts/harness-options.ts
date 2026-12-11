@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { type Harness, harnessIds, harnessLabels } from "../evaluation/models.js";
 import { harborAgentOptions } from "./harbor-agent-options.js";
+import { type Harness, harnessIds, harnessLabels } from "./harnesses.js";
 
 /**
  * Harness options: what a run condition sets on each harness's Harbor agent, beside its skills and

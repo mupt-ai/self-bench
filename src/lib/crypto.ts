@@ -43,8 +43,8 @@ export interface SecretBox {
 }
 
 /**
- * AES-256-GCM sealed box. The GitHub access token is the only thing stored this way: a
- * database read alone must not yield a usable credential.
+ * AES-256-GCM sealed box for secrets stored at rest (GitHub access tokens, credentials, and
+ * encrypted records): a database read alone must not yield a usable credential.
  */
 export function createSecretBox(key: Buffer): SecretBox {
   return {

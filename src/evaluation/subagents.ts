@@ -1,40 +1,10 @@
 import type { SubagentThinking } from "../contracts/conditions.js";
+import { subagentSupport } from "../contracts/harnesses.js";
 import type { CredentialInfo } from "../db/credentials.js";
 import type { CatalogModel } from "./catalog.js";
 import { type Harness, harnessLabels, routeFor } from "./models.js";
 
-/**
- * A subagent model: the model a run's delegated agents call in place of the run's own, so one
- * model orchestrates and another does the delegated work. Claude Code takes it as its subagent
- * model override and Codex as its default subagent model (harbor_gateway.py), and both are told
- * to delegate. The other harnesses have no such setting in the Harbor adapters SelfBench runs.
- */
-export const subagentSupport: Record<Harness, { configurable: boolean; description: string }> = {
-  "claude-code": {
-    configurable: true,
-    description: "Configurable delegation model override.",
-  },
-  codex: {
-    configurable: true,
-    description: "Configurable default for delegated agents.",
-  },
-  pi: {
-    configurable: false,
-    description: "This adapter has no delegation extension.",
-  },
-  "mini-swe-agent": {
-    configurable: false,
-    description: "This adapter has no delegation model setting.",
-  },
-  "terminus-2": {
-    configurable: false,
-    description: "Summarization calls are not configurable delegated agents.",
-  },
-  "muse-code": {
-    configurable: false,
-    description: "This adapter has no verified delegation model override.",
-  },
-};
+export { subagentSupport };
 
 /**
  * Whether a credential of this kind can serve a run's own model beside a subagent model. Both of

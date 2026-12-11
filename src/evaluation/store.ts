@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { ArtifactStore } from "../artifacts/index.js";
+import { type EvaluationScope, scopePath, withBatchId } from "../contracts/evaluation-scope.js";
 import type { RunSummaryStore } from "../db/evaluation-summaries.js";
 import { reportError } from "../lib/telemetry/sentry.js";
 import { dariRouter } from "./catalog.js";
-import { type EvaluationScope, scopePath } from "./scope.js";
 import type { EvaluationInput, EvaluationRun } from "./types.js";
 
 export function evaluationPrefix(scope: EvaluationScope, id = ""): string {
@@ -238,12 +238,4 @@ export async function* iterateEvaluations(
 
 function parseRun(bytes: Uint8Array): EvaluationRun {
   return withBatchId(JSON.parse(Buffer.from(bytes).toString("utf8")) as EvaluationRun);
-}
-
-/** Runs saved before batches had their name carry the batch's id as `comparisonId`. */
-export function withBatchId<T extends { batchId?: string }>(run: T): T {
-  const legacy = (run as { comparisonId?: string }).comparisonId;
-  if (legacy === undefined) return run;
-  const { comparisonId: _, ...rest } = run as T & { comparisonId?: string };
-  return { ...rest, batchId: run.batchId ?? legacy } as T;
 }

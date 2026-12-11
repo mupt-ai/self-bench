@@ -1,3 +1,4 @@
+import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { FrozenTask } from "../db/benchmarks.js";
 import { runnable } from "../db/task-record.js";
 import { variantRunnable } from "../db/task-variants.js";
@@ -6,7 +7,6 @@ import { type JudgeNeeds, mergeJudgeNeeds } from "../harnesses/harbor/host-varia
 import { BadRequestError } from "../lib/http-error.js";
 import { repositoryTasks } from "./frozen-tasks.js";
 import { evaluationTaskKey } from "./models.js";
-import type { EvaluationScope } from "./scope.js";
 import type { SummaryTask } from "./summaries/model-summary.js";
 import { visibleTrials } from "./trials/visible.js";
 import type { EvaluationInput, EvaluationRun } from "./types.js";

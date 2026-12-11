@@ -46,3 +46,11 @@ export function scopeKey(scope: EvaluationScope): string {
   if (repoId !== undefined) return `${repoId}`;
   return benchmarkId !== undefined ? `benchmark-${benchmarkId}` : `group-${groupId}`;
 }
+
+/** Runs saved before batches had their name carry the batch's id as `comparisonId`. */
+export function withBatchId<T extends { batchId?: string }>(run: T): T {
+  const legacy = (run as { comparisonId?: string }).comparisonId;
+  if (legacy === undefined) return run;
+  const { comparisonId: _, ...rest } = run as T & { comparisonId?: string };
+  return { ...rest, batchId: run.batchId ?? legacy } as T;
+}

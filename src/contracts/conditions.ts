@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { type Harness, harnessIds, harnessLabels } from "../evaluation/models.js";
-import { subagentSupport } from "../evaluation/subagents.js";
 import { harnessOptionsSchema } from "./harness-options.js";
+import { type Harness, harnessIds, harnessLabels, subagentSupport } from "./harnesses.js";
 import { thinkingLevels } from "./models.js";
 
 /**

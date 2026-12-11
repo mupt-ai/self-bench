@@ -1,3 +1,4 @@
+import { sameScope } from "../../src/contracts/evaluation-scope.js";
 import { credentialEndpoint } from "../../src/db/credential-endpoints.js";
 import {
   type CredentialInfo,
@@ -10,7 +11,6 @@ import {
 import { type EncryptedRecordStore, RecordStoreError } from "../../src/db/encrypted-records.js";
 import type { RunBatchRecord, RunBatchStore } from "../../src/db/run-batches.js";
 import type { Vault } from "../../src/db/vault.js";
-import { sameScope } from "../../src/evaluation/scope.js";
 import { linkModelsOf } from "../../src/gateway/dari-link/connection.js";
 
 export class MemoryRecords implements EncryptedRecordStore {

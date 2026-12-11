@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { sameScope, scopeKey, scopeOf } from "../src/evaluation/scope.js";
+import { sameScope, scopeKey, scopeOf } from "../src/contracts/evaluation-scope.js";
 import { evaluationPrefix } from "../src/evaluation/store.js";
 
 const id = "3e8423bb-e1c7-4f93-b34f-a892237659b0";
