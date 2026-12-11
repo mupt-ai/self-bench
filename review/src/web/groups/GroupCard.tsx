@@ -10,9 +10,14 @@ export function GroupCard({ group, onRemove }: { group: GroupView; onRemove(): v
       name={group.name}
       to={`/groups/${group.slug}`}
       icon={<GroupLogo logo={group.logo} size={20} />}
+      // The member list gives way with an ellipsis, so the update time always shows.
       details={[
-        group.repositories.map((member) => member.fullName).join(", "),
-        `Updated ${formatAgo(group.updatedAt)}`,
+        <span key="members" className="min-w-0 truncate">
+          {group.repositories.map((member) => member.fullName).join(", ")}
+        </span>,
+        <span key="updated" className="shrink-0">
+          {`Updated ${formatAgo(group.updatedAt)}`}
+        </span>,
       ]}
       stats={[
         { label: "Repositories", value: group.repositories.length },

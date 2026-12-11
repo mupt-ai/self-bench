@@ -110,7 +110,7 @@ export function WebApp() {
                     element={<MovedTo prefix="/custom" from={3} />}
                   />
                   <Route path="benchmarks/*" element={<MovedTo prefix="/public" from={2} />} />
-                  <Route path="groups" element={<Navigate to="/repos" replace />} />
+                  <Route path="groups" element={<ReposPage view="groups" />} />
                   <Route path="groups/:slug" element={<GroupLayout />}>
                     <Route index element={<GroupDatasetPage />} />
                     <Route path="run" element={<RunPage />} />
