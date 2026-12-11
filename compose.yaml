@@ -122,9 +122,10 @@ services:
     restart: on-failure
 
   api:
-    image: ${COMPOSE_PROJECT_NAME}-selfbench
+    image: ${COMPOSE_PROJECT_NAME}-selfbench-api
     build:
       context: .
+      target: api
       args:
         SELFBENCH_BUILD_COMMIT: ${SELFBENCH_BUILD_COMMIT:-}
     depends_on:
@@ -162,9 +163,10 @@ services:
     restart: on-failure
 
   worker:
-    image: ${COMPOSE_PROJECT_NAME}-selfbench
+    image: ${COMPOSE_PROJECT_NAME}-selfbench-worker
     build:
       context: .
+      target: worker
       args:
         SELFBENCH_BUILD_COMMIT: ${SELFBENCH_BUILD_COMMIT:-}
     command: ["node", "dist/temporal/worker-main.js"]

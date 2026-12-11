@@ -132,22 +132,26 @@ export function ChartPreview({
   const navigate = useNavigate();
   const close = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [cohortMode, setCohortMode] = useState<"fixed" | "intersection">("fixed");
   const [saved, choose] = useChosen(url);
   const chosen = useMemo(() => chosenOptions(options, saved), [options, saved]);
   const shared = useMemo(() => taskSet(chosen, tasks), [chosen, tasks]);
+  const cohort = cohortMode === "fixed" ? tasks : shared;
   const points = useMemo(
     () =>
-      shared.length
-        ? chosen.flatMap((option) => configurationPoint(option.configuration, shared) ?? [])
+      cohort.length
+        ? chosen.flatMap((option) => configurationPoint(option.configuration, cohort) ?? [])
         : [],
-    [chosen, shared],
+    [chosen, cohort],
   );
   if (!options.length) return null;
   const summary = !chosen.length
     ? "Choose configurations to chart."
-    : !shared.length
-      ? "They share no accepted task with a usable result. Untick one to chart the rest."
-      : `Over the ${plural(shared.length, "accepted task")} all of them have a usable result on.${points.some((point) => point.cost <= 0) ? " Settings with no recorded spend sit at $0.00." : ""}`;
+    : !cohort.length
+      ? "They share no accepted task with a usable result. Untick one or switch to Fixed Cohort."
+      : cohortMode === "fixed"
+        ? `Fixed cohort of ${plural(cohort.length, "accepted task")}. Partial runs keep their denominator fixed so they never shift other models.${points.some((point) => point.cost <= 0) ? " Settings with no recorded spend sit at $0.00." : ""}`
+        : `Exploratory intersection: ${plural(cohort.length, "accepted task")} all chosen configurations graded.${points.some((point) => point.cost <= 0) ? " Settings with no recorded spend sit at $0.00." : ""}`;
   return (
     <>
       {variant === "button" ? (
@@ -178,7 +182,7 @@ export function ChartPreview({
                 aria-hidden="true"
               />
               {points.length
-                ? `${plural(points.length, "point")} · ${plural(shared.length, "task")}`
+                ? `${plural(points.length, "point")} · ${plural(cohort.length, "task")}`
                 : "No points"}
             </span>
           </span>
@@ -201,11 +205,36 @@ export function ChartPreview({
           <DialogHeader
             title="Chart"
             titleId="results-chart-title"
-            description="Each chosen configuration's latest usable result on every accepted task all of them have one for. Select a point to open its latest run."
+            description="Scored through the shared cohort engine. Select a point to inspect the exact scored runs."
             onClose={() => setOpen(false)}
             closeRef={close}
           />
           <div className="p-4 sm:p-6">
+            <fieldset
+              aria-label="Chart Cohort"
+              className="mb-3 flex flex-wrap items-center gap-1.5 border-0 p-0"
+            >
+              {(
+                [
+                  ["fixed", `Fixed Cohort (${tasks.length})`],
+                  ["intersection", `Shared Tasks · Exploratory (${shared.length})`],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={cohortMode === mode}
+                  onClick={() => setCohortMode(mode)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                    cohortMode === mode
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-input bg-card text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </fieldset>
             <ChartConfigurations
               options={options}
               tasks={tasks.length}
@@ -218,9 +247,16 @@ export function ChartPreview({
               <ParetoChart
                 points={points}
                 showTitle={false}
-                onSelect={(runId) => {
+                onSelect={(runId, point) => {
                   setOpen(false);
-                  navigate(`${pages}/results?run=${encodeURIComponent(runId)}`);
+                  if (point.attemptParam) {
+                    navigate(`${pages}/results?trial=${encodeURIComponent(point.attemptParam)}`);
+                    return;
+                  }
+                  const runsParam = (point.runIds?.length ? point.runIds : [runId]).join(",");
+                  navigate(
+                    `${pages}/results?run=${encodeURIComponent(runsParam)}&config=${encodeURIComponent(point.id)}`,
+                  );
                 }}
               />
             ) : (

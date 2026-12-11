@@ -1,6 +1,3 @@
-import { knownCostLabel } from "../evaluation/cost/total.js";
-import { harnessLabel } from "../evaluation/models.js";
-import { gateways, isGateway } from "../model-gateways/index.js";
 import { directoryOf } from "../public/directory.js";
 import { resultsName } from "../public/paths.js";
 import { groupHref, type PublishedGroup } from "../public/release-groups.js";
@@ -12,6 +9,14 @@ import {
   listedIn,
   repositoryDescription,
 } from "../public/seo.js";
+import {
+  dollars,
+  harnessLabel,
+  percent,
+  rankSettings,
+  reasoningLabel,
+  SETTINGS_TABLE_COLUMNS,
+} from "../public/setting-table.js";
 import { escapeAttribute, escapeText } from "./http.js";
 import { lineAt } from "./site-head.js";
 
@@ -26,8 +31,6 @@ import { lineAt } from "./site-head.js";
 /** The home page lists as many repositories as its directory shows (HomePage.tsx). */
 const HOME_LIMIT = 100;
 
-const percent = (value: number) => `${value.toFixed(value % 1 === 0 ? 0 : 1)}%`;
-const dollars = (value: number) => (value === 0 ? "$0" : `$${value.toFixed(value < 0.1 ? 3 : 2)}`);
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const day = (iso: string) => iso.slice(0, 10);
 
@@ -96,56 +99,18 @@ export function homeBody(
   ]);
 }
 
-const reasoning = ({ reasoningLevel: level }: ReleaseSetting) =>
-  level === "xhigh" ? "X-High" : level.charAt(0).toUpperCase() + level.slice(1);
-const access = (setting: ReleaseSetting) =>
-  setting.custom
-    ? "Custom Endpoint"
-    : setting.signIn === "codex-login"
-      ? "ChatGPT Sign-In"
-      : setting.signIn === "claude-login"
-        ? "Claude Sign-In"
-        : setting.signIn === "muse-login"
-          ? "Meta Sign-In"
-          : isGateway(setting.provider)
-            ? gateways[setting.provider].label
-            : "API Key";
-
-/** The settings table's columns, as the page's own table names them, plus the frontier it marks. */
-const COLUMNS: readonly [string, (setting: ReleaseSetting) => string][] = [
-  ["Model", (setting) => setting.model.label],
-  ["Harness", (setting) => harnessLabel(setting.harness)],
-  ["Reasoning", reasoning],
-  ["Access", access],
-  ["Accuracy", (setting) => percent(setting.accuracy)],
-  [
-    "Cost / Task",
-    (setting) => knownCostLabel(setting.costPerTaskUsd, dollars, setting.costedTasks),
-  ],
-  [
-    "Time / Task",
-    (setting) =>
-      setting.minutesPerTask === undefined ? "" : `${Math.round(setting.minutesPerTask)} min`,
-  ],
-  ["Frontier", (setting) => (setting.onFrontier ? "Yes" : "No")],
-];
-
-/** Most accurate first, then cheapest, as the page's table starts. */
-const ranked = (settings: readonly ReleaseSetting[]) =>
-  [...settings].sort(
-    (left, right) =>
-      right.accuracy - left.accuracy ||
-      left.costPerTaskUsd - right.costPerTaskUsd ||
-      left.id.localeCompare(right.id),
-  );
-
-/** Every setting, as the page's table starts. */
+/** Every setting, in the same columns and order as `ModelTable.tsx` (`SETTINGS_TABLE_COLUMNS`). */
 export function settingsTable(settings: readonly ReleaseSetting[]): string {
-  const rows = ranked(settings).map((setting) => {
-    const [model, ...rest] = COLUMNS.map(([, cell]) => escapeText(cell(setting)));
+  const ordered = rankSettings(settings);
+  const rows = ordered.map((setting) => {
+    const [model, ...rest] = SETTINGS_TABLE_COLUMNS.map((column) =>
+      escapeText(column.text(setting, ordered)),
+    );
     return `<tr><th scope="row">${model}</th>${rest.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
   });
-  const headings = COLUMNS.map(([heading]) => `<th scope="col">${escapeText(heading)}</th>`);
+  const headings = SETTINGS_TABLE_COLUMNS.map(
+    (column) => `<th scope="col">${escapeText(column.header)}</th>`,
+  );
   return `<div class="page-text-table"><table><thead><tr>${headings.join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
@@ -156,12 +121,10 @@ export function settingsTable(settings: readonly ReleaseSetting[]): string {
 function summariesText(release: PublishedResults): string[] {
   const summaries = release.modelSummaries;
   if (!summaries) return [];
-  const sections = ranked(release.settings).flatMap((setting) => {
+  const sections = rankSettings(release.settings).flatMap((setting) => {
     const text = summaries.settings[setting.id];
     if (!text) return [];
-    const name = [setting.model.label, harnessLabel(setting.harness), reasoning(setting)].join(
-      " · ",
-    );
+    const name = [setting.model.label, harnessLabel(setting), reasoningLabel(setting)].join(" · ");
     return [`<h3>${escapeText(name)}</h3>`, `<p>${escapeText(text)}</p>`];
   });
   return [
@@ -217,6 +180,7 @@ export function repositoryBody(
     `Released ${day(release.releasedAt)}`,
     plural(release.tasks, "task"),
     plural(release.settings.length, "setting"),
+    ...(release.cohortMode === "intersection" ? ["Exploratory · Shared Tasks"] : []),
     ...(line.endorsed ? ["Endorsed by Maintainers"] : []),
   ];
   const others = lines

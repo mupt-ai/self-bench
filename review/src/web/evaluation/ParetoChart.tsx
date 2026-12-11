@@ -20,7 +20,7 @@ export function ParetoChart({
   points: BenchmarkPoint[];
   /** Whether to draw the title, which a dialog around the chart may already show. */
   showTitle?: boolean;
-  onSelect(id: string): void;
+  onSelect(id: string, point: BenchmarkPoint): void;
 }) {
   const container = useRef<HTMLElement>(null);
   const [view, setView] = useState<ChartView>("accuracy-cost");
@@ -85,6 +85,10 @@ export function ParetoChart({
               const label = oneHarness
                 ? point.modelLabel
                 : `${point.modelLabel} · ${harnessLabels[point.harness as keyof typeof harnessLabels] ?? point.harness}`;
+              const coverage =
+                point.graded !== undefined && point.graded < point.tasks
+                  ? `, ${point.graded}/${point.tasks} graded${point.errors ? `, ${point.errors} err` : ""}${point.unpriced ? `, ${point.unpriced} unpriced` : ""}`
+                  : "";
               return {
                 id: point.id,
                 label,
@@ -92,13 +96,13 @@ export function ParetoChart({
                 x: at.x,
                 y: at.y,
                 ...vendorPoint(source, customModel),
-                description: `${point.accuracy.toFixed(1)}% at ${dollars(point.cost)} per task${point.minutes === undefined ? "" : `, ${Math.round(point.minutes)} min per task`}`,
+                description: `${point.accuracy.toFixed(1)}% at ${dollars(point.cost)} per task${point.minutes === undefined ? "" : `, ${Math.round(point.minutes)} min per task`}${coverage}`,
               };
             })}
             {...viewAxes(view, { lowestAccuracy: lowest, narrow })}
             onSelect={(selected) => {
               const point = plotted.find((entry) => entry.point.id === selected.id)?.point;
-              if (point) onSelect(point.runId);
+              if (point) onSelect(point.runId, point);
             }}
           />
         </div>

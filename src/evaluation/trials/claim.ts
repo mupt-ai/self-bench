@@ -12,27 +12,39 @@ export class WorkerStoppingError extends Error {
 }
 
 /**
- * One attempt's hold on a trial in its evaluation record. An attempt claims the trial (queued to
- * running) under an id of its own and marks the claim solving just before Harbor starts. Until
- * then nothing has spent, so a later attempt may take over a claim whose worker was lost (a
- * preempted pod); after it, any other attempt refuses with RepeatSpendError. Every write checks
- * the claim is still this attempt's, so an attempt that lost it never overwrites the trial.
+ * One attempt's hold on a trial. An attempt claims the trial (`queued` -> `running`) under a UUID
+ * of its own and marks `solverStartedAt` just before Harbor starts. Backed by conditional Postgres
+ * row updates and `trial_attempts` when `store.evaluations` is present; falls back to local updates
+ * only in DB-less local mode.
  */
 export async function claimTrial(store: ArtifactStore, input: EvaluationInput, index: number) {
   const id = randomUUID();
+  if (store.evaluations) {
+    const evaluations = store.evaluations;
+    const { run, trial } = await evaluations.claimTrial(input, input.id, index, id);
+    return {
+      run,
+      trial,
+      save: () => evaluations.saveTrial(input, input.id, index, id, trial).then(() => undefined),
+      startSolver: async () => {
+        const startedAt = new Date().toISOString();
+        await evaluations.startSolver(input, input.id, index, id, startedAt);
+        trial.solverStartedAt = startedAt;
+      },
+      requeue: () => evaluations.requeueTrial(input, input.id, index, id).then(() => undefined),
+    };
+  }
   const update = (change: (run: EvaluationRun) => unknown) =>
     updateEvaluation(store, input, input.id, change);
-  const run = await update((run) => {
-    const trial = run.trials[index];
+  const run = await update((current) => {
+    const trial = current.trials[index];
     const abandoned = trial?.status === "running" && !!trial.claim && !trial.solverStartedAt;
-    if (run.status !== "running" || (trial?.status !== "queued" && !abandoned))
+    if (current.status !== "running" || (trial?.status !== "queued" && !abandoned))
       throw new RepeatSpendError();
     trial.status = "running";
     trial.claim = id;
     trial.startedAt = new Date().toISOString();
   });
-  // A trial finalized elsewhere (its evaluation failed, or it timed out) or taken over by another
-  // attempt stays as it was left.
   const held = (latest: EvaluationRun) => {
     const current = latest.trials[index];
     return latest.status === "running" && current?.status === "running" && current.claim === id
@@ -43,16 +55,11 @@ export async function claimTrial(store: ArtifactStore, input: EvaluationInput, i
   return {
     run,
     trial,
-    /** Replaces the record's trial with `trial` while this attempt holds it. */
     save: () =>
       update((latest) => {
         if (!held(latest)) return false;
         latest.trials[index] = trial;
       }).then(() => undefined),
-    /**
-     * Marks the claim solving, or refuses if another attempt took it over. Both are saves of the
-     * same record, so at most one attempt ever gets past this.
-     */
     startSolver: async () => {
       const startedAt = new Date().toISOString();
       await update((latest) => {
@@ -62,7 +69,6 @@ export async function claimTrial(store: ArtifactStore, input: EvaluationInput, i
       });
       trial.solverStartedAt = startedAt;
     },
-    /** Returns the trial to the queue, so the next attempt can claim it again. */
     requeue: () =>
       update((latest) => {
         const current = held(latest);
@@ -70,8 +76,7 @@ export async function claimTrial(store: ArtifactStore, input: EvaluationInput, i
         current.status = "queued";
         delete current.startedAt;
         delete current.claim;
-        // Set if the mark saved but its write still failed; the solver never started.
         delete current.solverStartedAt;
-      }),
+      }).then(() => undefined),
   };
 }

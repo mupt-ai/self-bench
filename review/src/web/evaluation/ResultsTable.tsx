@@ -60,29 +60,41 @@ export function ResultsTable({
   const [search, setSearch] = useSearchParams();
   const configurations = useMemo(() => configurationsOf(runs, credentials), [runs, credentials]);
   const selectedRun = search.get("run");
+  const selectedConfig = search.get("config") ?? undefined;
   const revealed = useRef("");
   // Not on `view`: the router takes `run` out of the address in a transition, which every new
   // view would interrupt, so revealing from `view` would replace the address until the browser
   // refuses.
   useEffect(() => {
     if (!selectedRun || !configurations.length) return;
+    const wanted = new Set(
+      selectedRun
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    );
     if (
-      !configurations.some((configuration) =>
-        configuration.batches.some((batch) => batch.id === selectedRun),
+      !configurations.some(
+        (configuration) =>
+          (!selectedConfig || configuration.key === selectedConfig) &&
+          configuration.batches.some((batch) => wanted.has(batch.id)),
       )
     )
       return;
-    setView((current) => revealRun(current, configurations, selectedRun) ?? current);
+    setView(
+      (current) => revealRun(current, configurations, selectedRun, selectedConfig) ?? current,
+    );
     setSearch(
       (previous) => {
         const params = new URLSearchParams(previous);
         params.delete("run");
+        params.delete("config");
         return params;
       },
       { replace: true },
     );
-    revealed.current = selectedRun;
-  }, [selectedRun, configurations, setView, setSearch]);
+    revealed.current = selectedRun.split(",")[0]?.trim() ?? selectedRun;
+  }, [selectedRun, selectedConfig, configurations, setView, setSearch]);
   useEffect(() => {
     if (!revealed.current || !view.batches.length) return;
     const row = [...document.querySelectorAll<HTMLElement>("[data-run-id]")].find(

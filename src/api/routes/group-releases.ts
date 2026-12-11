@@ -167,7 +167,7 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
           name: group.name,
           ...(group.description ? { description: group.description } : {}),
           ...(group.logo ? { logo: group.logo } : {}),
-          members: membersOf(checked, owner, keyed, results),
+          members: membersOf(checked, owner, keyed, results, built.detail.tasks),
           tasks,
           settings,
           frontier,

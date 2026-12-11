@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ReleasePreview } from "./api";
-import { selectionOf } from "./selection";
+import { cohortCounts, defaultCohort, selectionOf } from "./selection";
 
 const setting = (key: string, coverage: number[]) =>
   ({
@@ -49,4 +49,24 @@ test("added tasks are labelled new or returning; removed ones count as left out"
 test("unsolved tasks are flagged only while they are in the task set", () => {
   expect(selectionOf(preview, new Set(["a"])).unsolved).toEqual([2]);
   expect(selectionOf(preview, new Set(["a", "c"])).unsolved).toEqual([]);
+});
+
+test("fixed cohort keeps the task set pinned when adding a partial setting", () => {
+  expect(defaultCohort(preview)).toBe("current");
+  const allFixed = selectionOf(preview, new Set(["a", "c"]), "all");
+  expect(allFixed.mode).toBe("fixed");
+  expect(allFixed.tasks).toEqual([0, 1, 2, 3]);
+  expect(allFixed.partialSettings).toBe(1);
+
+  const currentFixed = selectionOf(preview, new Set(["a", "c"]), "current");
+  expect(currentFixed.mode).toBe("fixed");
+  expect(currentFixed.tasks).toEqual([0, 1]);
+  expect(currentFixed.partialSettings).toBe(0);
+
+  expect(
+    cohortCounts(
+      { ...setting("c", [0]), attempted: [0, 1, 2], errors: [1], unpriced: [2] },
+      new Set([0, 1, 2, 3]),
+    ),
+  ).toEqual({ graded: 1, attempted: 3, errors: 1, unpriced: 1 });
 });

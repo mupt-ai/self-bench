@@ -65,6 +65,6 @@ export async function runScope(
   id: string,
 ): Promise<EvaluationScope | undefined> {
   for (const candidate of [scope, ...(dataset.sources ?? []).map((source) => source.scope)])
-    if (await getEvaluation(store, candidate, id)) return candidate;
+    if (await getEvaluation(store, candidate, id, { includeOutput: false })) return candidate;
   return undefined;
 }

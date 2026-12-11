@@ -147,29 +147,32 @@ export function membersOf(
   owner: ReadonlyMap<string, number>,
   settings: readonly { id: string; key: string }[],
   results: Readonly<Record<string, Readonly<Record<string, TaskResult>>>>,
+  /** Explicit release task cohort; falls back to the union of recorded task keys. */
+  cohort?: readonly string[],
 ): GroupMember[] {
+  const allTasks = cohort ?? [
+    ...new Set(Object.values(results).flatMap((byTask) => Object.keys(byTask))),
+  ];
   return repositories.map((repository) => {
+    const memberTasks = allTasks.filter((task) => owner.get(task) === repository.id);
+    const tasks = memberTasks.length;
     const scores = Object.fromEntries(
       settings.map(({ id, key }) => {
-        const mine = Object.entries(results[key] ?? {})
-          .filter(([task]) => owner.get(task) === repository.id)
-          .map(([, result]) => result);
+        const byTask = results[key] ?? {};
+        const mine = memberTasks.flatMap((task) => (byTask[task] ? [byTask[task]] : []));
         const passed = mine.filter((result) => result.pass).length;
         const priced = mine.filter((result) => result.costUsd !== undefined);
         const spend = priced.reduce((sum, result) => sum + (result.costUsd ?? 0), 0);
         const score: MemberScore = {
           passed,
-          tasks: mine.length,
-          accuracy: mine.length > 0 ? (passed / mine.length) * 100 : 0,
+          tasks,
+          accuracy: tasks > 0 ? (passed / tasks) * 100 : 0,
           costPerTaskUsd: priced.length > 0 ? spend / priced.length : 0,
           costedTasks: priced.length,
         };
         return [id, score];
       }),
     );
-    // Every released setting covers the same tasks, so any one's list counts them.
-    const first = Object.values(results)[0] ?? {};
-    const tasks = Object.keys(first).filter((task) => owner.get(task) === repository.id).length;
     return { repository, tasks, scores };
   });
 }

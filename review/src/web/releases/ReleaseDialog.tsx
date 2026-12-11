@@ -13,9 +13,16 @@ import {
   REPOSITORY_SUBJECT,
   type ReleaseSubject,
 } from "./PublishOptions";
-import { Notes, Unsolved } from "./ReleaseNotes";
+import { CohortSelector, Notes, Unsolved } from "./ReleaseNotes";
 import { SettingsPicker } from "./SettingsPicker";
-import { selectionOf } from "./selection";
+import {
+  type CohortChoice,
+  cohortCounts,
+  cohortIndexes,
+  coverageNoteOf,
+  defaultCohort,
+  selectionOf,
+} from "./selection";
 
 /**
  * Publishes the repository's results on selfbench.dev. Fetches its own fresh preview, lets the
@@ -46,6 +53,7 @@ export function ReleaseDialog({
   const cancel = React.useRef<HTMLButtonElement>(null);
   const [view, setView] = React.useState<ReleaseView>();
   const [ticked, setTicked] = React.useState<Set<string>>(new Set());
+  const [cohort, setCohort] = React.useState<CohortChoice>("all");
   const [publish, setPublish] = React.useState(PUBLISH_DEFAULTS);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -53,6 +61,7 @@ export function ReleaseDialog({
   const [query, setQuery] = React.useState("");
   const show = React.useCallback((next: ReleaseView, keep?: ReadonlySet<string>) => {
     setView(next);
+    if (!keep) setCohort(defaultCohort(next.preview));
     const available = new Set(next.preview.settings.map((setting) => setting.key));
     setTicked(
       keep
@@ -71,7 +80,17 @@ export function ReleaseDialog({
     };
   }, [url, show]);
 
-  const selection = view ? selectionOf(view.preview, ticked) : undefined;
+  const defaultChoice = view ? defaultCohort(view.preview) : "all";
+  const currentTaskCount = view
+    ? view.preview.tasks.filter((task) => task.status === "released").length
+    : 0;
+  const activeCohort: CohortChoice =
+    cohort === "current" && currentTaskCount === 0 ? "all" : cohort;
+  const selection = view ? selectionOf(view.preview, ticked, activeCohort) : undefined;
+  const activeTasks = React.useMemo(
+    () => (view ? cohortIndexes(view.preview, activeCohort, selection) : new Set<number>()),
+    [activeCohort, selection, view],
+  );
   // What a freshly opened dialog ticks; Reset returns here.
   const defaults = React.useMemo(
     () =>
@@ -82,6 +101,7 @@ export function ReleaseDialog({
   );
   const unchanged =
     query === "" &&
+    activeCohort === defaultChoice &&
     publish.tasks === PUBLISH_DEFAULTS.tasks &&
     publish.trials === PUBLISH_DEFAULTS.trials &&
     publish.summaries === PUBLISH_DEFAULTS.summaries &&
@@ -94,15 +114,25 @@ export function ReleaseDialog({
     summarizedAt: view.summaries.summarizedAt,
   };
   const publishSummaries = publish.summaries && !!summarized?.covered;
-  const blocked = !selection || selection.settings === 0 || selection.tasks.length === 0;
+  const blocked =
+    !selection || selection.settings === 0 || selection.tasks.length === 0 || !selection.hasGraded;
   const release = async () => {
-    if (!view) return;
+    if (!view || !selection) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
+      const fixedTasks =
+        selection.mode === "fixed"
+          ? selection.tasks.flatMap((index) => {
+              const key = view.preview.tasks[index]?.key;
+              return key ? [key] : [];
+            })
+          : undefined;
       const result = await releaseRequest<{ release: ReleaseSummary; unchanged?: boolean }>(url, {
         settings: [...ticked],
+        ...(fixedTasks ? { tasks: fixedTasks } : {}),
+        cohortMode: selection.mode,
         head: view.head?.id ?? null,
         fingerprint: view.preview.fingerprint,
         publishTasks: publish.tasks,
@@ -169,12 +199,24 @@ export function ReleaseDialog({
           </p>
         ) : (
           <>
+            <CohortSelector
+              value={activeCohort}
+              currentTasks={currentTaskCount}
+              allTasks={view.preview.tasks.length}
+              disabled={busy}
+              onChange={setCohort}
+            />
             <SettingsPicker
-              settings={view.preview.settings.map((setting) => ({
-                ...setting,
-                covered: setting.coverage.length,
-              }))}
-              tasks={view.preview.tasks.length}
+              settings={view.preview.settings.map((setting) => {
+                const counts = cohortCounts(setting, activeTasks);
+                const coverageNote = coverageNoteOf(counts);
+                return {
+                  ...setting,
+                  covered: counts.graded,
+                  ...(coverageNote ? { coverageNote } : {}),
+                };
+              })}
+              tasks={activeTasks.size}
               ticked={ticked}
               query={query}
               disabled={busy}
@@ -201,6 +243,7 @@ export function ReleaseDialog({
                 disabled={busy || unchanged}
                 onClick={() => {
                   setQuery("");
+                  setCohort(defaultChoice);
                   setTicked(new Set(defaults));
                   setPublish(PUBLISH_DEFAULTS);
                 }}
@@ -217,7 +260,9 @@ export function ReleaseDialog({
                       ? "Tick at least one setting."
                       : selection.tasks.length === 0
                         ? "The ticked settings have no approved task in common."
-                        : `Releases ${plural(selection.settings, "setting")} on ${plural(selection.tasks.length, "task")}.`}
+                        : !selection.hasGraded
+                          ? "None of the ticked settings have a graded result in this cohort."
+                          : `Releases ${plural(selection.settings, "setting")} on ${plural(selection.tasks.length, "task")}${selection.mode === "fixed" ? " (fixed cohort)" : " (exploratory)"}.`}
                 </span>
                 {selection && (
                   <InfoTooltip

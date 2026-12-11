@@ -1,14 +1,11 @@
 import {
   bigint,
   bigserial,
-  integer,
   jsonb,
   pgTable,
-  primaryKey,
   text,
   timestamp,
   uniqueIndex,
-  uuid,
 } from "drizzle-orm/pg-core";
 import { orgs } from "./core-schema.js";
 
@@ -39,18 +36,4 @@ export const repositoryGroups = pgTable(
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
   (table) => [uniqueIndex("repository_groups_org_slug").on(table.orgId, table.slug)],
-);
-
-/** A group's run summaries, as `evaluation_summaries` keeps a repository's. */
-export const groupSummaries = pgTable(
-  "group_summaries",
-  {
-    groupId: bigint("group_id", { mode: "number" })
-      .notNull()
-      .references(() => repositoryGroups.id, { onDelete: "cascade" }),
-    id: uuid("id").notNull(),
-    revision: integer("revision").notNull(),
-    body: text("body").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.groupId, table.id] })],
 );

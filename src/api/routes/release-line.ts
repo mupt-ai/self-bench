@@ -27,6 +27,10 @@ import type { Reply } from "./org-scope.js";
 const releaseRequest = z
   .object({
     settings: z.array(z.string().min(1).max(4096)).min(1).max(500),
+    /** Explicit fixed task cohort (approved task keys). Omit for exploratory intersection. */
+    tasks: z.array(z.string().min(1).max(4096)).min(1).max(10_000).optional(),
+    /** Cohort selection mode recorded on the release (`fixed` or exploratory `intersection`). */
+    cohortMode: z.enum(["fixed", "intersection"]).optional(),
     /** The line's head as the releaser saw it; null for a first release. */
     head: z.uuid().nullable(),
     /** The fingerprint of the preview the releaser confirmed. */
@@ -38,7 +42,15 @@ const releaseRequest = z
     /** Publish the latest Model Summaries report's sections on the released settings. */
     publishSummaries: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) => value.cohortMode !== "fixed" || value.tasks !== undefined,
+    "Fixed cohort mode requires an explicit task list.",
+  )
+  .refine(
+    (value) => !(value.cohortMode === "intersection" && value.tasks !== undefined),
+    "Intersection mode cannot specify an explicit task cohort.",
+  );
 export type ReleaseRequest = z.infer<typeof releaseRequest>;
 
 /** What a line's rule reads now: its inputs, and the Model Summaries report it may publish. */
@@ -117,6 +129,8 @@ export function buildRequested(
   try {
     return buildRelease(gathered.inputs, body.settings, {
       ...context,
+      ...(body.tasks ? { tasks: body.tasks } : {}),
+      ...(body.cohortMode ? { cohortMode: body.cohortMode } : {}),
       publishTasks: body.publishTasks === true,
       publishTrials: body.publishTrials === true,
       ...(body.publishSummaries && report ? { summaries: report } : {}),

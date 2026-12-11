@@ -5,7 +5,7 @@ import { createApiKeyStore } from "../db/api-keys.js";
 import { createBenchmarkStore } from "../db/benchmarks.js";
 import { createBillingStore } from "../db/billing.js";
 import { type OpenDatabase, openDatabase } from "../db/client.js";
-import { createRunSummaryStore } from "../db/evaluation-summaries.js";
+import { withEvaluationStore } from "../db/evaluations.js";
 import { createGroupStore } from "../db/groups.js";
 import { createRegistryGrantStore } from "../db/registry-grants.js";
 import { createReleaseStore } from "../db/releases.js";
@@ -24,7 +24,6 @@ import {
   modelSummarizer,
   taskAuditor,
 } from "../evaluation/start.js";
-import { keepRunSummaries } from "../evaluation/store.js";
 import { createGenerationBatches } from "../generation/batches/service.js";
 import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
@@ -96,7 +95,7 @@ export async function openSite(
   head: string,
 ): Promise<Site> {
   const database = await openDatabase(auth.databaseUrl);
-  keepRunSummaries(artifacts, createRunSummaryStore(database.db));
+  artifacts = withEvaluationStore(artifacts, database.db);
   const users = createUserStore(database.db, { secret: auth.sessionSecret });
   const apiKeys = createApiKeyStore(database.db);
   const managedOffering = managedOfferingEnabled();

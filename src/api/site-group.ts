@@ -1,5 +1,6 @@
 import { groupHref, mostAccurate, type PublishedGroup } from "../public/release-groups.js";
 import { groupDescription, groupTitle } from "../public/seo.js";
+import { percent } from "../public/setting-table.js";
 import { escapeText } from "./http.js";
 import { HOME_LINK, link, main, publishedText, settingsTable } from "./site-body.js";
 import { type PageHead, resultsStructuredData } from "./site-head.js";
@@ -9,7 +10,6 @@ import { type PageHead, resultsStructuredData } from "./site-head.js";
  * search engines and link previews, and its text, in step with GroupPage.tsx.
  */
 
-const percent = (value: number) => `${value.toFixed(value % 1 === 0 ? 0 : 1)}%`;
 const plural = (count: number, word: string, many = `${word}s`) =>
   `${count} ${count === 1 ? word : many}`;
 const day = (iso: string) => iso.slice(0, 10);
