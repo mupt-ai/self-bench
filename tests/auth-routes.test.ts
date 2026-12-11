@@ -228,10 +228,21 @@ describe("/api/me and logout", () => {
     expect(await me.json()).toMatchObject({ managedOffering: true });
   });
 
-  test("logout clears the cookie and refuses non-POST", async () => {
+  test("logout requires same-origin POST, clears the cookie, and sets no-store", async () => {
     const { server: site } = await boot();
-    const response = await site.request("/auth/logout", { method: "POST" });
+    const crossOrigin = await site.request("/auth/logout", {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(crossOrigin.status).toBe(403);
+    expect(crossOrigin.headers.get("cache-control")).toBe("no-store");
+    expect(cookieValue(crossOrigin, SESSION_COOKIE)).toBeUndefined();
+    const response = await site.request("/auth/logout", {
+      method: "POST",
+      headers: { origin: new URL(testAuthConfig.publicUrl).origin },
+    });
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(cookieAttributes(response, SESSION_COOKIE)).toContain("Max-Age=0");
     expect((await site.request("/auth/logout")).status).toBe(404);
   });

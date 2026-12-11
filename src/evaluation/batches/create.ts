@@ -7,6 +7,7 @@ import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { Vault } from "../../db/vault.js";
 import type { ManagedOffer } from "../../generation/billing/managed.js";
 import { mergeJudgeNeeds } from "../../harnesses/harbor/host-variables.js";
+import { BadRequestError } from "../../lib/http-error.js";
 import { hostedSandboxes } from "../catalog.js";
 import type { EvaluationDataset } from "../dataset.js";
 import { harnessIds } from "../models.js";
@@ -140,9 +141,9 @@ function judgeCredential(
   if (needs.variables.length === 0) return undefined;
   const credential = id ? saved.get(id) : undefined;
   if (!credential)
-    throw new Error("These tasks grade with an LLM judge: select a judge credential");
+    throw new BadRequestError("These tasks grade with an LLM judge: select a judge credential");
   const refusal = judgeCredentialRefusal(credential);
-  if (refusal) throw new Error(refusal);
+  if (refusal) throw new BadRequestError(refusal);
   return credential.id;
 }
 
@@ -185,7 +186,7 @@ export async function assertCredentialUnused(
         credentials?.judgeCredentialId === id,
     );
     if (await unfinished(store, { ...batch, inputs: uses }))
-      throw new Error("Credential is needed by an active or pending batch");
+      throw new BadRequestError("Credential is needed by an active or pending batch");
   }
 }
 

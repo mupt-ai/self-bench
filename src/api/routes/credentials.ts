@@ -13,6 +13,7 @@ import {
   dariLinkGrants,
 } from "../../gateway/dari-link/link.js";
 import { dariLinkStatus } from "../../gateway/dari-link/status.js";
+import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
 import { inferResourceLimits } from "../../sandbox/resource-inference.js";
 import { resourceLimitsSchema, savedResourceLimits } from "../../sandbox/resources.js";
@@ -118,12 +119,13 @@ export async function credentialRoutes(
       // Reads the account's limits with its saved key and returns them; saving is the editor's.
       const credential = await credentials.find(org.id, credentialId);
       const secret = credential && (await credentials.secret(org.id, credentialId));
-      if (!credential || !secret) throw new Error("Credential not found");
-      if (!isSandboxKind(credential.kind)) throw new Error("Only sandbox providers have limits");
+      if (!credential || !secret) throw new BadRequestError("Credential not found");
+      if (!isSandboxKind(credential.kind))
+        throw new BadRequestError("Only sandbox providers have limits");
       sendJson(response, 200, await infer(credential.kind, secret));
     } else if (mutation && credentialId) {
       const credential = await credentials.find(org.id, credentialId);
-      if (!credential) throw new Error("Credential not found");
+      if (!credential) throw new BadRequestError("Credential not found");
       await assertCredentialUnused(batches, options.artifacts, org.id, credentialId);
       // A Dari Link grant is ended on Dari too, so Dari no longer lists SelfBench.
       const linked =
@@ -141,7 +143,8 @@ export async function credentialRoutes(
       const draft = credentialSchema.parse(
         JSON.parse((await readBody(request, 40_000)).toString()),
       );
-      if (draft.auth === "dari-link") throw new Error("Connect Dari plans with Connect with Dari");
+      if (draft.auth === "dari-link")
+        throw new BadRequestError("Connect Dari plans with Connect with Dari");
       // A new sandbox account starts with its plan's limits, where its provider shares them.
       if (isSandboxKind(draft.kind) && !savedResourceLimits(draft.resourceLimits)) {
         const inferred = await infer(draft.kind, draft).catch(() => undefined);
@@ -150,15 +153,12 @@ export async function credentialRoutes(
       sendJson(response, 201, await credentials.create(org.id, draft, options.env ?? process.env));
     } else sendJson(response, 405, { error: "Method not allowed" });
   } catch (error) {
-    sendJson(response, error instanceof RecordStoreError ? error.status : 400, {
-      error: linking
-        ? error instanceof Error && error.name !== "ZodError"
-          ? error.message
-          : "Invalid Dari Link request"
-        : error instanceof Error && error.name !== "ZodError"
-          ? error.message
-          : "Invalid credential fields",
-    });
+    if (error instanceof HttpError) sendJson(response, error.status, { error: error.message });
+    else if (error instanceof z.ZodError || error instanceof SyntaxError)
+      sendJson(response, 400, {
+        error: linking ? "Invalid Dari Link request" : "Invalid credential fields",
+      });
+    else throw error;
   }
   request.resume();
   return true;

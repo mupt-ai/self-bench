@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
 import { z } from "zod";
+import { HttpError } from "../lib/http-error.js";
 import { projectRoot } from "../lib/project-paths.js";
 import { reportError } from "../lib/telemetry/sentry.js";
 import { bearerToken, errorMessage } from "../lib/util.js";
@@ -135,6 +136,7 @@ class RequestBodyTooLargeError extends Error {
 }
 
 function apiErrorStatus(error: unknown): number {
+  if (error instanceof HttpError) return error.status;
   if (error instanceof RequestBodyTooLargeError) return 413;
   if (error instanceof Error && error.name === "RunNotFoundError") return 404;
   if (error instanceof z.ZodError || error instanceof SyntaxError) return 400;
@@ -171,6 +173,24 @@ export function trustedMutation(
     Number(request.headers["content-length"] ?? 0) > 0 ||
     request.headers["transfer-encoding"] !== undefined;
   return !hasBody || (request.headers["content-type"]?.startsWith("application/json") ?? false);
+}
+
+const SAFE_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Enforces same-origin JSON on state-changing site requests authenticated by a browser cookie.
+ * Sends 403 and returns false when refused.
+ */
+export function requireTrustedMutation(
+  request: IncomingMessage,
+  response: ServerResponse,
+  publicUrl: string,
+  user: { readonly apiKey?: unknown },
+): boolean {
+  if (SAFE_HTTP_METHODS.has(request.method ?? "GET")) return true;
+  if (trustedMutation(request, publicUrl, user)) return true;
+  sendJson(response, 403, { error: "Same-origin JSON request required" });
+  return false;
 }
 
 /**

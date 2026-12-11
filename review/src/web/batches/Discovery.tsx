@@ -2,10 +2,10 @@ import type { DiscoveryShardProgress } from "../../../../src/contracts/index";
 import { GenerationCost } from "../generation/GenerationCost";
 import { GhostDiscovery } from "../primitives/ghosts";
 import { EmptyState, SectionHeader } from "../primitives/ui";
-import { type BatchStatus, batchIsTerminal } from "./batch-api";
+import { type BatchRepoId, type BatchStatus, batchIsTerminal } from "./batch-api";
 import { DiscoveryFeed } from "./DiscoveryFeed";
 
-export function Discovery({ status }: { status: BatchStatus }) {
+export function Discovery({ repoId, status }: { repoId: BatchRepoId; status: BatchStatus }) {
   const discovery = status.discovery;
   const shards = discovery?.shards ?? [];
   const preparing = status.phase === "preparing";
@@ -28,7 +28,7 @@ export function Discovery({ status }: { status: BatchStatus }) {
               key={`${shard.wave}-${shard.shardIndex}`}
               className="border-t border-border first:border-t-0"
             >
-              <Shard status={status} shard={shard} active={active} />
+              <Shard repoId={repoId} status={status} shard={shard} active={active} />
             </li>
           ))}
         </ul>
@@ -56,10 +56,12 @@ export function Discovery({ status }: { status: BatchStatus }) {
 }
 
 function Shard({
+  repoId,
   status,
   shard,
   active,
 }: {
+  repoId: BatchRepoId;
   status: BatchStatus;
   shard: DiscoveryShardProgress;
   active: boolean;
@@ -82,7 +84,7 @@ function Shard({
           </span>
         </span>
       </summary>
-      <DiscoveryFeed runId={status.runId} shard={shard} active={running} />
+      <DiscoveryFeed repoId={repoId} runId={status.runId} shard={shard} active={running} />
     </details>
   );
 }

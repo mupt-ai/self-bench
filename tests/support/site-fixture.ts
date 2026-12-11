@@ -1,18 +1,20 @@
 import { createServer, type Server } from "node:http";
 import type { AuthConfig } from "../../src/api/auth/config.js";
 import { sendExpiredSession } from "../../src/api/auth/session-expired.js";
-import { sendApiError } from "../../src/api/http.js";
+import { requireTrustedMutation, sendApiError } from "../../src/api/http.js";
 import { createApiKeyRoutes } from "../../src/api/routes/api-keys.js";
 import { createSiteAuth, sendIdentityError } from "../../src/api/routes/auth.js";
 import { createGitHubRepoRoutes } from "../../src/api/routes/github-repos.js";
 import { createPullRequestRoutes } from "../../src/api/routes/pull-requests.js";
 import { createConnectedRepoRoutes } from "../../src/api/routes/repos.js";
+import { createRepoRunArtifactRoutes } from "../../src/api/routes/run-artifacts.js";
 import { createTaskRoutes } from "../../src/api/routes/tasks.js";
 import type { ArtifactStore } from "../../src/artifacts/index.js";
 import { loadConfig } from "../../src/contracts/config/index.js";
 import { type ApiKeyStore, apiKeyDenies, createApiKeyStore } from "../../src/db/api-keys.js";
 import type { Database } from "../../src/db/client.js";
 import { createRepoStore } from "../../src/db/repos.js";
+import { createRunStore } from "../../src/db/runs.js";
 import { createTaskStore } from "../../src/db/tasks.js";
 import { createUserStore, type UserStore } from "../../src/db/users.js";
 import type { WorkflowStarter } from "../../src/generation/tasks/start.js";
@@ -168,6 +170,7 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
   const users = createUserStore(database.db, { secret: config.sessionSecret });
   const apiKeys = createApiKeyStore(database.db);
   const repos = createRepoStore(database.db);
+  const runs = createRunStore(database.db);
   const tasks = createTaskStore(database.db);
   const fetchImpl = options.fetchImpl ?? fetch;
   const auth = createSiteAuth({
@@ -196,6 +199,9 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
         ...(options.workflows ? { workflows: options.workflows } : {}),
         ...(options.reviewChanged ? { reviewChanged: options.reviewChanged } : {}),
       })
+    : undefined;
+  const runArtifactRoutes = options.artifacts
+    ? createRepoRunArtifactRoutes({ users, repos, runs, tasks, artifacts: options.artifacts })
     : undefined;
   const pullRequestRoutes =
     options.artifacts && options.start
@@ -228,6 +234,8 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
           response.end(JSON.stringify({ error: denied }));
           return;
         }
+        response.setHeader("cache-control", "no-store");
+        if (!requireTrustedMutation(request, response, origin, user)) return;
         if (await keyRoutes.handle(request, url, response, user)) return;
         if (await github.handle(request, url, response, user)) return;
         if (await connected.handle(request, url, response, user)) return;
@@ -235,6 +243,9 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
           return;
         }
         if (taskRoutes && (await taskRoutes.handle(request, url, response, user))) return;
+        if (runArtifactRoutes && (await runArtifactRoutes.handle(request, url, response, user))) {
+          return;
+        }
       }
       response.writeHead(404).end();
     } catch (error) {

@@ -11,6 +11,7 @@ import {
   type GenerationReference,
   generationSettingsSchema,
 } from "../../generation/settings/settings.js";
+import { HttpError } from "../../lib/http-error.js";
 
 type Requested =
   | { readonly generation?: GenerationReference }
@@ -52,10 +53,10 @@ export async function requestedGeneration(
       generation.settings,
     );
   } catch (error) {
-    return {
-      status: 400,
-      body: { error: error instanceof Error ? error.message : "Credential unavailable" },
-    };
+    if (error instanceof HttpError) {
+      return { status: error.status, body: { error: error.message } };
+    }
+    throw error;
   }
   const refusal = managedBillingRefusal(
     generation.settings,

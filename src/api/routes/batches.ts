@@ -26,6 +26,7 @@ import {
   saveGenerationRecords,
 } from "../../generation/settings/credentials.js";
 import type { GenerationReference } from "../../generation/settings/settings.js";
+import { HttpError } from "../../lib/http-error.js";
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
@@ -78,12 +79,16 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
         return true;
       }
       if (!runId && request.method === "POST") {
+        const raw = (await readBody(request, 16 * 1024)).toString("utf8");
         let body: unknown;
         try {
-          body = JSON.parse((await readBody(request, 16 * 1024)).toString("utf8"));
-        } catch {
-          sendJson(response, 400, { error: "invalid batch request" });
-          return true;
+          body = JSON.parse(raw);
+        } catch (error) {
+          if (error instanceof SyntaxError) {
+            sendJson(response, 400, { error: "invalid batch request" });
+            return true;
+          }
+          throw error;
         }
         const parsed = batchSubmissionSchema.safeParse(body);
         if (!parsed.success) {
@@ -130,10 +135,11 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
               generation.settings,
             );
           } catch (error) {
-            sendJson(response, 400, {
-              error: error instanceof Error ? error.message : "Credential unavailable",
-            });
-            return true;
+            if (error instanceof HttpError) {
+              sendJson(response, error.status, { error: error.message });
+              return true;
+            }
+            throw error;
           }
           const refusal = managedBillingRefusal(
             generation.settings,

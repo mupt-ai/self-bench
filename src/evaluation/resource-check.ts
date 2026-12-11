@@ -1,4 +1,5 @@
 import type { CredentialInfo } from "../db/credentials.js";
+import { BadRequestError } from "../lib/http-error.js";
 import { checkResources, resourceRefusal } from "../sandbox/resources.js";
 import type { EvaluationInput } from "./types.js";
 
@@ -16,7 +17,7 @@ export function assertTasksFitSandbox(
     ...checkResources(task.resources ?? {}, sandbox.resourceLimits, sandbox.kind),
   }));
   const refusal = resourceRefusal(checks);
-  if (refusal) throw new Error(refusal);
+  if (refusal) throw new BadRequestError(refusal);
   return [
     ...new Set(checks.flatMap((check) => check.warnings.map((line) => `${check.task} ${line}`))),
   ].slice(0, 20);

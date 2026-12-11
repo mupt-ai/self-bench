@@ -3,6 +3,7 @@ import { runnable } from "../db/task-record.js";
 import { variantRunnable } from "../db/task-variants.js";
 import type { TaskStore } from "../db/tasks.js";
 import { type JudgeNeeds, mergeJudgeNeeds } from "../harnesses/harbor/host-variables.js";
+import { BadRequestError } from "../lib/http-error.js";
 import { repositoryTasks } from "./frozen-tasks.js";
 import { evaluationTaskKey } from "./models.js";
 import type { EvaluationScope } from "./scope.js";
@@ -126,9 +127,10 @@ export function benchmarkDataset(frozen: () => Promise<FrozenTask[]>): Evaluatio
       const tasks = await frozen();
       if (!picked) return tasks;
       const wanted = new Set(picked.map((task) => evaluationTaskKey(task.runId, task.taskId)));
-      if (wanted.size !== picked.length) throw new Error("Duplicate task selection");
+      if (wanted.size !== picked.length) throw new BadRequestError("Duplicate task selection");
       const chosen = tasks.filter((task) => wanted.has(evaluationTaskKey(task.runId, task.taskId)));
-      if (chosen.length !== wanted.size) throw new Error("Every task must be in this benchmark");
+      if (chosen.length !== wanted.size)
+        throw new BadRequestError("Every task must be in this benchmark");
       return chosen;
     },
     async summaryTasks() {
@@ -180,7 +182,9 @@ export function groupDataset(
       for (const task of picked) {
         const member = byKey.get(evaluationTaskKey(task.runId, task.taskId));
         if (!member)
-          throw new Error("Every task must be human-approved in this group's repositories");
+          throw new BadRequestError(
+            "Every task must be human-approved in this group's repositories",
+          );
         wanted.set(member.repoId, [...(wanted.get(member.repoId) ?? []), task]);
       }
       const chosen = await Promise.all(

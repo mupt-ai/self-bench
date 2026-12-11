@@ -1,14 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { createSecretBox } from "../api/auth/crypto.js";
+import { HttpError } from "../lib/http-error.js";
 import type { Database } from "./client.js";
 import { evaluationRecords } from "./schema.js";
 
-export class RecordStoreError extends Error {
-  constructor(
-    public status: number,
-    message = "Encrypted credential storage unavailable",
-  ) {
-    super(message);
+export class RecordStoreError extends HttpError {
+  constructor(status: number, message = "Encrypted credential storage unavailable") {
+    super(status, message);
+    this.name = "RecordStoreError";
   }
 }
 

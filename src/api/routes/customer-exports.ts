@@ -12,6 +12,7 @@ import type { User } from "../../db/users.js";
 import { sameScope } from "../../evaluation/scope.js";
 import { listEvaluations } from "../../evaluation/store.js";
 import type { EvaluationInput } from "../../evaluation/types.js";
+import { HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 
@@ -103,11 +104,13 @@ export async function customerExportRoute(
     await exports.grants.revoke(entry.grantId);
     return sendJson(response, 200, await describe(entry));
   }
+  const raw = (await readBody(request, 4096)).toString();
   let body: unknown;
   try {
-    body = JSON.parse((await readBody(request, 4096)).toString());
-  } catch {
-    return sendJson(response, 400, { error: "Invalid JSON" });
+    body = JSON.parse(raw);
+  } catch (error) {
+    if (error instanceof SyntaxError) return sendJson(response, 400, { error: "Invalid JSON" });
+    throw error;
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) return sendJson(response, 400, { error: "Provide a customer name" });
@@ -193,9 +196,9 @@ export async function customerExportRoute(
       expiresAt: grant.expiresAt,
     });
   } catch (error) {
-    return sendJson(response, 400, {
-      error: error instanceof Error ? error.message : "Could not package the export",
-    });
+    if (error instanceof HttpError)
+      return sendJson(response, error.status, { error: error.message });
+    throw error;
   }
   const root = exportPrefix(owner.repoId, input.id);
   await artifacts.put(`${root}harbor.zip`, zip, "application/zip");

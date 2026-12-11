@@ -1,6 +1,7 @@
 import { strToU8, type Zippable, zipSync } from "fflate";
 import type { ArtifactStore } from "../artifacts/index.js";
 import { HARBOR_VERSION } from "../harnesses/harbor/command.js";
+import { BadRequestError } from "../lib/http-error.js";
 import { readExecutionBundle } from "./bundle.js";
 import type { CustomerExportRequest } from "./types.js";
 
@@ -21,13 +22,13 @@ export async function customerPackage(
   registry: ExportRegistry,
 ): Promise<Buffer> {
   if (!request.tasks.length || request.tasks.length > 500)
-    throw new Error("Export between 1 and 500 tasks at a time");
+    throw new BadRequestError("Export between 1 and 500 tasks at a time");
   const files: Zippable = {};
   const manifest = [];
   let bytes = 0;
   const add = (name: string, text: string) => {
     bytes += Buffer.byteLength(text);
-    if (bytes > 32 * 1024 * 1024) throw new Error("Customer task files exceed 32 MiB");
+    if (bytes > 32 * 1024 * 1024) throw new BadRequestError("Customer task files exceed 32 MiB");
     files[name] = [
       strToU8(text),
       { os: 3, attrs: (name.endsWith(".sh") ? 0o100755 : 0o100644) << 16 },
@@ -39,19 +40,19 @@ export async function customerPackage(
       !image.startsWith(`${registry.repository}/`) ||
       !/^[-a-z0-9./]+@sha256:[a-f0-9]{64}$/.test(image)
     )
-      throw new Error("An export image is not in the task image repository");
+      throw new BadRequestError("An export image is not in the task image repository");
     return `${registry.host}/${image.slice(registry.repository.length + 1)}`;
   };
   for (const [index, task] of request.tasks.entries()) {
     if (!task.images || !task.bundleKey.endsWith("/execution-task.tar.gz"))
-      throw new Error(
+      throw new BadRequestError(
         `Task ${task.taskId} has no frozen execution bundle; evaluate its image-backed version first.`,
       );
     const pair = task.images;
     const images = { agent: served(pair.agent), verifier: served(pair.verifier) };
     const bundle = await readExecutionBundle(store, task.bundleKey);
     if ([...bundle.keys()].some((path) => path.endsWith("docker-compose.yaml")))
-      throw new Error(
+      throw new BadRequestError(
         `Task ${task.taskId} uses services; customer exports do not support service tasks yet.`,
       );
     const required = [
@@ -67,12 +68,12 @@ export async function customerPackage(
     const directory = `tasks/task-${String(index + 1).padStart(4, "0")}`;
     for (const path of required) {
       const file = bundle.get(path);
-      if (file === undefined) throw new Error(`Task ${task.taskId} is missing ${path}`);
+      if (file === undefined) throw new BadRequestError(`Task ${task.taskId} is missing ${path}`);
       let text = file;
       if (path.endsWith("Dockerfile")) {
         const original = path.startsWith("environment/") ? pair.agent : pair.verifier;
         if (text.trim() !== `FROM ${original}`)
-          throw new Error(`Task ${task.taskId} has an unexpected image context`);
+          throw new BadRequestError(`Task ${task.taskId} has an unexpected image context`);
         text = `FROM ${path.startsWith("environment/") ? images.agent : images.verifier}\n`;
       }
       add(`${directory}/${path}`, text);

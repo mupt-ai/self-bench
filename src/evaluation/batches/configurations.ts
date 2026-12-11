@@ -1,5 +1,6 @@
 import type { SubagentThinking } from "../../contracts/conditions.js";
 import type { CredentialInfo } from "../../db/credentials.js";
+import { BadRequestError } from "../../lib/http-error.js";
 import type { CatalogModel } from "../catalog.js";
 import { defaultThinking, type Harness, routeFor } from "../models.js";
 import { routerPart, subagentPart } from "../setting.js";
@@ -92,20 +93,24 @@ export function selectedSubagent(
   const subagent = known.catalogModels.find((entry) => entry.id === selected.catalogId);
   const managed = selected.credentialId === "managed-model";
   if (managed && !known.managed)
-    throw new Error("Managed models are not available on this deployment.");
+    throw new BadRequestError("Managed models are not available on this deployment.");
   const credential = managed ? MANAGED_CREDENTIAL : known.saved.get(selected.credentialId);
   const route = subagent && credential && routeFor(subagent, credential.kind);
   if (!subagent || !credential || !route)
-    throw new Error("Select a subagent model and its matching provider credential");
+    throw new BadRequestError("Select a subagent model and its matching provider credential");
   const refusal = subagentRefusal(harnesses, provider, route.provider);
-  if (refusal) throw new Error(refusal);
+  if (refusal) throw new BadRequestError(refusal);
   if (harnesses.some((harness) => !route.harnesses.includes(harness)))
-    throw new Error("The subagent model's credential does not run every selected harness");
+    throw new BadRequestError(
+      "The subagent model's credential does not run every selected harness",
+    );
   if (subagent.id === model.id)
-    throw new Error("The subagent model is the run's own model; leave it out to use that");
+    throw new BadRequestError(
+      "The subagent model is the run's own model; leave it out to use that",
+    );
   const offered = subagentThinkingLevels(subagent, route.provider);
   if (selected.thinking && !offered.includes(selected.thinking))
-    throw new Error(
+    throw new BadRequestError(
       offered.length
         ? `${subagent.label} has no ${selected.thinking} thinking level on this credential: it offers ${offered.join(", ")}`
         : `${subagent.label} takes no thinking level on this credential`,
@@ -146,7 +151,8 @@ export function conditionSubagent(
   known: Parameters<typeof selectedSubagent>[4],
 ): SubagentModel {
   const subagent = known.catalogModels.find((entry) => entry.id === picked.catalogId);
-  if (!subagent) throw new Error(`${row.name}: unknown subagent model ${picked.catalogId}`);
+  if (!subagent)
+    throw new BadRequestError(`${row.name}: unknown subagent model ${picked.catalogId}`);
   const candidates = picked.credentialId
     ? [picked.credentialId]
     : subagentCredentials(
@@ -172,7 +178,7 @@ export function conditionSubagent(
       refusal ??= error;
     }
   }
-  throw new Error(
+  throw new BadRequestError(
     `${row.name}: ${refusal instanceof Error ? refusal.message : `no saved credential serves ${subagent.label} to subagents${picked.thinking ? ` at ${picked.thinking} thinking` : ""}`}`,
   );
 }

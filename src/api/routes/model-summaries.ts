@@ -13,6 +13,7 @@ import {
   type SummaryTask,
   summarizable,
 } from "../../evaluation/summaries/model-summary.js";
+import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 
@@ -65,14 +66,18 @@ export async function modelSummariesRoute(
     sendJson(response, 403, { error: "Same-origin JSON request required" });
     return;
   }
+  const raw = (await readBody(request, 64_000)).toString();
   let asked: z.infer<typeof requestSchema>;
   try {
-    asked = requestSchema.parse(JSON.parse((await readBody(request, 64_000)).toString()));
-  } catch {
-    sendJson(response, 400, {
-      error: `Choose up to ${MAX_SUMMARY_CONFIGURATIONS} configurations and a model.`,
-    });
-    return;
+    asked = requestSchema.parse(JSON.parse(raw));
+  } catch (error) {
+    if (error instanceof z.ZodError || error instanceof SyntaxError) {
+      sendJson(response, 400, {
+        error: `Choose up to ${MAX_SUMMARY_CONFIGURATIONS} configurations and a model.`,
+      });
+      return;
+    }
+    throw error;
   }
   if (!options.summarize) {
     sendJson(response, 409, { error: UNAVAILABLE });
@@ -84,13 +89,14 @@ export async function modelSummariesRoute(
   }
   const credential = await options.vault?.credentials.find(orgId, asked.summary.credentialId);
   try {
-    if (!credential) throw new Error("The selected model API key is unavailable.");
+    if (!credential) throw new BadRequestError("The selected model API key is unavailable.");
     explanationModel(credential, asked.summary.model, env);
   } catch (error) {
-    sendJson(response, 400, {
-      error: error instanceof Error ? error.message : "Invalid summary model.",
-    });
-    return;
+    if (error instanceof HttpError) {
+      sendJson(response, error.status, { error: error.message });
+      return;
+    }
+    throw error;
   }
   const [runs, counted] = await Promise.all([listEvaluations(options.artifacts, scope), tasks()]);
   const settings = summarizable(runs, counted);

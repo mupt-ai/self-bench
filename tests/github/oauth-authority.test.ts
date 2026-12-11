@@ -114,7 +114,7 @@ test("GitHub failure blocks DELETE with no task or user mutation; valid identity
     const beforeCalls = f.calls();
     const response = await f.site.request(taskPath, {
       method: "DELETE",
-      headers: { cookie: f.cookie },
+      headers: { cookie: f.cookie, origin: f.site.origin },
     });
     expect(response.status).toBe(expected);
     expect(f.calls() - beforeCalls).toBe(1);
@@ -126,7 +126,10 @@ test("GitHub failure blocks DELETE with no task or user mutation; valid identity
     expect(await f.site.db.select().from(users)).toEqual(beforeUsers);
   }
   f.upstream(200);
-  const valid = await f.site.request(taskPath, { method: "DELETE", headers: { cookie: f.cookie } });
+  const valid = await f.site.request(taskPath, {
+    method: "DELETE",
+    headers: { cookie: f.cookie, origin: f.site.origin },
+  });
   expect(valid.status).toBe(200);
   expect((await f.site.db.select().from(tasks))[0]?.deletedAt).not.toBeNull();
   f.upstream(401);

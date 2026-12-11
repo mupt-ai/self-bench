@@ -86,7 +86,7 @@ export function BatchPage() {
       {run && status && (
         <>
           <BatchProgress status={status} />
-          <Discovery status={status} />
+          <Discovery repoId={repoId} status={status} />
           <BatchTasks key={batchId} status={status} fullName={repoId.fullName} />
         </>
       )}

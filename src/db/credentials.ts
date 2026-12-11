@@ -3,6 +3,7 @@ import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { createSecretBox } from "../api/auth/crypto.js";
 import { type DariLinkModels, linkModelsOf } from "../gateway/dari-link/connection.js";
+import { BadRequestError } from "../lib/http-error.js";
 import { gatewayIds } from "../model-gateways/index.js";
 import {
   type ResourceLimits,
@@ -194,7 +195,8 @@ export function createCredentialStore(db: Database, key: string) {
         .select({ value: count() })
         .from(credentials)
         .where(and(eq(credentials.orgId, orgId), isNull(credentials.deletedAt)));
-      if ((total?.value ?? 0) >= CREDENTIAL_LIMIT) throw new Error("Credential limit reached");
+      if ((total?.value ?? 0) >= CREDENTIAL_LIMIT)
+        throw new BadRequestError("Credential limit reached");
       const { value, tokenId, teamId, projectId, headers } = parsed;
       const secret: CredentialSecret = {
         value,
@@ -235,7 +237,7 @@ export function createCredentialStore(db: Database, key: string) {
       value: number | undefined,
       column: "maxSandboxes" | "maxBuilds" = "maxSandboxes",
     ): Promise<void> {
-      if (!(await find(orgId, id))) throw new Error("Credential not found");
+      if (!(await find(orgId, id))) throw new BadRequestError("Credential not found");
       const parsed = value === undefined ? null : maxSandboxesSchema.parse(value);
       await db
         .update(credentials)
@@ -245,19 +247,19 @@ export function createCredentialStore(db: Database, key: string) {
     /** Sets or clears (undefined, or no dimension) a sandbox account's per-sandbox limits. */
     async setResourceLimits(orgId: number, id: string, limits?: ResourceLimits): Promise<void> {
       const credential = await find(orgId, id);
-      if (!credential) throw new Error("Credential not found");
+      if (!credential) throw new BadRequestError("Credential not found");
       const kept = savedResourceLimits(limits);
       if (kept && !isSandboxKind(credential.kind))
-        throw new Error("Only sandbox providers save resource limits");
+        throw new BadRequestError("Only sandbox providers save resource limits");
       await db.update(credentials).set({ resourceLimits: kept }).where(live(orgId, id));
     },
     /** Replaces a custom endpoint's saved model IDs; an empty list clears them. */
     async saveModels(orgId: number, id: string, models: string[]): Promise<void> {
       const credential = await find(orgId, id);
-      if (!credential) throw new Error("Credential not found");
+      if (!credential) throw new BadRequestError("Credential not found");
       const parsed = savedModelsSchema.parse(models);
       if (credential.kind !== "custom" && parsed.length)
-        throw new Error("Only custom providers save model IDs");
+        throw new BadRequestError("Only custom providers save model IDs");
       await db
         .update(credentials)
         .set({ models: parsed.length ? parsed : null })
@@ -270,7 +272,7 @@ export function createCredentialStore(db: Database, key: string) {
         .set({ name: credentialSchema.shape.name.parse(name) })
         .where(live(orgId, id))
         .returning({ id: credentials.id });
-      if (!renamed) throw new Error("Credential not found");
+      if (!renamed) throw new BadRequestError("Credential not found");
     },
     /** Swaps a Dari Link connection's value under a row lock: `change` returns it, or undefined. */
     async renew(orgId: number, id: string, change: (value?: string) => string | undefined) {
@@ -288,7 +290,7 @@ export function createCredentialStore(db: Database, key: string) {
         .set({ deletedAt: new Date(), secret: null })
         .where(live(orgId, id))
         .returning({ id: credentials.id });
-      if (!removed.length) throw new Error("Credential not found");
+      if (!removed.length) throw new BadRequestError("Credential not found");
     },
     /** Seals a secret exactly as `create` does; the one-time records migration uses it. */
     seal,

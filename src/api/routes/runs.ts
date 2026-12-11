@@ -14,15 +14,22 @@ export interface RunRouteContext {
   readonly artifacts: ArtifactStore;
   readonly batches: ReturnType<typeof createGenerationBatches> | undefined;
   readonly statusFor: (runId: string) => Promise<RunStatus | object>;
+  /** Only the operator API token (or a local non-site stack) may call `/v1/runs`. */
+  readonly operator: boolean;
 }
 
-/** `/v1/runs` status, list, cancel, and export routes. */
+/** Operator-only `/v1/runs` status, list, cancel, and export routes. */
 export async function handleRunRoute(
   request: IncomingMessage,
   url: URL,
   response: ServerResponse,
   context: RunRouteContext,
 ): Promise<boolean> {
+  if (url.pathname !== "/v1/runs" && !url.pathname.startsWith("/v1/runs/")) return false;
+  if (!context.operator) {
+    sendJson(response, 403, { error: "run routes need the API token" });
+    return true;
+  }
   const { artifacts, batches, client } = context;
   if (request.method === "GET" && url.pathname === "/v1/runs") {
     sendJson(response, 200, await listRuns(context));
