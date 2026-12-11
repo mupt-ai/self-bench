@@ -80,10 +80,13 @@ function CredentialsContent({ org }: { org: string }) {
   const groupProps = { loading: !data && !error, canManage, onDelete: setDeleting };
   const endpoints = credentials.filter((entry) => entry.kind === "custom");
   const subscriptions = credentials.filter((entry) => entry.auth === "dari-link");
-  // Provider and gateway API keys, which SelfBench seals itself: none of them goes through Dari.
-  const keys = credentials.filter(
+  const models = credentials.filter(
     (entry) => !isSandbox(entry.kind) && entry.auth !== "dari-link" && entry.kind !== "custom",
   );
+  // Provider and gateway API keys, which SelfBench seals itself: none of them goes through Dari.
+  const keys = models.filter((entry) => entry.auth === "api-key");
+  // Provider sign-ins saved before Connect with Dari, which run nothing now: listed to delete.
+  const retired = models.filter((entry) => entry.auth !== "api-key");
   return (
     <PageFrame>
       <PageHeader title="Credentials" description={`Shared with ${org}.`}>
@@ -163,6 +166,9 @@ function CredentialsContent({ org }: { org: string }) {
             onReplace={(previous) => setEditing({ previous })}
             onAdd={() => setEditing({ kind: "custom" })}
           />
+          {retired.length > 0 && (
+            <CredentialGroup {...groupProps} title="Retired Sign-Ins" credentials={retired} />
+          )}
         </div>
       )}
       {editing && (

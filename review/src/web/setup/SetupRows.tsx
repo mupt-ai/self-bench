@@ -64,21 +64,34 @@ export function Choices({
   );
 }
 
-/** What the organization can run, and what each workflow still needs. */
-export function Status({ coverage }: { coverage: ReturnType<typeof setupCoverage> }) {
+/**
+ * What the organization can run, and what each workflow still needs. Plans are named only where
+ * the deployment has Dari Link to connect them.
+ */
+export function Status({
+  coverage,
+  plans,
+}: {
+  coverage: ReturnType<typeof setupCoverage>;
+  plans: boolean;
+}) {
   const rows = [
     {
       label: "Generate Tasks",
       ready: covered(coverage.generate),
       missing: !coverage.generate.model
-        ? "Needs a model that can write tasks, such as a model API key or a ChatGPT plan connected with Dari. Claude and Muse plans only run evaluations."
+        ? plans
+          ? "Needs a model that can write tasks, such as a model API key or a ChatGPT plan connected with Dari. Claude and Muse plans only run evaluations."
+          : "Needs a model API key."
         : "Needs a Modal, E2B, Daytona, or Vercel sandbox.",
     },
     {
       label: "Run Evaluations",
       ready: covered(coverage.evaluate),
       missing: !coverage.evaluate.model
-        ? "Needs a model API key, or a plan connected with Dari."
+        ? plans
+          ? "Needs a model API key, or a plan connected with Dari."
+          : "Needs a model API key."
         : "Needs a Modal, E2B, Daytona, or Vercel sandbox.",
     },
   ];

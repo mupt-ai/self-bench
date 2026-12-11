@@ -96,7 +96,7 @@ export function SetupDialog({
         }
       : {
           title: "Setup Needs an Admin",
-          body: `Only admins can connect credentials. Ask an admin of ${org} to connect a coding plan and a sandbox.`,
+          body: `Only admins can connect credentials. Ask an admin of ${org} to connect ${dariLink ? "a model API key or plan" : "a model API key"}, and a sandbox.`,
         },
   ][step];
   return (
@@ -171,7 +171,7 @@ export function SetupDialog({
               render={(id) => <CredentialForm kind={id} onSave={(draft) => save(draft, 2)} />}
             />
           )}
-          {step === 2 && <Status coverage={coverage} />}
+          {step === 2 && <Status coverage={coverage} plans={!!dariLink} />}
         </div>
       </div>
       <footer className="flex items-center gap-2 border-t border-border bg-card px-5 py-4 sm:px-7">

@@ -163,6 +163,13 @@ test("without Dari Link on the deployment, the first step offers API keys alone"
   expect(container.textContent).not.toContain("Dari");
 });
 
+test("without Dari Link, what is missing names only an API key, never a plan", async () => {
+  await render([], false, null);
+  expect(container.textContent).toContain("Needs a model API key.");
+  expect(container.textContent).toContain("to connect a model API key, and a sandbox.");
+  expect(container.textContent).not.toContain("plan");
+});
+
 test("after connecting a Claude plan, a sandbox finishes evaluation but not generation", async () => {
   await render([claude]);
   expect(heading()).toBe("Choose Where Tasks Run");
