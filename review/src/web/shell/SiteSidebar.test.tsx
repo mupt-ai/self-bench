@@ -53,12 +53,13 @@ test("sidebar exposes labeled navigation and credentials", () => {
 test("sidebar sorts its pages into named sections, in order", () => {
   const html = renderSidebar("/");
   const order = ["Benchmarks", "Repo Benchmarks", "Public Benchmarks", "Custom Benchmarks"]
-    .concat(["Workspace", "Members", "Credentials", "Harnesses", "API Keys", "Billing"])
+    .concat(["Agents", "Harnesses"])
+    .concat(["Workspace", "Members", "Credentials", "API Keys", "Billing"])
     .map((label) => html.indexOf(`>${label}</`));
   expect(order.every((at) => at >= 0)).toBe(true);
   expect(order).toEqual([...order].sort((left, right) => left - right));
   // Each section is a group named by its heading, so a screen reader announces where it is.
-  for (const section of ["Benchmarks", "Workspace"])
+  for (const section of ["Benchmarks", "Agents", "Workspace"])
     expect(html).toContain(`aria-labelledby="sidebar-section-${section.toLowerCase()}"`);
 });
 
@@ -107,6 +108,7 @@ test("sidebar preserves active navigation across repository and settings routes"
     ["/settings/api-keys", "/settings/api-keys"],
     ["/settings/members", "/settings/members"],
     ["/settings/billing", "/settings/billing"],
+    ["/harnesses", "/harnesses"],
     // Groups are part of Repo Benchmarks.
     ["/groups/python-web/results", "/repos"],
   ]) {
