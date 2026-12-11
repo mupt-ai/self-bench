@@ -69,8 +69,7 @@ try {
     "dist/api/main.js",
     "dist/gateway/main.js",
     "dist/temporal/worker-main.js",
-    "dist/maintenance/recompute-cost.js",
-    "dist/maintenance/backfill-timeouts.js",
+    "dist/maintenance/reprice-dari-router.js",
     "dist/maintenance/compact-task-bundles.js",
     "dist/harnesses/harbor/runtime/harbor_agents.py",
     "dist/harnesses/harbor/runtime/harbor_gateway.py",
@@ -99,8 +98,7 @@ try {
     await readFile(join(installedRoot, asset));
   }
   for (const [program, usage] of [
-    ["recompute-cost", "Usage: recompute-cost.js"],
-    ["backfill-timeouts", "Usage: backfill-timeouts.js"],
+    ["reprice-dari-router", "Usage: reprice-dari-router.js"],
     ["compact-task-bundles", "Usage: compact-task-bundles.js"],
   ] as const) {
     const child = Bun.spawn(["node", join(installedRoot, "dist/maintenance", `${program}.js`)], {

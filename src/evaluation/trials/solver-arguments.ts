@@ -13,7 +13,11 @@ export function solverArguments(
   extraAllowedHosts: readonly string[] = [],
   verifierEnv: readonly string[] = [],
   /** The run condition the trial runs under, and the harness it applies to. */
-  applied?: { condition: RunCondition | undefined; harness: Harness },
+  applied?: {
+    condition: RunCondition | undefined;
+    harness: Harness;
+    disableVerification?: boolean;
+  },
 ): string[] {
   return harborRunArguments({
     taskPath,
@@ -25,5 +29,6 @@ export function solverArguments(
     extraAllowedHosts,
     verifierEnv,
     conditionArguments: applied ? conditionArguments(applied.condition, applied.harness) : [],
+    ...(applied?.disableVerification ? { disableVerification: true } : {}),
   });
 }

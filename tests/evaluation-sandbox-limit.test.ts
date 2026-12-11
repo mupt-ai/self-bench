@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { testKey } from "./support/test-key.js";
 
 const credentialsUrl = "/api/orgs/avyay/credentials";
 const post = (value: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(value) });
@@ -64,6 +65,45 @@ test("sandbox and model credential limits cap their evaluations' trials, split a
     expect((await (await limit(modelKey, null)).json()).maxSandboxes).toBeUndefined();
     expect((await compare()).status).toBe(202);
     expect(fixture.starts.slice(6).map((input) => input.maxTrials)).toEqual([undefined, undefined]);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("org spend-cap route persists monthly limits and batch creation propagates caps", async () => {
+  const fixture = await evaluationServer(memoryVault());
+  try {
+    const capUrl = "/api/orgs/avyay/spend-cap";
+    expect(await (await fixture.request(capUrl)).json()).toEqual({ monthlyUsd: null });
+    expect((await fixture.request(capUrl, post({ monthlyUsd: 0 }))).status).toBe(400);
+    expect(await (await fixture.request(capUrl, post({ monthlyUsd: 25 }))).json()).toEqual({
+      monthlyUsd: 25,
+    });
+    expect(await (await fixture.request(capUrl)).json()).toEqual({ monthlyUsd: 25 });
+    expect(await (await fixture.request(capUrl, post({ monthlyUsd: null }))).json()).toEqual({
+      monthlyUsd: null,
+    });
+    const cred = (kind: string) =>
+      fixture
+        .request(credentialsUrl, post({ name: "Key", value: testKey(kind), kind }))
+        .then((r) => r.json())
+        .then((c) => c.id as string);
+    const started = await fixture.request(
+      `${fixture.base}/batches`,
+      post({
+        id: crypto.randomUUID(),
+        tasks: [{ runId: "run-one", taskId: "task-one" }],
+        models: [
+          { catalogId: "gpt-6-astra", credentialId: await cred("openai"), harnesses: ["codex"] },
+        ],
+        sandbox: "e2b",
+        sandboxCredentialId: await cred("e2b"),
+        maxTrialCostUsd: 2.5,
+        maxRunCostUsd: 20,
+      }),
+    );
+    expect(started.status).toBe(202);
+    expect(fixture.starts[0]).toMatchObject({ maxTrialCostUsd: 2.5, maxRunCostUsd: 20 });
   } finally {
     await fixture.close();
   }

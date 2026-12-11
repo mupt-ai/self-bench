@@ -5,9 +5,7 @@ These are manual, one-off repair programs, not API or worker entrypoints. They l
 All commands default to a dry run. Inspect the report before passing `--apply`:
 
 ```sh
-node dist/maintenance/recompute-cost.js <repoId> <evaluationId> [--apply] [--auth=codex-login|api-key]
 node dist/maintenance/reprice-dari-router.js <repoId> <evaluationId> [--apply]
-node dist/maintenance/backfill-timeouts.js <repoId | benchmark:<id>>... [--apply] [--auth=codex-login|api-key]
 node dist/maintenance/compact-task-bundles.js <runId>... | --all [--apply]
 node dist/maintenance/reseal-vault.js [--apply]
 ```
@@ -106,17 +104,3 @@ before the SelfBench adapter.
 `solver/dari-billing.jsonl` response evidence. It requires only the artifact store, defaults to
 a dry run and appends a snapshot with `--apply`. Historical trials without that evidence remain
 unpriced; it does not query a separate billing ledger or estimate from transcripts.
-`recompute-cost` preserves router-priced trials.
-
-## Repair Cost Coverage
-
-`node dist/maintenance/repair-cost-coverage.js` audits saved evaluations and public releases.
-With `--apply`, it backs up changed records under `maintenance/cost-coverage/<timestamp>/` in the
-artifact store before appending evaluation snapshots or updating release accounting. It preserves
-complete prices, recovers Dari response subtotals and complete request-metric objects from the
-beginning of saved Codex trajectories. Unrecoverable amounts remain unknown, and a setting's cost
-per task is the mean of its priced tasks. Active runs are skipped; their workers must not race a
-maintenance write. Public task selection and scores stay unchanged. Inspect the dry-run report, and
-run during a quiet maintenance window. The program needs artifact settings and `SELFBENCH_DATABASE_URL`.
-
-The evaluation tools use the deployment's artifact-store settings and optionally `SELFBENCH_DATABASE_URL` to resolve historical credential sign-in types. The records migration requires `SELFBENCH_DATABASE_URL` and `SELFBENCH_EVAL_CREDENTIAL_KEY`; stop the API and worker and back up the database before applying it. See each program's header for its scope and safety constraints. Do not run these as part of a deployment or routine evaluation.

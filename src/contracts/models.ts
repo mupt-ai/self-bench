@@ -249,15 +249,6 @@ export function longContextOf(model: Model | undefined): PromptTiers {
   return model?.longContext ? { longContext: [model.longContext] } : {};
 }
 
-/** The smallest prompt `pricing`'s base rates do not price: its first tier's, or past its limit. */
-export function baseRatesLimit(pricing: ModelPricing): number | undefined {
-  const limits = [
-    pricing.longContext?.[0]?.from,
-    pricing.maxInputTokens === undefined ? undefined : pricing.maxInputTokens + 1,
-  ].filter((limit) => limit !== undefined);
-  return limits.length ? Math.min(...limits) : undefined;
-}
-
 /**
  * Pricing from `rates` and the long-context `tiers` beyond them, dated `asOf` or else as of the
  * catalog's reference rates. Past `tiers.unpricedFrom` the provider charges rates not recorded.

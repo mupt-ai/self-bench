@@ -5,14 +5,9 @@ const root = resolve(import.meta.dir, "..");
 const outdir = join(root, "dist/maintenance");
 await mkdir(outdir, { recursive: true });
 const result = await Bun.build({
-  entrypoints: [
-    "recompute-cost",
-    "repair-cost-coverage",
-    "reprice-dari-router",
-    "backfill-timeouts",
-    "compact-task-bundles",
-    "reseal-vault",
-  ].map((name) => join(root, "maintenance/bin", `${name}.ts`)),
+  entrypoints: ["reprice-dari-router", "compact-task-bundles", "reseal-vault"].map((name) =>
+    join(root, "maintenance/bin", `${name}.ts`),
+  ),
   // Pinned, or Bun may pick a higher common directory and nest the outputs under it.
   root: join(root, "maintenance/bin"),
   outdir,

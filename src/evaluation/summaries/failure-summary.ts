@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
 import { FAILURE_SUMMARY_MODEL, findModel, type Model } from "../../contracts/models.js";
+import { trialPassed, trialScore } from "../../contracts/scoring.js";
 import type { Vault } from "../../db/vault.js";
 import { platformModelKey } from "../../generation/billing/managed.js";
 import type { runCommand } from "../../lib/process.js";
@@ -36,7 +37,8 @@ export interface FailureSummaryOptions {
 export function explainable(trial: EvaluationTrial): boolean {
   return (
     trial.status === "completed" &&
-    trial.rewards.reward === 0 &&
+    trialScore(trial) !== undefined &&
+    !trialPassed(trial) &&
     !trial.failureSummary &&
     !trial.cyberBlocked
   );

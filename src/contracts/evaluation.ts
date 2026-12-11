@@ -5,6 +5,7 @@ import type { HarnessOptions } from "./harness-options.js";
 import type { Harness } from "./harnesses.js";
 import type { ModelPricing, ThinkingLevel } from "./models.js";
 import type { ResourceRequest } from "./resources.js";
+import type { TrialRubric } from "./scoring.js";
 import type { TaskImages } from "./task.js";
 
 export type CatalogProvider =
@@ -15,8 +16,7 @@ export type CatalogProvider =
   | GatewayId
   | "dari"
   | "custom"
-  // A Dari Link connection: its route's `model` is Dari's id, `provider/model`.
-  | "dari-link";
+  | "dari-link"; // A Dari Link connection: its route's `model` is Dari's id, `provider/model`.
 
 /**
  * An API key (a model provider's or gateway's, a sandbox's, or a custom endpoint's), which
@@ -166,11 +166,12 @@ export interface EvaluationInput extends EvaluationScope {
    * bounds each `harbor run` instead of agentMinutes (trialTimeouts).
    */
   taskMinutes?: number;
-  /**
-   * At most this many of the evaluation's trials run at once: its share of the sandbox and model
-   * credentials' limits (maxSandboxes) when it started. A trial holds one sandbox at a time.
-   */
+  /** Max concurrent trials, split from the credentials' `maxSandboxes` limits at start. */
   maxTrials?: number;
+  /** Optional hard USD spend cap per trial enforced by the model gateway. */
+  maxTrialCostUsd?: number;
+  /** Optional hard USD spend cap across the entire run enforced by the model gateway. */
+  maxRunCostUsd?: number;
   /** Requests close to the sandbox credential's limits, or that its provider rounds. */
   resourceWarnings?: string[];
   pricing?: ModelPricing;
@@ -257,24 +258,23 @@ export interface EvaluationTrial {
    * trial completes with reward 0, as a failure, and is counted apart from the other failures.
    */
   cyberBlocked?: boolean;
+  /** ArtifactStore key of persisted solver outputs (result.json + artifacts/**) for grading/re-grading. */
+  solverArchiveKey?: string;
+  /** When grading or re-grading last completed. */
+  gradedAt?: string;
+  /** Structured scalar/rubric grading breakdown alongside Harbor's numeric rewards. */
+  rubric?: TrialRubric;
   /** Why a completed trial failed its tests, in plain language (failure-summary.ts). */
   failureSummary?: FailureSummary;
   modelVerified?: boolean;
   apiCostUsd?: number;
   tokenUsage?: TokenUsage;
   cacheWritesInferred?: boolean;
-  /**
-   * "gateway": a gateway's charge, where list rates cannot price the trial (billedTrialCost), and
-   * on trials recorded before costs moved to vendor list rates.
-   */
-  /** Router reference rates sum the selected providers' per-request costs, not cash charges. */
+  /** Cost source: gateway billing, list reference rates, Harbor estimate, or router reference rates. */
   costSource?: "harbor" | "reference-rates" | "gateway" | "router-reference-rates";
   /** What the gateway charged, for comparing with the bill; apiCostUsd is the cost shown. */
   billedCostUsd?: number;
-  /**
-   * On a run with a subagent model, how many of the trial's calls that model served
-   * (subagentTrialUsage): none means its agent never delegated.
-   */
+  /** Subagent call count when running with a subagent model. */
   subagentCalls?: number;
 }
 

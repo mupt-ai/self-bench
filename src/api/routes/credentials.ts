@@ -13,6 +13,7 @@ import {
   dariLinkGrants,
 } from "../../gateway/dari-link/link.js";
 import { dariLinkStatus } from "../../gateway/dari-link/status.js";
+import { readOrgSpendCap, spendCapUsdSchema, writeOrgSpendCap } from "../../gateway/spend-cap.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
 import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
@@ -214,6 +215,44 @@ const CALLBACK_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8
 </head><body><h1>Connect with Dari</h1><p id="status">Returning to SelfBench…</p>
 <script>${CALLBACK_SCRIPT}</script></body></html>`;
 const CALLBACK_CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${createHash("sha256").update(CALLBACK_SCRIPT).digest("base64")}'`;
+
+const spendCapPattern = /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/spend-cap$/;
+const spendCapBodySchema = z.object({ monthlyUsd: spendCapUsdSchema.nullable() }).strict();
+
+/** Organization-level monthly gateway spend cap: members read, admins set or clear. */
+export async function orgSpendCapRoute(
+  options: EvaluationRoutesOptions,
+  request: IncomingMessage,
+  url: URL,
+  response: ServerResponse,
+  user: User,
+) {
+  const match = spendCapPattern.exec(url.pathname);
+  if (!match) return false;
+  const opened = await openAdminOrg(options, request, response, user, match[1] ?? "");
+  if (!opened) return true;
+  try {
+    if (!options.vault) throw new RecordStoreError(503);
+    const { org, mutation } = opened;
+    if (!mutation) {
+      const monthlyUsd = await readOrgSpendCap(options.vault.records, org.id);
+      sendJson(response, 200, { monthlyUsd: monthlyUsd ?? null });
+    } else {
+      const { monthlyUsd } = spendCapBodySchema.parse(
+        JSON.parse((await readBody(request, 2048)).toString()),
+      );
+      await writeOrgSpendCap(options.vault.records, org.id, monthlyUsd ?? undefined);
+      sendJson(response, 200, { monthlyUsd });
+    }
+  } catch (error) {
+    if (error instanceof HttpError) sendJson(response, error.status, { error: error.message });
+    else if (error instanceof z.ZodError || error instanceof SyntaxError)
+      sendJson(response, 400, { error: "Invalid spend cap" });
+    else throw error;
+  }
+  request.resume();
+  return true;
+}
 
 export function dariLinkCallbackRoute(
   request: IncomingMessage,

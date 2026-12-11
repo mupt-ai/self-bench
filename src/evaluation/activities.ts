@@ -10,6 +10,7 @@ import { prepareTaskImages } from "./prepare.js";
 import { explainTrialFailure } from "./summaries/failure-summary.js";
 import { type ModelSummaryRequest, summarizeModels } from "./summaries/model-summary.js";
 import { auditTask, type TaskAuditRequest } from "./summaries/task-audit.js";
+import { gradeTrial } from "./trials/grade.js";
 import { environmentSecrets, redactOutput } from "./trials/output.js";
 import { executeTrial, type RunnerOptions } from "./trials/runner.js";
 import type { EvaluationInput, FailedTrial } from "./types.js";
@@ -18,7 +19,9 @@ export interface EvaluationActivities {
   startSolverEvaluation(input: EvaluationInput): Promise<number>;
   /** Builds the one task in `input`'s images before its trials; returns what it built. */
   prepareTaskImages(input: EvaluationInput): Promise<string>;
-  runSolverTrial(input: EvaluationInput, index: number): Promise<void>;
+  runSolverTrial(input: EvaluationInput, index: number): Promise<{ needsGrading: boolean }>;
+  /** Grades or re-grades a trial from its persisted solver artifacts without re-running the solver. */
+  gradeSolverTrial(input: EvaluationInput, index: number): Promise<void>;
   explainSolverTrial(trial: FailedTrial): Promise<void>;
   auditSolverTask(request: TaskAuditRequest): Promise<void>;
   summarizeSolverModels(request: ModelSummaryRequest): Promise<void>;
@@ -104,6 +107,12 @@ export function createEvaluationActivities(
       heartbeating((options) =>
         limited(input, true, () =>
           executeTrial(store, input, index, { ...options, retry: retries(Context.current().info) }),
+        ),
+      ),
+    gradeSolverTrial: (input, index) =>
+      heartbeating((options) =>
+        limited(input, false, () =>
+          gradeTrial(store, input, index, { ...options, retry: retries(Context.current().info) }),
         ),
       ),
     explainSolverTrial: (trial) => explainTrialFailure(store, trial, summarizing()),

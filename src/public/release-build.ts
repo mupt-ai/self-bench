@@ -1,3 +1,4 @@
+import { trialPassed } from "../contracts/scoring.js";
 import type { ModelSummaryReport } from "../evaluation/summaries/model-summary.js";
 import { trialMinutes } from "../evaluation/trials/attempt-minutes.js";
 import type { EvaluationRun } from "../evaluation/types.js";
@@ -102,6 +103,7 @@ function fingerprintOf(inputs: ReleaseInputs, all: readonly Candidate[]): string
             result.run.id,
             result.index,
             result.trial.rewards.reward,
+            ...(result.trial.rubric ? [result.trial.rubric.passed] : []),
             result.trial.apiCostUsd,
           ]),
       ]),
@@ -239,7 +241,7 @@ export function buildRelease(
           return [
             task,
             {
-              pass: trial?.rewards.reward === 1,
+              pass: trial ? trialPassed(trial) : false,
               costUsd: trial?.apiCostUsd,
               costSource: trial?.costSource,
               tokens: trial?.tokenUsage,

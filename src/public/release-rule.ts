@@ -1,4 +1,5 @@
 import { findModel, models } from "../contracts/models.js";
+import { trialPassed } from "../contracts/scoring.js";
 import type { TaskState } from "../db/task-record.js";
 import type { TaskRecord } from "../db/tasks.js";
 import { costTotal } from "../evaluation/cost/total.js";
@@ -151,9 +152,10 @@ export function unsolvedTasks(
 export function unsolvedCandidates(all: readonly Candidate[]): Map<string, number> {
   return unsolvedTasks(
     all.map((entry) =>
-      [...entry.coverage].map(
-        (task) => [task, entry.results.get(task)?.trial.rewards.reward === 1] as const,
-      ),
+      [...entry.coverage].map((task) => {
+        const trial = entry.results.get(task)?.trial;
+        return [task, trial ? trialPassed(trial) : false] as const;
+      }),
     ),
   );
 }
@@ -239,7 +241,7 @@ export function scores(chosen: readonly Candidate[], tasks: readonly string[]): 
       if (!result) throw new Error(`setting ${entry.setting.id} lacks task ${task}`);
       return result.trial;
     });
-    const passed = trials.filter((trial) => trial.rewards.reward === 1).length;
+    const passed = trials.filter((trial) => trialPassed(trial)).length;
     const costs = costTotal(trials);
     const minutes = trials.flatMap((trial) => trialMinutes(trial) ?? []);
     return {

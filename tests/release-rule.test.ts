@@ -143,14 +143,14 @@ test("a repeated trial counts once, and the later one wins", () => {
   }
 });
 
-test("failed, unverified, fractional, and costless trials are not results", () => {
+test("failed, unverified, out-of-range, and costless trials are not results", () => {
   const partial = run({
     model: "s2",
     results: {
       t1: 1,
       t2: { status: "failed" },
       t3: { modelVerified: false },
-      t4: { rewards: { reward: 0.5 } },
+      t4: { rewards: { reward: 1.5 } },
       t5: 1,
       t6: { apiCostUsd: Number.NaN },
       t7: { apiCostUsd: -1 },
