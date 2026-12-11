@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { createArtifactStore } from "../src/artifacts/index.js";
 import { loadConfig } from "../src/contracts/config/index.js";
 import { openDatabase } from "../src/db/client.js";
-import { createRunSummaryStore } from "../src/db/evaluation-summaries.js";
-import { credentials, evaluationSummaries, releases } from "../src/db/schema.js";
+import { withEvaluationStore } from "../src/db/evaluations.js";
+import { credentials, evaluations, releases } from "../src/db/schema.js";
 import { costTotal } from "../src/evaluation/cost/total.js";
 import { dariTrialCost } from "../src/evaluation/cost/dari/cost.js";
-import { getEvaluation, keepRunSummaries, saveEvaluation } from "../src/evaluation/store.js";
+import { getEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationTrial } from "../src/evaluation/types.js";
 import { canonicalJson, sha256 } from "../src/lib/hash.js";
 import { frontierOf } from "../src/public/release-rule.js";
@@ -22,8 +22,7 @@ export async function main() {
   const url = process.env.SELFBENCH_DATABASE_URL;
   if (!url) throw new Error("Set SELFBENCH_DATABASE_URL and artifact settings");
   const database = await openDatabase(url, { light: true });
-  const store = createArtifactStore(loadConfig().artifact);
-  keepRunSummaries(store, createRunSummaryStore(database.db));
+  const store = withEvaluationStore(createArtifactStore(loadConfig().artifact), database.db);
   const backup = `maintenance/cost-coverage/${new Date().toISOString().replaceAll(":", "-")}`;
   const runs = new Map<string, Pick<EvaluationTrial, "apiCostUsd">[]>();
   const report = { apply, backup, runsScanned: 0, runsChanged: 0, trialsRecovered: 0,
@@ -35,8 +34,12 @@ export async function main() {
       const auth = auths.get(`${org}/${id}`);
       return auth === "api-key" || auth === "codex-login" ? auth : undefined;
     };
-    const rows = await database.db.select().from(evaluationSummaries);
+    const rows = await database.db
+      .select({ id: evaluations.id, repoId: evaluations.repoId })
+      .from(evaluations)
+      .where(isNotNull(evaluations.repoId));
     for (const row of rows) {
+      if (row.repoId === null) continue;
       const run = await getEvaluation(store, { repoId: row.repoId }, row.id);
       if (!run) continue;
       report.runsScanned++;

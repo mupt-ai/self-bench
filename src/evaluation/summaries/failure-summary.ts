@@ -91,6 +91,10 @@ export async function explainTrialFailure(
     selected,
   );
   if (!summary) return;
+  if (store.evaluations) {
+    await store.evaluations.setFailureSummary(request, request.id, request.index, summary);
+    return;
+  }
   await updateEvaluation(store, request, request.id, (latest) => {
     const current = latest.trials[request.index];
     if (!current || !explainable(current)) return false;

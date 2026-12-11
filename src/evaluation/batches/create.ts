@@ -155,7 +155,9 @@ function judgeCredential(
 
 export async function runBatchStatus(store: ArtifactStore, record: RunBatchRecord) {
   const runs = await Promise.all(
-    record.inputs.map((input) => getEvaluation(store, record.scope, input.id)),
+    record.inputs.map((input) =>
+      getEvaluation(store, record.scope, input.id, { includeOutput: false }),
+    ),
   );
   return runBatchProgress(
     record,
@@ -168,7 +170,7 @@ export async function dispatchRunBatch(
   start: (input: EvaluationInput) => Promise<void>,
 ) {
   for (const input of record.inputs) {
-    const run = await getEvaluation(store, record.scope, input.id);
+    const run = await getEvaluation(store, record.scope, input.id, { includeOutput: false });
     if (!run || run.status === "queued") await start(input);
   }
 }
@@ -202,7 +204,7 @@ export async function unfinished(
   batch: Pick<RunBatchRecord, "scope" | "inputs">,
 ): Promise<boolean> {
   for (const input of batch.inputs) {
-    const run = await getEvaluation(store, batch.scope, input.id);
+    const run = await getEvaluation(store, batch.scope, input.id, { includeOutput: false });
     if (!run || run.status === "queued" || run.status === "running") return true;
   }
   return false;

@@ -11,6 +11,7 @@ import { createPublicReleaseRoutes } from "../src/api/routes/public-releases.js"
 import { LocalArtifactStore } from "../src/artifacts/index.js";
 import { createApiKeyStore } from "../src/db/api-keys.js";
 import { createBenchmarkStore } from "../src/db/benchmarks.js";
+import { withEvaluationStore } from "../src/db/evaluations.js";
 import { createReleaseStore } from "../src/db/releases.js";
 import { createRepoStore } from "../src/db/repos.js";
 import { credentials } from "../src/db/schema.js";
@@ -34,7 +35,10 @@ const request = sessionFetch(() => origin);
 /** Workspace acme, with Terminal-Bench added (tasks t1-t3) and two models run on all three. */
 beforeAll(async () => {
   database = await testDatabase();
-  const artifacts = new LocalArtifactStore(await mkdtemp(join(tmpdir(), "benchmark-releases-")));
+  const artifacts = withEvaluationStore(
+    new LocalArtifactStore(await mkdtemp(join(tmpdir(), "benchmark-releases-"))),
+    database.db,
+  );
   const users = createUserStore(database.db, { secret: testAuthConfig.sessionSecret });
   const priya = await users.upsert({
     ...{ githubId: 1, login: "priya", token: "token-priya", scopes: "repo" },

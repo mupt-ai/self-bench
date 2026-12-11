@@ -215,7 +215,9 @@ export async function handleScopedEvaluations(
   }
   if (section && !id && (action === "cancel" || action === "delete") && request.method === "POST") {
     const trusted = trustedMutation(request, options.publicUrl, user);
-    const run = trusted ? await getEvaluation(artifacts, scope, section) : undefined;
+    const run = trusted
+      ? await getEvaluation(artifacts, scope, section, { includeOutput: false })
+      : undefined;
     if (!trusted) sendJson(response, 403, { error: "Same-origin JSON request required" });
     else if (!run || (action === "cancel" && run.deletedAt))
       sendJson(response, 404, { error: "Evaluation not found" });

@@ -26,9 +26,8 @@ function markCancelled(run: EvaluationRun, login: string): boolean {
 
 /**
  * Stops an unfinished evaluation. The record is failed first, so no trial can claim a start after
- * this and the running trials' later saves are dropped; cancelling the workflow then aborts the
- * Harbor processes still running. The workflow is cancelled on every request, not only the first,
- * so a retry still stops it when an earlier cancellation reached the record but not Temporal.
+ * this and running trials' later saves are dropped; cancelling the workflow then aborts in-flight
+ * Harbor processes.
  */
 export async function cancelEvaluation(
   store: ArtifactStore,
@@ -37,14 +36,15 @@ export async function cancelEvaluation(
   login: string,
   stop: StopEvaluation,
 ): Promise<void> {
-  const run = await updateEvaluation(store, scope, id, (run) => markCancelled(run, login));
+  const run = store.evaluations
+    ? await store.evaluations.cancel(scope, id, login)
+    : await updateEvaluation(store, scope, id, (current) => markCancelled(current, login));
   if (run.status !== "completed") await stop(scope, id);
 }
 
 /**
- * Deletes a run: cancels it if it is unfinished, then marks it deleted, which takes it out of
- * lists of runs (listRuns, listEvaluations). The record is kept, since a published release may
- * show its trials.
+ * Deletes a run: cancels it if unfinished, then marks it deleted so lists omit it while keeping
+ * its record for published releases that already show its trials.
  */
 export async function deleteEvaluation(
   store: ArtifactStore,
@@ -53,12 +53,14 @@ export async function deleteEvaluation(
   login: string,
   stop: StopEvaluation,
 ): Promise<EvaluationRun> {
-  const run = await updateEvaluation(store, scope, id, (run) => {
-    if (run.deletedAt) return false;
-    markCancelled(run, login);
-    run.deletedAt = new Date().toISOString();
-    run.deletedBy = login;
-  });
+  const run = store.evaluations
+    ? await store.evaluations.softDelete(scope, id, login)
+    : await updateEvaluation(store, scope, id, (current) => {
+        if (current.deletedAt) return false;
+        markCancelled(current, login);
+        current.deletedAt = new Date().toISOString();
+        current.deletedBy = login;
+      });
   if (run.status !== "completed") await stop(scope, id);
   return run;
 }
@@ -71,12 +73,11 @@ export async function cancelRunBatch(
   stop: StopEvaluation,
 ): Promise<void> {
   for (const input of record.inputs) {
-    // An unsubmitted run's first record is written already cancelled, so a resume racing this
-    // never sees it queued. If a start wrote that record first, the update below cancels it.
-    if (!(await getEvaluation(store, record.scope, input.id))) {
+    if (!(await getEvaluation(store, record.scope, input.id, { includeOutput: false }))) {
       const run = initialEvaluation(input, input.modelName);
       markCancelled(run, login);
-      await saveEvaluation(store, run).catch(() => undefined);
+      if (store.evaluations) await store.evaluations.createIfAbsent(run);
+      else await saveEvaluation(store, run).catch(() => undefined);
     }
     await cancelEvaluation(store, record.scope, input.id, login, stop);
   }

@@ -18,6 +18,8 @@ export async function startEvaluation(
   store: ArtifactStore,
   input: EvaluationInput,
 ): Promise<number> {
+  if (store.evaluations)
+    return store.evaluations.start(input, () => initialEvaluation(input, input.modelName));
   if (!(await getEvaluation(store, input, input.id)))
     await saveEvaluation(store, initialEvaluation(input, input.modelName));
   const run = await updateEvaluation(store, input, input.id, (run) => {
@@ -42,6 +44,7 @@ export async function failTrial(
   index: number,
   error: string = INTERRUPTED,
 ): Promise<void> {
+  if (store.evaluations) return store.evaluations.failTrial(input, input.id, index, error);
   await updateEvaluation(store, input, input.id, (run) => {
     const trial = run.trials[index];
     if (!trial || (trial.status !== "queued" && trial.status !== "running")) return false;
@@ -56,6 +59,7 @@ export async function finishEvaluation(
   store: ArtifactStore,
   input: EvaluationInput,
 ): Promise<void> {
+  if (store.evaluations) return store.evaluations.finish(input, input.id);
   await updateEvaluation(store, input, input.id, (run) => {
     if (run.status !== "running") return false;
     for (const trial of run.trials) {
@@ -75,6 +79,7 @@ export async function failEvaluation(
   input: EvaluationInput,
   error: string,
 ): Promise<void> {
+  if (store.evaluations) return store.evaluations.fail(input, input.id, error);
   if (!(await getEvaluation(store, input, input.id))) return;
   await updateEvaluation(store, input, input.id, (run) => {
     if (run.status === "completed" || run.status === "failed") return false;
