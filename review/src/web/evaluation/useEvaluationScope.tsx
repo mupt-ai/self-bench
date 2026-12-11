@@ -49,7 +49,7 @@ export function useEvaluationScope(): EvaluationScope {
       url: groupsUrl(org.login, slug, "/evaluations"),
       pages: `/groups/${slug}`,
       label: slug,
-      parent: { label: "Repo Benchmarks", to: "/repos" },
+      parent: { label: "Repo Benchmarks", to: "/groups" },
     };
   return benchmark
     ? {
