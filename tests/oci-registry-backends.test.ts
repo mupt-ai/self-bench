@@ -1,0 +1,148 @@
+import { expect, test } from "bun:test";
+import {
+  BatchDeleteImageCommand,
+  CreateRepositoryCommand,
+  ListImagesCommand,
+} from "@aws-sdk/client-ecr";
+import {
+  candidateImageNames,
+  discardCandidateImages,
+  removeRegistryImage,
+} from "../src/generation/images/registry.js";
+import { createOciRegistryClient } from "../src/registry/index.js";
+
+const digest = (char: string) => `sha256:${char.repeat(64)}`;
+
+test("AWS ECR client lists paginated digests, deletes unkept images, and tolerates missing repos", async () => {
+  const repository = "123456789012.dkr.ecr.us-east-1.amazonaws.com/selfbench-tasks";
+  const names = candidateImageNames("run-1", "cand-1");
+  const deleted: { repo: string; digest: string }[] = [];
+  const created: string[] = [];
+
+  const ecrClient = {
+    send: async (command: unknown) => {
+      if (command instanceof CreateRepositoryCommand) {
+        const name = command.input.repositoryName ?? "";
+        created.push(name);
+        if (name.endsWith("/agent")) {
+          const err = new Error("exists");
+          err.name = "RepositoryAlreadyExistsException";
+          throw err;
+        }
+        const err = new Error("denied");
+        err.name = "AccessDeniedException";
+        throw err;
+      }
+      if (command instanceof ListImagesCommand) {
+        if (command.input.repositoryName === `selfbench-tasks/${names.agent}`) {
+          if (!command.input.nextToken) {
+            return { imageIds: [{ imageDigest: digest("a") }], nextToken: "p2" };
+          }
+          return { imageIds: [{ imageDigest: digest("b") }] };
+        }
+        const err = new Error("missing");
+        err.name = "RepositoryNotFoundException";
+        throw err;
+      }
+      if (command instanceof BatchDeleteImageCommand) {
+        const repo = command.input.repositoryName ?? "";
+        const d = command.input.imageIds?.[0]?.imageDigest ?? "";
+        deleted.push({ repo, digest: d });
+        if (d === digest("f")) {
+          return { failures: [{ failureCode: "InvalidImageDigest", failureReason: "bad digest" }] };
+        }
+        return {
+          failures: d === digest("0") ? [{ failureCode: "ImageNotFound" }] : [],
+        };
+      }
+      throw new Error("unexpected ECR command");
+    },
+  };
+
+  const client = createOciRegistryClient(
+    {
+      repository,
+      auth: { kind: "aws-ecr", accountId: "123456789012", region: "us-east-1" },
+    },
+    { ecrClient },
+  );
+
+  // Repository creation tolerates both already-existing repos and AccessDenied (creation templates).
+  await client.ensureRepository?.(names.agent);
+  await client.ensureRepository?.(names.verifier);
+  expect(created).toEqual([`selfbench-tasks/${names.agent}`, `selfbench-tasks/${names.verifier}`]);
+
+  const removed = await discardCandidateImages(client, "run-1", "cand-1", [
+    `${repository}/${names.agent}@${digest("b")}`,
+  ]);
+  expect(removed).toBe(1);
+  expect(deleted).toEqual([{ repo: `selfbench-tasks/${names.agent}`, digest: digest("a") }]);
+
+  // ImageNotFound is idempotent; real ECR failures and foreign repositories throw.
+  await removeRegistryImage(`${repository}/${names.agent}@${digest("0")}`, client);
+  await expect(
+    removeRegistryImage(`${repository}/${names.agent}@${digest("f")}`, client),
+  ).rejects.toThrow("bad digest");
+  await expect(
+    removeRegistryImage(`docker.io/library/node@${digest("a")}`, client),
+  ).rejects.toThrow("is not by digest in");
+});
+
+test("Generic OCI client cleans up via tags/list + HEAD + DELETE and tolerates 405 Method Not Allowed", async () => {
+  const repository = "harbor.internal.example.com/selfbench/tasks";
+  const names = candidateImageNames("run-2", "cand-2");
+  const deletedUrls: string[] = [];
+
+  const ociFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (method === "GET" && url.includes(`/${names.agent}/tags/list`)) {
+      if (!url.includes("last=t1")) {
+        return Response.json(
+          { tags: ["t1"] },
+          {
+            headers: {
+              link: `</v2/selfbench/tasks/${names.agent}/tags/list?n=1&last=t1>; rel="next"`,
+            },
+          },
+        );
+      }
+      return Response.json({ tags: ["t2"] });
+    }
+    if (method === "GET" && url.includes(`/${names.verifier}/tags/list`)) {
+      return new Response("not found", { status: 404 });
+    }
+    if (method === "HEAD" && url.endsWith("/manifests/t1")) {
+      return new Response(null, { status: 200, headers: { "docker-content-digest": digest("1") } });
+    }
+    if (method === "HEAD" && url.endsWith("/manifests/t2")) {
+      return new Response(null, { status: 200, headers: { "docker-content-digest": digest("2") } });
+    }
+    if (method === "DELETE") {
+      deletedUrls.push(url);
+      if (url.endsWith(digest("5"))) return new Response("disabled", { status: 405 });
+      if (url.endsWith(digest("3"))) return new Response("forbidden", { status: 403 });
+      return new Response(null, { status: 202 });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const client = createOciRegistryClient(
+    { repository, auth: { kind: "basic", username: "robot", password: "secret" } },
+    { fetch: ociFetch },
+  );
+
+  const removed = await discardCandidateImages(client, "run-2", "cand-2", [
+    `${repository}/${names.agent}@${digest("2")}`,
+  ]);
+  expect(removed).toBe(1);
+  expect(deletedUrls).toEqual([
+    `https://harbor.internal.example.com/v2/selfbench/tasks/${names.agent}/manifests/${digest("1")}`,
+  ]);
+
+  // 405 (registry delete disabled) is non-fatal; 403 fails loudly.
+  await removeRegistryImage(`${repository}/${names.agent}@${digest("5")}`, client);
+  await expect(
+    removeRegistryImage(`${repository}/${names.agent}@${digest("3")}`, client),
+  ).rejects.toThrow("answered 403");
+});

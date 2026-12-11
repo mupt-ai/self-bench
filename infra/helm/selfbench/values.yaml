@@ -49,6 +49,17 @@ bedrock:
   # Optional default AWS region override for Amazon Bedrock (SELFBENCH_BEDROCK_REGION).
   region: ""
 
+taskImages:
+  # Optional OCI repository prefix for prebuilt task images (e.g.
+  # 123456789012.dkr.ecr.us-east-1.amazonaws.com/selfbench-tasks or harbor.internal/selfbench/tasks).
+  repository: ""
+  # "aws-ecr", "gcp", "basic", "none", or "" to auto-detect from repository and credentials.
+  registryAuth: ""
+  # Set true only for plaintext HTTP registries inside a trusted private network (e.g. registry:2).
+  registryInsecure: false
+  # Optional builder: "docker" or "cloud-build" (omit to let Harbor build task Dockerfiles).
+  builder: ""
+
 artifacts:
   # "s3" (AWS S3 or MinIO/Ceph), "gcs", or "local"
   backend: "s3"
@@ -125,6 +136,9 @@ secrets:
     # Optional static S3/MinIO credentials (omit on AWS EKS when using IRSA/Pod Identity).
     awsAccessKeyId: ""
     awsSecretAccessKey: ""
+    # Optional static credentials for Basic/Bearer OCI task-image registries (Harbor, GHCR, Artifactory).
+    taskImageRegistryUsername: ""
+    taskImageRegistryPassword: ""
   # API-only secrets (never mounted into workers or gateway).
   apiOnly:
     apiToken: ""

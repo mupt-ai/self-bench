@@ -1,7 +1,6 @@
 import type { Client } from "@temporalio/client";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { SelfBenchConfig } from "../contracts/config/index.js";
-import { isArtifactRegistry } from "../contracts/config/task-images.js";
 import { createApiKeyStore } from "../db/api-keys.js";
 import { createBenchmarkStore } from "../db/benchmarks.js";
 import { createBillingStore } from "../db/billing.js";
@@ -145,9 +144,7 @@ export async function openSite(
     artifacts,
     generationQueue ?? config.temporal.taskQueue,
   );
-  const imageRepository = config.taskImages?.repository;
-  const exportRepository =
-    imageRepository && isArtifactRegistry(imageRepository) ? imageRepository : undefined;
+  const exportRepository = config.taskImages?.repository;
   return {
     users,
     close: async () => {

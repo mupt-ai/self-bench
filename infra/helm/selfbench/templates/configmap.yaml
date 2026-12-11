@@ -21,6 +21,21 @@ data:
   {{- if .Values.bedrock.region }}
   SELFBENCH_BEDROCK_REGION: {{ .Values.bedrock.region | quote }}
   {{- end }}
+  {{- if and (empty .Values.taskImages.repository) (or .Values.taskImages.registryAuth .Values.taskImages.registryInsecure .Values.taskImages.builder) }}
+  {{- fail "taskImages.repository is required when setting taskImages.registryAuth, registryInsecure, or builder" }}
+  {{- end }}
+  {{- if .Values.taskImages.repository }}
+  SELFBENCH_TASK_IMAGE_REPOSITORY: {{ .Values.taskImages.repository | quote }}
+  {{- if .Values.taskImages.registryAuth }}
+  SELFBENCH_TASK_IMAGE_REGISTRY_AUTH: {{ .Values.taskImages.registryAuth | quote }}
+  {{- end }}
+  {{- if .Values.taskImages.registryInsecure }}
+  SELFBENCH_TASK_IMAGE_REGISTRY_INSECURE: "true"
+  {{- end }}
+  {{- if .Values.taskImages.builder }}
+  SELFBENCH_TASK_IMAGE_BUILDER: {{ .Values.taskImages.builder | quote }}
+  {{- end }}
+  {{- end }}
   SELFBENCH_EXECUTION_BACKEND: {{ .Values.execution.backend | quote }}
   {{- if .Values.execution.harborEnvironment }}
   SELFBENCH_HARBOR_ENVIRONMENT: {{ .Values.execution.harborEnvironment | quote }}

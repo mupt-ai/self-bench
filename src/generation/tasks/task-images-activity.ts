@@ -1,8 +1,9 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
-import { isArtifactRegistry } from "../../contracts/config/task-images.js";
+import type { TaskImageConfig } from "../../contracts/config/task-images.js";
 import type { TaskImages } from "../../contracts/index.js";
 import type { Database } from "../../db/client.js";
 import type { Vault } from "../../db/vault.js";
+import { createOciRegistryClient, type OciRegistryClient } from "../../registry/index.js";
 import { holdingCapacity } from "../../sandbox/capacity.js";
 import type { TaskImageBuilder } from "../images/builder.js";
 import { discardCandidateImages } from "../images/registry.js";
@@ -52,17 +53,18 @@ type RebuildOptions = Parameters<typeof createTaskImageRebuildActivities>[0];
 export function taskImageWorkerActivities(
   db: Database | undefined,
   store: ArtifactStore,
-  /** The task image repository, whose images are deleted only in Artifact Registry. */
-  repository: string | undefined,
-  rebuild: Omit<RebuildOptions, "db" | "store" | "repository"> | undefined,
+  /** Task-image registry settings; unauthenticated local registries skip remote deletion. */
+  taskImages: TaskImageConfig | undefined,
+  rebuild: Omit<RebuildOptions, "db" | "store" | "registry"> | undefined,
 ): { taskImages: Partial<TaskImageActivities>; rebuilds: Partial<TaskImageRebuildActivities> } {
   if (!db) return { taskImages: {}, rebuilds: {} };
-  const builds = !!rebuild && !!repository;
+  const registry = taskImages ? createOciRegistryClient(taskImages) : undefined;
+  const builds = !!rebuild && !!registry;
   return {
-    taskImages: createTaskImageActivities({ db, store, repository, builds }),
+    taskImages: createTaskImageActivities({ db, store, registry, builds }),
     rebuilds:
-      rebuild && repository
-        ? createTaskImageRebuildActivities({ ...rebuild, db, store, repository })
+      rebuild && registry
+        ? createTaskImageRebuildActivities({ ...rebuild, db, store, registry })
         : {},
   };
 }
@@ -71,7 +73,7 @@ export function taskImageWorkerActivities(
 function createTaskImageActivities(options: {
   readonly db: Database;
   readonly store: ArtifactStore;
-  readonly repository: string | undefined;
+  readonly registry: OciRegistryClient | undefined;
   /** Whether this deployment builds images, so a kept task without them can be given them. */
   readonly builds: boolean;
 }): TaskImageActivities {
@@ -100,7 +102,7 @@ function createTaskImageRebuildActivities(options: {
   readonly store: ArtifactStore;
   readonly vault: Pick<Vault, "records" | "credentials">;
   readonly builder: TaskImageBuilder;
-  readonly repository: string;
+  readonly registry: OciRegistryClient;
   readonly serving: GateImages["serving"];
 }): TaskImageRebuildActivities {
   const rows = taskImageRows(options.db);
@@ -141,11 +143,11 @@ function createTaskImageRebuildActivities(options: {
             verification,
             serving: options.serving,
             save: (bundleKey, images) => step.save(task, bundleKey, images),
-            // A local registry keeps its images; only Artifact Registry's are deleted.
+            // Unauthenticated local registries keep their images; managed registries clean up.
             discardImages: async (keep) => {
-              if (!isArtifactRegistry(options.repository)) return;
+              if (!options.registry.managedCleanup) return;
               await discardCandidateImages(
-                options.repository,
+                options.registry,
                 task.runId,
                 task.candidateId,
                 await cleanupKeeps(rows, task, keep),

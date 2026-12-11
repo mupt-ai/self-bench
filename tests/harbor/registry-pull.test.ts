@@ -94,9 +94,34 @@ test("a task without images builds its Dockerfiles; one a provider cannot pull r
   expect(await startFromTaskImages(root, undefined, "e2b", serving)).toEqual({});
   expect(await readFile(join(root, "task.toml"), "utf8")).toBe(toml);
   await expect(startFromTaskImages(root, images, "e2b", { ...serving, env: {} })).rejects.toThrow(
-    "Artifact Registry",
+    "SELFBENCH_TASK_IMAGE_REPOSITORY",
   );
   await expect(startFromTaskImages(root, images, "modal", { env: serving.env })).rejects.toThrow(
     "sandbox callback",
   );
+});
+
+test("AWS ECR and Harbor repositories pull through the API proxy just like Artifact Registry", async () => {
+  for (const repo of [
+    "123456789012.dkr.ecr.us-east-1.amazonaws.com/selfbench-tasks",
+    "harbor.internal.example.com/selfbench/tasks",
+  ]) {
+    const root = await task('schema_version = "1.4"\n');
+    const env = await startFromTaskImages(
+      root,
+      { agent: `${repo}/${AGENT}`, verifier: `${repo}/${VERIFIER}` },
+      "modal",
+      {
+        env: { SELFBENCH_TASK_IMAGE_REPOSITORY: repo },
+        callback: { url: "https://app.selfbench.test", secret: SECRET },
+      },
+    );
+    const config = parse(await readFile(join(root, "task.toml"), "utf8")) as Config;
+    expect(config.environment.docker_image).toBe(`app.selfbench.test/${AGENT}`);
+    expect(config.verifier.environment.docker_image).toBe(`app.selfbench.test/${VERIFIER}`);
+    expect(readRegistryGrant(env.SELFBENCH_REGISTRY_PASSWORD ?? "", SECRET)?.images).toEqual([
+      AGENT,
+      VERIFIER,
+    ]);
+  }
 });

@@ -5,6 +5,7 @@ import { taskImageRegistry } from "../src/api/routes/registry.js";
 import { handleRegistryGrantRoute } from "../src/api/routes/registry-grants.js";
 import { createRegistryGrantStore } from "../src/db/registry-grants.js";
 import { orgs, repos, tasks, users } from "../src/db/schema.js";
+import { createOciRegistryClient } from "../src/registry/index.js";
 import { REGISTRY_USERNAME } from "../src/sandbox/registry-grant.js";
 import { type TestDatabase, testDatabase } from "./support/test-database.js";
 
@@ -107,9 +108,10 @@ async function serve(operator = true) {
   if (!database) throw new Error("seed first");
   const store = createRegistryGrantStore(database.db, SECRET, REPOSITORY);
   const registry = taskImageRegistry({
-    repository: REPOSITORY,
-    token: async () => "upstream-token",
-    fetch: upstream,
+    client: createOciRegistryClient(
+      { repository: REPOSITORY, auth: { kind: "gcp" } },
+      { gcpToken: async () => "upstream-token", fetch: upstream },
+    ),
     customerGrant: (password) => store.resolve(password),
   });
   const server = createServer(async (request, response) => {

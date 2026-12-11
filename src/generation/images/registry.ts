@@ -1,4 +1,5 @@
 import { googleAccessToken } from "../../lib/google-access-token.js";
+import type { OciRegistryClient } from "../../registry/types.js";
 import { parseImageReference } from "../task/image-registry.js";
 
 /** How the worker reaches Artifact Registry; tests replace both. */
@@ -11,6 +12,11 @@ const GOOGLE: RegistryAccess = {
   token: googleAccessToken,
   fetch: (input, init) => fetch(input, init),
 };
+const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/;
+
+function isOciClient(value: unknown): value is OciRegistryClient {
+  return typeof value === "object" && value !== null && "deleteDigest" in value;
+}
 
 /** The repository path of a run's candidate's images: `<runId>/<candidateId>/{agent,verifier}`. */
 export function candidateImageNames(
@@ -33,16 +39,27 @@ function imageComponent(value: string): string {
 }
 
 /**
- * Deletes one image version from Artifact Registry. An image already gone is not an error, so a
- * retried removal finishes.
+ * Deletes one image version from the task image registry (GCP Artifact Registry, AWS ECR, or
+ * generic OCI v2). An image already gone is not an error, so a retried removal finishes.
  */
 export async function removeRegistryImage(
   image: string,
-  access: RegistryAccess = GOOGLE,
+  target: RegistryAccess | OciRegistryClient = GOOGLE,
 ): Promise<void> {
-  const response = await access.fetch(`${versionUrl(image)}?force=true`, {
+  if (isOciClient(target)) {
+    const prefix = `${target.repository}/`;
+    const at = image.indexOf("@");
+    const name = at > prefix.length ? image.slice(prefix.length, at) : "";
+    const digest = at !== -1 ? image.slice(at + 1) : "";
+    if (!image.startsWith(prefix) || !name || !SHA256_DIGEST.test(digest)) {
+      throw new Error(`Image ${image} is not by digest in ${target.repository}`);
+    }
+    await target.deleteDigest(name, digest);
+    return;
+  }
+  const response = await target.fetch(`${versionUrl(image)}?force=true`, {
     method: "DELETE",
-    headers: { authorization: `Bearer ${await access.token()}` },
+    headers: { authorization: `Bearer ${await target.token()}` },
   });
   if (!response.ok && response.status !== 404)
     throw new Error(`Artifact Registry answered ${response.status} deleting a task image`);
@@ -54,7 +71,7 @@ export async function removeRegistryImage(
  * how many went.
  */
 export async function discardCandidateImages(
-  repository: string,
+  repositoryOrClient: string | OciRegistryClient,
   runId: string,
   candidateId: string,
   keep: readonly string[] | ((digest: string) => Promise<boolean>),
@@ -66,7 +83,15 @@ export async function discardCandidateImages(
   const keeps = typeof keep === "function" ? keep : async (digest: string) => kept.has(digest);
   let removed = 0;
   for (const name of Object.values(candidateImageNames(runId, candidateId))) {
-    const image = `${repository}/${name}`;
+    if (isOciClient(repositoryOrClient)) {
+      for (const digest of await repositoryOrClient.listDigests(name)) {
+        if (await keeps(digest)) continue;
+        await repositoryOrClient.deleteDigest(name, digest);
+        removed += 1;
+      }
+      continue;
+    }
+    const image = `${repositoryOrClient}/${name}`;
     for (const digest of await versions(image, access)) {
       if (await keeps(digest)) continue;
       await removeRegistryImage(`${image}@${digest}`, access);

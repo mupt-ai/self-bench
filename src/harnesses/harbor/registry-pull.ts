@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse, stringify } from "smol-toml";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
-import { isArtifactRegistry } from "../../contracts/config/task-images.js";
+import { parseOciRepository } from "../../contracts/config/task-images.js";
 import type { TaskImages } from "../../contracts/index.js";
 import { withLiveApt } from "../../generation/images/live-apt.js";
 import { isRecord } from "../../lib/util.js";
@@ -88,10 +88,10 @@ async function applyTaskImages(taskDirectory: string, images: TaskImages): Promi
 /**
  * Starts a checked task (a trial, its image preparation, or a generation check) from the task's
  * images instead of its Dockerfiles; on E2B, ones with apt on its live mirrors (withLiveApt). Docker pulls them straight from the repository, with the
- * host's own registry login. Every other provider pulls through the API's registry endpoint with a
- * grant for exactly these two images (the only credential that leaves), which needs the repository
- * in Artifact Registry and the sandbox callback's origin and secret. Returns the variables the
- * Harbor process needs for the pull; none for a task without images, which builds its Dockerfiles.
+ * Every other provider pulls through the API's registry endpoint with a grant for exactly these
+ * two images (the only credential that leaves), which needs `SELFBENCH_TASK_IMAGE_REPOSITORY` and
+ * the sandbox callback's origin and secret. Returns the variables the Harbor process needs for the
+ * pull; none for a task without images, which builds its Dockerfiles.
  */
 export async function startFromTaskImages(
   taskDirectory: string,
@@ -116,11 +116,11 @@ export async function startFromTaskImages(
     await applyTaskImages(taskDirectory, pulled);
     return {};
   }
-  const repository = serving.env.SELFBENCH_TASK_IMAGE_REPOSITORY;
+  const repository = serving.env.SELFBENCH_TASK_IMAGE_REPOSITORY?.trim();
   const { callback } = serving;
-  if (!repository || !isArtifactRegistry(repository) || !callback)
+  if (!repository || !parseOciRepository(repository) || !callback)
     throw new Error(
-      `${environment} pulls task images through the API, which needs an Artifact Registry SELFBENCH_TASK_IMAGE_REPOSITORY and the sandbox callback`,
+      `${environment} pulls task images through the API, which needs SELFBENCH_TASK_IMAGE_REPOSITORY and the sandbox callback`,
     );
   const pull = taskImagePull(pulled, {
     repository,

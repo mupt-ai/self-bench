@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { taskImageRegistry } from "../src/api/routes/registry.js";
+import { createOciRegistryClient, type OciRegistryClient } from "../src/registry/index.js";
 import { REGISTRY_USERNAME, signRegistryGrant } from "../src/sandbox/registry-grant.js";
 
 const SECRET = "s".repeat(32);
@@ -51,12 +52,8 @@ function upstream(requests: string[]): typeof fetch {
   }) as typeof fetch;
 }
 
-async function serve(requests: string[] = []): Promise<string> {
-  const handle = taskImageRegistry({
-    repository: REPOSITORY,
-    token: async () => "upstream-token",
-    fetch: upstream(requests),
-  });
+async function serveClient(client: OciRegistryClient): Promise<string> {
+  const handle = taskImageRegistry({ client });
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     if (!(await handle(request, url, response, SECRET))) response.writeHead(418).end();
@@ -64,6 +61,15 @@ async function serve(requests: string[] = []): Promise<string> {
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function serve(requests: string[] = []): Promise<string> {
+  return await serveClient(
+    createOciRegistryClient(
+      { repository: REPOSITORY, auth: { kind: "gcp" } },
+      { gcpToken: async () => "upstream-token", fetch: upstream(requests) },
+    ),
+  );
 }
 
 function login(images: string[], expiresAt = Date.now() + 60_000): Record<string, string> {
