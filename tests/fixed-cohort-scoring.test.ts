@@ -191,4 +191,30 @@ test("queued or running retry supersedes an older failed attempt instead of coun
     errors: 0,
     unpriced: 1,
   });
+
+  // Leftover failed trials without trial.finishedAt fall back to run.finishedAt.
+  const interrupted = run({
+    model: "m3",
+    createdAt: "2026-09-01T00:00:00Z",
+    results: { t1: { status: "failed", error: "Interrupted" } },
+  });
+  interrupted.finishedAt = "2026-09-01T00:20:00Z";
+  delete interrupted.trials[0]?.finishedAt;
+  const earlierUnpriced = run({
+    model: "m3",
+    createdAt: "2026-09-01T00:05:00Z",
+    results: {
+      t1: { rewards: { reward: 1 }, modelVerified: true, finishedAt: "2026-09-01T00:10:00Z" },
+    },
+  });
+  delete earlierUnpriced.trials[0]?.apiCostUsd;
+  const m3 = resultsBySetting([interrupted, earlierUnpriced]).get(keyOf("m3"));
+  if (!m3) throw new Error("Missing m3");
+  expect(scoreCohort([key("t1")], m3.results, m3.latest)).toMatchObject({
+    cohort: 1,
+    attempted: 1,
+    graded: 0,
+    errors: 1,
+    unpriced: 0,
+  });
 });

@@ -101,17 +101,27 @@ function isInFlight(trial: EvaluationTrial): boolean {
 /**
  * Canonical trial recency order:
  * 1. Active (`running` / `queued`) attempts supersede finished non-eligible attempts.
- * 2. Later completion/start timestamp (`finishedAt ?? startedAt ?? run.createdAt`) wins.
+ * 2. Later completion timestamp (`trial.finishedAt ?? run.finishedAt`) for finished attempts, or
+ *    later start/creation timestamp (`trial.startedAt ?? run.createdAt`) for in-flight attempts.
  * 3. Ties break by `run.createdAt`, `run.id`, and trial index.
  */
 export function laterAttempt(left: TrialAttempt, right: TrialAttempt): boolean {
-  const order = (attempt: TrialAttempt) => [
-    isInFlight(attempt.trial) ? "1" : "0",
-    attempt.trial.finishedAt ?? attempt.trial.startedAt ?? attempt.run.createdAt,
-    attempt.run.createdAt,
-    attempt.run.id,
-    String(attempt.index).padStart(8, "0"),
-  ];
+  const order = (attempt: TrialAttempt) => {
+    const active = isInFlight(attempt.trial);
+    const timestamp = active
+      ? (attempt.trial.startedAt ?? attempt.run.createdAt)
+      : (attempt.trial.finishedAt ??
+        attempt.run.finishedAt ??
+        attempt.trial.startedAt ??
+        attempt.run.createdAt);
+    return [
+      active ? "1" : "0",
+      timestamp,
+      attempt.run.createdAt,
+      attempt.run.id,
+      String(attempt.index).padStart(8, "0"),
+    ];
+  };
   const [a, b] = [order(left), order(right)];
   for (let position = 0; position < a.length; position += 1) {
     const [x = "", y = ""] = [a[position], b[position]];
