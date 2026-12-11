@@ -4,5 +4,5 @@
 - Read several files per tool call. Keep reasoning short.
 - Draft all six files early, call verify, fix what the report names, repeat. You have {{verifyBudget}} verify calls this round (round {{round}} of {{rounds}}).
 - verify ends your turn. Its report arrives as your next message; the repository is re-cloned and /work/task restored, but anything else you changed is gone.
-- Green: call submit_task and stop. Out of calls: submit your best draft anyway.
+- Green: your task is submitted for review automatically. Out of calls: submit your best draft anyway.
 - If the PR can't be a fair task, explain why and stop.

@@ -50,3 +50,46 @@ asyncio.run(check())
   expect(result.stderr).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("the smoke agent stages smoke.sh, services.sh, and base.git when SELFBENCH_SMOKE_DIR is set", async () => {
+  const result = await runCommand("python3", [
+    "-c",
+    `import asyncio, importlib.util, os, pathlib, sys, tempfile, types
+module = types.ModuleType("harbor.agents.base")
+class BaseAgent:
+    pass
+module.BaseAgent = BaseAgent
+sys.modules[module.__name__] = module
+spec = importlib.util.spec_from_file_location("adapter", sys.argv[1])
+adapter = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(adapter)
+class Result:
+    def __init__(self, code=0, out=""):
+        self.return_code, self.stdout = code, out
+class Environment:
+    def __init__(self):
+        self.commands, self.uploads = [], []
+    async def exec(self, command, cwd=None, **kwargs):
+        self.commands.append(command)
+        return Result(0)
+    async def upload_file(self, source, target):
+        self.uploads.append((pathlib.Path(source).name, target))
+async def check():
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ("smoke.sh", "services.sh"):
+            (pathlib.Path(tmp) / name).write_text("true\\n")
+        os.environ["SELFBENCH_SMOKE_DIR"] = tmp
+        env = Environment()
+        await adapter.SmokeAgent().setup(env)
+        assert env.uploads == [
+            ("smoke.sh", "/opt/selfbench-environment/smoke.sh"),
+            ("services.sh", "/opt/selfbench-environment/services.sh"),
+        ], env.uploads
+        assert any("selfbench-setup" in cmd and "/opt/selfbench/base.git" in cmd for cmd in env.commands), env.commands
+asyncio.run(check())
+`,
+    fileURLToPath(new URL("../../src/harnesses/harbor/runtime/harbor_smoke.py", import.meta.url)),
+  ]);
+  expect(result.stderr).toBe("");
+  expect(result.exitCode).toBe(0);
+});

@@ -132,3 +132,63 @@ test("the trusted compiler classifies repository failures as infrastructure", as
     ),
   ).rejects.toBeInstanceOf(TaskCompilerInfrastructureError);
 });
+
+test("reuses an existing snapshot without cloning and computes layered verification fingerprints", async () => {
+  const cloneRepository = async () => {
+    throw new Error("should not clone when existingSnapshotPath is provided");
+  };
+  const { root, directory: baseDir } = await submitted();
+  const snapshot = join(root, "existing-repo.tar.gz");
+  await writeFile(snapshot, "deterministic-snapshot-bytes");
+
+  const compile = (dir: string) =>
+    compileSubmission(
+      {
+        repositoryUrl: "https://github.com/example/repo.git",
+        directory: dir,
+        taskId: "cached-snapshot",
+        candidate,
+        existingSnapshotPath: snapshot,
+      },
+      { cloneRepository, registry },
+    );
+
+  const first = await compile(baseDir);
+  expect(first.compileErrors).toEqual([]);
+  expect(first.fingerprints).toBeDefined();
+
+  // Editing only instruction.md keeps base, nop, and oracle fingerprints identical.
+  const instrOnly = await submitted({ ...submission, "instruction.md": "Reworded prompt.\n" });
+  const second = await compile(instrOnly.directory);
+  expect(second.fingerprints).toEqual(first.fingerprints);
+
+  // Editing gold.patch keeps base and nop identical, changing only oracle.
+  const goldOnly = await submitted({
+    ...submission,
+    "gold.patch": `${submission["gold.patch"]}+// extra line\n`,
+  });
+  const third = await compile(goldOnly.directory);
+  expect(third.fingerprints?.base).toBe(first.fingerprints?.base);
+  expect(third.fingerprints?.nop).toBe(first.fingerprints?.nop);
+  expect(third.fingerprints?.oracle).not.toBe(first.fingerprints?.oracle);
+
+  // Editing test.patch keeps base identical, changing nop and oracle.
+  const testOnly = await submitted({
+    ...submission,
+    "test.patch": `${submission["test.patch"]}+// extra test\n`,
+  });
+  const fourth = await compile(testOnly.directory);
+  expect(fourth.fingerprints?.base).toBe(first.fingerprints?.base);
+  expect(fourth.fingerprints?.nop).not.toBe(first.fingerprints?.nop);
+  expect(fourth.fingerprints?.oracle).not.toBe(first.fingerprints?.oracle);
+
+  // Editing Dockerfile invalidates all three fingerprints.
+  const dockerOnly = await submitted({
+    ...submission,
+    Dockerfile: `${submission.Dockerfile}RUN true\n`,
+  });
+  const fifth = await compile(dockerOnly.directory);
+  expect(fifth.fingerprints?.base).not.toBe(first.fingerprints?.base);
+  expect(fifth.fingerprints?.nop).not.toBe(first.fingerprints?.nop);
+  expect(fifth.fingerprints?.oracle).not.toBe(first.fingerprints?.oracle);
+});
