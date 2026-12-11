@@ -177,6 +177,7 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
     config,
     users,
     apiKeys,
+    ...(options.vault ? { records: options.vault.records } : {}),
     fetchImpl,
     ...(options.now ? { now: options.now } : {}),
     ...(options.managedOffering ? { managedOffering: true } : {}),

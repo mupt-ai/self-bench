@@ -194,3 +194,49 @@ test("image builds hold a slot of the account's build limit, apart from its sand
   await vault.credentials.limit(1, key.id, undefined, "maxBuilds");
   await Promise.all([build(async () => {}), build(async () => {})]);
 });
+
+test("held leases use a short TTL instead of 72h and renew extends live leases without resurrecting released ones", async () => {
+  const vault = memoryVault();
+  const key = await vault.credentials.create(
+    1,
+    { name: "e2b", kind: "e2b", auth: "api-key", value: "k", maxSandboxes: 1, maxBuilds: 1 },
+    {},
+  );
+  const checkShortTtl = async (path: string, startedAt: number) => {
+    const saved = await orgRecords(vault.records, 1).read<{ id: string; expiresAt: number }[]>(
+      path,
+    );
+    expect(saved?.value).toHaveLength(1);
+    const ttlMs = (saved?.value[0]?.expiresAt ?? 0) - startedAt;
+    expect(ttlMs).toBeGreaterThan(60_000);
+    expect(ttlMs).toBeLessThanOrEqual(10 * 60_000);
+  };
+  const now = Date.now();
+  await holdingCapacity(vault, 1, [key.id], async () => {
+    await checkShortTtl(`sandbox-capacity/${key.id}`, now);
+  });
+  await holdingBuildSlot(vault, 1, key.id, async () => {
+    await checkShortTtl(`build-capacity/${key.id}`, Date.now());
+  });
+
+  // Renew extends a live lease, and is a no-op once released (never resurrects a freed slot).
+  const capacity = credentialCapacity(orgRecords(vault.records, 1), key.id, 1);
+  const lease = await capacity.acquire(10_000);
+  const before = (
+    await orgRecords(vault.records, 1).read<{ id: string; expiresAt: number }[]>(
+      `sandbox-capacity/${key.id}`,
+    )
+  )?.value[0]?.expiresAt;
+  await capacity.renew(lease, 300_000);
+  const after = (
+    await orgRecords(vault.records, 1).read<{ id: string; expiresAt: number }[]>(
+      `sandbox-capacity/${key.id}`,
+    )
+  )?.value[0]?.expiresAt;
+  expect(after).toBeGreaterThan((before ?? 0) + 200_000);
+  await capacity.release(lease);
+  await capacity.renew(lease, 300_000);
+  const next = await capacity.acquire(10_000);
+  expect(next).not.toBe(lease);
+  await capacity.release(next);
+});

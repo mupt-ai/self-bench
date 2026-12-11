@@ -161,7 +161,13 @@ export async function openSite(
           }),
         }
       : {}),
-    auth: createSiteAuth({ config: auth, users, apiKeys, managedOffering }),
+    auth: createSiteAuth({
+      config: auth,
+      users,
+      apiKeys,
+      ...(vault ? { records: vault.records } : {}),
+      managedOffering,
+    }),
     apiKeys: createApiKeyRoutes({ keys: apiKeys, publicUrl }),
     evaluations: createEvaluationRoutes({
       users,

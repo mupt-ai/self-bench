@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { type ArtifactStore, createArtifactStore } from "../src/artifacts/index.js";
 import { loadConfig } from "../src/contracts/config/index.js";
+import { DARI_BILLING } from "../src/evaluation/cost/dari/billing.js";
 import { dariTrialCost, isDariRun } from "../src/evaluation/cost/dari/cost.js";
-import { getEvaluation, saveEvaluation } from "../src/evaluation/store.js";
-import { storedHarborFiles } from "./recompute-cost.js";
+import { evaluationPrefix, getEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 
 /** Restore prices only from complete response evidence already retained by a finished run. */
 export async function repriceDariRouter(
@@ -21,7 +21,13 @@ export async function repriceDariRouter(
       trials.push({ index, taskId: trial.taskId, after: {}, changed: false });
       continue;
     }
-    const { files } = await storedHarborFiles(store, run, trial);
+    const artifact = trial.artifacts.find((name) => name.endsWith(`/${DARI_BILLING}`));
+    const bytes = artifact
+      ? await store.getByKey(`${evaluationPrefix(run, run.id)}artifacts/${artifact}`)
+      : undefined;
+    const files = new Map<string, string>(
+      bytes ? [[DARI_BILLING, Buffer.from(bytes).toString("utf8")]] : [],
+    );
     const after = await dariTrialCost(run, trial, {}, files);
     const before = { apiCostUsd: trial.apiCostUsd, costSource: trial.costSource, modelVerified: trial.modelVerified };
     const changed = after.apiCostUsd !== undefined && !isDeepStrictEqual(before, after);

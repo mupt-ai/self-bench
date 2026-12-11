@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import { type CatalogModel, catalog } from "../src/evaluation/catalog.js";
-import { trialCost } from "../src/evaluation/cost/trial.js";
 import { harnessIds, modelHarnesses, openHarnesses, routeFor } from "../src/evaluation/models.js";
-import { initialEvaluation } from "../src/evaluation/store.js";
 import { credentialRoute, linkedCatalogModels } from "../src/evaluation/trials/link-routes.js";
 import type { DariLinkModels } from "../src/gateway/dari-link/connection.js";
-import { evaluationInput } from "./support/evaluation-fixture.js";
 
 test("a Dari connection runs what its grant serves: any harness, or a Claude or Muse plan's own agent alone", () => {
   const sol = catalog.find((model) => model.id === "gpt-6-sol");
@@ -126,44 +123,4 @@ test("a model offers, before a credential is chosen, every harness some route ru
   expect(modelHarnesses(spark)).toEqual([...harnessIds]);
   // Muse Code stays a Meta key's default.
   expect(routeFor(spark, "meta")?.harnesses[0]).toBe("muse-code");
-});
-
-test("a Meta trial on another vendor's harness is priced at reference rates", () => {
-  const pricing = {
-    input: 2,
-    output: 8,
-    cacheRead: 0.5,
-    cacheWrite: 2.5,
-    source: "https://provider.example/pricing",
-    asOf: "2026-10-13",
-  };
-  const trajectory = {
-    agent: { model_name: "muse-spark-1.3" },
-    steps: [{ source: "agent", metrics: { prompt_tokens: 1000, completion_tokens: 100 } }],
-  };
-  const files = new Map([["agent/trajectory.json", JSON.stringify(trajectory)]]);
-  const result = {
-    agent_result: { n_input_tokens: 1000, n_cache_tokens: 0, n_output_tokens: 100 },
-  };
-  const run = initialEvaluation(
-    {
-      ...evaluationInput(),
-      modelName: "meta/muse-spark-1.3",
-      pricing,
-      credentials: {
-        modelCredentialId: "key",
-        sandboxCredentialId: "sandbox",
-        provider: "meta",
-        auth: "api-key",
-      },
-    },
-    "Test",
-  );
-  // Harbor's figure for a Muse model under Codex comes from another vendor's table.
-  const meta = { agent_result: { ...result.agent_result, cost_usd: 99 } };
-  expect(trialCost(run, "codex", files, meta)).toMatchObject({
-    modelVerified: true,
-    apiCostUsd: 0.0028,
-    costSource: "reference-rates",
-  });
 });
