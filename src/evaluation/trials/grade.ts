@@ -1,0 +1,288 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ApplicationFailure } from "@temporalio/common";
+import type { ArtifactStore } from "../../artifacts/index.js";
+import { trialTimeouts } from "../../contracts/agent-limit.js";
+import { scopeOf } from "../../contracts/evaluation-scope.js";
+import { gatewayConnection } from "../../gateway/connection.js";
+import {
+  assertHarborVersion,
+  HARBOR_PROCESS_TIMEOUT_MS,
+  harborProcessEnvironment,
+  harborRegradeArguments,
+} from "../../harnesses/harbor/command.js";
+import { hostVariables } from "../../harnesses/harbor/host-variables.js";
+import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
+import {
+  prepareHarborRun,
+  readTaskConfig,
+  refuseWithoutRetry,
+} from "../../harnesses/harbor/task-safety.js";
+import { runCommand } from "../../lib/process.js";
+import { checkResources, requestedResources } from "../../sandbox/resources.js";
+import { credentialExecution } from "../execution.js";
+import { getEvaluation, updateEvaluation } from "../store.js";
+import { failureMaterial, keepFailureMaterial } from "../summaries/failure-material.js";
+import { unpackTrialTask } from "../task-bundle.js";
+import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
+import { saveTrialArtifacts } from "./artifacts.js";
+import { WorkerStoppingError } from "./claim.js";
+import { gatewayTrialTag } from "./gateway.js";
+import { judgeEnvironment, judgeTrial } from "./judge.js";
+import {
+  applyVerifierScoring,
+  collectOutput,
+  environmentSecrets,
+  record,
+  redactOutput,
+  trialLog,
+} from "./output.js";
+import { refuseTrial } from "./refusal.js";
+import type { RunnerOptions } from "./runner.js";
+import { restoreSolverArchive } from "./solver-archive.js";
+
+const GRADING_MARKER = "\n\n=== Grading ===\n";
+
+/**
+ * Grades or re-grades one trial from its persisted solver archive (`trial.solverArchiveKey`)
+ * using `harbor trials regrade` inside the task's isolated separate verifier environment.
+ * Never starts an agent sandbox or spends solver model tokens, so retries and on-demand re-grades
+ * are safe after verifier OOMs, worker preemption, or rubric/test updates.
+ */
+export async function gradeTrial(
+  store: ArtifactStore,
+  input: EvaluationInput,
+  index: number,
+  options: RunnerOptions = {},
+): Promise<void> {
+  const stopping = options.retry ? options.stopping : undefined;
+  if (stopping?.aborted) throw new WorkerStoppingError();
+  const run = await getEvaluation(store, input, input.id);
+  const existing = run?.trials[index];
+  if (!run || !existing) throw refuseTrial("Evaluation record is missing");
+  if (run.deletedAt) return;
+  const archiveKey = existing.solverArchiveKey;
+  if (!archiveKey) throw refuseTrial("Trial has no persisted solver artifacts to grade");
+
+  const root = await mkdtemp(join(tmpdir(), "selfbench-grade-"));
+  const command = options.command ?? runCommand;
+  const environment = options.env ?? process.env;
+  const secrets = environmentSecrets(environment);
+  const redact = (text: string) => redactOutput(text, secrets);
+  let retrying = false;
+  try {
+    const signals = [options.signal, stopping].filter((signal) => signal !== undefined);
+    const setupSignal = signals.length > 0 ? AbortSignal.any(signals) : undefined;
+    const ready = await setUpGrading(store, input, run, existing, index, root, secrets, {
+      ...options,
+      ...(setupSignal ? { setupSignal } : {}),
+      command,
+      env: environment,
+    });
+    if (stopping?.aborted) throw new WorkerStoppingError();
+    await restoreSolverArchive(store, archiveKey, ready.sourceDir);
+
+    let stdout = "";
+    const result = await ready.guard.watch(
+      command(
+        "harbor",
+        harborRegradeArguments({
+          sourcePath: ready.sourceDir,
+          taskPath: ready.taskPath,
+          trialsDir: join(ready.jobs, "solver"),
+          trialName: "grade",
+          environment: run.sandbox,
+          verifierEnv: ready.verifierEnv,
+        }),
+        {
+          env: ready.child,
+          cwd: ready.taskPath,
+          timeoutMs: trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs,
+          allowFailure: true,
+          signal: ready.guard.signal,
+          onOutput: (_stream, chunk) => {
+            stdout = `${stdout}${Buffer.from(chunk).toString("utf8")}`.slice(-200_000);
+          },
+        },
+      ),
+    );
+    const files = await collectOutput(ready.jobs);
+    const clean = new Map([...files].map(([name, text]) => [name, redact(text)]));
+    const resultFile = [...files].find(([name]) => /^solver\/[^/]+\/result\.json$/.test(name));
+    if (!resultFile) throw new Error("Harbor regrade did not produce a trial result");
+    const parsed = record(JSON.parse(resultFile[1]));
+
+    const graded: EvaluationTrial = { ...existing, rewards: { ...existing.rewards } };
+    delete graded.verifierTimedOut;
+    applyVerifierScoring(graded, parsed, clean);
+    // `harbor trials regrade` exits 1 on VerifierTimeoutError after writing result.json.
+    if (result.exitCode !== 0 && !graded.verifierTimedOut)
+      throw new Error(`Harbor regrade exited with status ${result.exitCode}`);
+
+    const savedArtifacts = await saveTrialArtifacts(
+      store,
+      run,
+      index,
+      new Map([...clean].map(([name, text]) => [`grade/${name}`, text])),
+    );
+    const verifierSection = trialLog(redact(stdout), clean);
+    const now = new Date().toISOString();
+    const material = run.explainFailures
+      ? await failureMaterial(
+          { taskPath: ready.taskPath, jobs: ready.jobs, files: clean, trial: graded },
+          { ...options, redact },
+        )
+      : undefined;
+    if (material !== undefined)
+      await keepFailureMaterial(store, { ...scopeOf(input), id: input.id, index }, material);
+
+    await updateEvaluation(store, input, input.id, (latest) => {
+      if (options.signal?.aborted) return false;
+      const current = latest.trials[index];
+      if (!current) return false;
+      current.rewards = graded.rewards;
+      if (graded.rubric) current.rubric = graded.rubric;
+      else delete current.rubric;
+      if (graded.verifierTimedOut) current.verifierTimedOut = true;
+      else delete current.verifierTimedOut;
+      current.gradedAt = now;
+      current.status = "completed";
+      current.finishedAt ??= now;
+      delete current.error;
+      delete current.failureSummary;
+      current.log = mergeGradingLog(current.log, verifierSection);
+      current.artifacts = [...new Set([...current.artifacts, ...savedArtifacts])];
+      if (
+        latest.status === "failed" &&
+        latest.trials.every((trial) => trial.status === "completed")
+      ) {
+        latest.status = "completed";
+      }
+    });
+  } catch (error) {
+    const stopped = stopping?.aborted === true;
+    const failure = stopped
+      ? new WorkerStoppingError()
+      : new Error(redact(error instanceof Error ? error.message : "Verifier failed"));
+    retrying =
+      options.retry === true &&
+      !options.signal?.aborted &&
+      (stopped || !(error instanceof ApplicationFailure && error.nonRetryable));
+    if (retrying) throw failure;
+    // Preserve solverArchiveKey, cost, steps, and timing so the trial can still be re-graded.
+    await updateEvaluation(store, input, input.id, (latest) => {
+      const current = latest.trials[index];
+      if (!current) return false;
+      current.status = "failed";
+      current.error = failure.message;
+      current.finishedAt ??= new Date().toISOString();
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+  options.signal?.throwIfAborted();
+}
+
+async function setUpGrading(
+  store: ArtifactStore,
+  input: EvaluationInput,
+  run: EvaluationRun,
+  trial: EvaluationTrial,
+  index: number,
+  root: string,
+  secrets: string[],
+  options: RunnerOptions & {
+    command: typeof runCommand;
+    env: NodeJS.ProcessEnv;
+    setupSignal?: AbortSignal;
+  },
+) {
+  const home = join(root, "home");
+  await mkdir(home, { mode: 0o700 });
+  if (!options.vault) throw refuseTrial("Credential storage unavailable on the worker");
+  const execution = await credentialExecution(input, home, options.env, options.vault);
+  secrets.push(...execution.secrets);
+  const child = harborProcessEnvironment(execution.child);
+  const version = await options.command("harbor", ["--version"], {
+    env: child,
+    timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
+    ...(options.setupSignal ? { signal: options.setupSignal } : {}),
+  });
+  try {
+    assertHarborVersion(version.stdout);
+  } catch (error) {
+    throw refuseTrial(error instanceof Error ? error.message : "Unsupported Harbor");
+  }
+  options.setupSignal?.throwIfAborted();
+  const task = input.tasks.find(
+    (candidate) => candidate.runId === trial.runId && candidate.taskId === trial.taskId,
+  );
+  if (!task) throw refuseTrial("Evaluation task snapshot is missing");
+  const trialRoot = join(root, "trial");
+  const sourceDir = join(trialRoot, "source");
+  const jobs = join(trialRoot, "jobs");
+  await mkdir(join(jobs, "solver"), { recursive: true });
+  const taskPath = await unpackTrialTask(store, task, run.sandbox, trialRoot, {
+    ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
+    ...(options.setupSignal ? { signal: options.setupSignal } : {}),
+  });
+  const taskConfig = await readTaskConfig(taskPath).catch(refuseWithoutRetry);
+  const fit = checkResources(requestedResources(taskConfig), execution.sandboxLimits, run.sandbox);
+  if (fit.errors.length)
+    throw refuseTrial(`This task ${fit.errors.join(", ")} (the sandbox credential's limits)`);
+  const judgeConnection =
+    task.registry && execution.judge
+      ? (() => {
+          if (!options.gateway)
+            throw refuseTrial("The model gateway is not configured on this worker");
+          return gatewayConnection(options.gateway.api.url, options.gateway.api.secret, {
+            orgId: execution.credential.orgId,
+            judge: execution.judge,
+            tags: { run: run.id, trial: gatewayTrialTag(run, index), harness: trial.harness },
+          });
+        })()
+      : undefined;
+  if (judgeConnection) secrets.push(judgeConnection.key);
+  const prepared = await prepareHarborRun(
+    taskPath,
+    trialRoot,
+    child,
+    options.signal,
+    trialTimeouts(run.agentMinutes).agentSeconds,
+    { published: !!task.registry },
+  ).catch(refuseWithoutRetry);
+  const judged = task.registry
+    ? judgeTrial(
+        hostVariables(await readTaskConfig(taskPath)),
+        prepared.env,
+        judgeConnection ? judgeEnvironment(judgeConnection) : {},
+      )
+    : { child: prepared.env, verifierEnv: [] };
+  if ("refusal" in judged) throw refuseTrial(judged.refusal);
+  const pull = await startFromTaskImages(taskPath, task.images, run.sandbox, {
+    env: options.env,
+    ...(options.snapshotLink ? { callback: options.snapshotLink } : {}),
+    ...(options.setupSignal ? { signal: options.setupSignal } : {}),
+  });
+  if (pull.SELFBENCH_REGISTRY_PASSWORD) secrets.push(pull.SELFBENCH_REGISTRY_PASSWORD);
+  return {
+    taskPath,
+    sourceDir,
+    jobs,
+    child: {
+      ...judged.child,
+      ...pull,
+      ...(run.sandbox === "e2b" ? { SELFBENCH_E2B_TEMPLATES_PREPARED: "1" } : {}),
+    },
+    verifierEnv: judged.verifierEnv,
+    guard: prepared.guard,
+  };
+}
+
+function mergeGradingLog(existing: string, gradingLog: string): string {
+  const marker = existing.indexOf(GRADING_MARKER);
+  const base = marker >= 0 ? existing.slice(0, marker) : existing;
+  if (!gradingLog) return base;
+  return base ? `${base}${GRADING_MARKER}${gradingLog}` : gradingLog;
+}

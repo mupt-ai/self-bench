@@ -11,7 +11,12 @@ import type { Vault } from "../../db/vault.js";
 import type { BenchmarkAddInput } from "../../evaluation/benchmarks/add.js";
 import type { StopEvaluation } from "../../evaluation/cancel.js";
 import { repositoryDataset } from "../../evaluation/dataset.js";
-import type { FailureExplainer, ModelSummarizer, TaskAuditor } from "../../evaluation/start.js";
+import type {
+  EvaluationRegrader,
+  FailureExplainer,
+  ModelSummarizer,
+  TaskAuditor,
+} from "../../evaluation/start.js";
 import type { EvaluationInput } from "../../evaluation/types.js";
 import type { DariLinkApp } from "../../gateway/dari-link/link.js";
 import { lookupRepositoryById } from "../../public/release-sources.js";
@@ -39,6 +44,8 @@ export interface EvaluationRoutesOptions {
   publicUrl: string;
   start(input: EvaluationInput): Promise<void>;
   stop: StopEvaluation;
+  /** Re-grades trials from persisted solver artifacts on request; without it, re-grading is off. */
+  regrade?: EvaluationRegrader;
   /** Explains failed trials on request (explainTrial); without it, none can be asked for. */
   explain?: FailureExplainer;
   /** Audits tasks on request (auditTaskRoute); without it, none can be asked for. */

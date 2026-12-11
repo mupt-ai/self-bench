@@ -132,10 +132,21 @@ if [ "$patch_applied" -eq 1 ] && [ "$setup_completed" -eq 1 ]; then
   else
     pass_to_pass_exit_code=$?
   fi
+  # Optional root-owned rubric grader (cannot be written by the verifier user or agent code);
+  # may emit /logs/verifier/rubric.json and/or a normalized scalar [0, 1] in /logs/verifier/score.txt.
+  if [ -x /tests/rubric.sh ]; then
+    bash /tests/rubric.sh || true
+  fi
 fi
 
 reward=0
 if [ "$patch_applied" -eq 1 ] && [ "$fail_to_pass" -eq 1 ] && [ "$pass_to_pass" -eq 1 ] && [ "$deterministic" -eq 1 ]; then reward=1; fi
+if [ "$patch_applied" -eq 1 ] && [ "$setup_completed" -eq 1 ] && [ -x /tests/rubric.sh ] && [ -f /logs/verifier/score.txt ]; then
+  scalar="$(tr -d '[:space:]' < /logs/verifier/score.txt 2>/dev/null || true)"
+  if [[ "$scalar" =~ ^(0(.[0-9]+)?|1(.0+)?)$ ]]; then
+    reward="$scalar"
+  fi
+fi
 cat > /logs/verifier/reward.json <<EOF
 {"reward": $reward, "patch_applied": $patch_applied, "fail_to_pass": $fail_to_pass, "pass_to_pass": $pass_to_pass, "deterministic": $deterministic, "setup_completed": $setup_completed, "fail_to_pass_exit_code": $fail_to_pass_exit_code, "fail_to_pass_repeat_exit_code": $fail_to_pass_repeat_exit_code, "pass_to_pass_exit_code": $pass_to_pass_exit_code}
 EOF

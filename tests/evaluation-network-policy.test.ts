@@ -52,7 +52,7 @@ test("a historical bundle is backfilled for execution without changing the store
     const prepared = parse(await readFile(join(taskPath ?? "", "task.toml"), "utf8"));
     expect(prepared.agent).toMatchObject({ network_mode: "allowlist", allowed_hosts: [] });
     expect(prepared.environment).toEqual({ network_mode: "public" });
-    expect(prepared.verifier).toEqual({ network_mode: "public" });
+    expect(prepared.verifier).toEqual({ network_mode: "no-network" });
     expect(
       args.flatMap((arg, index) => (arg === "--allow-agent-host" ? [args[index + 1]] : [])),
     ).toEqual(["api.selfbench.test"]);

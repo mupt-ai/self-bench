@@ -140,10 +140,10 @@ export async function runBatchCommand(args: string[]): Promise<void> {
   print(values, reply, () => runBatchView(reply as unknown as Batch));
 }
 
-/** `evaluation list|show|cancel|delete ID` (now `run …`): one model's runs of the tasks. */
+/** `evaluation list|show|cancel|delete|regrade ID` (now `run …`): one model's runs of the tasks. */
 export async function evaluationCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
-  const { values, positionals } = parse(rest);
+  const { values, positionals } = parse(rest, { trial: { type: "string", multiple: true } });
   const base = `${scopePath(values)}/evaluations`;
   if (action === "list") {
     const reply = await requestJson(base);
@@ -170,7 +170,15 @@ export async function evaluationCommand(args: string[]): Promise<void> {
   if (action === "show") return print(values, await requestJson(path));
   if (action === "cancel" || action === "delete")
     return print(values, await requestJson(`${path}/${action}`, "POST"));
-  throw new Error("usage: sbench run create|list S | run show|cancel|delete ID S");
+  if (action === "regrade") {
+    const trials = list(values, "trial").map((raw) => {
+      if (!/^\d+$/.test(raw)) throw new Error(`invalid trial index: ${raw}`);
+      return Number(raw);
+    });
+    const body = trials.length > 0 ? { trials } : {};
+    return print(values, await requestJson(`${path}/regrade`, "POST", body));
+  }
+  throw new Error("usage: sbench run create|list S | run show|cancel|delete|regrade ID S");
 }
 
 /** `results`: each configuration's score on the tasks results count on. */

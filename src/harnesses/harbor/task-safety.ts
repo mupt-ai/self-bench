@@ -76,10 +76,10 @@ export async function prepareHarborRun(
 /**
  * Refuses a task that would pull host environment into the sandbox, and rewrites task.toml from
  * the parsed value so Harbor reads exactly what was checked. Agent time and network access are
- * run policy, not task content: this also backfills older bundles with baked-in provider hosts.
- * Harbor merges the trial's --allow-agent-host entries into the agent allowlist, which is empty
- * except for a greenfield task's package registries. Setup and the separate verifier keep their
- * task-defined network policies.
+ * run policy, not task content: this also backfills older bundles with baked-in provider hosts
+ * or public verifier egress. Harbor merges the trial's --allow-agent-host entries into the agent
+ * allowlist, which is empty except for a greenfield task's package registries. Standard
+ * verifiers run with no network egress; greenfield verifiers reach only package registries.
  */
 export async function assertHostSafeTask(
   taskDirectory: string,
@@ -90,16 +90,53 @@ export async function assertHostSafeTask(
   rejectHostKeys(config, "");
   const extraHostsEnv =
     harborEnv.SELFBENCH_EXTRA_PACKAGE_HOSTS !== undefined ? harborEnv : process.env;
+  const isGreenfield = greenfieldTask(config);
+  const packageHosts = isGreenfield
+    ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraPackageRegistryHosts(extraHostsEnv)])]
+    : [];
   config.agent = {
     ...(isRecord(config.agent) ? config.agent : {}),
     timeout_sec: agentSeconds,
     network_mode: "allowlist",
-    allowed_hosts: greenfieldTask(config)
-      ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraPackageRegistryHosts(extraHostsEnv)])]
-      : [],
+    allowed_hosts: packageHosts,
   };
+  config.verifier = lockVerifierNetwork(
+    isRecord(config.verifier) ? config.verifier : {},
+    isGreenfield,
+    packageHosts,
+  );
   await writeFile(join(taskDirectory, "task.toml"), stringify(config));
   await assertHostSafeCompose(taskDirectory, harborEnv);
+}
+
+/**
+ * Strips public internet egress from a SelfBench verifier table and its separate environment:
+ * standard tasks run offline (`no-network`) and greenfield tasks reach only package registries.
+ */
+function lockVerifierNetwork(
+  verifier: Record<string, unknown>,
+  isGreenfield: boolean,
+  packageHosts: string[],
+): Record<string, unknown> {
+  const apply = (table: Record<string, unknown>): Record<string, unknown> => {
+    const next = { ...table };
+    if (isGreenfield) {
+      next.network_mode = "allowlist";
+      next.allowed_hosts = [...packageHosts];
+    } else {
+      next.network_mode = "no-network";
+      delete next.allowed_hosts;
+    }
+    return next;
+  };
+  const next = apply(verifier);
+  if (isRecord(verifier.environment)) next.environment = apply(verifier.environment);
+  return next;
+}
+
+/** Whether `config` runs verification in a separate environment, enabling decoupled grading. */
+export function hasSeparateVerifier(config: Record<string, unknown>): boolean {
+  return isRecord(config.verifier) && config.verifier.environment_mode === "separate";
 }
 
 /**
@@ -122,11 +159,10 @@ export async function assertHostSafePublishedTask(
 }
 
 /**
- * What a greenfield agent may install its stack from, by ecosystem: the registries of the runtimes
- * the task image carries (Node, Python, Go, a JDK) and the hosts their installs download from (toolchains, native prebuilds, module archives). Package and
- * download hosts only, so the agent still can't browse the web or look up an answer. A stack that
- * needs another host fails for the agent while the verifier's public network would let it pass;
- * add the host here.
+ * What a greenfield agent and verifier may install a stack from, by ecosystem: the registries of
+ * the runtimes the task image carries (Node, Python, Go, a JDK) and the hosts their installs
+ * download from (toolchains, native prebuilds, module archives). Package and download hosts only,
+ * so neither agent nor untrusted code during verification can browse the web or exfiltrate data.
  */
 const PACKAGE_REGISTRY_HOSTS = [
   // Node: npm, Yarn, pnpm and Bun installs; node-gyp headers; Prisma engines; JSR.
