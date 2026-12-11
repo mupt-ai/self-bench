@@ -1,14 +1,36 @@
 import { z } from "zod";
 import { fail } from "../../lib/util.js";
-import { DEFAULT_GITHUB_URL, defaultGitHubApiUrl } from "../../third_party/github/repository.js";
+import {
+  DEFAULT_GITHUB_URL,
+  defaultGitHubApiUrl,
+  githubRepository,
+  githubRepositoryUrl,
+} from "../../third_party/github/repository.js";
 
 const emptyStringAsUndefined = (value: unknown): unknown =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
 
-const httpUrl = z
+const githubWebUrl = z
   .string()
   .url()
-  .refine((value) => /^https?:\/\//i.test(value), "expected an http or https URL");
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      if (parsed.pathname !== "/" && parsed.pathname !== "") return false;
+      githubRepository(githubRepositoryUrl("owner/repo", value));
+      return true;
+    } catch {
+      return false;
+    }
+  }, "GITHUB_URL must be an https:// origin without path, credentials, or query");
+
+const httpsUrl = z
+  .string()
+  .url()
+  .refine((value) => {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  }, "expected an https:// URL without credentials");
 
 const environmentSchema = z.object({
   GITHUB_OAUTH_CLIENT_ID: z.preprocess(emptyStringAsUndefined, z.string().min(1).optional()),
@@ -16,8 +38,8 @@ const environmentSchema = z.object({
   SELFBENCH_SESSION_SECRET: z.preprocess(emptyStringAsUndefined, z.string().optional()),
   SELFBENCH_PUBLIC_URL: z.preprocess(emptyStringAsUndefined, z.string().url().optional()),
   SELFBENCH_DATABASE_URL: z.preprocess(emptyStringAsUndefined, z.string().min(1).optional()),
-  GITHUB_URL: z.preprocess(emptyStringAsUndefined, httpUrl.optional()),
-  GITHUB_API_URL: z.preprocess(emptyStringAsUndefined, httpUrl.optional()),
+  GITHUB_URL: z.preprocess(emptyStringAsUndefined, githubWebUrl.optional()),
+  GITHUB_API_URL: z.preprocess(emptyStringAsUndefined, httpsUrl.optional()),
   SELFBENCH_ALLOWED_GITHUB_ORGS: z.preprocess(emptyStringAsUndefined, z.string().optional()),
 });
 

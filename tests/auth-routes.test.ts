@@ -273,6 +273,10 @@ describe("auth config", () => {
     expect(
       loadAuthConfig({ ...base, GITHUB_URL: ghes, GITHUB_API_URL: "https://api.ghes.example/v3/" }),
     ).toMatchObject({ githubUrl: ghes, githubApiUrl: "https://api.ghes.example/v3" });
+    expect(() => loadAuthConfig({ ...base, GITHUB_URL: "http://ghes.example" })).toThrow(
+      "https://",
+    );
+    expect(() => loadAuthConfig({ ...base, GITHUB_URL: `${ghes}/subpath` })).toThrow("https://");
     expect(
       loadAuthConfig({ ...base, SELFBENCH_ALLOWED_GITHUB_ORGS: " Mupt-AI, dari " }),
     ).toMatchObject({ allowedOrgs: ["mupt-ai", "dari"] });
