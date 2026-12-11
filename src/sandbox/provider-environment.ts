@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { HarborEnvironment } from "../contracts/config/providers.js";
 
 /** The environment each sandbox provider's SDK or CLI reads. */
@@ -75,15 +76,20 @@ export function providerEnvironment(
 
 /**
  * How the worker reaches its own Docker daemon (DOCKER_HOST and the like), for a Harbor trial on
- * it; none of these is a user's credential.
+ * it; none of these is a user's credential. A trial runs with its own HOME, so the worker's client
+ * config (its contexts and registry logins) is named by DOCKER_CONFIG, which defaults to
+ * `~/.docker` of the worker's HOME.
  */
 export function workerDockerEnvironment(environment: NodeJS.ProcessEnv): Record<string, string> {
-  return Object.fromEntries(
+  const child: Record<string, string> = Object.fromEntries(
     PROVIDER_KEYS.docker.flatMap((key) => {
       const value = environment[key];
       return value === undefined ? [] : [[key, value]];
     }),
   );
+  if (!child.DOCKER_CONFIG && environment.HOME)
+    child.DOCKER_CONFIG = join(environment.HOME, ".docker");
+  return child;
 }
 
 /** A worker's own provider credentials; none may reach a sandbox driven for a user's run. */

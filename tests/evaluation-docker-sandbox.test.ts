@@ -74,11 +74,14 @@ test("with the opt-in a batch runs on the worker's Docker with no sandbox creden
     const worker = {
       ...env,
       DOCKER_HOST: "unix:///var/run/docker.sock",
+      HOME: "/home/worker",
       MODAL_TOKEN_SECRET: "worker-modal-secret",
     };
     const execution = await credentialExecution(input, home, worker, records, "pi");
     // Harbor reaches the worker's daemon, and none of the worker's provider credentials.
     expect(execution.child.DOCKER_HOST).toBe("unix:///var/run/docker.sock");
+    // The trial's own HOME must not hide the worker's Docker contexts and registry logins.
+    expect(execution.child.DOCKER_CONFIG).toBe("/home/worker/.docker");
     expect(JSON.stringify(execution.child)).not.toContain("worker-modal-secret");
     expect(execution.secrets).toEqual([]);
     // A worker without the opt-in refuses the trial even though the API saved it.
