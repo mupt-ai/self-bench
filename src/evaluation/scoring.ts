@@ -94,7 +94,25 @@ export function nonEligibleKind(trial: EvaluationTrial): "unpriced" | "error" | 
   return "other";
 }
 
-function compareTuple(a: readonly string[], b: readonly string[]): boolean {
+function isInFlight(trial: EvaluationTrial): boolean {
+  return trial.status === "running" || trial.status === "queued";
+}
+
+/**
+ * Canonical trial recency order:
+ * 1. Active (`running` / `queued`) attempts supersede finished non-eligible attempts.
+ * 2. Later completion/start timestamp (`finishedAt ?? startedAt ?? run.createdAt`) wins.
+ * 3. Ties break by `run.createdAt`, `run.id`, and trial index.
+ */
+export function laterAttempt(left: TrialAttempt, right: TrialAttempt): boolean {
+  const order = (attempt: TrialAttempt) => [
+    isInFlight(attempt.trial) ? "1" : "0",
+    attempt.trial.finishedAt ?? attempt.trial.startedAt ?? attempt.run.createdAt,
+    attempt.run.createdAt,
+    attempt.run.id,
+    String(attempt.index).padStart(8, "0"),
+  ];
+  const [a, b] = [order(left), order(right)];
   for (let position = 0; position < a.length; position += 1) {
     const [x = "", y = ""] = [a[position], b[position]];
     if (x !== y) return x > y;
@@ -102,38 +120,14 @@ function compareTuple(a: readonly string[], b: readonly string[]): boolean {
   return false;
 }
 
-/** Canonical recency order for eligible (finished) trials: finished time, run created time, run id, index. */
-export function laterAttempt(left: TrialAttempt, right: TrialAttempt): boolean {
-  const order = (attempt: TrialAttempt) => [
-    attempt.trial.finishedAt ?? "",
-    attempt.run.createdAt,
-    attempt.run.id,
-    String(attempt.index).padStart(8, "0"),
-  ];
-  return compareTuple(order(left), order(right));
-}
-
-/**
- * Recency order for attempts of any status (including queued/running retries without `finishedAt`):
- * run created time, run id, trial index, so an in-progress retry always supersedes an older error.
- */
-export function laterStartedAttempt(left: TrialAttempt, right: TrialAttempt): boolean {
-  const order = (attempt: TrialAttempt) => [
-    attempt.run.createdAt,
-    attempt.run.id,
-    String(attempt.index).padStart(8, "0"),
-  ];
-  return compareTuple(order(left), order(right));
-}
-
-/** Picks the latest eligible attempt for a task, or while none exists, the latest started attempt. */
+/** Picks the latest eligible attempt for a task, or while none exists, the latest attempt of any kind. */
 export function bestAttempt(attempts: readonly TrialAttempt[]): TrialAttempt | undefined {
   let eligible: TrialAttempt | undefined;
   let fallback: TrialAttempt | undefined;
   for (const attempt of attempts) {
     if (eligibleTrial(attempt.trial)) {
       if (!eligible || laterAttempt(attempt, eligible)) eligible = attempt;
-    } else if (!fallback || laterStartedAttempt(attempt, fallback)) {
+    } else if (!fallback || laterAttempt(attempt, fallback)) {
       fallback = attempt;
     }
   }

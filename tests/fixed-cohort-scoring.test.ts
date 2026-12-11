@@ -167,4 +167,28 @@ test("queued or running retry supersedes an older failed attempt instead of coun
   if (!entry) throw new Error("Missing setting");
   const scored = scoreCohort([key("t1")], entry.results, entry.latest);
   expect(scored).toMatchObject({ cohort: 1, attempted: 1, graded: 0, errors: 0, unpriced: 0 });
+
+  // Among two finished non-eligible attempts, the one that finished later wins even if started earlier.
+  const slowUnpriced = run({
+    model: "m2",
+    createdAt: "2026-09-01T00:00:00Z",
+    results: {
+      t1: { rewards: { reward: 1 }, modelVerified: true, finishedAt: "2026-09-01T00:10:00Z" },
+    },
+  });
+  delete slowUnpriced.trials[0]?.apiCostUsd;
+  const quickError = run({
+    model: "m2",
+    createdAt: "2026-09-01T00:05:00Z",
+    results: { t1: { status: "failed", error: "OOM", finishedAt: "2026-09-01T00:07:00Z" } },
+  });
+  const m2 = resultsBySetting([slowUnpriced, quickError]).get(keyOf("m2"));
+  if (!m2) throw new Error("Missing m2");
+  expect(scoreCohort([key("t1")], m2.results, m2.latest)).toMatchObject({
+    cohort: 1,
+    attempted: 1,
+    graded: 0,
+    errors: 0,
+    unpriced: 1,
+  });
 });

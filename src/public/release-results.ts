@@ -1,6 +1,6 @@
 import { eligibleTrial } from "../evaluation/eligible.js";
 import { evaluationTaskKey, type Harness } from "../evaluation/models.js";
-import { laterAttempt, laterStartedAttempt, type TrialAttempt } from "../evaluation/scoring.js";
+import { laterAttempt, type TrialAttempt } from "../evaluation/scoring.js";
 import { type Setting, settingOf } from "../evaluation/setting.js";
 import type { EvaluationRun } from "../evaluation/types.js";
 import type { ReleaseSignIn } from "./release-types.js";
@@ -65,7 +65,7 @@ export function resultsBySetting(
       const taskKey = evaluationTaskKey(trial.runId, trial.taskId);
       const candidate: TrialAttempt = { trial, run, index };
       const currentLatest = entry.latest.get(taskKey);
-      if (!currentLatest || laterStartedAttempt(candidate, currentLatest))
+      if (!currentLatest || laterAttempt(candidate, currentLatest))
         entry.latest.set(taskKey, candidate);
       if (!eligibleTrial(trial)) continue;
       const current = entry.results.get(taskKey);
