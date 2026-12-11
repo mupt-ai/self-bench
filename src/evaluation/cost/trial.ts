@@ -105,10 +105,11 @@ export function trialCost(
   // Harbor prices a gateway route from LiteLLM's table for it, which may carry a discount or
   // another provider's rates; those runs are priced at the run's own list rates, and Harbor's
   // figure stands in only where those cannot price the trial. A Meta key's figure
-  // for a harness other than Muse Code is another vendor's harness pricing it, so it is the same.
+  // for a harness other than Muse Code is another vendor's harness pricing it, so it is the same,
+  // as is Bedrock's, whose model ids LiteLLM may price as another region's.
   // (A trial through SelfBench's gateway takes the gateway's recorded cost instead; runner.ts.)
   const provider = run.credentials?.provider;
-  const harborPriced = !isGateway(provider) && provider !== "meta";
+  const harborPriced = !isGateway(provider) && provider !== "meta" && provider !== "amazon-bedrock";
   if (!pricing || (reportedCost !== undefined && harborPriced)) return reported;
   if (!referenceRatesComplete && pricing.cacheWrite > pricing.input)
     return reportedCost !== undefined && harborPriced ? reported : measured;

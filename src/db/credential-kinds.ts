@@ -32,6 +32,12 @@ export interface CredentialSecret {
   headers?: Record<string, string>;
 }
 
+/** How a model API key is named without opening it (verifyKey's `last4` and `fingerprint`). */
+export interface KeyName {
+  last4: string;
+  fingerprint: string;
+}
+
 /** Headers SelfBench or the HTTP client sets on every call, which an endpoint's own never replace. */
 const RESERVED_HEADERS = new Set([
   "authorization",
@@ -82,3 +88,33 @@ export const savedModelsSchema = z
   .max(20)
   .transform((models) => [...new Set(models.filter(Boolean))])
   .pipe(z.array(z.string().regex(modelIdPattern, "Model IDs use letters, numbers and . _ : / -")));
+
+/**
+ * An Amazon Bedrock credential as the API takes it, in its `value` as JSON: an AWS region and one
+ * of a Bedrock API key, an IAM access key pair, or the ARN of a role SelfBench assumes with the
+ * org's external ID. SelfBench sets that ID as it saves the role, over any the draft gave
+ * (model-keys.ts).
+ */
+const bedrockDraftSchema = z.union([
+  z.object({ region: z.string(), apiKey: z.string() }).strict(),
+  z
+    .object({
+      region: z.string(),
+      accessKeyId: z.string(),
+      secretAccessKey: z.string(),
+      sessionToken: z.string().optional(),
+    })
+    .strict(),
+  z.object({ region: z.string(), roleArn: z.string(), externalId: z.string().optional() }).strict(),
+]);
+export type BedrockDraft = z.infer<typeof bedrockDraftSchema>;
+
+/** A Bedrock credential's value as its draft gave it; undefined when it is not one. */
+export function readBedrockDraft(value: string): BedrockDraft | undefined {
+  try {
+    const parsed = bedrockDraftSchema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}

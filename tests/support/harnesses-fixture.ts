@@ -1,4 +1,5 @@
 import { evaluationServer } from "./evaluation-fixture.js";
+import { testKey } from "./test-key.js";
 
 export const HARNESSES = "/api/orgs/avyay/harnesses";
 export const send = (method: string, body?: unknown) => ({
@@ -15,7 +16,7 @@ export async function harnessesWorkspace() {
   const credential = async (kind: string, name = kind) => {
     const response = await server.request(
       "/api/orgs/avyay/credentials",
-      send("POST", { kind, name, value: `fake-${name}` }),
+      send("POST", { kind, name, value: testKey(kind, name) }),
     );
     return (await response.json()).id as string;
   };

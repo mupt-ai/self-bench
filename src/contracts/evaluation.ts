@@ -11,6 +11,7 @@ export type CatalogProvider =
   | "openai"
   | "anthropic"
   | "meta"
+  | "amazon-bedrock"
   | GatewayId
   | "dari"
   | "custom"

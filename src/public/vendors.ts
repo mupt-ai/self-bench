@@ -1,3 +1,4 @@
+import { BEDROCK, bedrockVendor } from "../model-gateways/bedrock.js";
 import { catalogModelId, isGateway } from "../model-gateways/index.js";
 
 /**
@@ -18,6 +19,8 @@ function vendor(setting: ModelSource): string {
       ? vendor({ provider: first, model: { name: rest.join("/") } })
       : first || setting.provider;
   }
+  // Bedrock names a model by its vendor after any region: `global.anthropic.claude-opus-5-5`.
+  if (setting.provider === BEDROCK) return bedrockVendor(setting.model.name) || BEDROCK;
   if (!isGateway(setting.provider)) return setting.provider;
   // Catalog names put the vendor first ("z-ai/glm-5.3"); run names prefix the gateway, which may
   // spell the vendor its own way ("vercel-ai-gateway/zai/glm-5.3").

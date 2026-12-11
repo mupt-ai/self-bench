@@ -25,6 +25,13 @@ const PROVIDERS: Provider[] = [
     description: "Claude models through any harness",
   },
   { label: "Meta API Key", kind: "meta", description: "Meta models through any harness" },
+  {
+    label: "Amazon Bedrock",
+    kind: "amazon-bedrock",
+    description: "Models on your AWS account through any harness",
+    // A region and one way to sign in: apiKey; accessKeyId and secretAccessKey; or roleArn.
+    secretPrompt: 'Bedrock JSON, such as {"region":"us-east-1","apiKey":"ABSK…"}',
+  },
   ...Object.entries(gateways).map(([kind, gateway]) => ({
     label: `${gateway.label} Key`,
     kind,

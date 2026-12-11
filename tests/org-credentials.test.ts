@@ -10,7 +10,7 @@ test("organization credentials are shared by members, isolated per organization 
     name: "Shared Model",
     kind: "openai" as const,
     auth: "api-key" as const,
-    value: "mock-shared-secret",
+    value: "sk-mock-shared-secret",
   };
   try {
     const tenant = (await site.users.orgsFor(site.user.id))[0];

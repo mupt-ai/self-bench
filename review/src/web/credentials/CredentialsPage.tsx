@@ -1,3 +1,4 @@
+import type { KeyProvider } from "@mupt-ai/dari-gateway/keys";
 import React from "react";
 import { Link, useSearchParams } from "react-router";
 import type { CredentialDraft, CredentialInfo } from "../../../../src/db/credentials";
@@ -21,6 +22,10 @@ type Credentials = {
   canManage: boolean;
   /** What Connect with Dari needs; null when this deployment has no Dari Link. */
   dariLink: DariLinkBrowserConfig | null;
+  /** The model API key providers, with what each key looks like. */
+  keyProviders?: readonly KeyProvider[];
+  /** What a Bedrock role's trust policy must require; null where roles are not offered. */
+  bedrockExternalId?: string | null;
 };
 
 export function CredentialsPage() {
@@ -175,6 +180,8 @@ function CredentialsContent({ org }: { org: string }) {
         <CredentialEditor
           {...editing}
           org={org}
+          {...(data?.keyProviders ? { keyProviders: data.keyProviders } : {})}
+          bedrockExternalId={data?.bedrockExternalId ?? null}
           onSave={save}
           onCancel={() => setEditing(undefined)}
         />

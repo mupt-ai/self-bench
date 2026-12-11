@@ -46,11 +46,16 @@ test("a sandbox credential's resource limits refuse tasks over them before anyth
       (
         await fixture.request(
           "/api/orgs/avyay/credentials",
-          post({ name: "m", kind: "openai", value: "k", resourceLimits: { cpus: 1 } }),
+          post({
+            name: "m",
+            kind: "openai",
+            value: "sk-model-key-for-tests",
+            resourceLimits: { cpus: 1 },
+          }),
         )
       ).status,
     ).toBe(400);
-    const model = await create({ name: "openai", kind: "openai", value: "k" });
+    const model = await create({ name: "openai", kind: "openai", value: "sk-model-key-for-tests" });
 
     await fixture.request(fixture.benchmarks, post({ reference: "heavy/dataset" }));
     const base = `${fixture.benchmarks}/heavy/dataset/evaluations`;

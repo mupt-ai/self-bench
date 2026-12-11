@@ -8,6 +8,7 @@ const JUDGE_PROVIDERS: ReadonlySet<string> = new Set([
   "openai",
   "anthropic",
   "meta",
+  "amazon-bedrock",
   ...gatewayIds,
 ]);
 

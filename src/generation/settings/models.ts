@@ -57,6 +57,8 @@ export function generationCredentialRuns(
   model: CatalogModel,
   credential: GenerationCredential,
 ): boolean {
+  // Pi calls a provider with one key; Bedrock's AWS signing goes only through the gateway.
+  if (credential.kind === "amazon-bedrock") return false;
   return !!credentialRoute(model, credential)?.harnesses.includes("pi");
 }
 
@@ -81,12 +83,13 @@ export function generationModelRoute(
   if (!model) throw new BadRequestError(`Unknown generation model ${id}`);
   const runs = credential ? generationCredentialRuns(model, credential) : managedRuns(model);
   const route = runs ? credentialRoute(model, credential ?? { kind: "openrouter" }) : undefined;
-  // Catalog models never route to a custom endpoint, nor run Pi on Meta's own key
+  // Catalog models never route to a custom endpoint, nor run Pi on Meta's own key or Bedrock
   // (generationCredentialRuns); the check narrows the provider.
   if (
     !route ||
     route.provider === "custom" ||
     route.provider === "meta" ||
+    route.provider === "amazon-bedrock" ||
     route.provider === "dari"
   )
     throw new BadRequestError(`${model.label} cannot run on this credential`);

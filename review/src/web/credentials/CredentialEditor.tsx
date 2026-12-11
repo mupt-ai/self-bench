@@ -1,15 +1,19 @@
+import type { KeyProvider } from "@mupt-ai/dari-gateway/keys";
 import React from "react";
 import type { CredentialDraft, CredentialInfo } from "../../../../src/db/credentials";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { Button, fieldStyles, Input, Select } from "../primitives/ui";
+import { BedrockFields } from "./BedrockFields";
 import { CredentialSecret } from "./CredentialSecret";
 import { CredentialLimitFields } from "./CredentialSettings";
 import { CustomEndpointFields } from "./CustomEndpointFields";
 import { isSandbox, providers, sandboxes } from "./credential-presentation";
 import { DariRouterField } from "./DariRouterField";
 
-/** Provider and gateway API keys. */
-const keyProviders = providers.filter((entry) => entry.id !== "custom" && entry.id !== "dari-link");
+/** Provider and gateway API keys, until the server says which it takes (`keyProviders`). */
+const knownKeyProviders: readonly { id: string; label: string }[] = providers.filter(
+  (entry) => entry.id !== "custom" && entry.id !== "dari-link",
+);
 
 /**
  * Adds or replaces a provider or gateway API key, a sandbox account or a custom endpoint. Plans
@@ -19,12 +23,18 @@ export function CredentialEditor({
   previous,
   kind = "modal",
   org,
+  keyProviders,
+  bedrockExternalId = null,
   onSave,
   onCancel,
 }: {
   previous?: CredentialInfo;
   kind?: CredentialDraft["kind"];
   org: string;
+  /** The model API key providers the server takes, with what each key looks like. */
+  keyProviders?: readonly KeyProvider[];
+  /** What a Bedrock role's trust policy must require; null where roles are not offered. */
+  bedrockExternalId?: string | null;
   onSave(value: CredentialDraft): Promise<void>;
   onCancel(): void;
 }) {
@@ -44,7 +54,16 @@ export function CredentialEditor({
   const name = React.useRef<HTMLInputElement>(null);
   const endpoint = draft.kind === "custom";
   const sandbox = isSandbox(draft.kind);
-  const choices = sandbox ? sandboxes : keyProviders;
+  const choices: readonly { id: string; label: string }[] = sandbox
+    ? sandboxes
+    : keyProviders
+      ? [
+          { id: "dari", label: "Dari" },
+          ...keyProviders.map((provider) => ({ id: provider.id, label: provider.name })),
+        ]
+      : knownKeyProviders;
+  const placeholder = keyProviders?.find((provider) => provider.id === draft.kind)?.placeholder;
+  const bedrock = draft.kind === "amazon-bedrock";
   const keyLabel =
     draft.kind === "modal"
       ? "Modal Token Secret"
@@ -188,12 +207,20 @@ export function CredentialEditor({
               limits={draft}
               onChange={(limits) => setDraft({ ...draft, ...limits })}
             />
-            <CredentialSecret
-              draft={draft}
-              setDraft={setDraft}
-              keyLabel={keyLabel}
-              key={draft.kind}
-            />
+            {bedrock ? (
+              <BedrockFields
+                externalId={bedrockExternalId}
+                onChange={(value) => setDraft((current) => ({ ...current, value }))}
+              />
+            ) : (
+              <CredentialSecret
+                draft={draft}
+                setDraft={setDraft}
+                keyLabel={keyLabel}
+                placeholder={placeholder || undefined}
+                key={draft.kind}
+              />
+            )}
           </fieldset>
           {error && (
             <p role="alert" className="text-sm leading-6 text-destructive">

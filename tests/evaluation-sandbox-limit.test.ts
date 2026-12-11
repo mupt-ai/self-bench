@@ -9,7 +9,10 @@ test("sandbox and model credential limits cap their evaluations' trials, split a
   const fixture = await evaluationServer(memoryVault());
   try {
     const create = async (body: Record<string, unknown>) =>
-      await fixture.request(credentialsUrl, post({ name: "Key", value: "secret", ...body }));
+      await fixture.request(
+        credentialsUrl,
+        post({ name: "Key", value: "sk-secret-key-for-tests", ...body }),
+      );
     const modelKey = (await (await create({ kind: "openai" })).json()).id as string;
     expect((await (await create({ kind: "meta", maxSandboxes: 4 })).json()).maxSandboxes).toBe(4);
     const created = await create({ kind: "e2b", maxSandboxes: 20 });

@@ -147,7 +147,7 @@ export async function checkGenerationCredentials(
     const usable =
       model &&
       (model.auth === "api-key"
-        ? !["custom", "meta"].includes(model.kind)
+        ? !["custom", "meta", "amazon-bedrock"].includes(model.kind)
         : model.auth === "dari-link" && model.kind === "dari-link");
     if (!usable)
       throw new BadRequestError(

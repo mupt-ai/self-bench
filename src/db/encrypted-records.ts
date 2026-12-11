@@ -1,3 +1,4 @@
+import { secretBox } from "@mupt-ai/dari-gateway/keys";
 import { and, eq } from "drizzle-orm";
 import { createSecretBox } from "../lib/crypto.js";
 import { HttpError } from "../lib/http-error.js";
@@ -11,6 +12,52 @@ export class RecordStoreError extends HttpError {
   }
 }
 
+/** What seals values at rest with the evaluation credential key ring (vaultBox). */
+export interface VaultBox {
+  /** Seals a value for one place: `where` names its table and row. */
+  seal(plaintext: string, where: string): string;
+  /** Opens a value sealed for `where`, or one sealed before the key ring; throws otherwise. */
+  open(stored: string, where: string): string;
+  /** Whether a stored value is sealed under the key that seals now; rotation re-seals the rest. */
+  current(stored: string): boolean;
+}
+
+/**
+ * The evaluation credential key ring (`SELFBENCH_EVAL_CREDENTIAL_KEY`): one or more 32-byte keys,
+ * hex or base64, comma-separated. The first seals; any opens. Each value is AES-256-GCM bound to
+ * its place (@mupt-ai/dari-gateway's secretBox), so a value copied into another row does not open.
+ * Values sealed before the key ring (base64, under one hex key, with no place bound) still open
+ * under any hex key in the ring, and maintenance/reseal-vault.ts re-seals them.
+ */
+export function vaultBox(keys: string): VaultBox {
+  let box: ReturnType<typeof secretBox>;
+  try {
+    box = secretBox(keys, "SELFBENCH_EVAL_CREDENTIAL_KEY");
+  } catch {
+    throw new RecordStoreError(503);
+  }
+  const legacy = keys
+    .split(",")
+    .map((key) => key.trim())
+    .filter((key) => /^[a-f0-9]{64}$/i.test(key))
+    .map((key) => createSecretBox(Buffer.from(key, "hex")));
+  return {
+    seal: (plaintext, where) => box.seal(plaintext, where),
+    open(stored, where) {
+      if (stored.startsWith("enc:")) return box.open(stored, where);
+      for (const old of legacy) {
+        try {
+          return old.open(Buffer.from(stored, "base64"));
+        } catch {
+          // Sealed under another key of the ring.
+        }
+      }
+      throw new Error("Sealed value does not open");
+    },
+    current: (stored) => box.current(stored),
+  };
+}
+
 export interface EncryptedRecordStore {
   read<Value>(path: string): Promise<{ value: Value; version: number } | undefined>;
   write(path: string, value: unknown, version: number): Promise<void>;
@@ -18,8 +65,7 @@ export interface EncryptedRecordStore {
 }
 
 export function createEncryptedRecords(db: Database, key: string): EncryptedRecordStore {
-  if (!/^[a-f0-9]{64}$/.test(key)) throw new RecordStoreError(503);
-  const box = createSecretBox(Buffer.from(key, "hex"));
+  const box = vaultBox(key);
 
   return {
     async read<Value>(path: string) {
@@ -30,7 +76,7 @@ export function createEncryptedRecords(db: Database, key: string): EncryptedReco
       if (!record) return undefined;
       let decoded: { path: string; version: number; value: Value };
       try {
-        decoded = JSON.parse(box.open(Buffer.from(record.sealed, "base64")));
+        decoded = JSON.parse(box.open(record.sealed, recordPlace(path)));
       } catch {
         throw new RecordStoreError(503, "Encrypted record integrity check failed");
       }
@@ -41,9 +87,7 @@ export function createEncryptedRecords(db: Database, key: string): EncryptedReco
     },
     async write(path, value, version) {
       const next = version + 1;
-      const sealed = Buffer.from(box.seal(JSON.stringify({ path, version: next, value }))).toString(
-        "base64",
-      );
+      const sealed = box.seal(JSON.stringify({ path, version: next, value }), recordPlace(path));
       const changed =
         version === 0
           ? await db
@@ -63,6 +107,12 @@ export function createEncryptedRecords(db: Database, key: string): EncryptedReco
     },
   };
 }
+
+/** Where a credential's secret is sealed for. */
+export const credentialPlace = (id: string) => `credentials/${id}`;
+
+/** Where an encrypted record's value is sealed for. */
+export const recordPlace = (path: string) => `evaluation_records/${path}`;
 
 /** Organization-scoped records never overlap run-scoped paths. */
 export function orgRecords(records: EncryptedRecordStore, orgId: number): EncryptedRecordStore {

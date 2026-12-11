@@ -4,6 +4,7 @@ import { modelIdPattern, type RateTier, ratesPricing } from "../contracts/models
 import { requestsCost } from "../evaluation/cost/requests.js";
 import type { TokenUsage } from "../evaluation/types.js";
 import type { GatewayModelConfig, GatewayModelPrice } from "../gateway/platform.js";
+import { BEDROCK, setBedrockModels } from "./bedrock.js";
 import {
   type GatewayId,
   type GatewayListing,
@@ -18,7 +19,7 @@ import {
 /**
  * The models SelfBench offers and prices, from @mupt-ai/dari-gateway's catalog: each gateway's
  * live listing (OpenRouter, Vercel AI Gateway), and Pi's own catalog for the providers a trial can
- * reach on their own keys. Server processes only; the browser sees the curated catalog.
+ * reach on their own keys, Amazon Bedrock among them. Server processes only; the browser sees the curated catalog.
  */
 
 const REFRESH_MS = 60 * 60 * 1000;
@@ -27,8 +28,18 @@ const REFRESH_MS = 60 * 60 * 1000;
 const entries = new Map<string, CatalogModel>();
 /** The vendors whose own models the catalog lists, beside the gateways'. */
 const CATALOG_VENDORS = ["openai", "anthropic", "meta"] as const;
-for (const model of await listModelCatalog({ providers: [...CATALOG_VENDORS] }))
+for (const model of await listModelCatalog({ providers: [...CATALOG_VENDORS, BEDROCK] }))
   entries.set(model.id, model);
+setBedrockModels(
+  new Map(
+    [...entries.values()]
+      .filter((model) => model.provider === BEDROCK)
+      .map((model) => [
+        model.native_model_id,
+        model.price ? listedRates(model.price, model.price_as_of.slice(0, 10)) : undefined,
+      ]),
+  ),
+);
 
 /** The catalog's entry for the gateway's model id `provider/model`. */
 export function catalogEntry(model: string): CatalogModel | undefined {

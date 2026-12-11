@@ -19,6 +19,12 @@ import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import { inferResourceLimits } from "../../sandbox/resource-inference.js";
 import { resourceLimitsSchema, savedResourceLimits } from "../../sandbox/resources.js";
 import { readBody, sendJson } from "../http.js";
+import {
+  bedrockExternalId,
+  bedrockRolesAllowed,
+  keyProviders,
+  verifiedKey,
+} from "../model-keys.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openAdminOrg } from "./org-scope.js";
 
@@ -100,6 +106,12 @@ export async function credentialRoutes(
           gatewayUrl && clientId && redirectUri ? { gatewayUrl, clientId, redirectUri } : null,
         // Runs need no sandbox credential where they may use the deployment's own Docker.
         dockerSandbox: dockerSandboxAllowed(options.env ?? process.env),
+        // The model API key providers, and what a Bedrock role's trust policy must require: null
+        // where this deployment cannot assume roles.
+        keyProviders,
+        bedrockExternalId: bedrockRolesAllowed(options.env ?? process.env)
+          ? bedrockExternalId(org.id)
+          : null,
       });
     } else if (!mutation && credentialId && action === "dari-status") {
       // Each plan's state and usage now, from Dari: never stored here.
@@ -143,17 +155,25 @@ export async function credentialRoutes(
         );
       sendJson(response, 200, { deleted: true });
     } else if (mutation) {
-      const draft = credentialSchema.parse(
+      const env = options.env ?? process.env;
+      const parsed = credentialSchema.parse(
         JSON.parse((await readBody(request, 40_000)).toString()),
       );
-      if (draft.auth === "dari-link")
+      if (parsed.auth === "dari-link")
         throw new BadRequestError("Connect Dari plans with Connect with Dari");
+      // A model API key is asked of its provider before it is saved, never of Dari.
+      const { draft, named } = await verifiedKey(
+        parsed,
+        org.id,
+        env,
+        options.fetch ? { fetch: options.fetch } : {},
+      );
       // A new sandbox account starts with its plan's limits, where its provider shares them.
       if (isSandboxKind(draft.kind) && !savedResourceLimits(draft.resourceLimits)) {
         const inferred = await infer(draft.kind, draft).catch(() => undefined);
         if (inferred?.limits) draft.resourceLimits = inferred.limits;
       }
-      sendJson(response, 201, await credentials.create(org.id, draft, options.env ?? process.env));
+      sendJson(response, 201, await credentials.create(org.id, draft, env, undefined, named));
     } else sendJson(response, 405, { error: "Method not allowed" });
   } catch (error) {
     if (error instanceof HttpError) sendJson(response, error.status, { error: error.message });

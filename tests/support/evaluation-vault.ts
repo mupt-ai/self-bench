@@ -130,7 +130,6 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
       if (!row) throw new Error("Credential not found");
       delete row.secret;
     },
-    seal: () => "",
   };
   const batches: RunBatchStore = {
     async find(id) {

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { seedTasks } from "./support/task-rows.js";
+import { testKey } from "./support/test-key.js";
 
 test("batches accept eleven scoped approved tasks without truncation", async () => {
   const fixture = await evaluationServer(memoryVault());
@@ -31,7 +32,7 @@ test("batches accept eleven scoped approved tasks without truncation", async () 
     const credential = async (kind: string) => {
       const response = await fixture.request(
         "/api/orgs/avyay/credentials",
-        post({ name: kind, kind, value: "mock-only" }),
+        post({ name: kind, kind, value: testKey(kind) }),
       );
       expect(response.status).toBe(201);
       return (await response.json()).id as string;

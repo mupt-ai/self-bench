@@ -10,6 +10,7 @@ import { HttpError } from "@mupt-ai/dari-gateway/http/errors";
 import { dariEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo, CredentialSecret } from "../db/credentials.js";
 import type { TokenUsage } from "../evaluation/types.js";
+import { bedrockCredentialAuth, bedrockProviderAuth } from "./bedrock-auth.js";
 import type { DariLinkGrants } from "./dari-link/link.js";
 import {
   customBaseUrl,
@@ -172,6 +173,7 @@ export function selfBenchPlatform(deps: SelfBenchGatewayDeps): SelfBenchPlatform
         attributed_user_id: null,
         enabled_models: served.map((entry) => entry.model),
         provider_keys: {},
+        ...(await bedrockProviderAuth(deps, key)),
         ...routerTables(served),
         strict: true,
         ...(judge ? { strict_providers: [judge.provider] } : {}),
@@ -195,6 +197,12 @@ export function selfBenchPlatform(deps: SelfBenchGatewayDeps): SelfBenchPlatform
       if (!info || !secret?.value) throw unavailable("The trial's credential");
       // A Dari Link grant's trials call Dari directly (gateway/dari-link), never through here.
       if (info.auth !== "api-key") throw unavailable("The trial's credential");
+      // A Bedrock API key calls its region's endpoint; access keys and roles sign each call with
+      // the router's provider_auth instead (bedrockProviderAuth).
+      if (info.kind === "amazon-bedrock") {
+        const auth = bedrockCredentialAuth(secret.value);
+        return "apiKey" in auth ? auth : undefined;
+      }
       const supplied = { apiKey: secret.value };
       // A Dari or custom credential's own endpoint replaces the provider's.
       if (info.kind === "dari")

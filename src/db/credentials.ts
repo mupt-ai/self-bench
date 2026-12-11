@@ -2,99 +2,25 @@ import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type DariLinkModels, linkModelsOf } from "../gateway/dari-link/connection.js";
-import { createSecretBox } from "../lib/crypto.js";
 import { BadRequestError } from "../lib/http-error.js";
-import { gatewayIds } from "../model-gateways/index.js";
-import {
-  type ResourceLimits,
-  resourceLimitsSchema,
-  savedResourceLimits,
-} from "../sandbox/resources.js";
+import { type ResourceLimits, savedResourceLimits } from "../sandbox/resources.js";
 import type { Database } from "./client.js";
-import { credentialEndpoint, dariEndpoint } from "./credential-endpoints.js";
+import {
+  type CredentialDraft,
+  type CredentialKind,
+  credentialSchema,
+  maxSandboxesSchema,
+} from "./credential-draft.js";
+import { credentialEndpoint } from "./credential-endpoints.js";
 import {
   type CredentialSecret,
-  connectableAuths,
   type credentialAuths,
-  dariLinkGrant,
-  endpointHeadersSchema,
   isSandboxKind,
-  providerId,
-  sandboxKinds,
+  type KeyName,
   savedModelsSchema,
 } from "./credential-kinds.js";
-import { RecordStoreError } from "./encrypted-records.js";
+import { credentialPlace, RecordStoreError, vaultBox } from "./encrypted-records.js";
 import { credentials } from "./schema.js";
-
-const credentialKinds = [
-  "dari",
-  // A Dari Link connection: the user's plans (and keys, on one made before keys left Dari Link).
-  "dari-link",
-  "openai",
-  "anthropic",
-  "meta",
-  ...gatewayIds,
-  "custom",
-  ...sandboxKinds,
-] as const;
-/**
- * How many sandboxes use a credential at once. For a sandbox account, those it runs (its plan's
- * limit, or less to leave room for other work); for a model key or sign-in, those whose agent
- * calls it, to stay under the provider's rate limits. Generation and evaluations share the slots.
- */
-export const maxSandboxesSchema = z.number().int().min(1).max(1000);
-
-export const credentialSchema = z
-  .object({
-    name: z.string().trim().min(1).max(80),
-    kind: z.enum(credentialKinds),
-    auth: z.enum(connectableAuths).default("api-key"),
-    value: z.string().min(1).max(24_000),
-    tokenId: z.string().max(4096).optional(),
-    // Older clients still send an OpenRouter management key: accepted, never stored or read.
-    managementKey: z.string().max(4096).optional(),
-    teamId: providerId.optional(),
-    projectId: providerId.optional(),
-    endpoint: z.preprocess((value) => (value === "" ? undefined : value), z.url().optional()),
-    maxSandboxes: maxSandboxesSchema.optional(),
-    // Image builds a sandbox account runs at once; E2B counts them apart from its sandboxes.
-    maxBuilds: maxSandboxesSchema.optional(),
-    models: savedModelsSchema.optional(),
-    headers: endpointHeadersSchema.optional(),
-    resourceLimits: resourceLimitsSchema.optional(),
-  })
-  .strict()
-  .superRefine((value, context) => {
-    const issue = (message: string) => context.addIssue({ code: "custom", message });
-    if (value.auth === "dari-link" || value.kind === "dari-link") {
-      if (value.auth !== "dari-link" || !dariLinkGrant(value))
-        issue("Connect Dari plans with Connect with Dari");
-    } else if (/[\r\n\0]/.test(value.value)) issue("API keys must be a single line");
-    else if (value.kind === "anthropic" && value.value.startsWith("sk-ant-oat"))
-      issue("This is a Claude subscription token; connect the plan with Connect with Dari");
-    if ((value.kind === "modal") !== !!value.tokenId) issue("Modal requires a token ID and secret");
-    if (
-      value.kind === "vercel" ? !value.teamId || !value.projectId : value.teamId || value.projectId
-    )
-      issue("Vercel requires a team ID and project ID; other providers do not accept them");
-    if (value.kind === "custom" && !value.endpoint) issue("Custom providers require an endpoint");
-    if (value.kind === "dari" && value.endpoint) {
-      try {
-        dariEndpoint(value.endpoint);
-      } catch (cause) {
-        issue(cause instanceof Error ? cause.message : "Invalid Dari router");
-      }
-    }
-    if (value.kind !== "custom" && value.kind !== "dari" && value.endpoint)
-      issue("Only custom and Dari providers accept an endpoint");
-    if (value.kind !== "custom" && (value.models?.length || value.headers))
-      issue("Only custom providers save model IDs and headers");
-    if (value.resourceLimits && !isSandboxKind(value.kind))
-      issue("Only sandbox providers save resource limits");
-  });
-export type CredentialDraft = z.infer<typeof credentialSchema>;
-
-type CredentialKind = (typeof credentialKinds)[number];
 
 /** What the browser sees: never the secret. */
 export interface CredentialInfo {
@@ -112,15 +38,18 @@ export interface CredentialInfo {
   models?: string[];
   /** What a Dari connection serves, as its grant last said; read, never typed. */
   linkModels?: DariLinkModels;
+  /** A model API key's last four characters and fingerprint, to tell keys apart unopened. */
+  last4?: string;
+  fingerprint?: string;
 }
+export { type CredentialDraft, credentialSchema, maxSandboxesSchema } from "./credential-draft.js";
 export { type CredentialSecret, credentialAuths, savedModelsSchema } from "./credential-kinds.js";
 
 const CREDENTIAL_LIMIT = 200;
 
-/** Organization credentials; the secret column is sealed with the evaluation credential key. */
+/** Organization credentials; the secret column is sealed with the evaluation credential key ring. */
 export function createCredentialStore(db: Database, key: string) {
-  if (!/^[a-f0-9]{64}$/.test(key)) throw new RecordStoreError(503);
-  const box = createSecretBox(Buffer.from(key, "hex"));
+  const box = vaultBox(key);
   const info = (row: typeof credentials.$inferSelect): CredentialInfo => ({
     id: row.id,
     name: row.name,
@@ -132,12 +61,14 @@ export function createCredentialStore(db: Database, key: string) {
     ...(row.maxBuilds ? { maxBuilds: row.maxBuilds } : {}),
     ...(row.resourceLimits ? { resourceLimits: row.resourceLimits } : {}),
     ...(row.models?.length ? { models: row.models } : {}),
+    ...(row.keyLast4 ? { last4: row.keyLast4 } : {}),
+    ...(row.keyFingerprint ? { fingerprint: row.keyFingerprint } : {}),
     ...linked(row),
   });
   const open = (row: typeof credentials.$inferSelect): CredentialSecret | undefined => {
     if (!row.secret) return undefined;
     try {
-      const sealed = JSON.parse(box.open(Buffer.from(row.secret, "base64")));
+      const sealed = JSON.parse(box.open(row.secret, credentialPlace(row.id)));
       if (sealed.id !== row.id) throw new Error();
       return sealed.secret as CredentialSecret;
     } catch {
@@ -159,7 +90,7 @@ export function createCredentialStore(db: Database, key: string) {
   const live = (orgId: number, id: string) =>
     and(eq(credentials.orgId, orgId), eq(credentials.id, id), isNull(credentials.deletedAt));
   const seal = (id: string, secret: CredentialSecret) =>
-    Buffer.from(box.seal(JSON.stringify({ id, secret }))).toString("base64");
+    box.seal(JSON.stringify({ id, secret }), credentialPlace(id));
   const find = async (orgId: number, id: string): Promise<CredentialInfo | undefined> => {
     if (!z.uuid().safeParse(id).success) return undefined;
     const [row] = await db.select().from(credentials).where(live(orgId, id));
@@ -180,12 +111,13 @@ export function createCredentialStore(db: Database, key: string) {
       const [row] = await db.select().from(credentials).where(live(orgId, id));
       return row ? open(row) : undefined;
     },
-    /** Saving the same `id` twice is a no-op, so a retried save never duplicates. */
+    /** Saving the same `id` twice is a no-op. `named` shows a model API key (verifiedKey). */
     async create(
       orgId: number,
       draft: CredentialDraft,
       env: NodeJS.ProcessEnv,
       id: string = randomUUID(),
+      named?: KeyName,
     ): Promise<CredentialInfo> {
       const parsed = credentialSchema.parse(draft);
       const endpoint = credentialEndpoint(parsed, env);
@@ -218,6 +150,7 @@ export function createCredentialStore(db: Database, key: string) {
           maxBuilds: parsed.maxBuilds,
           resourceLimits: savedResourceLimits(parsed.resourceLimits),
           ...(parsed.models?.length ? { models: parsed.models } : {}),
+          ...(named ? { keyLast4: named.last4, keyFingerprint: named.fingerprint } : {}),
           secret: seal(id, secret),
         })
         .onConflictDoNothing()
@@ -292,8 +225,6 @@ export function createCredentialStore(db: Database, key: string) {
         .returning({ id: credentials.id });
       if (!removed.length) throw new BadRequestError("Credential not found");
     },
-    /** Seals a secret exactly as `create` does; the one-time records migration uses it. */
-    seal,
   };
 }
 export type CredentialStore = ReturnType<typeof createCredentialStore>;
