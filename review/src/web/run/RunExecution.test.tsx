@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
+import { catalog } from "../../../../src/evaluation/catalog";
 import { RunExecution, runBlocker } from "./RunExecution";
+import { sandboxCredentialFor } from "./run-draft";
+import { selectionReady } from "./run-readiness";
 
 function renderExecution(ready: boolean, pairs: number) {
   return renderToStaticMarkup(
@@ -85,6 +88,60 @@ test("managed execution hides provider credentials and does not name its backend
   expect(html).toContain('value="managed" selected=""');
   expect(html).not.toContain("Sandbox Credential");
   expect(html).toContain("SelfBench&#x27;s platform account");
+});
+
+test("Docker execution names no credential and says it needs none", () => {
+  const changes: unknown[] = [];
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <RunExecution
+        pages="/repos/mupt-ai/self-bench"
+        draft={{
+          id: "preview",
+          tasks: [],
+          models: [],
+          sandbox: "docker",
+          sandboxCredentialId: "local-docker",
+        }}
+        credentials={[]}
+        sandboxes={["docker", "e2b"]}
+        submitted={false}
+        busy={false}
+        ready={true}
+        pairs={1}
+        onChange={(value) => changes.push(value)}
+        onSubmit={() => {}}
+        onRunMissing={() => {}}
+      />
+    </MemoryRouter>,
+  );
+  expect(html).toContain('value="docker" selected=""');
+  expect(html).toContain(">Docker</option>");
+  expect(html).not.toContain("Sandbox Credential");
+  expect(html).toContain("needs no credential");
+  expect(sandboxCredentialFor("docker")).toBe("local-docker");
+  expect(sandboxCredentialFor("managed")).toBe("managed-sandbox");
+  expect(sandboxCredentialFor("e2b")).toBe("");
+});
+
+test("a Docker selection is ready only where the deployment offers Docker", () => {
+  const draft = {
+    models: [{ catalogId: "gpt-6-sol", credentialId: "key", harnesses: ["pi" as const] }],
+    sandbox: "docker" as const,
+    sandboxCredentialId: "local-docker",
+  };
+  const ready = (dockerSandbox: boolean, sandboxCredentialId = "local-docker") =>
+    selectionReady({
+      draft: { ...draft, sandboxCredentialId },
+      models: catalog,
+      credentials: [
+        { id: "key", name: "OpenAI", kind: "openai", auth: "api-key", createdAt: "2026-12-01" },
+      ],
+      sandboxes: dockerSandbox ? ["docker", "e2b"] : ["e2b"],
+    });
+  expect(ready(true)).toBe(true);
+  expect(ready(false)).toBe(false);
+  expect(ready(true, "managed-sandbox")).toBe(false);
 });
 
 test("ready execution shows the trial total and enables the run action", () => {

@@ -10,6 +10,7 @@ import { type EncryptedRecordStore, orgRecords } from "../../db/encrypted-record
 import type { Vault } from "../../db/vault.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { gateways, modelApiKeyVariable } from "../../model-gateways/index.js";
+import { DOCKER_SANDBOX_DISABLED, dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import {
   providerCredentialEnvironment,
   WORKER_PROVIDER_CREDENTIALS,
@@ -32,7 +33,12 @@ import {
   managedRuns,
   piModelsFiles,
 } from "./models.js";
-import type { GenerationReference, GenerationRoute, GenerationSettings } from "./settings.js";
+import {
+  credentialedSandbox,
+  type GenerationReference,
+  type GenerationRoute,
+  type GenerationSettings,
+} from "./settings.js";
 
 type ProviderCredential =
   | { role: "sandbox"; id: string | undefined; kind: HostedExecutionBackend }
@@ -50,9 +56,9 @@ export const GENERATION_REQUIRED =
 /** The generation sandbox credential plus its separate Harbor credential. */
 function sandboxCredentials(settings: GenerationSettings): ProviderCredential[] {
   const credentials: ProviderCredential[] = [];
-  if (settings.sandbox !== "managed")
-    credentials.push({ role: "sandbox", id: settings.sandboxCredentialId, kind: settings.sandbox });
-  if (settings.sandbox !== "managed" && settings.harborEnvironment)
+  if (!credentialedSandbox(settings.sandbox)) return credentials;
+  credentials.push({ role: "sandbox", id: settings.sandboxCredentialId, kind: settings.sandbox });
+  if (settings.harborEnvironment)
     credentials.push({
       role: "harbor",
       id: settings.harborCredentialId,
@@ -131,6 +137,7 @@ export async function checkGenerationCredentials(
   orgId: number,
   settings: GenerationSettings,
   offer: ManagedOffer,
+  env: NodeJS.ProcessEnv = process.env,
 ) {
   if (settings.modelAccess === "managed") {
     if (!offer.models)
@@ -149,6 +156,8 @@ export async function checkGenerationCredentials(
   }
   if (settings.sandbox === "managed" && !offer.sandbox)
     throw new BadRequestError("Managed sandboxes are not available on this deployment.");
+  if (settings.sandbox === "docker" && !dockerSandboxAllowed(env))
+    throw new BadRequestError(DOCKER_SANDBOX_DISABLED);
   for (const { id, kind } of sandboxCredentials(settings)) {
     const sandbox = await credentials.find(orgId, id ?? "");
     if (sandbox?.kind !== kind || sandbox.auth !== "api-key")
@@ -234,7 +243,13 @@ export async function generationEnvironment(
   if (!saved || !isDeepStrictEqual(saved.value, reference))
     throw new Error("Generation does not match its saved configuration.");
   const orgId = credentialOrg(reference);
-  await checkGenerationCredentials(credentials, orgId, reference.settings, managedOffer(base));
+  await checkGenerationCredentials(
+    credentials,
+    orgId,
+    reference.settings,
+    managedOffer(base),
+    base,
+  );
   const settings = reference.settings;
   const env: NodeJS.ProcessEnv = { ...base };
   delete env.OPENAI_API_KEY;
@@ -263,7 +278,8 @@ export async function generationEnvironment(
     // A Dari connection's token is minted for each stage's model where the stage runs
     // (runtime.ts), since the grant's own tokens never enter a run's environment.
   }
-  // Sandbox: the platform's managed E2B account, or one credential per role.
+  // Sandbox: the platform's managed E2B account, or one credential per role; the worker's own
+  // Docker takes none.
   if (settings.sandbox === "managed") {
     const managed = managedSandboxCredentials(base);
     Object.assign(

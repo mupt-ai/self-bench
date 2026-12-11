@@ -73,6 +73,19 @@ export function providerEnvironment(
   return child;
 }
 
+/**
+ * How the worker reaches its own Docker daemon (DOCKER_HOST and the like), for a Harbor trial on
+ * it; none of these is a user's credential.
+ */
+export function workerDockerEnvironment(environment: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(
+    PROVIDER_KEYS.docker.flatMap((key) => {
+      const value = environment[key];
+      return value === undefined ? [] : [[key, value]];
+    }),
+  );
+}
+
 /** A worker's own provider credentials; none may reach a sandbox driven for a user's run. */
 export const WORKER_PROVIDER_CREDENTIALS = [
   "MODAL_TOKEN_ID",

@@ -83,6 +83,7 @@ test("a form's credential list reloads when setup changes the org's credentials"
       value={{
         credentials: value as never,
         canManage: true,
+        dockerSandbox: false,
         incomplete: true,
         refresh: async () => undefined,
         dialogOpen: false,

@@ -1,5 +1,8 @@
 import React from "react";
-import type { GenerationSettings } from "../../../../src/generation/settings/settings";
+import {
+  credentialedSandbox,
+  type GenerationSettings,
+} from "../../../../src/generation/settings/settings";
 import { fetchGenerationOptions } from "../api";
 import type { GenerationOptions } from "./GenerationFields";
 import {
@@ -22,7 +25,7 @@ export function useGenerationSettings(org: string, fullName: string, enabled = t
       value = {
         ...value,
         sandboxCredentialId: undefined,
-        harborEnvironment: value.sandbox === "managed" ? undefined : value.sandbox,
+        harborEnvironment: credentialedSandbox(value.sandbox) ? value.sandbox : undefined,
         harborCredentialId: undefined,
       };
       if (value.sandbox !== "vercel") value = { ...value, sandboxImage: undefined };

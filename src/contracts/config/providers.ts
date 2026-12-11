@@ -20,14 +20,21 @@ export const harborEnvironmentLabels = {
 } as const satisfies Record<HarborEnvironment, string>;
 
 /**
- * Backends the hosted site offers for generation. Docker runs sandboxes on the
- * Temporal worker itself, so it is reserved for the local CLI stack.
+ * Backends the hosted site offers for generation on a stored credential. Docker runs sandboxes on
+ * the Temporal worker itself, so the site offers it only where the operator opts in
+ * (`SELFBENCH_ALLOW_DOCKER_SANDBOX`, src/sandbox/local-docker.ts), and with no credential.
  */
 export const HOSTED_EXECUTION_BACKENDS = ["modal", "vercel", "e2b", "daytona"] as const;
 export type HostedExecutionBackend = (typeof HOSTED_EXECUTION_BACKENDS)[number];
 /** Harbor environments the hosted site offers; Docker Harbor would also run on the worker. */
 export const HOSTED_HARBOR_ENVIRONMENTS = ["modal", "vercel", "e2b", "daytona"] as const;
 export type HostedHarborEnvironment = (typeof HOSTED_HARBOR_ENVIRONMENTS)[number];
+
+/**
+ * The sandbox credential id a run on the worker's own Docker daemon names in place of a stored
+ * credential, as `managed-sandbox` names the platform's account.
+ */
+export const LOCAL_DOCKER_SANDBOX = "local-docker";
 
 const harborEnvironments: ReadonlySet<string> = new Set(HARBOR_ENVIRONMENTS);
 

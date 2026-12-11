@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fail } from "../../lib/util.js";
+import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import { normalizeE2BTemplateReference } from "../../sandbox/providers/e2b/template.js";
 import { e2bTimeoutCap } from "../../sandbox/providers/e2b/timeout-cap.js";
 import { vercelTimeoutCap } from "../../sandbox/providers/vercel/timeout-cap.js";
@@ -146,6 +147,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): SelfBe
     throw new Error("SELFBENCH_API_TOKEN is required when the API listens beyond loopback");
   }
   const artifact = artifactConfig(value);
+  // Read where it applies; checked here so a typo fails at startup rather than on a request.
+  dockerSandboxAllowed(environment);
 
   const taskImages = taskImageConfig(value);
   const harborEnvironment =

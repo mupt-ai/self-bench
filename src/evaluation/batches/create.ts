@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { MAX_CONDITIONS, MAX_PICKED, runBatchConditionSchema } from "../../contracts/conditions.js";
+import { LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
 import { modelIdPattern, thinkingLevels } from "../../contracts/models.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
@@ -51,8 +52,13 @@ const selectionFields = {
     )
     .min(1)
     .max(12),
-  sandbox: z.enum(["managed", ...hostedSandboxes]),
-  sandboxCredentialId: z.union([z.uuid(), z.literal("managed-sandbox")]),
+  /** Docker runs on the worker's own daemon, only where the deployment allows it. */
+  sandbox: z.enum(["managed", "docker", ...hostedSandboxes]),
+  sandboxCredentialId: z.union([
+    z.uuid(),
+    z.literal("managed-sandbox"),
+    z.literal(LOCAL_DOCKER_SANDBOX),
+  ]),
   skipCompleted: z.boolean().optional(),
   /**
    * The workspace's saved harnesses, by id, and the repository's environments, by id. Every

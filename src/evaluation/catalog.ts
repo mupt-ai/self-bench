@@ -223,4 +223,5 @@ export function withReferencePricing(model: CatalogModel): CatalogModel {
 }
 
 export const hostedSandboxes = ["e2b", "modal", "daytona", "vercel"] as const;
-export type HostedSandbox = (typeof hostedSandboxes)[number];
+/** What a batch may run on: a cloud provider, or the worker's own Docker where it is allowed. */
+export type EvaluationSandboxChoice = "docker" | (typeof hostedSandboxes)[number];

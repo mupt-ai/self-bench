@@ -25,6 +25,8 @@ x-selfbench-environment: &selfbench-environment
   SELFBENCH_ARTIFACT_DIR: /var/lib/selfbench/artifacts
   SELFBENCH_EXECUTION_BACKEND: ${SELFBENCH_EXECUTION_BACKEND:-docker}
   SELFBENCH_DOCKER_IMAGE: ${SELFBENCH_DOCKER_IMAGE:-selfbench-sandbox:local}
+  # The app offers Docker sandboxes (on this host's daemon, no credential) only when true.
+  SELFBENCH_ALLOW_DOCKER_SANDBOX: ${SELFBENCH_ALLOW_DOCKER_SANDBOX:-false}
   SELFBENCH_HARBOR_ENVIRONMENT: ${SELFBENCH_HARBOR_ENVIRONMENT:-}
   SELFBENCH_VERCEL_IMAGE: ${SELFBENCH_VERCEL_IMAGE:-}
   SELFBENCH_VERCEL_TIMEOUT_CAP: ${SELFBENCH_VERCEL_TIMEOUT_CAP:-}

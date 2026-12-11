@@ -30,6 +30,7 @@ import { evaluationPrefix, getEvaluation, live } from "../../evaluation/store.js
 import { managedHarborEnvironment, managedOffer } from "../../generation/billing/managed.js";
 import { HttpError } from "../../lib/http-error.js";
 import { track } from "../../lib/telemetry/posthog.js";
+import { offeredSandboxes } from "../../sandbox/local-docker.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { auditTaskRoute } from "./audit-task.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
@@ -241,7 +242,7 @@ export async function handleScopedEvaluations(
     sendJson(response, 200, {
       version: catalogVersion,
       models: evaluationCatalog().map(withReferencePricing),
-      sandboxes: hostedSandboxes,
+      sandboxes: offeredSandboxes(hostedSandboxes, env),
       customHosts: (env.SELFBENCH_CUSTOM_MODEL_HOSTS ?? "").split(",").filter(Boolean),
       managed: { ...managedOffer(env), sandbox: managedHarborEnvironment(env) === "modal" },
       // What a run condition's harnessOptions may set on each harness (harness-options.ts).

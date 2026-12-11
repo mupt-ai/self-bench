@@ -15,6 +15,7 @@ import {
 import { dariLinkStatus } from "../../gateway/dari-link/status.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
+import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import { inferResourceLimits } from "../../sandbox/resource-inference.js";
 import { resourceLimitsSchema, savedResourceLimits } from "../../sandbox/resources.js";
 import { readBody, sendJson } from "../http.js";
@@ -97,6 +98,8 @@ export async function credentialRoutes(
         // What the browser's Connect with Dari needs; null when this deployment has no Dari Link.
         dariLink:
           gatewayUrl && clientId && redirectUri ? { gatewayUrl, clientId, redirectUri } : null,
+        // Runs need no sandbox credential where they may use the deployment's own Docker.
+        dockerSandbox: dockerSandboxAllowed(options.env ?? process.env),
       });
     } else if (!mutation && credentialId && action === "dari-status") {
       // Each plan's state and usage now, from Dari: never stored here.

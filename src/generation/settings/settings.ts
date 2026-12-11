@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  type ExecutionBackend,
+  type HarborEnvironment,
   HOSTED_EXECUTION_BACKENDS,
   HOSTED_HARBOR_ENVIRONMENTS,
   type HostedExecutionBackend,
@@ -10,33 +12,46 @@ import { modelIdPattern } from "../../contracts/models.js";
 import { gatewayIds } from "../../model-gateways/index.js";
 import { sandboxImageIssue } from "../../sandbox/runtime-image-rules.js";
 
-/** Sandbox choices for a generation run. "managed" runs in SelfBench's own E2B account. */
-const generationSandboxes = ["managed", ...HOSTED_EXECUTION_BACKENDS] as const;
+/**
+ * Sandbox choices for a generation run. "managed" runs in SelfBench's own E2B account; "docker"
+ * on the worker's own daemon, where the deployment allows it (src/sandbox/local-docker.ts).
+ */
+const generationSandboxes = ["managed", "docker", ...HOSTED_EXECUTION_BACKENDS] as const;
 export type GenerationSandbox = (typeof generationSandboxes)[number];
 export const generationSandboxLabels: Record<GenerationSandbox, string> = {
   managed: "Managed",
+  docker: "Docker",
   modal: "Modal",
   vercel: "Vercel",
   e2b: "E2B",
   daytona: "Daytona",
 };
 
+/**
+ * Whether a sandbox choice runs on the organization's stored credentials, with its own Harbor
+ * verification credential. Managed and Docker sandboxes take neither.
+ */
+export function credentialedSandbox(sandbox: GenerationSandbox): sandbox is HostedExecutionBackend {
+  return sandbox !== "managed" && sandbox !== "docker";
+}
+
 /** The execution backend a sandbox choice runs on; managed sandboxes run on our E2B account. */
-export function generationExecutionBackend(sandbox: GenerationSandbox): HostedExecutionBackend {
+export function generationExecutionBackend(sandbox: GenerationSandbox): ExecutionBackend {
   return sandbox === "managed" ? "e2b" : sandbox;
 }
 
 /**
  * The Harbor environment verification runs in for a sandbox choice. Managed runs verify
- * wherever the deployment's platform accounts allow (`managedHarborEnvironment`).
+ * wherever the deployment's platform accounts allow (`managedHarborEnvironment`); Docker runs
+ * verify on the same daemon.
  */
 export function generationHarborEnvironment(
   settings: Pick<GenerationSettings, "sandbox" | "harborEnvironment">,
   managed: HostedHarborEnvironment,
-): HostedHarborEnvironment {
+): HarborEnvironment {
   return settings.sandbox === "managed"
     ? managed
-    : (settings.harborEnvironment ?? (settings.sandbox as HostedHarborEnvironment));
+    : (settings.harborEnvironment ?? settings.sandbox);
 }
 
 export const generationSettingsSchema = z
@@ -74,7 +89,7 @@ export const generationSettingsSchema = z
           message: "Choose a model credential.",
         });
     }
-    if (value.sandbox === "managed") {
+    if (!credentialedSandbox(value.sandbox)) {
       for (const field of [
         "sandboxCredentialId",
         "sandboxImage",
@@ -85,7 +100,7 @@ export const generationSettingsSchema = z
           context.addIssue({
             code: "custom",
             path: [field],
-            message: "Managed sandboxes do not use separate credentials or verification.",
+            message: `${generationSandboxLabels[value.sandbox]} sandboxes do not use separate credentials or verification.`,
           });
       return;
     }

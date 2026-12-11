@@ -6,7 +6,9 @@ import {
   credentialRoute,
   linkedCatalogModels,
 } from "../../../../src/evaluation/trials/link-routes";
+import { type Coverage, setupCoverage } from "../setup/readiness";
 import { credentialRunsAll, customModel, hasDuplicateModelSelections } from "./model-selection";
+import { sandboxCredentialFor } from "./run-draft";
 
 /**
  * Whether a Run page's models and sandbox can start a batch: every row has a model, a
@@ -17,12 +19,13 @@ export function selectionReady({
   draft,
   models,
   credentials,
-  managedSandbox,
+  sandboxes,
 }: {
   draft: Pick<RunBatchSelection, "models" | "sandbox" | "sandboxCredentialId">;
   models: CatalogModel[];
   credentials: CredentialInfo[];
-  managedSandbox: boolean;
+  /** The sandboxes the deployment offers, "managed" among them where it does. */
+  sandboxes: readonly string[];
 }): boolean {
   const selected = draft.models.filter((model) => model.harnesses.length > 0);
   return (
@@ -30,8 +33,9 @@ export function selectionReady({
     selected.length === draft.models.length &&
     !hasDuplicateModelSelections([...models, customModel], draft.models, credentials) &&
     selected.length <= 12 &&
-    (draft.sandbox === "managed"
-      ? managedSandbox && draft.sandboxCredentialId === "managed-sandbox"
+    (draft.sandbox === "managed" || draft.sandbox === "docker"
+      ? sandboxes.includes(draft.sandbox) &&
+        draft.sandboxCredentialId === sandboxCredentialFor(draft.sandbox)
       : credentials.some(
           (credential) =>
             credential.id === draft.sandboxCredentialId && credential.kind === draft.sandbox,
@@ -52,6 +56,16 @@ export function selectionReady({
       );
     })
   );
+}
+
+/** What a Run page's credentials cover, where managed or Docker sandboxes need none. */
+export function runCoverage(
+  credentials: CredentialInfo[],
+  managed: { models: boolean },
+  sandboxes: readonly string[],
+): Coverage {
+  const sandbox = sandboxes.includes("managed") || sandboxes.includes("docker");
+  return setupCoverage(credentials, { models: managed.models, sandbox }).evaluate;
 }
 
 /** The org's credentials as Run pages offer them, with the platform's when it manages models. */

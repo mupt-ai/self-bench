@@ -57,6 +57,13 @@ test("setup coverage follows what generation and evaluation each accept", () => 
     ],
     ["custom endpoint", [credential("custom")], {}, "generate -- evaluate m-"],
     ["managed access", [], { models: true, sandbox: true }, "generate ms evaluate ms"],
+    // A deployment's own Docker covers the sandbox half with no credential.
+    [
+      "key on local Docker",
+      [credential("anthropic")],
+      { sandbox: true },
+      "generate ms evaluate ms",
+    ],
   ];
   for (const [name, credentials, managed, expected] of cases) {
     const { generate, evaluate } = setupCoverage(credentials, managed);
