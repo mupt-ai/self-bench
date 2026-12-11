@@ -43,10 +43,9 @@ export function selfBenchGateway(
     dariLink: dariLinkGrants(vault.credentials, dariLinkApp(env)),
     checkSpendCap: spendCap.check,
     recordUsage: (entry) => {
-      const persist = usage
-        .record(entry)
-        .catch((error) => reportError(error, { tags: { route: "gateway" } }));
+      const persist = usage.record(entry);
       spendCap.track(entry, persist);
+      void persist.catch((error) => reportError(error, { tags: { route: "gateway" } }));
     },
     captureError: (error) => reportError(error, { tags: { route: "gateway" } }),
   });

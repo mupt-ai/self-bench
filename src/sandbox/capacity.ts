@@ -3,6 +3,7 @@ import { ApplicationFailure } from "@temporalio/common";
 import type { EncryptedRecordStore } from "../db/encrypted-records.js";
 import { orgRecords, RecordStoreError } from "../db/encrypted-records.js";
 import type { Vault } from "../db/vault.js";
+import { reportError } from "../lib/telemetry/sentry.js";
 import { SandboxCapacityError, type SandboxExecutor } from "./contracts.js";
 
 /**
@@ -55,12 +56,14 @@ export function credentialCapacity(
       });
       return id;
     },
-    async renew(id: string, timeoutMs: number) {
+    async renew(id: string, timeoutMs: number, reclaim = false) {
       await update((leases) => {
-        if (!leases.some((lease) => lease.id === id)) return undefined;
-        return leases.map((lease) =>
-          lease.id === id ? { ...lease, expiresAt: Date.now() + timeoutMs } : lease,
-        );
+        if (leases.some((lease) => lease.id === id))
+          return leases.map((lease) =>
+            lease.id === id ? { ...lease, expiresAt: Date.now() + timeoutMs } : lease,
+          );
+        if (!reclaim) return undefined;
+        return [...leases, { id, expiresAt: Date.now() + timeoutMs }];
       });
     },
     async release(id: string) {
@@ -94,8 +97,8 @@ function combinedCapacity(capacities: CredentialCapacity[]): CredentialCapacity 
       }
       return id;
     },
-    async renew(id: string, timeoutMs: number) {
-      await Promise.all(capacities.map((capacity) => capacity.renew(id, timeoutMs)));
+    async renew(id: string, timeoutMs: number, reclaim = false) {
+      await Promise.all(capacities.map((capacity) => capacity.renew(id, timeoutMs, reclaim)));
     },
     async release(id: string) {
       await Promise.all(capacities.map((capacity) => capacity.release(id)));
@@ -190,12 +193,13 @@ async function holding<T>(
       nonRetryable: true,
     });
   });
+  let releasing = false;
   let renewing: Promise<void> | undefined;
   const timer = setInterval(() => {
-    if (renewing) return;
+    if (releasing || renewing) return;
     renewing = capacity
-      .renew(lease, leaseTtlMs)
-      .catch(() => undefined)
+      .renew(lease, leaseTtlMs, true)
+      .catch((error) => reportError(error, { tags: { area: "sandbox-capacity" } }))
       .finally(() => {
         renewing = undefined;
       });
@@ -204,6 +208,7 @@ async function holding<T>(
   try {
     return await run();
   } finally {
+    releasing = true;
     clearInterval(timer);
     await renewing;
     await capacity.release(lease);

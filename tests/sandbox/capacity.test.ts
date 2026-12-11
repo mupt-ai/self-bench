@@ -239,4 +239,9 @@ test("held leases use a short TTL instead of 72h and renew extends live leases w
   const next = await capacity.acquire(10_000);
   expect(next).not.toBe(lease);
   await capacity.release(next);
+
+  // An active heartbeat (reclaim=true) re-registers its slot if it expired during a transient outage.
+  await capacity.renew("live-job", 300_000, true);
+  await expect(capacity.acquire(10_000)).rejects.toBeInstanceOf(SandboxCapacityError);
+  await capacity.release("live-job");
 });

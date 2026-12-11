@@ -123,17 +123,26 @@ export function createSpendCapGuard(options: SpendCapGuardOptions): SpendCapGuar
   return {
     track(usage, persist) {
       if (usage.costUsd === null || usage.costUsd <= 0) return;
+      const recordedAt = now();
+      // Prune stale unpersisted entries from prior UTC months so failed writes never grow unbounded.
+      const monthStart = utcMonthStart(recordedAt);
+      for (const [id, entry] of pending) if (entry.at < monthStart) pending.delete(id);
       pending.set(usage.requestId, {
         orgId: usage.orgId,
         ...(usage.tags.run ? { run: usage.tags.run } : {}),
         ...(usage.tags.trial ? { trial: usage.tags.trial } : {}),
         judge: usage.tags.judge === "true",
         costUsd: usage.costUsd,
-        at: now(),
+        at: recordedAt,
       });
-      void persist.finally(() => {
-        pending.delete(usage.requestId);
-      });
+      // Only evict once persisted to Postgres; failed inserts remain counted in memory so caps
+      // never undercount after a database write error.
+      void persist.then(
+        () => {
+          pending.delete(usage.requestId);
+        },
+        () => undefined,
+      );
     },
     async check(key) {
       const orgCap = minDefined(await options.orgMonthlyCap?.(key.orgId), envCaps.orgMonthlyUsd);

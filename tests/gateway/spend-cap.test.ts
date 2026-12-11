@@ -203,28 +203,31 @@ test("in-flight spend tracking blocks back-to-back calls before DB commit and ne
   );
   if (!key) throw new Error("Expected valid trial key");
   expect(await guard.check(key)).toBeUndefined();
-  guard.track(
-    {
-      requestId: "req-1",
-      orgId: 10,
-      credentialId: CREDENTIAL,
-      model: MODEL,
-      tags: { run: "race", trial: "race/0" },
-      status: "completed",
-      inputTokens: 10,
-      outputTokens: 5,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      costUsd: 0.6,
-      costSource: "provider",
-    },
-    insert,
-  );
+  const entry = (requestId: string) => ({
+    requestId,
+    orgId: 10,
+    credentialId: CREDENTIAL,
+    model: MODEL,
+    tags: { run: "race", trial: "race/0" },
+    status: "completed" as const,
+    inputTokens: 10,
+    outputTokens: 5,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    costUsd: 0.6,
+    costSource: "provider" as const,
+  });
+  guard.track(entry("req-1"), insert);
   expect(await guard.check(key)).toContain("trial spent");
   resolveInsert();
   await insert;
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(await guard.check(key)).toBeUndefined();
+
+  // A failed DB insert keeps its spend in memory so later calls are still cut off.
+  guard.track(entry("req-failed-write"), Promise.reject(new Error("db write failed")));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(await guard.check(key)).toContain("trial spent");
 });
 
 test("gateway is the sole authoritative cost and token ledger for gateway trials", async () => {
