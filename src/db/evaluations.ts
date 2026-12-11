@@ -5,14 +5,13 @@ import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import {
   ensureLegacyImported,
-  hydrateLegacyRow,
+  hydrateUnhydratedInScope,
   insertEvaluationIfAbsent,
-  readLegacySnapshot,
 } from "./evaluation-legacy.js";
 import {
   evaluationFromRows,
   RepeatSpendError,
-  readTrialOutput,
+  readTrialOutputs,
   toEvaluationInsert,
   toTrialInsert,
   writeTrialOutput,
@@ -105,33 +104,22 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
     },
 
     async get(scope: EvaluationScope, id: string, { includeOutput = true } = {}) {
-      let [evalRow] = await db
+      await ensureImported(scope, id);
+      const [evalRow] = await db
         .select()
         .from(evaluations)
         .where(and(eq(evaluations.id, id), scopeMatch(scope)));
-      if (!evalRow) {
-        const legacy = await readLegacySnapshot(artifacts, scope, id);
-        if (!legacy) return undefined;
-        await insertEvaluationIfAbsent(db, artifacts, scope, legacy);
-        [evalRow] = await db
-          .select()
-          .from(evaluations)
-          .where(and(eq(evaluations.id, id), scopeMatch(scope)));
-        if (!evalRow) return legacy;
-      }
-      if (!evalRow.hydrated && includeOutput) await hydrateLegacyRow(db, artifacts, scope, id);
-      const trialRows = await db
-        .select()
-        .from(trials)
-        .where(eq(trials.evaluationId, id))
-        .orderBy(asc(trials.trialIndex));
-      const outputs = includeOutput
-        ? await Promise.all(trialRows.map((row) => readTrialOutput(artifacts, row.outputKey)))
-        : undefined;
+      if (!evalRow) return undefined;
+      const trialRows = await loadTrials(db, id);
+      const outputs = includeOutput ? await readTrialOutputs(artifacts, trialRows) : undefined;
       return evaluationFromRows(evalRow, trialRows, outputs);
     },
 
-    async list(scope: EvaluationScope, { includeDeleted = false } = {}): Promise<EvaluationRun[]> {
+    async list(
+      scope: EvaluationScope,
+      { includeDeleted = false, includeOutput = false } = {},
+    ): Promise<EvaluationRun[]> {
+      await hydrateUnhydratedInScope(db, artifacts, scope);
       const evalRows = await db
         .select()
         .from(evaluations)
@@ -158,10 +146,17 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
         list.push(trial);
         byEval.set(trial.evaluationId, list);
       }
-      return evalRows.map((row) => evaluationFromRows(row, byEval.get(row.id) ?? []));
+      return Promise.all(
+        evalRows.map(async (row) => {
+          const rows = byEval.get(row.id) ?? [];
+          const outputs = includeOutput ? await readTrialOutputs(artifacts, rows) : undefined;
+          return evaluationFromRows(row, rows, outputs);
+        }),
+      );
     },
 
     async revisions(scope: EvaluationScope): Promise<Map<string, number>> {
+      await hydrateUnhydratedInScope(db, artifacts, scope);
       const rows = await db
         .select({ id: evaluations.id, revision: evaluations.revision })
         .from(evaluations)
@@ -202,6 +197,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
     },
 
     async finish(scope: EvaluationScope, id: string): Promise<void> {
+      await ensureImported(scope, id);
       const now = new Date();
       await db.transaction(async (tx) => {
         const evalRow = await lockEvaluation(tx, scope, id);
@@ -227,6 +223,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
     },
 
     async fail(scope: EvaluationScope, id: string, error: string): Promise<void> {
+      await ensureImported(scope, id);
       const now = new Date();
       await db.transaction(async (tx) => {
         const evalRow = await lockEvaluation(tx, scope, id);
@@ -252,14 +249,12 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
       stopOrDelete(scope, id, login, true),
 
     async update(scope: EvaluationScope, id: string, change: (run: EvaluationRun) => unknown) {
-      await ensureLegacyImported(db, artifacts, scope, id, true);
+      await ensureImported(scope, id);
       return db.transaction(async (tx) => {
         const evalRow = await lockEvaluation(tx, scope, id);
         if (!evalRow) throw new Error("Evaluation record is missing");
         const trialRows = await loadTrials(tx, id);
-        const outputs = await Promise.all(
-          trialRows.map((row) => readTrialOutput(artifacts, row.outputKey)),
-        );
+        const outputs = await readTrialOutputs(artifacts, trialRows);
         const run = evaluationFromRows(evalRow, trialRows, outputs);
         const before = run.trials.map((trial) => JSON.stringify(trial));
         if (change(run) === false) return run;

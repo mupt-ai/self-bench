@@ -107,7 +107,7 @@ export async function writeTrialOutput(
 }
 
 /** Reads `{ log, steps }` from an immutable trial output key, defaulting to empty when absent. */
-export async function readTrialOutput(
+async function readTrialOutput(
   artifacts: ArtifactStore,
   outputKey: string | null,
 ): Promise<{ log: string; steps: SolverStep[] }> {
@@ -123,6 +123,9 @@ export async function readTrialOutput(
     steps: Array.isArray(parsed.steps) ? (parsed.steps as SolverStep[]) : [],
   };
 }
+
+export const readTrialOutputs = (artifacts: ArtifactStore, rows: readonly TrialRow[]) =>
+  Promise.all(rows.map((row) => readTrialOutput(artifacts, row.outputKey)));
 
 export function toEvaluationInsert(run: EvaluationRun, hydrated = true): EvaluationInsert {
   const normalized = withBatchId(run);

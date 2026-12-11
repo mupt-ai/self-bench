@@ -174,18 +174,30 @@ test("migration 0046 migrates legacy summaries and lazily hydrates legacy bucket
     migratedTrial.log = "legacy-log";
     migratedTrial.steps = [{ id: "1", role: "agent", text: "legacy-step", tools: [] }];
     migratedTrial.artifacts = ["0/solver/task/result.json"];
-    // Save full legacy snapshot in object storage (pre-0046 format).
-    await saveEvaluation(raw, { ...migratedRun, revision: 0 });
-    // Save stripped legacy summary row with old `comparisonId` key into evaluation_summaries.
-    const summaryBody = JSON.stringify({
+    // Save a lagging summary (revision 1: running, trial still queued) while the bucket snapshot
+    // has already moved to revision 2 (completed with reward 1, log, steps, artifacts).
+    const laggingSummary = JSON.stringify({
+      ...migratedRun,
+      revision: 1,
+      status: "running",
+      comparisonId: legacyBatchId,
+      trials: migratedRun.trials.map((t) => ({
+        ...t,
+        status: "queued",
+        rewards: {},
+        log: "",
+        steps: [],
+        artifacts: [],
+      })),
+    });
+    await saveEvaluation(raw, {
       ...migratedRun,
       revision: 1,
       comparisonId: legacyBatchId,
-      trials: migratedRun.trials.map((t) => ({ ...t, log: "", steps: [], artifacts: [] })),
-    });
+    } as typeof migratedRun);
     await client.query(
       `INSERT INTO evaluation_summaries (repo_id, id, revision, body) VALUES ($1, $2, $3, $4)`,
-      [1, migratedRun.id, 1, summaryBody],
+      [1, migratedRun.id, 1, laggingSummary],
     );
 
     // Also create a bucket-only legacy snapshot never cached in evaluation_summaries.
@@ -209,15 +221,19 @@ test("migration 0046 migrates legacy summaries and lazily hydrates legacy bucket
     expect(legacyTables.rows).toHaveLength(0);
 
     const store = withEvaluationStore(raw, db);
-    // Migrated summary row appears in listEvaluations with batchId & metadata intact.
+    // Attempting to claim a trial whose summary lagged behind a completed snapshot refuses spend.
+    await expect(claimTrial(store, migratedInput, 0)).rejects.toThrow(RepeatSpendError);
+
+    // listEvaluations hydrates legacy rows and returns full logs, steps, and artifacts.
     const listed = await listEvaluations(store, { repoId: 1 });
     expect(listed.map((r) => r.id)).toEqual([migratedRun.id]);
     expect(listed[0]?.batchId).toBe(legacyBatchId);
-    expect(listed[0]?.trials[0]?.agentTimedOut).toBe(true);
-
-    // Detail read lazily hydrates log, steps, and artifacts from legacy snapshot into immutable blobs.
-    const hydrated = await getEvaluation(store, { repoId: 1 }, migratedRun.id);
-    expect(hydrated?.trials[0]).toMatchObject({
+    expect(listed[0]?.status).toBe("completed");
+    expect(listed[0]?.revision).toBe(2);
+    expect(listed[0]?.trials[0]).toMatchObject({
+      status: "completed",
+      rewards: { reward: 1 },
+      agentTimedOut: true,
       log: "legacy-log",
       steps: [{ id: "1", role: "agent", text: "legacy-step", tools: [] }],
       artifacts: ["0/solver/task/result.json"],

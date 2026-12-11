@@ -104,7 +104,7 @@ export async function listEvaluations(
   store: ArtifactStore,
   scope: EvaluationScope,
 ): Promise<EvaluationRun[]> {
-  if (store.evaluations) return store.evaluations.list(scope);
+  if (store.evaluations) return store.evaluations.list(scope, { includeOutput: true });
   const runs: EvaluationRun[] = [];
   for await (const run of iterateEvaluations(store, scope)) runs.push(run);
   return runs.filter(live).sort((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -116,7 +116,11 @@ export async function* iterateEvaluations(
   scope: EvaluationScope,
 ): AsyncGenerator<EvaluationRun> {
   if (store.evaluations) {
-    for (const run of await store.evaluations.list(scope, { includeDeleted: true })) yield run;
+    for (const run of await store.evaluations.list(scope, {
+      includeDeleted: true,
+      includeOutput: true,
+    }))
+      yield run;
     return;
   }
   const prefix = evaluationPrefix(scope);

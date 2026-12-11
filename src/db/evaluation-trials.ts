@@ -188,6 +188,7 @@ export function createTrialOperations(
       index: number,
       error: string,
     ): Promise<void> {
+      await ensureImported(scope, id);
       const now = new Date();
       await db.transaction(async (tx) => {
         if (!(await lockEvaluation(tx, scope, id))) return;
@@ -214,6 +215,7 @@ export function createTrialOperations(
       index: number,
       summary: FailureSummary,
     ): Promise<boolean> {
+      await ensureImported(scope, id);
       return db.transaction(async (tx) => {
         if (!(await lockEvaluation(tx, scope, id))) return false;
         const [updated] = await tx

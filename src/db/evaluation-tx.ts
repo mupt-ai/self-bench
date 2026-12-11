@@ -21,7 +21,7 @@ export async function lockEvaluation(tx: EvaluationTx, scope: EvaluationScope, i
   return row;
 }
 
-export const loadTrials = (tx: EvaluationTx, evaluationId: string) =>
+export const loadTrials = (tx: Pick<Database, "select">, evaluationId: string) =>
   tx
     .select()
     .from(trials)
