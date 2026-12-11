@@ -1,9 +1,8 @@
-import { trialPassed } from "../contracts/scoring.js";
+import { nonEligibleKind } from "../evaluation/scoring.js";
 import type { ModelSummaryReport } from "../evaluation/summaries/model-summary.js";
-import { trialMinutes } from "../evaluation/trials/attempt-minutes.js";
 import type { EvaluationRun } from "../evaluation/types.js";
 import { canonicalJson, sha256 } from "../lib/hash.js";
-import { detailOf } from "./release-detail.js";
+import { detailOf, fingerprintOf, resultsOf } from "./release-detail.js";
 import { type CredentialFacts, resultsBySetting, type Setting } from "./release-results.js";
 import {
   approvedKeys,
@@ -40,10 +39,16 @@ export interface ReleaseInputs {
   currentId?: string;
 }
 
-/** A setting as the release dialog lists it. `coverage` indexes into the preview's tasks. */
+/** A setting as the release dialog lists it. Index arrays point into `preview.tasks`. */
 interface PreviewSetting extends Omit<Setting, "key"> {
   key: string;
   coverage: number[];
+  /** Approved tasks with any attempt (eligible, error, unpriced, running, etc.). */
+  attempted?: number[];
+  /** Approved tasks with no eligible result whose latest attempt errored or failed verification. */
+  errors?: number[];
+  /** Approved tasks that completed and graded but had no valid cost. */
+  unpriced?: number[];
   ticked: boolean;
 }
 
@@ -84,31 +89,6 @@ function evaluate(inputs: ReleaseInputs): Evaluated {
     approved,
     all: candidates(resultsBySetting(inputs.runs, inputs.credentials), approved),
   };
-}
-
-/** Changes whenever anything the release would contain, or the line's head, changes. */
-function fingerprintOf(inputs: ReleaseInputs, all: readonly Candidate[]): string {
-  return sha256(
-    canonicalJson({
-      head: inputs.headId ?? null,
-      current: inputs.currentId ?? null,
-      tasks: [...inputs.tasks].sort((left, right) => left.key.localeCompare(right.key)),
-      settings: all.map((entry) => [
-        entry.setting.key,
-        [...entry.results.entries()]
-          .filter(([task]) => entry.coverage.has(task))
-          .sort(([left], [right]) => left.localeCompare(right))
-          .map(([task, result]) => [
-            task,
-            result.run.id,
-            result.index,
-            result.trial.rewards.reward,
-            ...(result.trial.rubric ? [result.trial.rubric.passed] : []),
-            result.trial.apiCostUsd,
-          ]),
-      ]),
-    }),
-  );
 }
 
 export function previewRelease(inputs: ReleaseInputs): ReleasePreview {
@@ -157,17 +137,34 @@ export function previewRelease(inputs: ReleaseInputs): ReleasePreview {
         };
       }),
     unrun: approved.filter((key) => !covered.has(key)).length,
-    settings: all.map((entry) => ({
-      ...entry.setting,
-      label: entry.setting.condition
-        ? `${entry.setting.label} (${entry.setting.condition.name})`
-        : entry.setting.label,
-      coverage: [...entry.coverage].flatMap((key) => {
+    settings: all.map((entry) => {
+      const [attempted, errors, unpriced]: [number[], number[], number[]] = [[], [], []];
+      for (const [task, attempt] of entry.latest.entries()) {
+        const position = index.get(task);
+        if (position === undefined) continue;
+        attempted.push(position);
+        if (entry.coverage.has(task)) continue;
+        const kind = nonEligibleKind(attempt.trial);
+        if (kind === "unpriced") unpriced.push(position);
+        else if (kind === "error") errors.push(position);
+      }
+      const coverage = [...entry.coverage].flatMap((key) => {
         const position = index.get(key);
         return position === undefined ? [] : [position];
-      }),
-      ticked: ticked.has(entry.setting.key),
-    })),
+      });
+      const label = entry.setting.condition
+        ? `${entry.setting.label} (${entry.setting.condition.name})`
+        : entry.setting.label;
+      return {
+        ...entry.setting,
+        label,
+        coverage,
+        attempted,
+        errors,
+        unpriced,
+        ticked: ticked.has(entry.setting.key),
+      };
+    }),
   };
 }
 
@@ -194,6 +191,9 @@ export function buildRelease(
   context: {
     repository: Pick<ReleaseRepository, "id" | "fullName">;
     publisher: ReleasePublisher;
+    /** Explicit fixed task cohort (approved task keys); when omitted, intersects chosen settings. */
+    tasks?: readonly string[];
+    cohortMode?: "fixed" | "intersection";
     publishTasks?: boolean;
     publishTrials?: boolean;
     /** The latest Model Summaries report, to publish its sections on the chosen settings. */
@@ -206,10 +206,26 @@ export function buildRelease(
   if (chosen.length !== wanted.size)
     throw new ReleaseRefused("A selected setting no longer has results; refresh and try again.");
   if (chosen.length === 0) throw new ReleaseRefused("Select at least one setting to release.");
-  const tasks = taskSet(chosen, approved);
-  if (tasks.length === 0)
-    throw new ReleaseRefused("The selected settings have no approved task in common.");
-  const settings = scores(chosen, tasks);
+  const fixedCohort = context.tasks !== undefined;
+  if (context.cohortMode === "fixed" && !fixedCohort)
+    throw new ReleaseRefused("Fixed cohort mode requires an explicit task list.");
+  if (context.cohortMode === "intersection" && fixedCohort)
+    throw new ReleaseRefused("Intersection mode cannot specify an explicit task cohort.");
+  let tasks: string[];
+  if (fixedCohort) {
+    const allowed = new Set(approved);
+    tasks = [...new Set(context.tasks)].sort();
+    if (tasks.length === 0) throw new ReleaseRefused("Select at least one task for the cohort.");
+    if (tasks.some((key) => !allowed.has(key)))
+      throw new ReleaseRefused("A selected task is no longer approved; refresh and try again.");
+    if (!chosen.some((entry) => tasks.some((task) => entry.coverage.has(task))))
+      throw new ReleaseRefused("The selected settings have no graded result in this cohort.");
+  } else {
+    tasks = taskSet(chosen, approved);
+    if (tasks.length === 0)
+      throw new ReleaseRefused("The selected settings have no approved task in common.");
+  }
+  const settings = scores(chosen, tasks, { strict: !fixedCohort });
   if (context.publishTasks) {
     const byKey = new Map(inputs.tasks.map((task) => [task.key, task]));
     if (tasks.some((key) => !byKey.get(key)?.bundleKey))
@@ -220,46 +236,20 @@ export function buildRelease(
     throw new ReleaseRefused(
       "The latest model summaries cover none of the selected settings. Summarize them on the Results page first.",
     );
+  const cohortMode = fixedCohort ? ("fixed" as const) : context.cohortMode;
   const payload: ReleasePayload = {
     schemaVersion: RELEASE_SCHEMA_VERSION,
     repository: { id: context.repository.id, fullName: context.repository.fullName },
     publisher: { login: context.publisher.login, kind: context.publisher.kind },
     tasks: tasks.length,
+    ...(cohortMode ? { cohortMode } : {}),
     settings,
     frontier: settings.filter((setting) => setting.onFrontier).map((setting) => setting.id),
     ...(context.publishTasks ? { tasksPublished: true as const } : {}),
     ...(context.publishTasks && context.publishTrials ? { trialsPublished: true as const } : {}),
     ...(modelSummaries ? { modelSummaries } : {}),
   };
-  const results = Object.fromEntries(
-    chosen.map((entry) => [
-      entry.setting.key,
-      Object.fromEntries(
-        tasks.map((task) => {
-          const result = entry.results.get(task);
-          const trial = result?.trial;
-          return [
-            task,
-            {
-              pass: trial ? trialPassed(trial) : false,
-              costUsd: trial?.apiCostUsd,
-              costSource: trial?.costSource,
-              tokens: trial?.tokenUsage,
-              cacheWritesInferred: trial?.cacheWritesInferred,
-              startedAt: trial?.startedAt,
-              finishedAt: trial?.finishedAt,
-              ...(trial && trialMinutes(trial) !== undefined
-                ? { minutes: trialMinutes(trial) }
-                : {}),
-              evaluationId: result?.run.id,
-              trialIndex: result?.index,
-              batchId: result?.run.batchId,
-            },
-          ];
-        }),
-      ),
-    ]),
-  );
+  const results = resultsOf(chosen, tasks);
   const released = new Set(tasks);
   const taskList = [...inputs.tasks].sort((left, right) => left.key.localeCompare(right.key));
   const declined = declinedFor(all, wanted, tasks);

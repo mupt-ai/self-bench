@@ -1,6 +1,11 @@
 export interface BenchmarkPoint {
   id: string;
+  /** Most recent run that contributed a scored attempt to this point. */
   runId: string;
+  /** Every run that contributed a scored attempt to this point, newest first. */
+  runIds?: string[];
+  /** Exact `trial` query param when the point comes from a single scored attempt. */
+  attemptParam?: string;
   name: string;
   /** The model's display name, without the reasoning level `name` adds. */
   modelLabel: string;
@@ -16,6 +21,10 @@ export interface BenchmarkPoint {
   /** Mean wall-clock minutes per task, over the tasks whose trial was timed. */
   minutes?: number;
   tasks: number;
+  graded?: number;
+  attempted?: number;
+  errors?: number;
+  unpriced?: number;
   datasetKey: string;
 }
 export function dollars(value: number): string {

@@ -12,8 +12,10 @@ export interface PickerSetting {
   label: string;
   harness: Harness;
   reasoningLevel?: ThinkingLevel;
-  /** How many of `tasks` it has a result for. */
+  /** How many of `tasks` it has a graded result for. */
   covered: number;
+  /** Optional short breakdown shown under coverage (e.g. errors/unpriced counts). */
+  coverageNote?: string;
 }
 
 /** Model, harness, reasoning, tasks. Provider and sign-in can vary by task. */
@@ -141,8 +143,11 @@ export function SettingsPicker({
         </span>
         <span className="min-w-0 break-words">{harnessLabels[setting.harness]}</span>
         <span className="min-w-0 break-words">{thinkingLabel(setting.reasoningLevel)}</span>
-        <span className="text-right">
+        <span className="text-right tabular-nums" title={setting.coverageNote}>
           {setting.covered} / {tasks}
+          {setting.coverageNote && (
+            <span className="block text-[11px] text-faint">{setting.coverageNote}</span>
+          )}
         </span>
       </label>
     );

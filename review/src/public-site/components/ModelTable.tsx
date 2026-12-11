@@ -1,5 +1,11 @@
 import { thinkingLevels } from "../../../../src/contracts/models";
 import { knownCostLabel } from "../../../../src/evaluation/cost/total";
+import {
+  cohortBreakdown,
+  rankSettings,
+  SETTINGS_TABLE_COLUMNS,
+  type SettingsTableColumnId,
+} from "../../../../src/public/setting-table";
 import { type SortDirection, sortRows, useTableSort } from "../../lib/table-sort";
 import { minutesTick } from "../chart-views";
 import type { PublicSetting } from "../contract";
@@ -47,15 +53,15 @@ export function ModelTable({
 }) {
   const { sort, toggle } = useTableSort<SortKey>({ key: "accuracy", direction: "desc" }, FIRST);
   // Most accurate, then cheapest: the order settings that tie keep under any sort.
-  const ranked = [...settings].sort(
-    (left, right) => right.accuracy - left.accuracy || left.costPerTaskUsd - right.costPerTaskUsd,
-  );
+  const ranked = rankSettings(settings);
   const rows = sortRows(ranked, SORTS[sort.key].value, sort.direction);
   const maxCost = Math.max(...rows.map((row) => row.costPerTaskUsd), 0.01);
   const maxMinutes = Math.max(...rows.map((row) => row.minutesPerTask ?? 0), 1);
-  const columns: Column<PublicSetting, SortKey>[] = [
-    {
-      header: "Model",
+  const columnSpec: Record<
+    SettingsTableColumnId,
+    Omit<Column<PublicSetting, SortKey>, "header">
+  > = {
+    model: {
       role: "title",
       cell: (row) => (
         // Baselines line up, so the frontier tag sits on the name's line, not its middle.
@@ -73,24 +79,35 @@ export function ModelTable({
         </span>
       ),
     },
-    { header: "Harness", role: "detail", cell: harnessLabel },
-    {
-      header: "Reasoning",
+    harness: { role: "detail", cell: harnessLabel },
+    reasoning: {
       role: "detail",
       cell: reasoningLabel,
       sort: { key: "reasoning", first: SORTS.reasoning.first },
     },
-    {
-      header: "Accuracy",
+    accuracy: {
       role: "metric",
       className: "w-48",
-      cell: (row) => (
-        <Bar value={row.accuracy / 100} label={percent(row.accuracy)} color="var(--foreground)" />
-      ),
+      cell: (row) => {
+        const breakdown = cohortBreakdown(row);
+        return (
+          <span className="flex flex-col gap-0.5">
+            <Bar
+              value={row.accuracy / 100}
+              label={percent(row.accuracy)}
+              color="var(--foreground)"
+            />
+            {breakdown && (
+              <span className="text-right font-mono text-[10px] text-muted-foreground compact:text-[11px]">
+                {breakdown}
+              </span>
+            )}
+          </span>
+        );
+      },
       sort: { key: "accuracy", first: SORTS.accuracy.first },
     },
-    {
-      header: "Cost / Task",
+    cost: {
       role: "metric",
       className: "w-48",
       cell: (row) => (
@@ -102,8 +119,7 @@ export function ModelTable({
       ),
       sort: { key: "cost", first: SORTS.cost.first },
     },
-    {
-      header: "Time / Task",
+    time: {
       role: "metric",
       className: "w-48",
       cell: (row) =>
@@ -118,7 +134,12 @@ export function ModelTable({
         ),
       sort: { key: "time", first: SORTS.time.first },
     },
-  ];
+  };
+  // Column order and headers come straight from `SETTINGS_TABLE_COLUMNS` so SSR and UI match.
+  const columns: Column<PublicSetting, SortKey>[] = SETTINGS_TABLE_COLUMNS.map((column) => ({
+    header: column.header,
+    ...columnSpec[column.id],
+  }));
   return (
     <AdaptiveTable
       columns={columns}

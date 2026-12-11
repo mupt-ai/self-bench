@@ -65,7 +65,15 @@ export interface ReleaseSetting {
   ablation?: string;
   tasks: number;
   passed: number;
-  /** Percentage, 0 to 100. */
+  /** Cohort tasks this setting attempted (any status); omitted on legacy releases. */
+  attempted?: number;
+  /** Cohort tasks with an eligible graded trial; equals `tasks` when fully covered. */
+  graded?: number;
+  /** Cohort tasks with no eligible trial whose latest attempt errored or failed verification. */
+  errors?: number;
+  /** Cohort tasks that completed and graded but lacked a valid cost. */
+  unpriced?: number;
+  /** Fixed-cohort pass percentage, 0 to 100 (`passed / tasks * 100`). */
   accuracy: number;
   /** Mean over the tasks with a price; a task without one is not counted as free. */
   costPerTaskUsd: number;
@@ -82,8 +90,14 @@ export interface ReleasePayload {
   schemaVersion: typeof RELEASE_SCHEMA_VERSION;
   repository: ReleaseRepository;
   publisher: ReleasePublisher;
-  /** Number of tasks every setting was scored over. */
+  /** Number of tasks in the release's scored cohort. */
   tasks: number;
+  /**
+   * How the cohort was chosen: `"fixed"` pins every setting to an explicit approved task cohort
+   * (partial settings keep their denominator at `tasks`); `"intersection"` (exploratory) limits
+   * the cohort to tasks all selected settings covered. Absent on legacy releases.
+   */
+  cohortMode?: "fixed" | "intersection";
   settings: ReleaseSetting[];
   /** Setting ids on the accuracy-versus-cost Pareto frontier. */
   frontier: string[];

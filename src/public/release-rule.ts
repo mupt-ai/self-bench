@@ -2,8 +2,7 @@ import { findModel, models } from "../contracts/models.js";
 import { trialPassed } from "../contracts/scoring.js";
 import type { TaskState } from "../db/task-record.js";
 import type { TaskRecord } from "../db/tasks.js";
-import { costTotal } from "../evaluation/cost/total.js";
-import { trialMinutes } from "../evaluation/trials/attempt-minutes.js";
+import { scoreCohort } from "../evaluation/scoring.js";
 import type { Setting, SettingResults } from "./release-results.js";
 import type { ReleaseSetting } from "./release-types.js";
 
@@ -196,6 +195,10 @@ function publicSetting(
   ReleaseSetting,
   | "tasks"
   | "passed"
+  | "attempted"
+  | "graded"
+  | "errors"
+  | "unpriced"
   | "accuracy"
   | "costPerTaskUsd"
   | "totalCostUsd"
@@ -233,28 +236,35 @@ function harnessNameOf(condition: Setting["condition"]): string | undefined {
 
 /**
  * Each chosen setting's aggregates over exactly `tasks`, with the frontier marked.
+ * With `strict` (intersection mode), every setting must have an eligible result on every task;
+ * with `strict: false` (fixed-cohort mode), headline accuracy stays pinned to `tasks.length` while
+ * `attempted`, `graded`, `errors`, and `unpriced` report coverage and non-gradable attempts.
  */
-export function scores(chosen: readonly Candidate[], tasks: readonly string[]): ReleaseSetting[] {
+export function scores(
+  chosen: readonly Candidate[],
+  tasks: readonly string[],
+  options: { strict?: boolean } = {},
+): ReleaseSetting[] {
+  const strict = options.strict ?? true;
   const scored = chosen.map((entry) => {
-    const trials = tasks.map((task) => {
-      const result = entry.results.get(task);
-      if (!result) throw new Error(`setting ${entry.setting.id} lacks task ${task}`);
-      return result.trial;
-    });
-    const passed = trials.filter((trial) => trialPassed(trial)).length;
-    const costs = costTotal(trials);
-    const minutes = trials.flatMap((trial) => trialMinutes(trial) ?? []);
+    const cohort = scoreCohort(tasks, entry.results, entry.latest);
+    if (strict && cohort.graded < tasks.length) {
+      const missing = tasks.find((task) => !entry.results.has(task));
+      throw new Error(`setting ${entry.setting.id} lacks task ${missing ?? ""}`);
+    }
     return {
       ...publicSetting(entry.setting),
-      tasks: tasks.length,
-      passed,
-      accuracy: (passed / tasks.length) * 100,
-      costPerTaskUsd: costs.perTask ?? 0,
-      totalCostUsd: costs.total,
-      costedTasks: costs.known,
-      ...(minutes.length
-        ? { minutesPerTask: minutes.reduce((sum, value) => sum + value, 0) / minutes.length }
-        : {}),
+      tasks: cohort.cohort,
+      passed: cohort.passed,
+      attempted: cohort.attempted,
+      graded: cohort.graded,
+      errors: cohort.errors,
+      unpriced: cohort.unpriced,
+      accuracy: cohort.accuracy,
+      costPerTaskUsd: cohort.costPerTaskUsd,
+      totalCostUsd: cohort.totalCostUsd,
+      costedTasks: cohort.costedTasks,
+      ...(cohort.minutesPerTask !== undefined ? { minutesPerTask: cohort.minutesPerTask } : {}),
       onFrontier: false,
     };
   });

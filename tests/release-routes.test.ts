@@ -235,3 +235,30 @@ test("mutations need the site's own origin", async () => {
   });
   expect(response.status).toBe(403);
 });
+
+test("POST accepts an explicit fixed task cohort and preserves full-cohort accuracy for partial settings", async () => {
+  await server.save(full("partial", ["t1"]));
+  const view = await server.preview();
+  const tasks = view.preview.tasks.map((task: { key: string }) => task.key);
+  const settings = view.preview.settings.map((setting: { key: string }) => setting.key);
+  const response = await server.request(server.base, {
+    method: "POST",
+    body: JSON.stringify({
+      settings,
+      tasks,
+      cohortMode: "fixed",
+      head: view.head?.id ?? null,
+      fingerprint: view.preview.fingerprint,
+    }),
+  });
+  expect(response.status).toBe(201);
+  const page = await (await server.request("/api/public/repos/vercel/next.js", {}, null)).json();
+  const released = page.lines[0].release;
+  expect(released.cohortMode).toBe("fixed");
+  expect(released.tasks).toBe(3);
+  const partial = released.settings.find(
+    (s: { model: { label: string } }) => s.model.label === "PARTIAL",
+  );
+  expect(partial).toMatchObject({ tasks: 3, graded: 1, passed: 1, errors: 0, unpriced: 0 });
+  expect(partial.accuracy).toBeCloseTo(100 / 3, 5);
+});

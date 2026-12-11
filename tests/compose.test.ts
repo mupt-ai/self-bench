@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 const composeEmpty = (name: string): string => `\${${name}:-}`;
 
 type ComposeService = {
+  readonly build?: { readonly target?: string };
   readonly environment?: Readonly<Record<string, string>>;
   readonly image?: string;
   readonly profiles?: readonly string[];
@@ -36,7 +37,10 @@ describe("Compose provider credential boundary", () => {
       expect(compose.services[service]?.environment).toMatchObject({
         SELFBENCH_DOCKER_IMAGE: `\${SELFBENCH_DOCKER_IMAGE:-selfbench-sandbox:local}`,
       });
-      expect(compose.services[service]?.image).toBe(`\${COMPOSE_PROJECT_NAME}-selfbench`);
+      expect(compose.services[service]?.image).toBe(
+        `\${COMPOSE_PROJECT_NAME}-selfbench-${service}`,
+      );
+      expect(compose.services[service]?.build?.target).toBe(service);
     }
     expect(compose.services.api?.ports).toEqual(["127.0.0.1::8080"]);
     expect(compose.services.temporal?.ports).toEqual(["127.0.0.1::7233"]);
