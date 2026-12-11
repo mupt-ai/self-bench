@@ -79,6 +79,8 @@ function CredentialsContent({ org }: { org: string }) {
   const credentials = data?.credentials ?? [];
   const groupProps = { loading: !data && !error, canManage, onDelete: setDeleting };
   const endpoints = credentials.filter((entry) => entry.kind === "custom");
+  const subscriptions = credentials.filter((entry) => entry.auth === "dari-link");
+  // Provider and gateway API keys, which SelfBench seals itself: none of them goes through Dari.
   const keys = credentials.filter(
     (entry) => !isSandbox(entry.kind) && entry.auth !== "dari-link" && entry.kind !== "custom",
   );
@@ -107,28 +109,41 @@ function CredentialsContent({ org }: { org: string }) {
       )}
       {(!error || data) && (
         <div className="grid gap-10">
-          <div>
-            <CredentialGroup
-              {...groupProps}
-              title="Subscriptions & Keys"
-              credentials={credentials.filter((entry) => entry.auth === "dari-link")}
-              addLabel={
-                dari.connecting
-                  ? "Connecting…"
-                  : credentials.some((entry) => entry.auth === "dari-link")
-                    ? "Update Plans"
-                    : "Connect with Dari"
-              }
-              onEdit={setChanging}
-              detail={(credential) => <DariPlans org={org} credential={credential} />}
-              {...(data?.dariLink ? { onAdd: dari.connect } : {})}
-            />
-            {dari.error && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                {dari.error}
-              </p>
-            )}
-          </div>
+          <CredentialGroup
+            {...groupProps}
+            title="Model API Keys"
+            credentials={keys}
+            addLabel="Add API Key"
+            onEdit={setChanging}
+            onReplace={(previous) => setEditing({ previous })}
+            onAdd={() => setEditing({ kind: "openai" })}
+          />
+          {/* Claude, ChatGPT, Muse and OpenCode Go plans connect only through Dari Link; a
+              deployment without it shows no subscriptions, unless one was connected before. */}
+          {(!data || data.dariLink || subscriptions.length > 0) && (
+            <div>
+              <CredentialGroup
+                {...groupProps}
+                title="Subscriptions"
+                credentials={subscriptions}
+                addLabel={
+                  dari.connecting
+                    ? "Connecting…"
+                    : subscriptions.length
+                      ? "Update Plans"
+                      : "Connect with Dari"
+                }
+                onEdit={setChanging}
+                detail={(credential) => <DariPlans org={org} credential={credential} />}
+                {...(data?.dariLink ? { onAdd: dari.connect } : {})}
+              />
+              {dari.error && (
+                <p role="alert" className="mt-3 text-sm text-destructive">
+                  {dari.error}
+                </p>
+              )}
+            </div>
+          )}
           <CredentialGroup
             {...groupProps}
             title="Sandboxes"
@@ -148,17 +163,6 @@ function CredentialsContent({ org }: { org: string }) {
             onReplace={(previous) => setEditing({ previous })}
             onAdd={() => setEditing({ kind: "custom" })}
           />
-          {/* Provider and gateway keys saved before Connect with Dari, which connects keys and
-              judges now; they stay listed to edit, replace or delete. */}
-          {keys.length > 0 && (
-            <CredentialGroup
-              {...groupProps}
-              title="Other Model Credentials"
-              credentials={keys}
-              onEdit={setChanging}
-              onReplace={(previous) => setEditing({ previous })}
-            />
-          )}
         </div>
       )}
       {editing && (

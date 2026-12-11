@@ -8,9 +8,20 @@ import { evaluationRequest } from "../evaluation/api";
 import { cn } from "../primitives/cn";
 import { Dialog } from "../primitives/Dialog";
 import { Button, iconButtonStyles } from "../primitives/ui";
+import { CredentialForm } from "./CredentialForm";
 import { covered, setupCoverage } from "./readiness";
-import { SandboxForm } from "./SandboxForm";
 import { type Choice, Choices, Status } from "./SetupRows";
+
+/** The model API keys setup offers; the Credentials page adds every other provider's. */
+const keys = [
+  { id: "openai", title: "OpenAI", detail: "GPT models, billed to your OpenAI account." },
+  {
+    id: "anthropic",
+    title: "Anthropic",
+    detail: "Claude models, billed to your Anthropic account.",
+  },
+  { id: "openrouter", title: "OpenRouter", detail: "Every vendor's models through one key." },
+] as const;
 
 const sandboxes = [
   { id: "modal", title: "Modal", detail: "Generates tasks and runs evaluations." },
@@ -20,8 +31,9 @@ const sandboxes = [
 ] as const;
 
 /**
- * First-run setup as one popup: connect an AI subscription with Dari, connect a sandbox, then see
- * what the organization can run. Both are the Credentials page's own flows, started inline.
+ * First-run setup as one popup: add a model API key or connect an AI subscription with Dari,
+ * connect a sandbox, then see what the organization can run. Each is the Credentials page's own
+ * flow, started inline. API keys need no Dari Link.
  */
 export function SetupDialog({
   org,
@@ -57,13 +69,19 @@ export function SetupDialog({
     await refresh();
     go(next);
   };
+  const save = async (draft: CredentialDraft, next: number) => {
+    await evaluationRequest(url, draft);
+    await connected(next);
+  };
   const connectedTo = (id: Choice) =>
     credentials.find((entry) => entry.kind === id && entry.auth === "api-key");
   const ready = covered(coverage.generate) && covered(coverage.evaluate);
   const heading = [
     {
-      title: "Connect Your AI Subscription",
-      body: "Connect a Claude or ChatGPT plan, or an API key, with Dari, and SelfBench runs its agents on it. Runs count against your plan's usage limits, or are billed to your key.",
+      title: "Connect Your Models",
+      body: dariLink
+        ? "Add a model API key, or connect a Claude or ChatGPT plan with Dari, and SelfBench runs its agents on it. Runs are billed to your key, or count against your plan's usage limits."
+        : "Add a model API key, and SelfBench runs its agents on it. Runs are billed to your key.",
     },
     {
       title: "Choose Where Tasks Run",
@@ -126,12 +144,23 @@ export function SetupDialog({
         </p>
         <div className="mt-6">
           {step === 0 && (
-            <DariStep
-              org={org}
-              config={dariLink}
-              linked={credentials.filter((entry) => entry.auth === "dari-link")}
-              onConnected={() => connected(1)}
-            />
+            <div className="space-y-6">
+              <Choices
+                items={keys}
+                open={open}
+                connectedTo={connectedTo}
+                onToggle={setOpen}
+                render={(id) => <CredentialForm kind={id} onSave={(draft) => save(draft, 1)} />}
+              />
+              {dariLink && (
+                <DariStep
+                  org={org}
+                  config={dariLink}
+                  linked={credentials.filter((entry) => entry.auth === "dari-link")}
+                  onConnected={() => connected(1)}
+                />
+              )}
+            </div>
           )}
           {step === 1 && (
             <Choices
@@ -139,15 +168,7 @@ export function SetupDialog({
               open={open}
               connectedTo={connectedTo}
               onToggle={setOpen}
-              render={(id) => (
-                <SandboxForm
-                  kind={id}
-                  onSave={async (draft: CredentialDraft) => {
-                    await evaluationRequest(url, draft);
-                    await connected(2);
-                  }}
-                />
-              )}
+              render={(id) => <CredentialForm kind={id} onSave={(draft) => save(draft, 2)} />}
             />
           )}
           {step === 2 && <Status coverage={coverage} />}
@@ -178,7 +199,7 @@ export function SetupDialog({
   );
 }
 
-/** Setup's first step: Connect with Dari, and what is already connected through it. */
+/** Setup's subscriptions: Connect with Dari, and what is already connected through it. */
 function DariStep({
   org,
   config,
@@ -186,19 +207,16 @@ function DariStep({
   onConnected,
 }: {
   org: string;
-  config: DariLinkBrowserConfig | null;
+  config: DariLinkBrowserConfig;
   linked: CredentialInfo[];
   onConnected(): Promise<void>;
 }) {
   const dari = useDariConnect(org, config, onConnected);
-  if (!config)
-    return (
-      <p className="panel px-4 py-4 text-sm text-muted-foreground">
-        Connecting AI subscriptions needs Dari Link, which isn't configured on this deployment.
-      </p>
-    );
   return (
-    <div className="space-y-4">
+    <section className="space-y-4" aria-label="Subscriptions">
+      <h3 className="text-sm font-medium text-muted-foreground">
+        Or Connect a Claude or ChatGPT Plan
+      </h3>
       {linked.length > 0 && (
         <ul className="panel divide-y divide-border">
           {linked.map((credential) => (
@@ -213,7 +231,7 @@ function DariStep({
         </ul>
       )}
       <Button
-        variant={linked.length ? "secondary" : "primary"}
+        variant="secondary"
         className="w-full"
         disabled={dari.connecting}
         onClick={dari.connect}
@@ -225,6 +243,6 @@ function DariStep({
           {dari.error}
         </p>
       )}
-    </div>
+    </section>
   );
 }

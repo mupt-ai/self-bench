@@ -3,8 +3,29 @@ import React from "react";
 import type { CredentialDraft } from "../../../../src/db/credentials";
 import { Button, fieldStyles, Input } from "../primitives/ui";
 
-/** Where each sandbox provider issues the token the form asks for, and the ids it needs beside it. */
+/**
+ * Where each model provider and sandbox issues the key or token the form asks for, and the ids
+ * it needs beside it.
+ */
 const providers = {
+  openai: {
+    name: "OpenAI",
+    tokens: "https://platform.openai.com/api-keys",
+    secret: "API Key",
+    ids: {},
+  },
+  anthropic: {
+    name: "Anthropic",
+    tokens: "https://console.anthropic.com/settings/keys",
+    secret: "API Key",
+    ids: {},
+  },
+  openrouter: {
+    name: "OpenRouter",
+    tokens: "https://openrouter.ai/settings/keys",
+    secret: "API Key",
+    ids: {},
+  },
   modal: {
     name: "Modal",
     tokens: "https://modal.com/settings/tokens",
@@ -29,14 +50,14 @@ const providers = {
   { name: string; tokens: string; secret: string; ids: Partial<Record<IdField, string>> }
 >;
 type IdField = "tokenId" | "teamId" | "projectId";
-export type SandboxKind = keyof typeof providers;
+export type SetupKind = keyof typeof providers;
 
-/** A sandbox's fields of the credential editor, inline in the setup popup. */
-export function SandboxForm({
+/** A model API key's or a sandbox's fields of the credential editor, inline in the setup popup. */
+export function CredentialForm({
   kind,
   onSave,
 }: {
-  kind: SandboxKind;
+  kind: SetupKind;
   onSave(draft: CredentialDraft): Promise<void>;
 }) {
   const provider = providers[kind];
@@ -63,7 +84,7 @@ export function SandboxForm({
             ...Object.fromEntries(fields.map(([key]) => [key, ids[key]?.trim()])),
           });
         } catch (cause) {
-          setError(cause instanceof Error ? cause.message : "Could not save the sandbox.");
+          setError(cause instanceof Error ? cause.message : `Could not save ${provider.name}.`);
           setBusy(false);
         }
       }}

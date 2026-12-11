@@ -4,9 +4,10 @@ import type { CredentialInfo } from "../../../../src/db/credentials";
 import { cn } from "../primitives/cn";
 import { Dialog } from "../primitives/Dialog";
 import { Button } from "../primitives/ui";
+import type { SetupKind } from "./CredentialForm";
 import { covered, type setupCoverage } from "./readiness";
 
-export type Choice = "modal" | "e2b" | "daytona" | "vercel";
+export type Choice = SetupKind;
 
 /** The setup popup's options for one step; the chosen one opens its connection flow in place. */
 export function Choices({
@@ -70,14 +71,14 @@ export function Status({ coverage }: { coverage: ReturnType<typeof setupCoverage
       label: "Generate Tasks",
       ready: covered(coverage.generate),
       missing: !coverage.generate.model
-        ? "Needs a model that can write tasks, such as a ChatGPT plan or an API key connected with Dari. Claude and Muse plans only run evaluations."
+        ? "Needs a model that can write tasks, such as a model API key or a ChatGPT plan connected with Dari. Claude and Muse plans only run evaluations."
         : "Needs a Modal, E2B, Daytona, or Vercel sandbox.",
     },
     {
       label: "Run Evaluations",
       ready: covered(coverage.evaluate),
       missing: !coverage.evaluate.model
-        ? "Needs a plan or an API key, connected with Dari."
+        ? "Needs a model API key, or a plan connected with Dari."
         : "Needs a Modal, E2B, Daytona, or Vercel sandbox.",
     },
   ];

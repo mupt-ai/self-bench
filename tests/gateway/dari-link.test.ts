@@ -64,9 +64,11 @@ describe("Dari Link", () => {
       expect.objectContaining({ id: CLAUDE, only: "claude-code" }),
     );
     expect(credential?.linkModels?.models).toContainEqual(expect.objectContaining({ id: GPT }));
-    expect(credential?.linkModels?.prefixes).toEqual(["openrouter/"]);
+    // Connect with Dari asks only for subscriptions: the user's OpenRouter key on Dari is not
+    // shared, since API keys are saved in SelfBench itself.
+    expect(credential?.linkModels?.prefixes).toEqual([]);
     // The Credentials page names what was shared, not just "Dari".
-    expect(credential?.linkModels?.plans).toEqual(["Claude", "ChatGPT", "OpenRouter API Key"]);
+    expect(credential?.linkModels?.plans).toEqual(["Claude", "ChatGPT"]);
     // A verifier the page did not make is refused.
     const forged = await link.server.request("/api/orgs/avyay/credentials/dari-link", {
       method: "POST",
@@ -88,7 +90,6 @@ describe("Dari Link", () => {
     expect(status.plans.map((plan) => [plan.title, plan.state])).toEqual([
       ["Claude", "ready"],
       ["ChatGPT", "ready"],
-      ["OpenRouter", "ready"],
     ]);
   });
 

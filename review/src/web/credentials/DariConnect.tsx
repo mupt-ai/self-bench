@@ -5,7 +5,7 @@ import { evaluationRequest } from "../evaluation/api";
 
 /**
  * Connect with Dari: Dari opens in a popup on a link token SelfBench's server makes, where the user
- * picks the plans and API keys SelfBench may use (or changes the ones it has) and approves;
+ * picks the plans SelfBench may use (or changes the ones it has) and approves;
  * SelfBench's server redeems the code and keeps the plans' sign-ins. `onChange` runs once it is
  * saved.
  */
