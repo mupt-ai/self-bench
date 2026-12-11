@@ -137,7 +137,7 @@ async function serveRunArtifact(
   response.writeHead(start > 0 ? 206 : 200, {
     "content-type": artifactContentType(key),
     "x-content-type-options": "nosniff",
-    "cache-control": "private, max-age=300",
+    "cache-control": "no-store",
   });
   await pipeline(body, response);
 }

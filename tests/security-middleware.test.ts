@@ -167,6 +167,7 @@ describe("org- and repo-scoped run artifacts and centralized site guards", () =>
       { headers },
     );
     expect(ownBatchArtifact.status).toBe(200);
+    expect(ownBatchArtifact.headers.get("cache-control")).toBe("no-store");
     expect(await ownBatchArtifact.text()).toBe("shard-output");
     // Cross-repo IDOR attempt: repo A cannot read repo B's run; key mismatch returns 400.
     expect(
