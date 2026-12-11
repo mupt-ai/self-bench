@@ -4,11 +4,23 @@ description: "Deploy SelfBench on your own infrastructure."
 icon: "server"
 ---
 
-The reference deployment runs on GCP: Cloud Run serves the API, GKE runs the Temporal worker and Harbor jobs, and Cloud SQL and GCS hold data and artifacts. The infrastructure is in [`infra/`](https://github.com/mupt-ai/self-bench/tree/main/infra).
+SelfBench runs on standard PostgreSQL, S3-compatible or local object storage, and self-hosted open-source Temporal — no Temporal Cloud, GCP services, Stripe, or external SaaS are required.
 
-1. Provision a GCP project, billing, a Terraform state bucket, and Workload Identity Federation for GitHub Actions.
-2. Set the Terraform inputs, and store each runtime secret in its own Secret Manager secret.
-3. Apply with Terraform, or deploy through the protected GitHub `dev` and `prod` environments.
-4. Point your domain at the load balancer, and register the app URL with GitHub OAuth.
+## Kubernetes (AWS EKS or On-Premises)
 
-Full steps are in the [infrastructure guide](https://github.com/mupt-ai/self-bench/blob/main/infra/README.md). For a local stack, see [Development](https://github.com/mupt-ai/self-bench#development).
+Use the portable Helm chart in [`infra/helm/selfbench`](https://github.com/mupt-ai/self-bench/tree/main/infra/helm/selfbench) on any CNCF Kubernetes cluster:
+
+1. Provision a PostgreSQL instance (for example AWS RDS or in-cluster PostgreSQL) and an S3-compatible bucket (AWS S3 with IRSA/Pod Identity, or on-prem MinIO/Ceph).
+2. Create Kubernetes Secrets (directly or via External Secrets Operator / AWS Secrets Manager / Vault) for `SELFBENCH_DATABASE_URL`, `SELFBENCH_EVAL_CREDENTIAL_KEY`, `SELFBENCH_SANDBOX_SECRET`, and API auth secrets.
+3. Install the chart with either `temporal.bundled.enabled=true` (in-cluster OSS Temporal backed by PostgreSQL) or your own Temporal cluster (`temporal.address`, with optional private CA / mTLS via `temporal.tls`).
+4. For private-VPC or air-gapped networks, set `offlineCatalog=true` (`SELFBENCH_OFFLINE_CATALOG=true`) to skip public gateway catalog fetches on startup, and optionally list internal package mirrors in `extraPackageHosts` (`SELFBENCH_EXTRA_PACKAGE_HOSTS`).
+
+Full values and examples are in the [Helm chart guide](https://github.com/mupt-ai/self-bench/blob/main/infra/helm/selfbench/README.md).
+
+## Single-Host Docker Compose (On-Premises)
+
+For a single VM or bare-metal host without Kubernetes, use [`compose.onprem.yaml`](https://github.com/mupt-ai/self-bench/blob/main/compose.onprem.yaml). It runs PostgreSQL, OSS Temporal (`temporalio/auto-setup`), the SelfBench API, workers, Docker sandboxes (`--profile sandbox`), optional MinIO S3 storage (`--profile minio`), and an optional local OCI registry (`--profile images`).
+
+## GCP Terraform Reference Deployment
+
+The hosted GCP reference stack (Cloud Run, GKE Autopilot, Cloud SQL, GCS, Artifact Registry, and Secret Manager) lives in [`infra/`](https://github.com/mupt-ai/self-bench/tree/main/infra). See the [infrastructure guide](https://github.com/mupt-ai/self-bench/blob/main/infra/README.md) for Terraform steps. For a local development stack, see [Development](https://github.com/mupt-ai/self-bench#development).

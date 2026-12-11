@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "selfbench.fullname" . }}-config
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+data:
+  SELFBENCH_API_HOST: "0.0.0.0"
+  SELFBENCH_API_PORT: {{ .Values.api.port | quote }}
+  SELFBENCH_ENVIRONMENT: {{ .Values.environment | quote }}
+  SELFBENCH_PUBLIC_URL: {{ .Values.publicUrl | quote }}
+  SELFBENCH_SANDBOX_CALLBACK_URL: {{ default .Values.publicUrl .Values.sandboxCallbackUrl | quote }}
+  SELFBENCH_MANAGED_OFFERING: {{ ternary "true" "false" .Values.managedOffering | quote }}
+  SELFBENCH_OFFLINE_CATALOG: {{ ternary "true" "false" .Values.offlineCatalog | quote }}
+  {{- if .Values.extraPackageHosts }}
+  SELFBENCH_EXTRA_PACKAGE_HOSTS: {{ .Values.extraPackageHosts | quote }}
+  {{- end }}
+  {{- if .Values.customModelHosts }}
+  SELFBENCH_CUSTOM_MODEL_HOSTS: {{ .Values.customModelHosts | quote }}
+  {{- end }}
+  {{- if .Values.bedrock.region }}
+  SELFBENCH_BEDROCK_REGION: {{ .Values.bedrock.region | quote }}
+  {{- end }}
+  SELFBENCH_EXECUTION_BACKEND: {{ .Values.execution.backend | quote }}
+  {{- if .Values.execution.harborEnvironment }}
+  SELFBENCH_HARBOR_ENVIRONMENT: {{ .Values.execution.harborEnvironment | quote }}
+  {{- end }}
+  {{- if eq .Values.execution.backend "docker" }}
+  SELFBENCH_DOCKER_IMAGE: {{ .Values.execution.dockerImage | quote }}
+  {{- if .Values.execution.dockerNetwork }}
+  SELFBENCH_DOCKER_NETWORK: {{ .Values.execution.dockerNetwork | quote }}
+  {{- end }}
+  {{- end }}
+  SELFBENCH_ARTIFACT_BACKEND: {{ .Values.artifacts.backend | quote }}
+  {{- if eq .Values.artifacts.backend "s3" }}
+  SELFBENCH_S3_BUCKET: {{ required "artifacts.s3.bucket is required when artifacts.backend is s3" .Values.artifacts.s3.bucket | quote }}
+  SELFBENCH_S3_PREFIX: {{ .Values.artifacts.s3.prefix | quote }}
+  {{- if .Values.artifacts.s3.region }}
+  SELFBENCH_S3_REGION: {{ .Values.artifacts.s3.region | quote }}
+  {{- end }}
+  {{- if .Values.artifacts.s3.endpoint }}
+  SELFBENCH_S3_ENDPOINT: {{ .Values.artifacts.s3.endpoint | quote }}
+  {{- end }}
+  SELFBENCH_S3_FORCE_PATH_STYLE: {{ ternary "true" "false" .Values.artifacts.s3.forcePathStyle | quote }}
+  {{- else if eq .Values.artifacts.backend "gcs" }}
+  SELFBENCH_GCS_BUCKET: {{ required "artifacts.gcs.bucket is required when artifacts.backend is gcs" .Values.artifacts.gcs.bucket | quote }}
+  SELFBENCH_GCS_PREFIX: {{ .Values.artifacts.gcs.prefix | quote }}
+  {{- else }}
+  SELFBENCH_ARTIFACT_DIR: {{ .Values.artifacts.local.directory | quote }}
+  {{- end }}
+  SELFBENCH_TEMPORAL_ADDRESS: {{ include "selfbench.temporalAddress" . | quote }}
+  SELFBENCH_TEMPORAL_NAMESPACE: {{ .Values.temporal.namespace | quote }}
+  SELFBENCH_TASK_QUEUE: {{ .Values.temporal.taskQueue | quote }}
+  SELFBENCH_GENERATION_TASK_QUEUE: {{ default .Values.temporal.taskQueue .Values.temporal.generationTaskQueue | quote }}
+  SELFBENCH_EVAL_TASK_QUEUE: {{ default .Values.temporal.taskQueue .Values.temporal.evalTaskQueue | quote }}
+  {{- if ne (empty .Values.temporal.tls.certKey) (empty .Values.temporal.tls.keyKey) }}
+  {{- fail "temporal.tls.certKey and temporal.tls.keyKey must be set together" }}
+  {{- end }}
+  {{- if and (empty .Values.temporal.tls.existingSecret) (or .Values.temporal.tls.caKey .Values.temporal.tls.certKey .Values.temporal.tls.keyKey) }}
+  {{- fail "temporal.tls.existingSecret is required when setting temporal.tls.caKey, certKey, or keyKey" }}
+  {{- end }}
+  SELFBENCH_TEMPORAL_TLS: {{ ternary "true" "false" (or .Values.temporal.tls.enabled (ne .Values.temporal.tls.existingSecret "") (ne .Values.temporal.tls.serverName "")) | quote }}
+  {{- if .Values.temporal.tls.serverName }}
+  SELFBENCH_TEMPORAL_TLS_SERVER_NAME: {{ .Values.temporal.tls.serverName | quote }}
+  {{- end }}
+  {{- if .Values.temporal.tls.existingSecret }}
+  {{- if .Values.temporal.tls.caKey }}
+  SELFBENCH_TEMPORAL_TLS_CA_FILE: {{ printf "/etc/selfbench/temporal-tls/%s" .Values.temporal.tls.caKey | quote }}
+  {{- end }}
+  {{- if and .Values.temporal.tls.certKey .Values.temporal.tls.keyKey }}
+  SELFBENCH_TEMPORAL_TLS_CERT_FILE: {{ printf "/etc/selfbench/temporal-tls/%s" .Values.temporal.tls.certKey | quote }}
+  SELFBENCH_TEMPORAL_TLS_KEY_FILE: {{ printf "/etc/selfbench/temporal-tls/%s" .Values.temporal.tls.keyKey | quote }}
+  {{- end }}
+  {{- end }}
+  {{- if .Values.github.oauthClientId }}
+  GITHUB_OAUTH_CLIENT_ID: {{ .Values.github.oauthClientId | quote }}
+  {{- end }}
+  GITHUB_URL: {{ .Values.github.url | quote }}
+  GITHUB_API_URL: {{ .Values.github.apiUrl | quote }}
+  {{- if .Values.github.allowedOrgs }}
+  SELFBENCH_ALLOWED_GITHUB_ORGS: {{ .Values.github.allowedOrgs | quote }}
+  {{- end }}
+  {{- range $key, $val := .Values.extraEnv }}
+  {{ $key }}: {{ $val | quote }}
+  {{- end }}

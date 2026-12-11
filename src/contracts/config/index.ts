@@ -26,12 +26,14 @@ import {
   taskImageConfig,
   taskImageEnvironmentSchema,
 } from "./task-images.js";
+import { type TemporalConfig, temporalConfig, temporalEnvironmentSchema } from "./temporal.js";
 import { defaultActivityConcurrency } from "./worker-capacity.js";
 
 const emptyStringAsUndefined = (value: unknown): unknown =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
 const environmentSchema = taskImageEnvironmentSchema
   .extend(artifactEnvironmentSchema.shape)
+  .extend(temporalEnvironmentSchema.shape)
   .extend({
     SELFBENCH_API_HOST: z.string().default("127.0.0.1"),
     SELFBENCH_API_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
@@ -80,15 +82,6 @@ const environmentSchema = taskImageEnvironmentSchema
       emptyStringAsUndefined,
       z.coerce.number().int().min(1).max(MAX_HARBOR_CONCURRENCY).optional(),
     ),
-    SELFBENCH_TASK_QUEUE: z.string().default("selfbench-dev"),
-    SELFBENCH_TEMPORAL_ADDRESS: z.string().default("127.0.0.1:7233"),
-    SELFBENCH_TEMPORAL_NAMESPACE: z.string().default("default"),
-    SELFBENCH_TEMPORAL_API_KEY: z.string().optional(),
-    SELFBENCH_TEMPORAL_CONNECT: z.enum(["eager", "lazy"]).default("eager"),
-    SELFBENCH_TEMPORAL_TLS: z
-      .enum(["true", "false"])
-      .transform((value) => value === "true")
-      .default(false),
   });
 
 export type { E2BCredentials, VercelCredentials } from "./credentials.js";
@@ -137,15 +130,7 @@ export interface SelfBenchConfig {
   readonly execution: ExecutionConfig;
   readonly harborEnvironment: HarborEnvironment;
   readonly taskImages?: TaskImageConfig;
-  readonly temporal: {
-    readonly address: string;
-    readonly namespace: string;
-    readonly apiKey?: string;
-    readonly tls: boolean;
-    readonly taskQueue: string;
-    /** "lazy" defers the API's client connection to first use (login-only dev loops). */
-    readonly connect: "eager" | "lazy";
-  };
+  readonly temporal: TemporalConfig;
 }
 
 export interface SelfBenchWorkerConfig extends Omit<SelfBenchConfig, "execution"> {
@@ -252,14 +237,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): SelfBe
     harborEnvironment,
     ...(taskImages ? { taskImages } : {}),
     execution,
-    temporal: {
-      address: value.SELFBENCH_TEMPORAL_ADDRESS,
-      namespace: value.SELFBENCH_TEMPORAL_NAMESPACE,
-      tls: value.SELFBENCH_TEMPORAL_TLS,
-      taskQueue: value.SELFBENCH_TASK_QUEUE,
-      connect: value.SELFBENCH_TEMPORAL_CONNECT,
-      ...(value.SELFBENCH_TEMPORAL_API_KEY ? { apiKey: value.SELFBENCH_TEMPORAL_API_KEY } : {}),
-    },
+    temporal: temporalConfig(value),
   };
 }
 

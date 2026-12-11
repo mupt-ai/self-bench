@@ -1,0 +1,6 @@
+apiVersion: v2
+name: selfbench
+description: Portable SelfBench deployment for Kubernetes (AWS EKS, on-prem, or any CNCF cluster).
+type: application
+version: 0.1.0
+appVersion: "0.3.17"
