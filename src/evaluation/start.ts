@@ -181,8 +181,8 @@ export function evaluationStopper(client: Client): StopEvaluation {
   };
 }
 
-/** Starts on-demand re-grading for an evaluation's trials from their persisted solver archives. */
-export type EvaluationRegrader = (input: EvaluationInput, indices: number[]) => Promise<void>;
+/** Starts on-demand re-grading for an evaluation's trials; returns false if one is already running. */
+export type EvaluationRegrader = (input: EvaluationInput, indices: number[]) => Promise<boolean>;
 
 export function evaluationRegrader(
   client: Client,
@@ -198,8 +198,10 @@ export function evaluationRegrader(
         workflowExecutionTimeout: "24 hours",
         workflowIdReusePolicy: WorkflowIdReusePolicy.ALLOW_DUPLICATE,
       });
+      return true;
     } catch (error) {
-      if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
+      if (error instanceof WorkflowExecutionAlreadyStartedError) return false;
+      throw error;
     }
   };
 }

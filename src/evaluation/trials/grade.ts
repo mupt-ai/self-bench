@@ -171,9 +171,12 @@ export async function gradeTrial(
       (stopped || !(error instanceof ApplicationFailure && error.nonRetryable));
     if (retrying) throw failure;
     // Preserve solverArchiveKey, cost, steps, and timing so the trial can still be re-graded.
+    // On an on-demand re-grade of an already-completed trial, never clobber its prior completed
+    // verdict or desync the run's status; surface the failure to the regrade workflow instead.
+    if (existing.status === "completed") throw failure;
     await updateEvaluation(store, input, input.id, (latest) => {
       const current = latest.trials[index];
-      if (!current) return false;
+      if (!current || current.status === "completed") return false;
       current.status = "failed";
       current.error = failure.message;
       current.finishedAt ??= new Date().toISOString();

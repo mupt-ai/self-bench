@@ -187,15 +187,18 @@ async function collectFiles(
     (left, right) => left.name.localeCompare(right.name),
   );
   for (const child of children) {
-    if (entries.length > MAX_ARCHIVE_FILES || budget.remaining() <= 0) return;
     const full = join(directory, child.name);
     const stat = await lstat(full).catch(() => undefined);
-    if (!stat || stat.isSymbolicLink()) continue;
+    if (!stat) continue;
     const name = `${prefix}/${child.name}`;
+    if (stat.isSymbolicLink())
+      throw new Error(`Solver artifacts contain unsupported symlink: ${name}`);
     if (stat.isDirectory()) {
       await collectFiles(full, name, entries, budget);
     } else if (stat.isFile()) {
-      const content = await readSafeFile(full, budget.remaining());
+      if (entries.length > MAX_ARCHIVE_FILES)
+        throw new Error(`Solver artifacts exceed ${MAX_ARCHIVE_FILES} file limit`);
+      const content = await readSafeFile(full, budget.remaining(), name);
       if (content === undefined) continue;
       budget.addBytes(content.byteLength);
       entries.push({ name, content });
@@ -203,13 +206,17 @@ async function collectFiles(
   }
 }
 
-async function readSafeFile(path: string, limit: number): Promise<Buffer | undefined> {
-  if (limit <= 0) return undefined;
+async function readSafeFile(
+  path: string,
+  limit: number,
+  label = path,
+): Promise<Buffer | undefined> {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => undefined);
   if (!handle) return undefined;
   try {
     const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > limit) return undefined;
+    if (!stat.isFile()) return undefined;
+    if (stat.size > limit) throw new Error(`Solver artifact ${label} exceeds archive size limit`);
     return await handle.readFile();
   } finally {
     await handle.close();

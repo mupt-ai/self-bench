@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { type EvaluationScope, scopeKey, scopeOf } from "../../contracts/evaluation-scope.js";
+import { trialPassed } from "../../contracts/scoring.js";
 import { resultsBySetting, type SettingResults } from "../../public/release-results.js";
 import { evaluationTaskKey } from "../models.js";
 import { listEvaluations } from "../store.js";
@@ -211,7 +212,7 @@ async function summarize(
             configuration,
             text,
             tasks: results.size,
-            passed: [...results.values()].filter(({ trial }) => trial.rewards.reward === 1).length,
+            passed: [...results.values()].filter(({ trial }) => trialPassed(trial)).length,
           },
         ]
       : [];

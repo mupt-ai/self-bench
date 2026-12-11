@@ -107,6 +107,10 @@ export async function regradeEvaluation(
       return;
     }
   }
-  await options.regrade(frozen, indices);
+  const started = await options.regrade(frozen, indices);
+  if (!started) {
+    sendJson(response, 409, { error: "A re-grade is already running for this evaluation." });
+    return;
+  }
   sendJson(response, 202, { id: run.id, trials: indices });
 }

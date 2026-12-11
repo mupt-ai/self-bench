@@ -14,6 +14,7 @@ import { getEvaluation } from "../src/evaluation/store.js";
 import { taskToml } from "../src/generation/task/render.js";
 import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import type { runCommand } from "../src/lib/process.js";
+import { buildRelease } from "../src/public/release-build.js";
 import { resultsBySetting } from "../src/public/release-results.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
@@ -131,6 +132,31 @@ test("scalar and rubric contract parses weighted criteria, accepts [0,1] eligibi
     meanScore: 87.5,
   });
   expect(report.taskResults[0]?.results[0]).toMatchObject({ passed: true, score: 0.875 });
+
+  // Public release scoring honors the rubric's pass verdict even when score < 1.
+  const taskKey = JSON.stringify([input.tasks[0]?.runId, input.tasks[0]?.taskId]);
+  const built = buildRelease(
+    {
+      tasks: [
+        {
+          key: taskKey,
+          runId: input.tasks[0]?.runId ?? "",
+          taskId: input.tasks[0]?.taskId ?? "",
+          state: "accepted",
+          runnable: true,
+        },
+      ],
+      runs: [run],
+      credentials: new Map([[input.credentials?.modelCredentialId ?? "", { auth: "api-key" }]]),
+      everReleased: new Set(),
+    },
+    [report.configurations[0]?.key ?? ""],
+    {
+      repository: { id: 1, fullName: "example/repo" },
+      publisher: { login: "avyay", kind: "user" },
+    },
+  );
+  expect(built.payload.settings[0]).toMatchObject({ tasks: 1, passed: 1, accuracy: 100 });
 });
 
 test("scoring contract validates boundaries and rejects malformed rubrics", () => {

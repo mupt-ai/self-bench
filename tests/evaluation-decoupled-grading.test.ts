@@ -167,6 +167,22 @@ test("verifier crash preserves solver artifacts so re-grade succeeds without re-
   expect(recovered?.trials[0]?.status).toBe("completed");
   expect(recovered?.trials[0]?.error).toBeUndefined();
   expect(recovered?.trials[0]?.rewards).toEqual({ reward: 1 });
+
+  // A failing on-demand re-grade of an already-completed trial preserves its completed score.
+  await expect(
+    gradeTrial(store, input, 0, {
+      env: {},
+      vault,
+      gateway: testGateway(),
+      command: async (_name, args) =>
+        args[0] === "--version"
+          ? { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 }
+          : { stdout: "", stderr: "transient crash", exitCode: 137 },
+    }),
+  ).rejects.toThrow("Harbor regrade did not produce a trial result");
+  const preserved = await getEvaluation(store, input, input.id);
+  expect(preserved?.trials[0]?.status).toBe("completed");
+  expect(preserved?.trials[0]?.rewards).toEqual({ reward: 1 });
 });
 
 test("verifier timeout during regrade records reward 0 and verifierTimedOut despite exit code 1", async () => {
@@ -203,7 +219,7 @@ test("regrade route dispatches regradable trials and rejects trials without solv
   const { store, input, vault } = await runnerFixture(separateToml);
   const invoke = async (
     body: string,
-    regrade: (i: typeof input, idx: number[]) => Promise<void>,
+    regrade: (i: typeof input, idx: number[]) => Promise<boolean>,
   ) => {
     const req = Object.assign(Readable.from([body]), {
       method: "POST",
@@ -239,6 +255,7 @@ test("regrade route dispatches regradable trials and rejects trials without solv
     (
       await invoke("", async (_i, idx) => {
         started.push(idx);
+        return true;
       })
     ).status,
   ).toBe(409);
@@ -253,6 +270,7 @@ test("regrade route dispatches regradable trials and rejects trials without solv
     (
       await invoke(JSON.stringify({ trials: [0] }), async (_i, idx) => {
         started.push(idx);
+        return true;
       })
     ).status,
   ).toBe(409);
@@ -260,8 +278,11 @@ test("regrade route dispatches regradable trials and rejects trials without solv
   await updateEvaluation(store, input, input.id, (run) => {
     if (run.trials[0]) run.trials[0].status = "failed";
   });
+  // Overlapping regrade returns 409 instead of falsely reporting 202.
+  expect((await invoke(JSON.stringify({ trials: [0] }), async () => false)).status).toBe(409);
   const after = await invoke(JSON.stringify({ trials: [0] }), async (_i, idx) => {
     started.push(idx);
+    return true;
   });
   expect(after.status).toBe(202);
   expect(after.body).toEqual({ id: input.id, trials: [0] });

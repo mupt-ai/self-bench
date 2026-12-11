@@ -215,16 +215,11 @@ export async function selfBenchRegradeWorkflow(
       const index = indices[next++];
       if (index === undefined) break;
       const single = trialInput(input, index);
-      await runTrial(
-        single,
-        index,
-        {
-          runSolverTrial: async (t, i) => {
-            await whenSandboxFree(() => grading(t).gradeSolverTrial(t, i));
-          },
-        },
-        records,
-      );
+      try {
+        await whenSandboxFree(() => grading(single).gradeSolverTrial(single, index));
+      } catch (error) {
+        if (isCancellation(error)) throw error;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(indices.length, limit) }, lane));

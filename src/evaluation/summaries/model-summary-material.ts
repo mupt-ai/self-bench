@@ -1,5 +1,6 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
+import { trialPassed } from "../../contracts/scoring.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
 import type { Setting, SettingResults } from "../../public/release-results.js";
 import { evaluationCatalog } from "../catalog.js";
@@ -137,7 +138,7 @@ export async function summaryMaterial(
   );
   const shape = await shapes(store, scored);
   const keyOf = (task: SummaryTask) => evaluationTaskKey(task.runId, task.taskId);
-  const passed = (trial: EvaluationTrial) => trial.rewards.reward === 1;
+  const passed = (trial: EvaluationTrial) => trialPassed(trial);
   const trialsOn = (key: string) => chosen.flatMap(({ results }) => results.get(key)?.trial ?? []);
   const shared = new Set(
     scored.map(keyOf).filter((key) => {
