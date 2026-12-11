@@ -95,10 +95,11 @@ export function WebApp() {
                   <Route path="settings/credentials" element={<CredentialsPage />} />
                   <Route path="settings/api-keys" element={<ApiKeysPage />} />
                   <Route path="settings/members" element={<MembersPage />} />
-                  <Route path="settings/harnesses" element={<HarnessesPage />} />
+                  <Route path="harnesses" element={<HarnessesPage />} />
+                  <Route path="settings/harnesses" element={<Navigate to="/harnesses" replace />} />
                   <Route
                     path="settings/conditions"
-                    element={<Navigate to="/settings/harnesses" replace />}
+                    element={<Navigate to="/harnesses" replace />}
                   />
                   {session.status === "signed-in" && session.managedOffering && (
                     <Route path="settings/billing" element={<BillingPage />} />

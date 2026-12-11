@@ -39,14 +39,13 @@ export function PageHeader({
       data-slot="page-header"
     >
       <div className="min-w-0">
-        <Heading
-          level={1}
-          className="text-xl font-medium text-foreground"
-          description={description}
-        >
-          {title}
-        </Heading>
-        <Metadata description={description} className="mt-1" />
+        {/* A page's own header keeps its description in view under it, not in a tooltip. */}
+        <h1 className="text-xl font-medium text-foreground">{title}</h1>
+        {typeof description === "string" && description ? (
+          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        ) : (
+          <Metadata description={description} className="mt-1" />
+        )}
       </div>
       {children && (
         <div
@@ -73,7 +72,6 @@ export function SectionHeader({
     <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
         <Heading
-          level={2}
           className="text-base leading-6 font-medium text-foreground"
           description={description}
         >
@@ -87,27 +85,24 @@ export function SectionHeader({
 }
 
 /**
- * A heading stands alone. A sentence about it is helper text, so it goes in a tooltip beside the
- * heading; anything richer (a branch, a date, who started it) is metadata and stays on a line
+ * A section heading stands alone. A sentence about it is helper text, so it goes in a tooltip beside
+ * the heading; anything richer (a branch, a date, who started it) is metadata and stays on a line
  * under it.
  */
 function Heading({
-  level,
   className,
   description,
   children,
 }: {
-  level: 1 | 2;
   className: string;
   description?: ReactNode;
   children: ReactNode;
 }) {
-  const Tag = level === 1 ? "h1" : "h2";
   if (typeof description !== "string" || !description)
-    return <Tag className={className}>{children}</Tag>;
+    return <h2 className={className}>{children}</h2>;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <Tag className={className}>{children}</Tag>
+      <h2 className={className}>{children}</h2>
       <InfoTooltip label={description} side="bottom" />
     </span>
   );
