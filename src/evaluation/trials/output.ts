@@ -44,7 +44,7 @@ function verifierRewards(result: unknown): Record<string, number> {
   );
 }
 /** Whether Harbor's trial result says it stopped the agent at its time limit. */
-function agentTimedOut(result: unknown): boolean {
+export function agentTimedOut(result: unknown): boolean {
   return record(record(result).exception_info).exception_type === "AgentTimeoutError";
 }
 /**
@@ -52,7 +52,7 @@ function agentTimedOut(result: unknown): boolean {
  * own scores: a stopped agent is scored on what it left, if scored, and tests that run past theirs
  * fail. Undefined for a trial stopped for anything else, or not stopped.
  */
-export function timeLimitScores(
+function timeLimitScores(
   result: unknown,
 ): Pick<EvaluationTrial, "rewards" | "agentTimedOut" | "verifierTimedOut"> | undefined {
   const stopped = record(record(result).exception_info).exception_type;

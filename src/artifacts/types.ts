@@ -1,5 +1,6 @@
 import type { Readable } from "node:stream";
 import type { ArtifactRef } from "../contracts/index.js";
+import type { EvaluationStore } from "../db/evaluations.js";
 import type { ArtifactEntry } from "../generation/runs/types.js";
 
 export type { ArtifactEntry };
@@ -33,6 +34,8 @@ export interface ArtifactStore {
   copy(from: string, to: string): Promise<Omit<ArtifactRef, "contentType">>;
   /** Deletes the object at `key`; one already gone is fine. */
   delete(key: string): Promise<void>;
+  /** Postgres evaluation store paired with this artifact store when a database is present. */
+  readonly evaluations?: EvaluationStore;
 }
 
 export interface ArtifactUpload {

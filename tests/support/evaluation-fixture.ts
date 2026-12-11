@@ -9,12 +9,11 @@ import { LocalArtifactStore } from "../../src/artifacts/index.js";
 import { scopeKey, scopeOf } from "../../src/contracts/evaluation-scope.js";
 import { apiKeyDenies, createApiKeyStore } from "../../src/db/api-keys.js";
 import { createBenchmarkStore } from "../../src/db/benchmarks.js";
-import { createRunSummaryStore } from "../../src/db/evaluation-summaries.js";
+import { withEvaluationStore } from "../../src/db/evaluations.js";
 import { createRepoStore } from "../../src/db/repos.js";
 import { createTaskStore } from "../../src/db/tasks.js";
 import { createUserStore } from "../../src/db/users.js";
 import { createVault, type Vault } from "../../src/db/vault.js";
-import { keepRunSummaries } from "../../src/evaluation/store.js";
 import type { TaskAuditRequest } from "../../src/evaluation/summaries/task-audit.js";
 import type { EvaluationInput, FailedTrial } from "../../src/evaluation/types.js";
 import { type FixtureRoutes, inlineBenchmarkAdder } from "./benchmark-adder.js";
@@ -89,11 +88,8 @@ export async function evaluationServer(
   github?: { private: boolean },
 ) {
   const directory = await mkdtemp(join(tmpdir(), "evaluation-routes-"));
-  const artifacts = new LocalArtifactStore(directory);
   const database = await testDatabase();
-  // As the API and worker run: runs saved to the store also save their summaries.
-  const summaries = createRunSummaryStore(database.db);
-  keepRunSummaries(artifacts, summaries);
+  const artifacts = withEvaluationStore(new LocalArtifactStore(directory), database.db);
   const users = createUserStore(database.db, { secret: testAuthConfig.sessionSecret });
   const user = await users.upsert({
     githubId: 1,
@@ -255,9 +251,7 @@ export async function evaluationServer(
     user,
     apiKeys,
     artifacts,
-    /** The store's directory, for a second store over it that keeps no summaries. */
     directory,
-    summaries,
     db: database.db,
     tasks,
     repos,

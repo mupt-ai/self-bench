@@ -6,14 +6,13 @@ import { workerProcessSettings } from "../contracts/config/worker.js";
 import { createBatchStore } from "../db/batches.js";
 import { createBenchmarkStore } from "../db/benchmarks.js";
 import { openDatabase } from "../db/client.js";
-import { createRunSummaryStore } from "../db/evaluation-summaries.js";
+import { withEvaluationStore } from "../db/evaluations.js";
 import { createRunStore } from "../db/runs.js";
 import { createTaskStore } from "../db/tasks.js";
 import { createUsageStore } from "../db/usage.js";
 import { createVault } from "../db/vault.js";
 import { createEvaluationActivities } from "../evaluation/activities.js";
 import { createBenchmarkAddActivities } from "../evaluation/benchmarks/add-activities.js";
-import { keepRunSummaries } from "../evaluation/store.js";
 import { dariLinkApp, dariLinkGrants } from "../gateway/dari-link/link.js";
 import type { GatewayUsage } from "../gateway/platform.js";
 import { createGatewayUsageStore } from "../gateway/usage-store.js";
@@ -58,8 +57,8 @@ const vault =
     ? createVault(database.db, process.env.SELFBENCH_EVAL_CREDENTIAL_KEY)
     : undefined;
 const usage = vault && database ? createUsageStore(database.db) : undefined;
-const artifacts = createArtifactStore(config.artifact);
-if (database) keepRunSummaries(artifacts, createRunSummaryStore(database.db));
+const rawArtifacts = createArtifactStore(config.artifact);
+const artifacts = database ? withEvaluationStore(rawArtifacts, database.db) : rawArtifacts;
 // Dari Link connections, which generation's and evaluation's trials mint their child tokens from.
 const dariLink = vault ? dariLinkGrants(vault.credentials, dariLinkApp(process.env)) : undefined;
 const { verifyCompiled, ...generation } = createActivities(config, vault, usage, dariLink);

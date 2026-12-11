@@ -2,51 +2,50 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ArtifactStore, LocalArtifactStore } from "../src/artifacts/index.js";
-import {
-  getEvaluation,
-  initialEvaluation,
-  saveEvaluation,
-  updateEvaluation,
-} from "../src/evaluation/store.js";
+import { LocalArtifactStore } from "../src/artifacts/index.js";
+import { withEvaluationStore } from "../src/db/evaluations.js";
+import { startEvaluation } from "../src/evaluation/lifecycle.js";
+import { evaluationPrefix, getEvaluation } from "../src/evaluation/store.js";
+import { claimTrial } from "../src/evaluation/trials/claim.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
+import { testDatabase } from "./support/site-fixture.js";
 
 const roots: string[] = [];
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-/** A local store whose every call takes as long as an object-store round trip. */
-function remoteLike(store: LocalArtifactStore, latencyMs: number): ArtifactStore {
-  const later = <Result>(call: () => Promise<Result>) =>
-    new Promise((resolve) => setTimeout(resolve, latencyMs)).then(call);
-  return Object.assign(Object.create(store) as ArtifactStore, {
-    list: (prefix: string) => later(() => store.list(prefix)),
-    getByKey: (key: string) => later(() => store.getByKey(key)),
-    put: (key: string, value: Uint8Array, type: string) => later(() => store.put(key, value, type)),
-    stat: (key: string) => later(() => store.stat(key)),
-  });
-}
-
-test("a hundred trials claiming one record at once all land", async () => {
+test("a hundred concurrent trial claims and saves land in Postgres without snapshot blobs", async () => {
   const root = await mkdtemp(join(tmpdir(), "evaluation-contention-"));
   roots.push(root);
-  const store = remoteLike(new LocalArtifactStore(root), 20);
-  const input = evaluationInput();
-  input.tasks = Array.from({ length: 100 }, (_, index) => ({
-    runId: "run-one",
-    taskId: `task-${index}`,
-    bundleKey: "tasks/task.tar.gz",
-  }));
-  await saveEvaluation(store, initialEvaluation(input, "Model"));
-  await Promise.all(
-    input.tasks.map((_, index) =>
-      updateEvaluation(store, input, input.id, (run) => {
-        const trial = run.trials[index];
-        if (trial) trial.status = "running";
+  const database = await testDatabase();
+  try {
+    const raw = new LocalArtifactStore(root);
+    const store = withEvaluationStore(raw, database.db);
+    const input = evaluationInput();
+    input.tasks = Array.from({ length: 100 }, (_, index) => ({
+      runId: "run-one",
+      taskId: `task-${index}`,
+      bundleKey: "tasks/task.tar.gz",
+    }));
+    expect(await startEvaluation(store, input)).toBe(100);
+    await Promise.all(
+      input.tasks.map(async (_, index) => {
+        const claim = await claimTrial(store, input, index);
+        await claim.startSolver();
+        claim.trial.status = "completed";
+        claim.trial.rewards = { reward: 1 };
+        claim.trial.log = `log-${index}`;
+        await claim.save();
       }),
-    ),
-  );
-  const run = await getEvaluation(store, input, input.id);
-  expect(run?.trials.filter((trial) => trial.status === "running")).toHaveLength(100);
+    );
+    const run = await getEvaluation(store, input, input.id);
+    expect(run?.trials.filter((trial) => trial.status === "completed")).toHaveLength(100);
+    expect(run?.trials[42]?.log).toBe("log-42");
+    const keys = (await raw.list(evaluationPrefix(input, input.id).slice(0, -1))).map((e) => e.key);
+    expect(keys.some((key) => key.includes("/snapshots/"))).toBe(false);
+    expect(keys.filter((key) => key.includes("/trials/"))).toHaveLength(100);
+  } finally {
+    await database.close();
+  }
 }, 60_000);

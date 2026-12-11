@@ -1,6 +1,12 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
+  boolean,
+  check,
+  doublePrecision,
+  foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -10,27 +16,118 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { orgs, repos, users } from "./core-schema.js";
+import type { FailureSummary, TokenUsage } from "../contracts/evaluation.js";
+import { orgs, users } from "./core-schema.js";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 /**
- * Each evaluation's record without its trials' logs, transcripts and artifact lists: what lists
- * of runs show. A copy of the snapshot at `revision`, which stays in the bucket and stays the
- * truth; reads rebuild a copy that is missing or behind.
+ * Evaluation runs owned by a repository, benchmark, or repository group. Mutable run and trial
+ * state lives here in Postgres; object storage holds only immutable trial logs, transcripts, and
+ * artifacts.
  */
-export const evaluationSummaries = pgTable(
-  "evaluation_summaries",
+export const evaluations = pgTable(
+  "evaluations",
   {
-    repoId: bigint("repo_id", { mode: "number" })
-      .notNull()
-      .references(() => repos.id, { onDelete: "cascade" }),
-    id: uuid("id").notNull(),
-    revision: integer("revision").notNull(),
-    /** The summary as JSON text, kept as written: jsonb would reorder keys and refuse NULs. */
-    body: text("body").notNull(),
+    id: uuid("id").primaryKey(),
+    repoId: bigint("repo_id", { mode: "number" }),
+    benchmarkId: bigint("benchmark_id", { mode: "number" }),
+    groupId: bigint("group_id", { mode: "number" }),
+    batchId: uuid("batch_id"),
+    revision: integer("revision").notNull().default(1),
+    status: text("status", { enum: ["queued", "running", "completed", "failed"] }).notNull(),
+    model: text("model").notNull(),
+    modelName: text("model_name").notNull(),
+    modelLabel: text("model_label").notNull(),
+    sandbox: text("sandbox").notNull(),
+    tenant: text("tenant").notNull(),
+    startedBy: text("started_by").notNull(),
+    datasetKey: text("dataset_key"),
+    error: text("error"),
+    createdAt: timestamptz("created_at").notNull(),
+    finishedAt: timestamptz("finished_at"),
+    deletedAt: timestamptz("deleted_at"),
+    deletedBy: text("deleted_by"),
+    /** Immutable run configuration (harnesses, thinking, condition, subagent, router, pricing, limits, credentials). */
+    config: jsonb("config").$type<Record<string, unknown>>().notNull(),
+    /** False only for rows migrated from legacy summaries until their snapshot artifacts/logs are hydrated once. */
+    hydrated: boolean("hydrated").notNull().default(true),
   },
-  (table) => [primaryKey({ columns: [table.repoId, table.id] })],
+  (table) => [
+    index("evaluations_repo_created").on(table.repoId, table.createdAt),
+    index("evaluations_benchmark_created").on(table.benchmarkId, table.createdAt),
+    index("evaluations_group_created").on(table.groupId, table.createdAt),
+    index("evaluations_batch").on(table.batchId),
+    check(
+      "evaluations_scope",
+      sql`num_nonnulls(${table.repoId}, ${table.benchmarkId}, ${table.groupId}) = 1`,
+    ),
+  ],
+);
+
+/** One trial of an evaluation: one task run under one harness. */
+export const trials = pgTable(
+  "trials",
+  {
+    evaluationId: uuid("evaluation_id")
+      .notNull()
+      .references(() => evaluations.id, { onDelete: "cascade" }),
+    trialIndex: integer("trial_index").notNull(),
+    taskId: text("task_id").notNull(),
+    runId: text("run_id").notNull(),
+    /** Harness identifier kept as plain text so custom/BYO harnesses need no schema changes. */
+    harness: text("harness").notNull(),
+    status: text("status", { enum: ["queued", "running", "completed", "failed"] }).notNull(),
+    /** Active attempt ID holding this trial; null when queued or released. */
+    claim: uuid("claim"),
+    rewards: jsonb("rewards").$type<Record<string, number>>().notNull().default({}),
+    error: text("error"),
+    startedAt: timestamptz("started_at"),
+    solverStartedAt: timestamptz("solver_started_at"),
+    agentStartedAt: timestamptz("agent_started_at"),
+    agentFinishedAt: timestamptz("agent_finished_at"),
+    finishedAt: timestamptz("finished_at"),
+    apiCostUsd: doublePrecision("api_cost_usd"),
+    billedCostUsd: doublePrecision("billed_cost_usd"),
+    costSource: text("cost_source"),
+    tokenUsage: jsonb("token_usage").$type<TokenUsage>(),
+    failureSummary: jsonb("failure_summary").$type<FailureSummary>(),
+    artifacts: jsonb("artifacts").$type<string[]>().notNull().default([]),
+    /** Object storage key of immutable `{ log, steps }` JSON; null when empty. */
+    outputKey: text("output_key"),
+    /** Sparse optional flags and extension fields (timeouts, cyberBlocked, rubric, archive keys, etc.). */
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.evaluationId, table.trialIndex] }),
+    index("trials_task").on(table.runId, table.taskId),
+  ],
+);
+
+/** Audit log of every worker attempt that claimed a trial. */
+export const trialAttempts = pgTable(
+  "trial_attempts",
+  {
+    id: uuid("id").primaryKey(),
+    evaluationId: uuid("evaluation_id").notNull(),
+    trialIndex: integer("trial_index").notNull(),
+    attemptNumber: integer("attempt_number").notNull(),
+    status: text("status", {
+      enum: ["claimed", "solving", "completed", "failed", "requeued", "superseded"],
+    }).notNull(),
+    error: text("error"),
+    claimedAt: timestamptz("claimed_at").notNull(),
+    solverStartedAt: timestamptz("solver_started_at"),
+    finishedAt: timestamptz("finished_at"),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.evaluationId, table.trialIndex],
+      foreignColumns: [trials.evaluationId, trials.trialIndex],
+      name: "trial_attempts_trial_fk",
+    }).onDelete("cascade"),
+    index("trial_attempts_trial").on(table.evaluationId, table.trialIndex, table.attemptNumber),
+  ],
 );
 
 /**
@@ -67,18 +164,4 @@ export const benchmarks = pgTable(
     addedAt: timestamptz("added_at").notNull().defaultNow(),
   },
   (table) => [uniqueIndex("benchmarks_org_name").on(table.orgId, table.name)],
-);
-
-/** The same summaries for a benchmark's runs (EvaluationScope's `benchmarkId`). */
-export const benchmarkSummaries = pgTable(
-  "benchmark_summaries",
-  {
-    benchmarkId: bigint("benchmark_id", { mode: "number" })
-      .notNull()
-      .references(() => benchmarks.id, { onDelete: "cascade" }),
-    id: uuid("id").notNull(),
-    revision: integer("revision").notNull(),
-    body: text("body").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.benchmarkId, table.id] })],
 );

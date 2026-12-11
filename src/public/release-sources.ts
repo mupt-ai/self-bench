@@ -3,6 +3,7 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "../db/client.js";
 import { credentialAuths } from "../db/credentials.js";
+import { withEvaluationStore } from "../db/evaluations.js";
 import { currentOf, headOf, type ReleaseRow } from "../db/releases.js";
 import { credentials, repos } from "../db/schema.js";
 import { runnable, taskState } from "../db/task-record.js";
@@ -101,9 +102,10 @@ export async function lineInputs(
   },
   rows: readonly LineRow[],
 ): Promise<ReleaseInputs> {
+  const store = artifacts.evaluations ? artifacts : withEvaluationStore(artifacts, db);
   const [taskList, runs, credentialFacts] = await Promise.all([
     source.tasks,
-    Promise.all(source.scopes.map((scope) => listRuns(artifacts, scope))).then((lists) =>
+    Promise.all(source.scopes.map((scope) => listRuns(store, scope))).then((lists) =>
       lists.flatMap(({ runs = [] }) => runs.filter(live)),
     ),
     releaseCredentials(db, source.orgId),
@@ -176,9 +178,10 @@ export function releasedTrials(db: Database, artifacts: ArtifactStore): TrialSou
    * never reads the run again: a run holds every trial, so it is large.
    */
   const kept = new Map<string, EvaluationScope>();
+  const store = artifacts.evaluations ? artifacts : withEvaluationStore(artifacts, db);
   const located = async (line: TrialLine, evaluationId: string) => {
     for (const scope of await scopesOf(line)) {
-      const run = await getEvaluation(artifacts, scope, evaluationId);
+      const run = await getEvaluation(store, scope, evaluationId);
       if (!run) continue;
       kept.set(evaluationId, scope);
       for (const oldest of kept.keys()) {
