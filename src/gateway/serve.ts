@@ -12,6 +12,7 @@ import {
 import { dariLinkApp, dariLinkGrants } from "./dari-link/link.js";
 import { gatewayRoute } from "./mount.js";
 import { withManagedModel } from "./platform.js";
+import { createSpendCapGuard, readOrgSpendCap } from "./spend-cap.js";
 import { createGatewayUsageStore } from "./usage-store.js";
 
 /**
@@ -27,6 +28,11 @@ export function selfBenchGateway(
   env: NodeJS.ProcessEnv = process.env,
 ): (request: IncomingMessage, url: URL, response: ServerResponse) => Promise<boolean> {
   const usage = createGatewayUsageStore(db);
+  const spendCap = createSpendCapGuard({
+    spendTotals: usage.spendTotals,
+    orgMonthlyCap: (orgId) => readOrgSpendCap(vault.records, orgId),
+    env,
+  });
   return gatewayRoute({
     secret,
     credentials: withManagedModel(vault.credentials, platformModelKey(env)),
@@ -35,8 +41,11 @@ export function selfBenchGateway(
     servedModelCost,
     endpoint: (endpoint) => validateEndpoint(endpoint, env),
     dariLink: dariLinkGrants(vault.credentials, dariLinkApp(env)),
+    checkSpendCap: spendCap.check,
     recordUsage: (entry) => {
-      usage.record(entry).catch((error) => reportError(error, { tags: { route: "gateway" } }));
+      const persist = usage.record(entry);
+      spendCap.track(entry, persist);
+      void persist.catch((error) => reportError(error, { tags: { route: "gateway" } }));
     },
     captureError: (error) => reportError(error, { tags: { route: "gateway" } }),
   });

@@ -113,6 +113,12 @@ export function taskToml(task: TaskIdentity): string {
     `memory_mb = ${TASK_LIMITS.memoryMb}`,
     `storage_mb = ${TASK_LIMITS.storageMb}`,
   ];
+  const isGreenfield = greenfield(task);
+  // Untrusted agent-authored code runs during verification: standard tasks get zero network
+  // egress, and greenfield tasks reach only package registries (populated by assertHostSafeTask).
+  const verifierNetwork = isGreenfield
+    ? ['network_mode = "allowlist"', "allowed_hosts = []"]
+    : ['network_mode = "no-network"'];
   return `${[
     `schema_version = ${tomlString(HARBOR_SCHEMA_VERSION)}`,
     'artifacts = ["/opt/selfbench/agent.patch", "/opt/selfbench/agent-base"]',
@@ -138,7 +144,7 @@ export function taskToml(task: TaskIdentity): string {
     `timeout_sec = ${TASK_LIMITS.testsSeconds}.0`,
     'user = "root"',
     'environment_mode = "separate"',
-    'network_mode = "public"',
+    ...verifierNetwork,
     "",
     "[[verifier.collect]]",
     'service = "main"',
@@ -151,7 +157,7 @@ export function taskToml(task: TaskIdentity): string {
     ...limits,
     "",
     "[verifier.environment]",
-    'network_mode = "public"',
+    ...verifierNetwork,
     ...limits,
   ].join("\n")}\n`;
 }

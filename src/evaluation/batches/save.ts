@@ -244,6 +244,12 @@ export async function saveRunBatch(
           tasks: group.tasks,
           ...(owner.agentMinutes !== undefined ? { agentMinutes: owner.agentMinutes } : {}),
           ...taskMinutes(group.tasks),
+          ...(selection.maxTrialCostUsd !== undefined
+            ? { maxTrialCostUsd: selection.maxTrialCostUsd }
+            : {}),
+          ...(selection.maxRunCostUsd !== undefined
+            ? { maxRunCostUsd: selection.maxRunCostUsd }
+            : {}),
           tenant: owner.tenant,
           startedBy: owner.login,
           createdAt,

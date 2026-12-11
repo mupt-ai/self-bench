@@ -5,6 +5,7 @@ export {
   selfBenchEvaluationRunWorkflow,
   selfBenchFailedTrialWorkflow,
   selfBenchModelSummaryWorkflow,
+  selfBenchRegradeWorkflow,
   selfBenchSolverTrialWorkflow,
   selfBenchTaskAuditWorkflow,
 } from "../evaluation/workflow.js";

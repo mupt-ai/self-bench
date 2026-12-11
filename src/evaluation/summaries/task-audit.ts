@@ -1,5 +1,6 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { type EvaluationScope, scopeOf, scopePath } from "../../contracts/evaluation-scope.js";
+import { trialPassed, trialScore } from "../../contracts/scoring.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
 import { harnessLabels } from "../models.js";
 import { listRuns } from "../run-list.js";
@@ -91,7 +92,7 @@ export function failureMessage(detail: string): string {
 
 /** A scored attempt that failed its tests. */
 export const failedAttempt = ({ trial }: TaskAttempt) =>
-  trial.status === "completed" && trial.rewards.reward === 0;
+  trial.status === "completed" && trialScore(trial) !== undefined && !trialPassed(trial);
 
 /** Every scored attempt at the task across the repository's evaluations, oldest first. */
 export function taskAttempts(

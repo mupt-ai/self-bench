@@ -1,3 +1,4 @@
+import { trialPassed, trialScore } from "../contracts/scoring.js";
 import type { SettingResults } from "../public/release-results.js";
 import { costTotal } from "./cost/total.js";
 import { evaluationTaskKey, type Harness } from "./models.js";
@@ -19,6 +20,8 @@ interface ConfigurationResult {
   blocked: number;
   /** Percent of its scored tasks it passed. */
   passRate: number;
+  /** Mean normalized score (0-100) across scored tasks when any task uses scalar/rubric grading. */
+  meanScore?: number;
   costPerTaskUsd?: number;
 }
 
@@ -26,6 +29,8 @@ interface ConfigurationResult {
 interface TrialResult {
   configuration: string;
   passed: boolean;
+  /** Normalized scalar score in [0, 1] when non-binary or rubric-scored. */
+  score?: number;
   /** A provider's cyber classifier blocked it, so it failed without running its tests. */
   blocked?: true;
   /** The evaluation and harness that ran it, which explaining its failure names. */
@@ -66,7 +71,11 @@ export function resultsReport(
   const byTask = new Map<string, TrialResult[]>();
   for (const { setting, results } of settings.values()) {
     const trials = [...results.values()].map((result) => result.trial);
-    const passed = trials.filter((trial) => trial.rewards.reward === 1).length;
+    const passed = trials.filter((trial) => trialPassed(trial)).length;
+    const scores = trials.map((trial) => trialScore(trial) ?? 0);
+    const hasScalar = trials.some(
+      (trial) => trial.rubric !== undefined || (trialScore(trial) !== 0 && trialScore(trial) !== 1),
+    );
     const { perTask } = costTotal(trials);
     configurations.push({
       key: setting.key,
@@ -78,14 +87,21 @@ export function resultsReport(
       passed,
       blocked: trials.filter((trial) => trial.cyberBlocked).length,
       passRate: trials.length ? (passed / trials.length) * 100 : 0,
+      ...(hasScalar && trials.length
+        ? { meanScore: (scores.reduce((sum, value) => sum + value, 0) / trials.length) * 100 }
+        : {}),
       ...(perTask !== undefined ? { costPerTaskUsd: perTask } : {}),
     });
     for (const [task, { trial, run }] of results) {
       const list = byTask.get(task) ?? [];
       byTask.set(task, list);
+      const score = trialScore(trial);
       list.push({
         configuration: setting.key,
-        passed: trial.rewards.reward === 1,
+        passed: trialPassed(trial),
+        ...(score !== undefined && (trial.rubric !== undefined || (score !== 0 && score !== 1))
+          ? { score }
+          : {}),
         ...(trial.cyberBlocked ? { blocked: true as const } : {}),
         evaluationId: run.id,
         harness: trial.harness,

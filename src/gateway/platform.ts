@@ -88,6 +88,10 @@ export interface SelfBenchGatewayDeps {
    * Dari connection to the user's Dari (dari-link/judge.ts). Undefined refuses them.
    */
   readonly dariLink?: DariLinkGrants | undefined;
+  /**
+   * Checks hard spend caps before forwarding a call; returns a refusal message when exhausted.
+   */
+  readonly checkSpendCap?: (key: TrialKey) => Promise<string | undefined>;
   /** Must not throw: the gateway calls it after the response is sent. */
   readonly recordUsage: (usage: GatewayUsage) => void;
   readonly captureError: (error: unknown) => void;

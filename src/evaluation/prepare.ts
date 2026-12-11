@@ -4,11 +4,10 @@ import { join } from "node:path";
 import type { ArtifactStore } from "../artifacts/index.js";
 import { trialTimeouts } from "../contracts/agent-limit.js";
 import {
-  assertHarborVersion,
-  HARBOR_PROCESS_TIMEOUT_MS,
   harborProcessEnvironment,
   harborPython,
   harborPythonPath,
+  verifyHarborVersion,
 } from "../harnesses/harbor/command.js";
 import { startFromTaskImages } from "../harnesses/harbor/registry-pull.js";
 import {
@@ -55,12 +54,7 @@ export async function prepareTaskImages(
       options.vault,
     );
     const child = harborProcessEnvironment(execution.child);
-    const version = await command("harbor", ["--version"], {
-      env: child,
-      timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
-      ...(options.signal ? { signal: options.signal } : {}),
-    });
-    assertHarborVersion(version.stdout);
+    await verifyHarborVersion(child, options.signal, command);
     const taskPath = await unpackTrialTask(store, task, input.sandbox, root, {
       ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
       ...(options.signal ? { signal: options.signal } : {}),

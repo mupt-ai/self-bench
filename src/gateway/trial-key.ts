@@ -68,6 +68,11 @@ export interface TrialKey {
   readonly webTools?: true;
   /** A task's LLM judge: any model of its credential's provider (TrialJudge). */
   readonly judge?: TrialJudge;
+  /** Hard USD spend caps enforced by the gateway before forwarding model calls. */
+  readonly spendCap?: {
+    readonly trialUsd?: number;
+    readonly runUsd?: number;
+  };
   /** Attribution for the requests it makes, recorded with their usage and cost. */
   readonly tags: Readonly<Record<string, string>>;
   readonly expiresAt: number;
@@ -100,6 +105,13 @@ const keySchema = z
     endpointEffort: z.literal(true).optional(),
     webTools: z.literal(true).optional(),
     judge: z.object({ credentialId: z.uuid(), provider: z.string().min(1) }).optional(),
+    spendCap: z
+      .object({
+        trialUsd: z.number().positive().finite().optional(),
+        runUsd: z.number().positive().finite().optional(),
+      })
+      .strict()
+      .optional(),
     tags: z.record(z.string(), z.string()),
     expiresAt: z.number(),
   })

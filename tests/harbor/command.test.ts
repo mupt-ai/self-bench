@@ -70,3 +70,42 @@ test("Docker packaging and the process policy pin the same Harbor version", asyn
   const dockerfile = await Bun.file(new URL("../../Dockerfile", import.meta.url)).text();
   expect(dockerfile.match(/^ARG HARBOR_VERSION=(.+)$/m)?.[1]).toBe(HARBOR_VERSION);
 });
+
+test("verifyHarborVersion caches and coalesces checks per binary, re-checking on binary change or failure", async () => {
+  const { chmod, mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { HARBOR_VERSION, HarborVersionError, verifyHarborVersion } = await import(
+    "../../src/harnesses/harbor/command.js"
+  );
+  const dir = await mkdtemp(join(tmpdir(), "selfbench-harbor-cache-"));
+  const bin = join(dir, "harbor");
+  const counter = join(dir, "calls");
+  const writeFake = async (output: string, pad = "") => {
+    await writeFile(
+      bin,
+      `#!/bin/sh\necho x >> ${JSON.stringify(counter)}\necho ${JSON.stringify(output)}\n${pad}`,
+    );
+    await chmod(bin, 0o755);
+  };
+  try {
+    // Wrong version throws HarborVersionError and is never cached.
+    await writeFake("0.1.0");
+    await expect(verifyHarborVersion({ PATH: dir })).rejects.toBeInstanceOf(HarborVersionError);
+    await expect(verifyHarborVersion({ PATH: dir })).rejects.toBeInstanceOf(HarborVersionError);
+    expect((await readFile(counter, "utf8")).trim().split("\n")).toHaveLength(2);
+
+    // Concurrent checks for the matching binary coalesce into a single subprocess.
+    await writeFake(HARBOR_VERSION);
+    await Promise.all(Array.from({ length: 5 }, () => verifyHarborVersion({ PATH: dir })));
+    await verifyHarborVersion({ PATH: dir });
+    expect((await readFile(counter, "utf8")).trim().split("\n")).toHaveLength(3);
+
+    // Swapping the binary (different size) invalidates the cache and re-verifies.
+    await writeFake(HARBOR_VERSION, "# updated binary\n");
+    await verifyHarborVersion({ PATH: dir });
+    expect((await readFile(counter, "utf8")).trim().split("\n")).toHaveLength(4);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

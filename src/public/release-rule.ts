@@ -1,4 +1,5 @@
 import { findModel, models } from "../contracts/models.js";
+import { trialPassed } from "../contracts/scoring.js";
 import type { TaskState } from "../db/task-record.js";
 import type { TaskRecord } from "../db/tasks.js";
 import { scoreCohort } from "../evaluation/scoring.js";
@@ -150,9 +151,10 @@ export function unsolvedTasks(
 export function unsolvedCandidates(all: readonly Candidate[]): Map<string, number> {
   return unsolvedTasks(
     all.map((entry) =>
-      [...entry.coverage].map(
-        (task) => [task, entry.results.get(task)?.trial.rewards.reward === 1] as const,
-      ),
+      [...entry.coverage].map((task) => {
+        const trial = entry.results.get(task)?.trial;
+        return [task, trial ? trialPassed(trial) : false] as const;
+      }),
     ),
   );
 }

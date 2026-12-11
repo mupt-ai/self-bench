@@ -1,3 +1,4 @@
+import { isValidReward, trialPassed, trialScore } from "../contracts/scoring.js";
 import { costTotal } from "./cost/total.js";
 import { eligibleTrial } from "./eligible.js";
 import type { Harness } from "./models.js";
@@ -66,19 +67,20 @@ export function trialOutcome(trial: EvaluationTrial): TrialOutcome {
   if (trial.status === "queued" || trial.status === "running") return trial.status;
   if (trial.status === "failed")
     return /^Cancelled\b/.test(trial.error ?? "") ? "cancelled" : "error";
-  const reward = trial.rewards.reward;
-  return reward === 1 ? "passed" : reward === 0 ? "failed" : "unscored";
+  const score = trialScore(trial);
+  if (score === undefined) return "unscored";
+  return trialPassed(trial) ? "passed" : "failed";
 }
 
-/** True when a trial finished with a verified binary grade (0 or 1) but had no valid cost. */
+/** True when a trial finished with a verified score in [0, 1] but had no valid cost. */
 function isUnpricedGraded(trial: EvaluationTrial): boolean {
-  const reward = trial.rewards.reward;
+  const score = trialScore(trial);
   const cost = trial.apiCostUsd;
   return (
     trial.status === "completed" &&
     !trial.cyberBlocked &&
     trial.modelVerified === true &&
-    (reward === 0 || reward === 1) &&
+    isValidReward(score) &&
     !(typeof cost === "number" && Number.isFinite(cost) && cost >= 0)
   );
 }
@@ -168,7 +170,7 @@ export function scoreCohort(
     if (eligible) {
       attempted += 1;
       graded += 1;
-      if (eligible.trial.rewards.reward === 1) passed += 1;
+      if (trialPassed(eligible.trial)) passed += 1;
       gradedTrials.push(eligible.trial);
       attempts.push({
         task,

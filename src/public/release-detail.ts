@@ -1,3 +1,4 @@
+import { trialPassed, trialScore } from "../contracts/scoring.js";
 import type { TrialAttempt } from "../evaluation/scoring.js";
 import { trialMinutes } from "../evaluation/trials/attempt-minutes.js";
 import { canonicalJson, sha256 } from "../lib/hash.js";
@@ -16,7 +17,8 @@ function summarizeAttempts(
       run.id,
       index,
       trial.status,
-      trial.rewards.reward,
+      trialScore(trial),
+      trialPassed(trial),
       trial.apiCostUsd,
     ]);
 }
@@ -56,7 +58,7 @@ export function resultsOf(chosen: readonly Candidate[], tasks: readonly string[]
             [
               task,
               {
-                pass: trial.rewards.reward === 1,
+                pass: trialPassed(trial),
                 costUsd: trial.apiCostUsd,
                 costSource: trial.costSource,
                 tokens: trial.tokenUsage,

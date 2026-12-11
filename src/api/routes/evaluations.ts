@@ -11,7 +11,12 @@ import type { Vault } from "../../db/vault.js";
 import type { BenchmarkAddInput } from "../../evaluation/benchmarks/add.js";
 import type { StopEvaluation } from "../../evaluation/cancel.js";
 import { repositoryDataset } from "../../evaluation/dataset.js";
-import type { FailureExplainer, ModelSummarizer, TaskAuditor } from "../../evaluation/start.js";
+import type {
+  EvaluationRegrader,
+  FailureExplainer,
+  ModelSummarizer,
+  TaskAuditor,
+} from "../../evaluation/start.js";
 import type { EvaluationInput } from "../../evaluation/types.js";
 import type { DariLinkApp } from "../../gateway/dari-link/link.js";
 import { lookupRepositoryById } from "../../public/release-sources.js";
@@ -19,7 +24,7 @@ import type { inferResourceLimits } from "../../sandbox/resource-inference.js";
 import { tenantFor } from "../auth/tenant.js";
 import { sendJson } from "../http.js";
 import { benchmarkRoutes } from "./benchmarks.js";
-import { credentialRoutes, dariLinkCallbackRoute } from "./credentials.js";
+import { credentialRoutes, dariLinkCallbackRoute, orgSpendCapRoute } from "./credentials.js";
 import { type CustomerExportRegistry, customerExportRoute } from "./customer-exports.js";
 import { EVALUATIONS_PATH, handleScopedEvaluations } from "./evaluation-scope.js";
 import { groupRoutes } from "./groups.js";
@@ -39,6 +44,8 @@ export interface EvaluationRoutesOptions {
   publicUrl: string;
   start(input: EvaluationInput): Promise<void>;
   stop: StopEvaluation;
+  /** Re-grades trials from persisted solver artifacts on request; without it, re-grading is off. */
+  regrade?: EvaluationRegrader;
   /** Explains failed trials on request (explainTrial); without it, none can be asked for. */
   explain?: FailureExplainer;
   /** Audits tasks on request (auditTaskRoute); without it, none can be asked for. */
@@ -105,6 +112,7 @@ export function createEvaluationRoutes(options: EvaluationRoutesOptions) {
       user: User,
     ): Promise<boolean> {
       if (await credentialRoutes(options, request, url, response, user)) return true;
+      if (await orgSpendCapRoute(options, request, url, response, user)) return true;
       if (dariLinkCallbackRoute(request, url, response)) return true;
       if (await savedHarnessRoutes(options, request, url, response, user)) return true;
       if (await memberRoutes(options, request, url, response, user)) return true;

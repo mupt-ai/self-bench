@@ -3,11 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { trialCost } from "../../src/evaluation/cost/trial.js";
-import { initialEvaluation } from "../../src/evaluation/store.js";
+import { measureMuseCodeCost } from "../../src/evaluation/cost/muse-code.js";
 import { transcriptSteps } from "../../src/evaluation/trials/transcript.js";
 import { runCommand } from "../../src/lib/process.js";
-import { evaluationInput } from "../support/evaluation-fixture.js";
 
 const adapter = fileURLToPath(
   new URL("../../src/harnesses/harbor/runtime/harbor_muse.py", import.meta.url),
@@ -134,25 +132,12 @@ print(json.dumps(vars(context)))
       },
       { id: "3", role: "agent", text: "1", tools: [] },
     ]);
-    const pricing = {
-      input: 1.25,
-      output: 4.25,
-      cacheRead: 0.15,
-      cacheWrite: 1.25,
-      source: "https://dev.meta.ai/docs/pricing-rate-limits",
-      asOf: "2026-09-23",
-    };
-    const run = initialEvaluation(
-      { ...evaluationInput(), modelName: "meta/muse-spark-1.3", pricing },
-      "Test",
-    );
-    const cost = trialCost(run, "muse-code", files, { agent_result: totals });
+    const cost = measureMuseCodeCost(files, { agent_result: totals });
     expect(cost).toMatchObject({
       modelVerified: true,
       tokenUsage: { input: 29_701 + 613 + 3_720, output: 1_251, cacheRead: 29_425, cacheWrite: 0 },
-      costSource: "reference-rates",
     });
-    expect(cost.apiCostUsd).toBeCloseTo(
+    expect(cost?.apiCostUsd).toBeCloseTo(
       ((29_701 + 613 + 3_720) * 1.25 + 1_251 * 4.25 + 29_425 * 0.15) / 1e6,
       10,
     );
