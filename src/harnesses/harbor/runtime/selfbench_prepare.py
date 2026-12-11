@@ -9,12 +9,12 @@ instead of building it again (and parallel trials of one task never build it sid
   then hits: the task's prebuilt `docker_image` (a Harbor registry task), pulled as Harbor pulls
   it, or else its Dockerfile. A
   compose verifier runs Docker-in-Docker and is left to the trial, and so is an image in
-  SelfBench's registry, which a trial pulls with its own grant (selfbench_modal.py).
+  SelfBench's registry, which a trial pulls with its own grant (selfbench_environments.py).
   Registries throttle many pulls that start together (public.ecr.aws answers "toomanyrequests:
   Data limit exceeded"), and Modal reports every failed build alike, so a build is tried again,
   waiting longer each time, before the task's trials are left to build it themselves.
 - E2B: the template Harbor names after the environment's content hash is built unless its last
-  build is ready (selfbench_e2b.py), as the trial's environment checks it. A build E2B ends in
+  build is ready (selfbench_environments.py), as the trial's environment checks it. A build E2B ends in
   error is reported, not raised: the task's trials fail with it instead of building it again.
 
 Prints one line per image: `<role> <built|exists|skipped> [image]`, or `<role> failed <why>`.

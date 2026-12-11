@@ -11,7 +11,7 @@
     "src/temporal/workflows.ts!",
     "src/evaluation/workflow.ts!",
     "src/harnesses/pi/extensions/{authoring,discovery,reviewer}.ts!",
-    "src/sandbox/programs/{author,check,verifier,compiler,task-operation,job}.ts!",
+    "src/sandbox/programs/{check,verifier,compiler,task-operation,job}.ts!",
     "review/src/main.tsx!",
     // scripts/benchmark-video.ts bundles the video page by path.
     "review/src/benchmark-video/video.tsx!",

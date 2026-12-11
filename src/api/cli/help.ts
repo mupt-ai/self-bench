@@ -82,27 +82,13 @@ function verbHelp(path: string[], verb: Verb): string {
   ].join("\n\n");
 }
 
-/** Older top-level nouns, now nested or renamed, so `sbench pr --help` still finds its help. */
-const MOVED: Record<string, string[]> = {
-  pr: ["repo", "pr"],
-  batch: ["repo", "batch"],
-  environment: ["repo", "environment"],
-  member: ["workspace", "member"],
-  credential: ["workspace", "credential"],
-  feedback: ["task", "feedback"],
-  evaluation: ["run"],
-  catalog: ["run", "models"],
-  summary: ["results", "summary"],
-};
-
 /**
  * Help for the command `words` name (`[]`, `["task"]`, `["task", "create"]`,
  * `["repo", "batch", "create"]`), from the deepest word it recognizes.
  */
 export function helpText(words: string[]): string {
-  const [first, ...more] = words.filter((word) => !word.startsWith("-"));
-  if (!first) return root();
-  const path = [...(MOVED[first] ?? [first]), ...more];
+  const path = words.filter((word) => !word.startsWith("-"));
+  if (!path[0]) return root();
   const top = NOUNS.find((candidate) => candidate.name === path[0]);
   if (!top) return root();
   let noun: Noun = top;
@@ -126,7 +112,6 @@ export function printHelp(words: string[] = []): void {
 }
 
 /** Nouns that do nothing alone, so `sbench NOUN` shows their help instead. */
-export const ACTION_NOUNS = new Set([
-  ...NOUNS.filter((noun) => (noun.verbs || noun.nouns) && !noun.args).map((noun) => noun.name),
-  ...Object.keys(MOVED).filter((name) => name !== "catalog"),
-]);
+export const ACTION_NOUNS = new Set(
+  NOUNS.filter((noun) => (noun.verbs || noun.nouns) && !noun.args).map((noun) => noun.name),
+);

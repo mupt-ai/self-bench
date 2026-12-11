@@ -50,10 +50,6 @@ github:
   apiUrl: ""
   allowedOrgs: ""
 
-bedrock:
-  # Optional default AWS region override for Amazon Bedrock (SELFBENCH_BEDROCK_REGION).
-  region: ""
-
 taskImages:
   # Optional OCI repository prefix for prebuilt task images (e.g.
   # 123456789012.dkr.ecr.us-east-1.amazonaws.com/selfbench-tasks or harbor.internal/selfbench/tasks).

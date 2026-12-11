@@ -122,7 +122,7 @@ export function createBenchmarkStore(db: Database) {
         .set({ status: "failed", error })
         .where(and(eq(benchmarks.id, id), eq(benchmarks.status, "adding")));
     },
-    /** Removes the benchmark and its run summaries; its records stay in the bucket. */
+    /** Removes the benchmark row; evaluation records and bucket artifacts stay intact. */
     async remove(orgId: number, name: string): Promise<boolean> {
       const removed = await db
         .delete(benchmarks)

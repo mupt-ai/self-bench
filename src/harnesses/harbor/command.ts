@@ -1,10 +1,8 @@
-import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import { runCommand } from "../../lib/process.js";
-import { projectRoot } from "../../lib/project-paths.js";
 
 /** Process policy for generation gates, not provider lifetimes; solver trials use trialTimeouts. */
 export const HARBOR_VERSION = "0.25.0";
@@ -102,12 +100,9 @@ const SELFBENCH_ENVIRONMENTS: Partial<Record<HarborEnvironment, string>> = {
 };
 
 /**
- * Modal runs through SelfBench's subclass of Harbor's Modal environment (runtime/selfbench_modal.py),
- * which pulls a task's images from SelfBench's registry with the run's grant and caps each
- * sandbox's lifetime; otherwise it behaves exactly like `--env modal`. E2B's subclass (runtime/selfbench_e2b.py) rebuilds a
- * template whose last build failed instead of starting from it, and says when a key's E2B plan is
- * too small for Harbor's 24-hour sandboxes. Daytona and Vercel adapters add scoped private-image
- * authentication during startup; Docker uses its per-run DOCKER_CONFIG.
+ * Remote sandbox environments run through SelfBench's subclasses of Harbor's adapters
+ * (`runtime/selfbench_environments.py`), adding private-image registry auth and provider guards;
+ * Docker uses its per-run DOCKER_CONFIG.
  */
 function harborEnvironmentArgument(environment: HarborEnvironment): string {
   return SELFBENCH_ENVIRONMENTS[environment] ?? environment;
@@ -236,13 +231,7 @@ export async function harborPython(env: NodeJS.ProcessEnv): Promise<string> {
   throw new Error("Harbor is not installed on this worker");
 }
 
-/**
- * Harbor imports SelfBench's agent adapters (runtime/*.py) from here. They sit beside this module
- * in the sources and the server build; a maintenance program bundles this module into
- * dist/maintenance, so it finds them where the server build put them.
- */
+/** Harbor imports SelfBench's agent adapters (`runtime/*.py`) from here. */
 export function harborPythonPath(): string {
-  const beside = fileURLToPath(new URL("./runtime/", import.meta.url));
-  if (existsSync(beside)) return beside;
-  return join(projectRoot(import.meta.url), "dist/harnesses/harbor/runtime/");
+  return fileURLToPath(new URL("./runtime/", import.meta.url));
 }

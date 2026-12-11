@@ -1,18 +1,26 @@
-import { afterEach } from "bun:test";
+import { afterAll, afterEach } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { LocalArtifactStore } from "../../src/artifacts/index.js";
+import { withEvaluationStore } from "../../src/db/evaluations.js";
 import { initialEvaluation, saveEvaluation } from "../../src/evaluation/store.js";
 import { runCommand } from "../../src/lib/process.js";
 import { credentialedInput } from "./evaluation-fixture.js";
 import { memoryVault } from "./evaluation-vault.js";
+import { type TestDatabase, testDatabase } from "./test-database.js";
 
 const directories: string[] = [];
+let sharedDatabase: Promise<TestDatabase> | undefined;
 afterEach(async () => {
   await Promise.all(
     directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
   );
+});
+afterAll(async () => {
+  const database = sharedDatabase;
+  sharedDatabase = undefined;
+  await (await database)?.close();
 });
 
 /**
@@ -40,7 +48,9 @@ export async function runnerFixture(
     join(root, "task"),
     "harbor-task",
   ]);
-  const store = new LocalArtifactStore(join(root, "artifacts"));
+  sharedDatabase ??= testDatabase();
+  const database = await sharedDatabase;
+  const store = withEvaluationStore(new LocalArtifactStore(join(root, "artifacts")), database.db);
   const vault = memoryVault();
   const input = await credentialedInput(vault, change);
   await store.put(

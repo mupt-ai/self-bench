@@ -1,7 +1,7 @@
 import { spyOn } from "bun:test";
 import { runCli } from "../../src/api/cli/main.js";
 
-export interface Sent {
+interface Sent {
   method: string;
   path: string;
   body?: unknown;

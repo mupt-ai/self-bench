@@ -1,14 +1,11 @@
 import { parseArgs } from "node:util";
 import { fail } from "../../lib/util.js";
 import { download, passthrough } from "./api-client.js";
-import { requiredArgument } from "./values.js";
+import { positional } from "./args.js";
 
 const RUN_USAGE = "usage: sbench operator run list | operator run show|cancel|download RUN_ID";
 
-/**
- * `operator run|grant`: deployment-level commands on SELFBENCH_API_TOKEN, the deployment's own
- * token. `status`, `cancel`, `list`, `download`, and `grant` were once top-level commands.
- */
+/** `operator run|grant`: deployment-level commands on SELFBENCH_API_TOKEN. */
 export async function operatorCommand(args: string[]): Promise<void> {
   const [noun, ...rest] = args;
   if (noun === "run") return await runCommand(rest);
@@ -17,28 +14,25 @@ export async function operatorCommand(args: string[]): Promise<void> {
 }
 
 /** `operator run list|show|cancel|download`: generation runs, and a batch's Harbor export. */
-export async function runCommand(args: string[]): Promise<void> {
+async function runCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   if (action === "list") return await passthrough("GET", "/v1/runs");
-  const runId = encodeURIComponent(requiredArgument(rest, "RUN_ID"));
+  const runId = encodeURIComponent(positional(rest, 0, "RUN_ID"));
   if (action === "show") return await passthrough("GET", `/v1/runs/${runId}`);
   if (action === "cancel") return await passthrough("POST", `/v1/runs/${runId}/cancel`);
   if (action === "download")
-    return await download(
-      requiredArgument(rest, "RUN_ID"),
-      rest[1] ?? fail("OUT.tar.gz is required"),
-    );
+    return await download(positional(rest, 0, "RUN_ID"), rest[1] ?? fail("OUT.tar.gz is required"));
   throw new Error(RUN_USAGE);
 }
 
 /** `grant create|list|revoke`: customers' pull grants for tasks' images (registry-grants.ts). */
-export async function grantCommand(args: string[]): Promise<void> {
+async function grantCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   if (action === "list") return await passthrough("GET", "/v1/registry-grants");
   if (action === "revoke")
     return await passthrough(
       "POST",
-      `/v1/registry-grants/${encodeURIComponent(requiredArgument(rest, "grant ID"))}/revoke`,
+      `/v1/registry-grants/${encodeURIComponent(positional(rest, 0, "grant ID"))}/revoke`,
     );
   if (action !== "create")
     throw new Error("usage: sbench operator grant create|list | operator grant revoke GRANT_ID");

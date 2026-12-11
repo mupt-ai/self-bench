@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
-import { iterateEvaluations, runSummary } from "./store.js";
+import { requireEvaluations, runSummary } from "./store.js";
 import { withAgentTimings } from "./trials/agent-timing.js";
 import type { EvaluationRun } from "./types.js";
 
@@ -26,31 +26,18 @@ function tagOf(revisions: Iterable<readonly [string, number]>): string {
 const timed = (store: ArtifactStore, scope: EvaluationScope, runs: EvaluationRun[]) =>
   Promise.all(runs.map((run) => withAgentTimings(store, scope, run)));
 
-const newestFirst = (runs: EvaluationRun[]) =>
-  runs.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-
-/**
- * The scope's runs, or only their tag when it matches `have`: a caller polling an unchanged list
- * answers 304 from a single revision query without loading trial rows or touching object storage.
- */
 export async function listRuns(
   store: ArtifactStore,
   scope: EvaluationScope,
   have?: string,
 ): Promise<RunList> {
-  if (store.evaluations) {
-    const revisions = await store.evaluations.revisions(scope);
-    const currentTag = tagOf(revisions);
-    if (have !== undefined && have === currentTag) return { tag: have };
-    const runs = (await store.evaluations.list(scope, { includeDeleted: true })).map(runSummary);
-    return {
-      tag: tagOf(runs.map((run) => [run.id, run.revision])),
-      runs: await timed(store, scope, runs),
-    };
-  }
-  const runs: EvaluationRun[] = [];
-  for await (const run of iterateEvaluations(store, scope)) runs.push(runSummary(run));
-  newestFirst(runs);
-  const tag = tagOf(runs.map((run) => [run.id, run.revision]));
-  return tag === have ? { tag } : { tag, runs: await timed(store, scope, runs) };
+  const evaluations = requireEvaluations(store);
+  const revisions = await evaluations.revisions(scope);
+  const currentTag = tagOf(revisions);
+  if (have !== undefined && have === currentTag) return { tag: have };
+  const runs = (await evaluations.list(scope, { includeDeleted: true })).map(runSummary);
+  return {
+    tag: tagOf(runs.map((run) => [run.id, run.revision])),
+    runs: await timed(store, scope, runs),
+  };
 }

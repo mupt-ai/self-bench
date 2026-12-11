@@ -141,5 +141,5 @@ export async function measureTrial(
         : { apiCostUsd: muse.apiCostUsd, costSource: "reference-rates" as const }),
     };
   }
-  return await dariTrialCost(run, trial, harbor.child, harbor.records);
+  return dariTrialCost(run, trial, harbor.records);
 }

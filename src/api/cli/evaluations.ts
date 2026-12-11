@@ -15,16 +15,11 @@ const SELECTION = {
   credential: { type: "string" },
   "saved-harness": { type: "string", multiple: true },
   environment: { type: "string", multiple: true },
-  "saved-condition": { type: "string", multiple: true },
-  "subagent-credential": { type: "string" },
   sandbox: { type: "string" },
   "sandbox-credential": { type: "string" },
   task: { type: "string", multiple: true },
   "skip-completed": { type: "boolean", default: false },
   "judge-credential": { type: "string" },
-  condition: { type: "string", multiple: true },
-  "harness-option": { type: "string", multiple: true },
-  "options-name": { type: "string" },
   "no-baseline": { type: "boolean", default: false },
   selection: { type: "string" },
 } as const;
@@ -80,7 +75,7 @@ async function createRunBatch(args: string[]): Promise<void> {
   const scope = scopePath(values);
   const body = (await jsonOption(values, "selection")) ?? {
     ...selectionFromFlags(values),
-    ...(await harnessesFromFlags(values)),
+    ...harnessesFromFlags(values),
   };
   const reply = await requestJson(`${scope}/evaluations/batches`, "POST", body);
   print(values, reply, () => runBatchView(reply as unknown as Batch));
@@ -140,8 +135,8 @@ export async function runBatchCommand(args: string[]): Promise<void> {
   print(values, reply, () => runBatchView(reply as unknown as Batch));
 }
 
-/** `evaluation list|show|cancel|delete|regrade ID` (now `run …`): one model's runs of the tasks. */
-export async function evaluationCommand(args: string[]): Promise<void> {
+/** `run list|show|cancel|delete|regrade ID`: one model's runs of the tasks. */
+async function evaluationCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   const { values, positionals } = parse(rest, { trial: { type: "string", multiple: true } });
   const base = `${scopePath(values)}/evaluations`;
