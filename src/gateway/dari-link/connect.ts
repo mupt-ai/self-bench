@@ -136,13 +136,26 @@ export async function connectDari(
       const created = await vault.credentials.create(orgId, draft, {}, randomUUID());
       return { id: created.id, name: created.name };
     }
-    // Under the row's lock, with the sign-ins stored then: a refresh may have saved newer ones.
-    const renew = () =>
-      vault.credentials.renew(orgId, current.id, (value) => {
+    // Under the row's lock, and only over the grant this started from or its own: a connect that
+    // finished first keeps its grant. The same grant's sign-ins are merged with those stored then,
+    // which a refresh may have saved since; a plan no longer on the grant leaves with its sign-in.
+    const planIds = new Set(plans.map((plan) => plan.id));
+    const renew = async () => {
+      let superseded = false;
+      await vault.credentials.renew(orgId, current.id, (value) => {
         const stored = value ? readDariLinkSecret(value) : undefined;
-        const same = sameGrant && stored?.grant.grantId === grantId;
-        return sealed(same ? mergeKept(stored?.credentials, added, true) : added);
+        const storedGrant = stored?.grant.grantId;
+        if (storedGrant === grantId) return sealed(mergeKept(stored?.credentials, added, planIds));
+        if (storedGrant === connected?.secret?.grant.grantId) return sealed(added);
+        superseded = true;
+        return undefined;
       });
+      if (superseded)
+        throw new RecordStoreError(
+          409,
+          "Another Connect with Dari finished first. Reload Credentials to see it.",
+        );
+    };
     // The same grant is saved first, since Dari will not hand its new sign-ins over again.
     if (sameGrant) await renew();
     // A new grant is saved last: once it is, nothing below fails.

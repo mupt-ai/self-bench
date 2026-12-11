@@ -34,7 +34,12 @@ describe("Dari Link with SelfBench keeping sign-ins", () => {
     );
 
   test("the plan's sign-in is sealed in the credential, and Dari says SelfBench keeps it", async () => {
-    expect((await sealed())?.credentials).toStartWith("dcr_");
+    const kept = await sealed();
+    expect(kept?.credentials).toStartWith("dcr_");
+    // The bundle names the grant's plans by their ids.
+    expect(Object.keys(decodeCredentials(kept?.credentials ?? ""))).toEqual(
+      kept?.grant.plans.map((plan) => plan.id) ?? [],
+    );
     const status = (await (
       await link.server.request(`/api/orgs/avyay/credentials/${credentialId}/dari-status`)
     ).json()) as { plans: { title: string; kept_by?: string }[] };
@@ -119,6 +124,48 @@ describe("Dari Link with SelfBench keeping sign-ins", () => {
   });
 });
 
+test("a connect another one finished before leaves that one's grant in place", async () => {
+  const link = await startDariLink({ linkPlans: ["openai_codex"] });
+  try {
+    const connected = await link.connect();
+    const { id } = (await connected.json()) as { id: string };
+    const token = (await (
+      await link.server.request("/api/orgs/avyay/credentials/dari-link/token", {
+        method: "POST",
+        body: "{}",
+      })
+    ).json()) as { gatewayUrl: string; linkToken: string };
+    const { message } = await link.dari.approve(
+      `${token.gatewayUrl}/v1/link/authorize?link_token=${encodeURIComponent(token.linkToken)}&response_mode=web_message`,
+    );
+    const store = link.vault.credentials;
+    // Another Connect with Dari saves its grant just before this one does.
+    const other = (value?: string) =>
+      JSON.stringify({
+        ...JSON.parse(value ?? "{}"),
+        grant: { grantId: "grant-other", plans: [], models: [] },
+      });
+    const racing = {
+      ...link.vault,
+      credentials: {
+        ...store,
+        renew: async (...args: Parameters<typeof store.renew>) => {
+          await store.renew(args[0], args[1], other);
+          return store.renew(...args);
+        },
+      },
+    };
+    await expect(
+      connectDari(racing, link.orgId, link.app, { code: message.code ?? "" }),
+    ).rejects.toThrow("Another Connect with Dari finished first");
+    const kept = readDariLinkSecret((await store.secret(link.orgId, id))?.value ?? "");
+    expect(kept?.grant.grantId).toBe("grant-other");
+  } finally {
+    await link.server.close();
+    await link.dari.stop();
+  }
+}, 60_000);
+
 describe("kept sign-ins", () => {
   const plan = (token: string, expires: string) => ({
     kind: "openai_codex" as const,
@@ -138,14 +185,18 @@ describe("kept sign-ins", () => {
     });
   });
 
-  test("a code exchange adds the new plans' sign-ins to those held", () => {
-    const stored = encodeCredentials({ a: plan("a", late) });
+  test("a code exchange adds the new plans' sign-ins to those held for plans still on the grant", () => {
+    const stored = encodeCredentials({ a: plan("a", late), removed: plan("r", late) });
     const added = encodeCredentials({ b: plan("b", early) });
-    expect(Object.keys(decodeCredentials(mergeKept(stored, added, true) ?? ""))).toEqual([
+    const onGrant = new Set(["a", "b"]);
+    expect(Object.keys(decodeCredentials(mergeKept(stored, added, onGrant) ?? ""))).toEqual([
       "a",
       "b",
     ]);
-    expect(mergeKept(stored, undefined, true)).toBe(stored);
+    expect(Object.keys(decodeCredentials(mergeKept(stored, undefined, onGrant) ?? ""))).toEqual([
+      "a",
+    ]);
+    expect(mergeKept(stored, undefined, new Set())).toBeUndefined();
   });
 
   test("SELFBENCH_DARI_LINK_KEEP reads modes in any case and leaves out unknown ones", () => {

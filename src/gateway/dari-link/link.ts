@@ -86,32 +86,42 @@ function dariLinkKeep(setting: string | undefined): LinkKeep[] | undefined {
   return keep.length ? keep : undefined;
 }
 
+type KeptMap = ReturnType<typeof decodeCredentials>;
+/** A bundle's sign-ins by plan id; none for no bundle, undefined for one that does not read. */
+function keptMap(bundle: string | undefined): KeptMap | undefined {
+  try {
+    return bundle ? decodeCredentials(bundle) : {};
+  } catch {
+    return undefined;
+  }
+}
+const expiry = (entry: KeptMap[string] | undefined) =>
+  entry && "expires_at" in entry ? Date.parse(entry.expires_at) : Number.NaN;
+
 /**
- * Two bundles of kept sign-ins (`dcr_`) as one: `next`'s plans, each with whichever sign-in expires
- * later, so a rotation another process saved first is never put back to the older token. With
- * `add`, `stored`'s other plans stay too: code exchange hands over only the new plans' sign-ins.
- * Unreadable bundles yield `next`.
+ * Two bundles of kept sign-ins (`dcr_`) as one. Without `planIds`, `next` is a refresh's: its plans
+ * each keep whichever sign-in expires later, so a rotation another process saved first is never put
+ * back to an older token. With `planIds` (the grant's plans now), `next` is a code exchange's, the
+ * new plans' sign-ins: they go on top of those held for plans still on the grant, so a plan removed
+ * in the popup leaves with its sign-in. A bundle that does not read gives way to `next`.
  */
 export function mergeKept(
   stored: string | undefined,
   next: string | undefined,
-  add = false,
+  planIds?: ReadonlySet<string>,
 ): string | undefined {
-  if (!stored || !next) return next ?? (add ? stored : undefined);
-  let old: ReturnType<typeof decodeCredentials>;
-  let fresh: ReturnType<typeof decodeCredentials>;
-  try {
-    old = decodeCredentials(stored);
-    fresh = decodeCredentials(next);
-  } catch {
-    return next;
+  const old = keptMap(stored);
+  const fresh = keptMap(next);
+  if (!old || !fresh) return next;
+  const merged: KeptMap = {};
+  if (planIds) {
+    for (const [id, entry] of [...Object.entries(old), ...Object.entries(fresh)])
+      if (planIds.has(id)) merged[id] = entry;
+  } else {
+    for (const [id, entry] of Object.entries(fresh))
+      merged[id] = expiry(old[id]) > expiry(entry) ? (old[id] ?? entry) : entry;
   }
-  const expiry = (entry: (typeof old)[string] | undefined) =>
-    entry && "expires_at" in entry ? Date.parse(entry.expires_at) : Number.NaN;
-  const merged: typeof old = add ? { ...old } : {};
-  for (const [id, entry] of Object.entries(fresh))
-    merged[id] = expiry(old[id]) > expiry(entry) ? (old[id] ?? entry) : entry;
-  return encodeCredentials(merged);
+  return Object.keys(merged).length ? encodeCredentials(merged) : undefined;
 }
 
 /**
