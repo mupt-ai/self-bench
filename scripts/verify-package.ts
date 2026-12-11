@@ -69,8 +69,6 @@ try {
     "dist/api/main.js",
     "dist/gateway/main.js",
     "dist/temporal/worker-main.js",
-    "dist/maintenance/compact-task-bundles.js",
-    "dist/maintenance/reseal-vault.js",
     "dist/harnesses/harbor/runtime/harbor_agents.py",
     "dist/harnesses/harbor/runtime/harbor_gateway.py",
     "dist/harnesses/harbor/runtime/dari_capture.cjs",
@@ -91,20 +89,6 @@ try {
     "dist/public-site/index.html",
   ]) {
     await readFile(join(installedRoot, asset));
-  }
-  for (const [program, usage] of [
-    ["compact-task-bundles", "Usage: compact-task-bundles.js"],
-  ] as const) {
-    const child = Bun.spawn(["node", join(installedRoot, "dist/maintenance", `${program}.js`)], {
-      cwd: installRoot,
-      env: { PATH: process.env.PATH },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-    if (exitCode === 0 || !stderr.includes(usage)) {
-      throw new Error(`packed maintenance program ${program} did not report its own usage`);
-    }
   }
   for (const asset of [
     "harbor_agents.py",

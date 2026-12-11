@@ -6,7 +6,7 @@
 # Required env vars (in .env or shell):
 #   SELFBENCH_POSTGRES_PASSWORD, TEMPORAL_POSTGRES_PASSWORD,
 #   SELFBENCH_API_TOKEN, SELFBENCH_SANDBOX_SECRET (32+ chars),
-#   SELFBENCH_EVAL_CREDENTIAL_KEY (`openssl rand -hex 32`; to rotate, put a new key first, comma-separated, and run maintenance/reseal-vault)
+#   SELFBENCH_EVAL_CREDENTIAL_KEY (`openssl rand -hex 32`; comma-separated key ring where the first seals and any opens)
 #
 # Optional profiles:
 #   --profile sandbox  Build the local Docker sandbox runtime image
