@@ -1,7 +1,7 @@
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { RunBatchRecord } from "../db/run-batches.js";
-import { getEvaluation, initialEvaluation, saveEvaluation, updateEvaluation } from "./store.js";
+import { getEvaluation, initialEvaluation, requireEvaluations } from "./store.js";
 import type { EvaluationRun } from "./types.js";
 
 /** Cancels the Temporal workflow that runs an evaluation; a finished or unknown one is ignored. */
@@ -36,9 +36,7 @@ export async function cancelEvaluation(
   login: string,
   stop: StopEvaluation,
 ): Promise<void> {
-  const run = store.evaluations
-    ? await store.evaluations.cancel(scope, id, login)
-    : await updateEvaluation(store, scope, id, (current) => markCancelled(current, login));
+  const run = await requireEvaluations(store).cancel(scope, id, login);
   if (run.status !== "completed") await stop(scope, id);
 }
 
@@ -53,14 +51,7 @@ export async function deleteEvaluation(
   login: string,
   stop: StopEvaluation,
 ): Promise<EvaluationRun> {
-  const run = store.evaluations
-    ? await store.evaluations.softDelete(scope, id, login)
-    : await updateEvaluation(store, scope, id, (current) => {
-        if (current.deletedAt) return false;
-        markCancelled(current, login);
-        current.deletedAt = new Date().toISOString();
-        current.deletedBy = login;
-      });
+  const run = await requireEvaluations(store).softDelete(scope, id, login);
   if (run.status !== "completed") await stop(scope, id);
   return run;
 }
@@ -72,12 +63,12 @@ export async function cancelRunBatch(
   login: string,
   stop: StopEvaluation,
 ): Promise<void> {
+  const evaluations = requireEvaluations(store);
   for (const input of record.inputs) {
     if (!(await getEvaluation(store, record.scope, input.id, { includeOutput: false }))) {
       const run = initialEvaluation(input, input.modelName);
       markCancelled(run, login);
-      if (store.evaluations) await store.evaluations.createIfAbsent(run);
-      else await saveEvaluation(store, run).catch(() => undefined);
+      await evaluations.createIfAbsent(run);
     }
     await cancelEvaluation(store, record.scope, input.id, login, stop);
   }

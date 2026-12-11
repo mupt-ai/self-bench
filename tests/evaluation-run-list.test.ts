@@ -1,12 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { LocalArtifactStore } from "../src/artifacts/index.js";
 import { listRuns } from "../src/evaluation/run-list.js";
-import {
-  initialEvaluation,
-  listEvaluations,
-  saveEvaluation,
-  updateEvaluation,
-} from "../src/evaluation/store.js";
+import { initialEvaluation, saveEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationRun } from "../src/evaluation/types.js";
 import { evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
@@ -102,15 +96,6 @@ test("a poll with matching ETag returns 304 without reading trial outputs, and i
   expect((await server.request(server.base, { headers: { "if-none-match": tag } }, 2)).status).toBe(
     404,
   );
-});
-
-test("a store without Postgres still lists local snapshot files", async () => {
-  const local = new LocalArtifactStore(server.directory);
-  await savedRun(local, "2026-01-03T00:00:00.000Z");
-  const { tag, runs } = await listRuns(local, scope);
-  expect(runs?.length).toBeGreaterThanOrEqual(1);
-  expect((await listEvaluations(local, scope)).length).toBeGreaterThanOrEqual(1);
-  expect((await listRuns(local, scope, tag)).runs).toBeUndefined();
 });
 
 test("saved batches compute progress directly from Postgres runs", async () => {

@@ -18,9 +18,6 @@ data:
   {{- if .Values.customModelHosts }}
   SELFBENCH_CUSTOM_MODEL_HOSTS: {{ .Values.customModelHosts | quote }}
   {{- end }}
-  {{- if .Values.bedrock.region }}
-  SELFBENCH_BEDROCK_REGION: {{ .Values.bedrock.region | quote }}
-  {{- end }}
   {{- if and (empty .Values.taskImages.repository) (or .Values.taskImages.registryAuth .Values.taskImages.registryInsecure .Values.taskImages.builder) }}
   {{- fail "taskImages.repository is required when setting taskImages.registryAuth, registryInsecure, or builder" }}
   {{- end }}

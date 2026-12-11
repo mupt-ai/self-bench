@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
+import { withEvaluationStore } from "../src/db/evaluations.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import {
   type ModelSummaryRequest,
@@ -14,6 +15,13 @@ import type { EvaluationInput, EvaluationRun } from "../src/evaluation/types.js"
 import type { CommandOptions } from "../src/lib/process.js";
 import { evaluationEnv, evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { type TestDatabase, testDatabase } from "./support/test-database.js";
+
+let database: TestDatabase | undefined;
+afterEach(async () => {
+  await database?.close();
+  database = undefined;
+});
 
 const credentials = {
   modelCredentialId: "model-key",
@@ -70,7 +78,11 @@ test("a report's sections are read off by heading, and text before the first is 
 });
 
 test("one report compares the chosen configurations, and keeps what the model said of each", async () => {
-  const store = new LocalArtifactStore(await mkdtemp(join(tmpdir(), "selfbench-summary-")));
+  database = await testDatabase();
+  const store = withEvaluationStore(
+    new LocalArtifactStore(await mkdtemp(join(tmpdir(), "selfbench-summary-"))),
+    database.db,
+  );
   const own = scoredRun("gpt-own", { parser: 1, cache: 0, outside: 0 });
   const failed = own.trials.find((trial) => trial.taskId === "cache");
   if (failed) failed.failureSummary = { text: "It never invalidated the cache.", model: "x" };

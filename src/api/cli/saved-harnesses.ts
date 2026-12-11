@@ -20,10 +20,6 @@ const FLAGS = {
   "subagent-credential": { type: "string" },
   "subagent-thinking": { type: "string" },
   body: { type: "string" },
-  // What these were before saved conditions were harnesses, still taken.
-  harness: { type: "string" },
-  "harness-option": { type: "string", multiple: true },
-  condition: { type: "string" },
 } as const;
 
 interface Saved {
@@ -109,7 +105,7 @@ export async function savedHarnessCommand(args: string[]): Promise<void> {
  * `--agent`, `--skill`, `--instructions[-file]`, `--option AGENT.OPTION=VALUE`, and `--subagent-*`.
  */
 async function harnessFromFlags(values: Values): Promise<unknown> {
-  const written = (await jsonOption(values, "body")) ?? (await jsonOption(values, "condition"));
+  const written = await jsonOption(values, "body");
   if (written !== undefined) return written;
   const contractArg = flag(values, "contract");
   const contract = contractArg
@@ -120,10 +116,7 @@ async function harnessFromFlags(values: Values): Promise<unknown> {
   const name = flag(values, "name") ?? contract?.label ?? contract?.name;
   if (!name) throw new Error("a harness needs --name, --contract @FILE, or --body JSON|@FILE");
   const instructions = await textOption(values, "instructions");
-  const harnessOptions = await harnessOptionsFromFlags([
-    ...list(values, "option"),
-    ...list(values, "harness-option"),
-  ]);
+  const harnessOptions = await harnessOptionsFromFlags(list(values, "option"));
   const catalogId = flag(values, "subagent-model");
   const prompt = await textOption(values, "subagent-prompt");
   const credentialId = flag(values, "subagent-credential");
@@ -132,7 +125,7 @@ async function harnessFromFlags(values: Values): Promise<unknown> {
     throw new Error(
       "--subagent-prompt, --subagent-credential, and --subagent-thinking need --subagent-model",
     );
-  const agent = flag(values, "agent") ?? flag(values, "harness") ?? contract?.name;
+  const agent = flag(values, "agent") ?? contract?.name;
   return {
     name,
     ...(agent ? { agent } : {}),

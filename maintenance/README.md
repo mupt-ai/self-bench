@@ -5,7 +5,6 @@ These are manual, one-off repair programs, not API or worker entrypoints. They l
 All commands default to a dry run. Inspect the report before passing `--apply`:
 
 ```sh
-node dist/maintenance/reprice-dari-router.js <repoId> <evaluationId> [--apply]
 node dist/maintenance/compact-task-bundles.js <runId>... | --all [--apply]
 node dist/maintenance/reseal-vault.js [--apply]
 ```
@@ -99,8 +98,3 @@ cut off or one refused before it was billed, adds nothing. Without a valid bill,
 unavailable. These reference costs exclude sandbox and selector infrastructure
 and are not cash charges for subscription-backed requests. Deploy Dari's response pricing
 before the SelfBench adapter.
-
-`reprice-dari-router` can restore costs only when a completed trial already has the compact
-`solver/dari-billing.jsonl` response evidence. It requires only the artifact store, defaults to
-a dry run and appends a snapshot with `--apply`. Historical trials without that evidence remain
-unpriced; it does not query a separate billing ledger or estimate from transcripts.

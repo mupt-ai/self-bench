@@ -40,7 +40,6 @@ helm upgrade --install selfbench infra/helm/selfbench -n selfbench \
   --set artifacts.backend="s3" \
   --set artifacts.s3.bucket="company-selfbench-artifacts" \
   --set artifacts.s3.region="us-west-2" \
-  --set bedrock.region="us-east-1" \
   --set temporal.bundled.enabled=true \
   --set temporal.bundled.dbHost="rds.internal" \
   --set temporal.bundled.existingPasswordSecret="temporal-db" \
@@ -57,5 +56,5 @@ For full RDS certificate verification, mount the AWS RDS CA bundle in a Secret a
 - **Air-gapped catalog**: Set `offlineCatalog=true` (`SELFBENCH_OFFLINE_CATALOG=true`) so pods never call public OpenRouter or Vercel AI Gateway catalogs on startup.
 - **Internal package mirrors**: Set `extraPackageHosts="artifactory.internal,pypi.internal"` (`SELFBENCH_EXTRA_PACKAGE_HOSTS`) to allow greenfield tasks to fetch dependencies from internal registries.
 - **Temporal mTLS**: Store `ca.crt`, `tls.crt`, and `tls.key` in a Kubernetes Secret and configure `temporal.tls.existingSecret`, `temporal.tls.caKey`, `temporal.tls.certKey`, and `temporal.tls.keyKey`.
-- **Amazon Bedrock AssumeRole**: Put `DARI_AWS_ASSUME_ROLE_ACCESS_KEY_ID` and `DARI_AWS_ASSUME_ROLE_SECRET_ACCESS_KEY` in `secrets.existingSecret` (or `secrets.shared.*`) and optionally set `bedrock.region`.
+- **Amazon Bedrock AssumeRole**: Put `DARI_AWS_ASSUME_ROLE_ACCESS_KEY_ID` and `DARI_AWS_ASSUME_ROLE_SECRET_ACCESS_KEY` in `secrets.existingSecret` (or `secrets.shared.*`).
 - **Prebuilt task-image OCI registry (AWS ECR, Harbor, GHCR, `registry:2`)**: Set `taskImages.repository` (for example `123456789012.dkr.ecr.us-east-1.amazonaws.com/selfbench-tasks` or `harbor.internal/selfbench/tasks`). Auth auto-detects AWS ECR (via IRSA/Pod Identity), GCP Artifact Registry, Basic/Bearer (`SELFBENCH_TASK_IMAGE_REGISTRY_USERNAME` + `SELFBENCH_TASK_IMAGE_REGISTRY_PASSWORD` in `secrets.existingSecret`), or anonymous (`none`), and can be forced with `taskImages.registryAuth`. For private HTTP `registry:2`, set `taskImages.registryInsecure=true`.

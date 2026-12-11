@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/index.js";
+import { withEvaluationStore } from "../src/db/evaluations.js";
 import { createEvaluationActivities } from "../src/evaluation/activities.js";
 import { getEvaluation, initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
@@ -10,11 +11,20 @@ import { runCommand } from "../src/lib/process.js";
 import { credentialedInput, evaluationInput } from "./support/evaluation-fixture.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { type TestDatabase, testDatabase } from "./support/test-database.js";
+
+let database: TestDatabase;
+beforeAll(async () => {
+  database = await testDatabase();
+});
+afterAll(async () => {
+  await database.close();
+});
 
 test("multiple tasks and harnesses run once each; a zero score still completes", async () => {
   const root = await mkdtemp(join(tmpdir(), "evaluation-matrix-"));
   try {
-    const store = new LocalArtifactStore(join(root, "store"));
+    const store = withEvaluationStore(new LocalArtifactStore(join(root, "store")), database.db);
     const vault = memoryVault();
     const input = await credentialedInput(vault, (value) => {
       value.harnesses = ["codex", "pi"];
@@ -71,7 +81,7 @@ test("multiple tasks and harnesses run once each; a zero score still completes",
 test("worker interruption finalizes persisted progress without rerunning the solver", async () => {
   const root = await mkdtemp(join(tmpdir(), "evaluation-interrupted-"));
   try {
-    const store = new LocalArtifactStore(root);
+    const store = withEvaluationStore(new LocalArtifactStore(root), database.db);
     const input = evaluationInput();
     const run = initialEvaluation(input, "Test");
     run.status = "running";
@@ -93,7 +103,7 @@ test("worker interruption finalizes persisted progress without rerunning the sol
 test("an already-cancelled evaluation does not invoke a solver", async () => {
   const root = await mkdtemp(join(tmpdir(), "evaluation-cancelled-"));
   try {
-    const store = new LocalArtifactStore(root);
+    const store = withEvaluationStore(new LocalArtifactStore(root), database.db);
     const vault = memoryVault();
     const input = await credentialedInput(vault);
     await saveEvaluation(store, initialEvaluation(input, "Test"));

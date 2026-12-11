@@ -51,7 +51,6 @@ export async function taskCommand(args: string[]): Promise<void> {
   if (action === "results" || action === "explain" || action === "audit")
     return await taskEvaluationCommand(action, rest);
   if (action === "create") return await createTask(rest);
-  if (action === "add-pr") return await createTask(rest, true);
   if (!action || !ACTIONS.split("|").includes(action))
     throw new Error(`usage: sbench task ${ACTIONS} (see sbench task --help)`);
   const { values, positionals } = parse(rest, TASK_FLAGS);

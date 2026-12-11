@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fail } from "../../lib/util.js";
+import { emptyStringAsUndefined, fail } from "../../lib/util.js";
 import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import { normalizeE2BTemplateReference } from "../../sandbox/providers/e2b/template.js";
 import { e2bTimeoutCap } from "../../sandbox/providers/e2b/timeout-cap.js";
@@ -30,8 +30,6 @@ import {
 import { type TemporalConfig, temporalConfig, temporalEnvironmentSchema } from "./temporal.js";
 import { defaultActivityConcurrency } from "./worker-capacity.js";
 
-const emptyStringAsUndefined = (value: unknown): unknown =>
-  typeof value === "string" && value.trim() === "" ? undefined : value;
 const environmentSchema = taskImageEnvironmentSchema
   .extend(artifactEnvironmentSchema.shape)
   .extend(temporalEnvironmentSchema.shape)

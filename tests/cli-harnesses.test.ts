@@ -53,8 +53,6 @@ test("the CLI saves a harness and runs it, as the app does", async () => {
     subagent: { prompt: DEFAULT_SUBAGENT_PROMPT },
   });
   expect(((await cli("harnesses")).harnesses as unknown[]).length).toBe(1);
-  // Their older command names still work.
-  expect(((await cli("conditions")).harnesses as unknown[]).length).toBe(1);
 
   await cli(
     ...[
@@ -76,18 +74,11 @@ test("the CLI saves a harness and runs it, as the app does", async () => {
   expect(await cli("harness", "delete", id)).toEqual({ deleted: true });
   expect((await cli("harnesses")).harnesses).toEqual([]);
 
-  expect(await harnessesFromFlags({ "saved-harness": ["3", "4"], environment: ["7"] })).toEqual({
+  expect(harnessesFromFlags({ "saved-harness": ["3", "4"], environment: ["7"] })).toEqual({
     harnesses: [3, 4],
     environments: [7],
   });
-  await expect(harnessesFromFlags({ "saved-harness": ["skills"] })).rejects.toThrow(
+  expect(() => harnessesFromFlags({ "saved-harness": ["skills"] })).toThrow(
     "--saved-harness skills: write an ID",
-  );
-  // The older `ID:ENVIRONMENT_ID` pairs, with the credential beside them, still run.
-  expect(
-    await harnessesFromFlags({ "saved-condition": ["3:7"], "subagent-credential": router }),
-  ).toEqual({ conditions: [{ saved: 3, environment: 7, subagentCredentialId: router }] });
-  await expect(harnessesFromFlags({ "subagent-credential": router })).rejects.toThrow(
-    "--subagent-credential needs --saved-condition",
   );
 });

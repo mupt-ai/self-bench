@@ -47,7 +47,6 @@ x-selfbench-environment: &selfbench-environment
   AWS_SECRET_ACCESS_KEY:
   AWS_SESSION_TOKEN:
   AWS_REGION:
-  SELFBENCH_BEDROCK_REGION: ${SELFBENCH_BEDROCK_REGION:-}
   DARI_AWS_ASSUME_ROLE_ACCESS_KEY_ID:
   DARI_AWS_ASSUME_ROLE_SECRET_ACCESS_KEY:
   # Execution & Harbor backends (defaults to local Docker).

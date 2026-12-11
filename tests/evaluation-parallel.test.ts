@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/index.js";
+import { withEvaluationStore } from "../src/db/evaluations.js";
 import { failTrial, finishEvaluation, startEvaluation } from "../src/evaluation/lifecycle.js";
 import { getEvaluation } from "../src/evaluation/store.js";
 import { trialInput } from "../src/evaluation/trials/input.js";
@@ -12,8 +13,16 @@ import { CommandTimeoutError, runCommand } from "../src/lib/process.js";
 import { credentialedInput } from "./support/evaluation-fixture.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { type TestDatabase, testDatabase } from "./support/test-database.js";
 
 const gateway = testGateway();
+let database: TestDatabase;
+beforeAll(async () => {
+  database = await testDatabase();
+});
+afterAll(async () => {
+  await database.close();
+});
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -29,7 +38,7 @@ async function started() {
   await mkdir(join(root, "task"));
   await writeFile(join(root, "task", "task.toml"), 'version = "1.0"');
   await runCommand("tar", ["-czf", join(root, "task.tar.gz"), "-C", join(root, "task"), "."]);
-  const store = new LocalArtifactStore(join(root, "store"));
+  const store = withEvaluationStore(new LocalArtifactStore(join(root, "store")), database.db);
   const vault = memoryVault();
   const input = await credentialedInput(vault, (value) => {
     value.harnesses = ["codex", "pi"];

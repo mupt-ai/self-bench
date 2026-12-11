@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { dariRouterId } from "../src/db/credential-endpoints.js";
 import { credentialSchema } from "../src/db/credentials.js";
 import { credentials } from "../src/db/schema.js";
 import { createVault } from "../src/db/vault.js";
@@ -204,4 +205,10 @@ test("renew changes a secret from the value stored when it runs, and leaves it o
   } finally {
     await database.close();
   }
+});
+
+test("a Dari credential's router id, none for the default router", () => {
+  expect(dariRouterId(undefined)).toBeUndefined();
+  expect(dariRouterId("https://routing.dari.dev/v1")).toBeUndefined();
+  expect(dariRouterId("https://routing.dari.dev/rtr_abc/chat/completions")).toBe("rtr_abc");
 });

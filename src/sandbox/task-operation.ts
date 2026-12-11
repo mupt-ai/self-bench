@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { verifierRuntimeFiles } from "../generation/task/runtime-assets.js";
 import { projectRoot } from "../lib/project-paths.js";
 import { tail } from "../lib/util.js";
 import type { SandboxFile, SandboxRunOptions } from "./contracts.js";
@@ -26,10 +25,6 @@ export async function taskOperation(
             join(projectRoot(import.meta.url), "dist/sandbox-task-operation.bundle.js"),
           ),
         },
-        ...Object.entries(verifierRuntimeFiles()).map(([path, contents]) => ({
-          path: `/work/${path}`,
-          contents,
-        })),
         ...files,
       ],
       outputPaths,

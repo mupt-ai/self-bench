@@ -1,10 +1,9 @@
-import { customCommand, evalCommand, publicCommand } from "./benchmarks.js";
+import { customCommand, publicCommand } from "./benchmarks.js";
 import { readConfig } from "./config.js";
 import { credentialCommand } from "./credentials.js";
 import { environmentCommand } from "./environments.js";
 import {
   catalogCommand,
-  evaluationCommand,
   evaluationRunCommand,
   resultsCommand,
   runBatchCommand,
@@ -15,10 +14,9 @@ import { groupCommand } from "./groups.js";
 import { ACTION_NOUNS, printHelp } from "./help.js";
 import { loginCommand, logoutCommand, orgCommand } from "./login.js";
 import { memberCommand, workspaceCommand } from "./members.js";
-import { grantCommand, operatorCommand, runCommand } from "./operator.js";
+import { operatorCommand } from "./operator.js";
 import { releaseCommand } from "./releases.js";
 import { savedHarnessCommand } from "./saved-harnesses.js";
-import { scenarioCommand } from "./task-create.js";
 import { taskCommand } from "./tasks.js";
 import { interactive } from "./tui.js";
 import { cliVersion, updateCommand } from "./update.js";
@@ -33,23 +31,14 @@ const COMMANDS: Record<string, Command> = {
   org: orgCommand,
   whoami: whoamiCommand,
   workspace: workspaceCommand,
-  member: memberCommand,
-  credential: credentialCommand,
   repo: repoCommand,
-  pr: prCommand,
-  batch: batchCommand,
   group: groupCommand,
   custom: customCommand,
   public: publicCommand,
-  feedback: feedbackCommand,
   task: taskCommand,
-  environment: environmentCommand,
   harness: savedHarnessCommand,
-  catalog: catalogCommand,
   run: evaluationRunCommand,
-  evaluation: evaluationCommand,
   results: resultsCommand,
-  summary: summaryCommand,
   release: releaseCommand,
   operator: operatorCommand,
   update: (args) => updateCommand(args),
@@ -61,41 +50,16 @@ const verb =
   (args) =>
     command([name, ...args]);
 
-/**
- * Shorter and older names, which help leaves out but scripts may use: plurals list (`repos` is
- * `repo list`), and each name a command had before it was renamed.
- */
+/** Plurals list their noun (`repos` is `repo list`). */
 const ALIASES: Record<string, Command> = {
-  members: verb(memberCommand, "list"),
-  credentials: verb(credentialCommand, "list"),
   repos: verb(repoCommand, "list"),
-  prs: verb(prCommand, "list"),
-  batches: verb(batchCommand, "list"),
   groups: verb(groupCommand, "list"),
   tasks: verb(taskCommand, "list"),
-  environments: verb(environmentCommand, "list"),
   harnesses: verb(savedHarnessCommand, "list"),
-  evaluations: verb(evaluationCommand, "list"),
   releases: verb(releaseCommand, "list"),
-  // Renamed with Repo, Custom, and Public Benchmarks.
-  eval: evalCommand,
-  scenario: scenarioCommand,
-  generate: verb(batchCommand, "create"),
-  benchmarks: verb(publicCommand, "list"),
-  benchmark: publicCommand,
-  runs: verb(evaluationCommand, "list"),
-  summaries: (args) => summaryCommand(args[0] === "create" ? args : ["show", ...args]),
-  conditions: verb(savedHarnessCommand, "list"),
-  condition: savedHarnessCommand,
-  // Operator commands, once top-level.
-  status: verb(runCommand, "show"),
-  cancel: verb(runCommand, "cancel"),
-  list: verb(runCommand, "list"),
-  download: verb(runCommand, "download"),
-  grant: grantCommand,
 };
 
-/** Commands nested under a noun (`repo batch create`), each also reachable by its older name. */
+/** Commands nested under a noun (`repo batch create`). */
 const NESTED: Record<string, Record<string, Command>> = {
   repo: { pr: prCommand, batch: batchCommand, environment: environmentCommand },
   workspace: { member: memberCommand, credential: credentialCommand },

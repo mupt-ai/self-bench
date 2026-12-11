@@ -81,6 +81,7 @@ test("the CLI creates, shows, and deletes an environment of every approved task"
   await writeFile(join(root, "setup.sh"), script);
 
   const started = await cli([
+    "repo",
     "environment",
     "create",
     ...repo,
@@ -93,12 +94,14 @@ test("the CLI creates, shows, and deletes an environment of every approved task"
   const made = started.environment as { id: number; name: string; script: string };
   expect(made).toMatchObject({ name: "Docs, No AGENTS.md", script });
 
-  expect((await cli(["environments", ...repo])).environments).toMatchObject([
+  expect((await cli(["repo", "environment", "list", ...repo])).environments).toMatchObject([
     { id: made.id, tasks: { checking: 1, total: 1 } },
   ]);
-  expect((await cli(["environment", "show", String(made.id), ...repo])).tasks).toMatchObject([
-    { task: { runId: task.runId, taskId: task.taskId }, state: "in_progress" },
-  ]);
-  expect(await cli(["environment", "delete", String(made.id), ...repo])).toEqual({ deleted: true });
-  expect((await cli(["environments", ...repo])).environments).toEqual([]);
+  expect(
+    (await cli(["repo", "environment", "show", String(made.id), ...repo])).tasks,
+  ).toMatchObject([{ task: { runId: task.runId, taskId: task.taskId }, state: "in_progress" }]);
+  expect(await cli(["repo", "environment", "delete", String(made.id), ...repo])).toEqual({
+    deleted: true,
+  });
+  expect((await cli(["repo", "environment", "list", ...repo])).environments).toEqual([]);
 });

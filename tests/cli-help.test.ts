@@ -7,10 +7,9 @@ test("the top level lists one line per command, not every verb", () => {
   expect(text).not.toContain("task approve");
 });
 
-test("nested commands and their older names reach the same help", () => {
-  expect(helpText(["batch", "create"])).toBe(helpText(["repo", "batch", "create"]));
+test("nested commands reach their own help", () => {
   expect(helpText(["repo", "batch", "create"])).toContain(
     "sbench repo batch create --repo OWNER/NAME",
   );
-  expect(helpText(["feedback"])).toContain("sbench task feedback TASK_URL");
+  expect(helpText(["task", "feedback"])).toContain("sbench task feedback TASK_URL");
 });

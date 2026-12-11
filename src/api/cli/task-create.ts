@@ -11,9 +11,6 @@ const FLAGS = {
   title: { type: "string" },
   description: { type: "string" },
   "description-file": { type: "string" },
-  // `scenario create`'s names for the description, still taken.
-  scenario: { type: "string" },
-  "scenario-file": { type: "string" },
   difficulty: { type: "string" },
   attach: { type: "string", multiple: true },
   commit: { type: "string" },
@@ -29,11 +26,10 @@ const USAGE =
  * repository starts from it at `--commit` (the default branch without one); in a Custom Benchmark,
  * the author writes the starting files, or with `--greenfield` the agent builds an app from nothing.
  */
-export async function createTask(args: string[], prPositional = false): Promise<void> {
-  const { values, positionals } = parse(args, FLAGS);
+export async function createTask(args: string[]): Promise<void> {
+  const { values } = parse(args, FLAGS);
   const repository = repositoryPath(values);
-  // `task add-pr`, the older form, took the pull request as its argument.
-  const pr = flag(values, "pr") ?? (prPositional ? positionals[0] : undefined);
+  const pr = flag(values, "pr");
   if (pr && flag(values, "title")) throw new Error("name --pr or --title, not both");
   const body = pr ? { pr } : await customTask(values);
   const reply = await requestJson(
@@ -55,8 +51,7 @@ export const startedLine = (task: { runId: string; taskId: string; state: string
 /** The body of a custom task: its title, description, and any commit, difficulty, and files. */
 async function customTask(values: Values): Promise<Record<string, unknown>> {
   const title = flag(values, "title");
-  const scenario =
-    (await textOption(values, "description")) ?? (await textOption(values, "scenario"));
+  const scenario = await textOption(values, "description");
   if (!title || !scenario) throw new Error(USAGE);
   const attachments = await Promise.all(
     list(values, "attach").map(async (path) => ({
@@ -74,12 +69,4 @@ async function customTask(values: Values): Promise<Record<string, unknown>> {
     ...(values.greenfield === true ? { greenfield: true } : {}),
     attachments,
   };
-}
-
-/** `scenario create`, the older name of `task create --title … --description …`. */
-export async function scenarioCommand(args: string[]): Promise<void> {
-  const [action, ...rest] = args;
-  if (action !== "create")
-    throw new Error("usage: sbench task create --repo R --title TEXT --description TEXT");
-  await createTask(rest);
 }

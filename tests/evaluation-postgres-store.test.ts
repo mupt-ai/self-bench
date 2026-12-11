@@ -17,7 +17,6 @@ import {
   initialEvaluation,
   listEvaluations,
   RepeatSpendError,
-  saveEvaluation,
 } from "../src/evaluation/store.js";
 import { claimTrial } from "../src/evaluation/trials/claim.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
@@ -190,11 +189,17 @@ test("migration 0046 migrates legacy summaries and lazily hydrates legacy bucket
         artifacts: [],
       })),
     });
-    await saveEvaluation(raw, {
+    const putLegacySnapshot = (run: Record<string, unknown> & { id: string; revision: number }) =>
+      raw.put(
+        `${evaluationPrefix({ repoId: 1 }, run.id)}snapshots/${String(run.revision).padStart(10, "0")}.json`,
+        Buffer.from(JSON.stringify(run)),
+        "application/json",
+      );
+    await putLegacySnapshot({
       ...migratedRun,
-      revision: 1,
+      revision: 2,
       comparisonId: legacyBatchId,
-    } as typeof migratedRun);
+    });
     await client.query(
       `INSERT INTO evaluation_summaries (repo_id, id, revision, body) VALUES ($1, $2, $3, $4)`,
       [1, migratedRun.id, 1, laggingSummary],
@@ -208,7 +213,7 @@ test("migration 0046 migrates legacy summaries and lazily hydrates legacy bucket
     if (!uncachedTrial) throw new Error("Missing uncached trial");
     uncachedTrial.status = "completed";
     uncachedTrial.log = "bucket-only-log";
-    await saveEvaluation(raw, { ...uncachedRun, revision: 0 });
+    await putLegacySnapshot({ ...uncachedRun, revision: 1 });
 
     // Apply migration 0046_evaluations.sql.
     await client.exec(await readFile(join(migrationsFolder(), "0046_evaluations.sql"), "utf8"));

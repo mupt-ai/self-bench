@@ -51,27 +51,3 @@ SelfBench has three kinds of benchmark, plus repo groups. A command that reads o
 | [Publish](/cli/publish) | `release` |
 | [Public Benchmarks and Groups](/cli/benchmarks-and-groups) | `public`, `group` |
 | [Operator](/cli/operator) | `operator run`, `operator grant` |
-
-## Older Names
-
-Commands renamed when benchmarks got their three kinds still work, so existing scripts keep running. Help lists only the new names.
-
-| Older | Now |
-| --- | --- |
-| `repos` (repositories and evals together) | `repo list` (repositories) and `custom list` (custom benchmarks) |
-| `repo set` | `repo update` |
-| `eval create NAME` · `--repo evals/NAME` | `custom create NAME` · `--custom NAME` |
-| `benchmarks` · `benchmark add\|show\|tasks\|remove` · `--benchmark` | `public list` · `public add\|show\|tasks\|remove` · `--public` |
-| `member` · `credential` | `workspace member` · `workspace credential` |
-| `pr` · `batch` · `environment` | `repo pr` · `repo batch` · `repo environment` |
-| `feedback` | `task feedback` |
-| `catalog` · `evaluation` | `run models` · `run` |
-| `summary` | `results summary` |
-| `prs` | `repo pr list` |
-| `generate` | `batch create` |
-| `task add-pr --pr N` | `task create --pr N` |
-| `scenario create --scenario TEXT` | `task create --title TEXT --description TEXT` |
-| `runs` · `run show\|cancel\|delete` | `evaluation list` · `evaluation show\|cancel\|delete` |
-| `summaries` · `summaries create` | `summary show` · `summary create` |
-| `conditions` · `condition` | `harness list` · `harness` |
-| `status`, `cancel`, `list`, `download` · `grant` | `operator run show\|cancel\|list\|download` · `operator grant` |

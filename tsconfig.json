@@ -19,5 +19,5 @@
     "noUnusedParameters": true
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts", "maintenance/**/*.ts"],
-  "exclude": ["review", "dist", "src/review_dist"]
+  "exclude": ["review", "dist"]
 }

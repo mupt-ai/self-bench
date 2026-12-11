@@ -38,16 +38,16 @@ test("workspace and member commands reach the workspace routes", async () => {
   expect(await cli(["workspace", "connect", "acme", "--org", "acme-evals"])).toEqual([
     'POST /api/orgs/acme-evals/github {"login":"acme"}',
   ]);
-  expect(await cli(["member", "invite", "grace", "--role", "admin", "--org", "acme"])).toEqual([
-    'POST /api/orgs/acme/invites {"login":"grace","role":"admin"}',
-  ]);
-  expect(await cli(["member", "role", "grace", "member", "--org", "acme"])).toEqual([
+  expect(
+    await cli(["workspace", "member", "invite", "grace", "--role", "admin", "--org", "acme"]),
+  ).toEqual(['POST /api/orgs/acme/invites {"login":"grace","role":"admin"}']);
+  expect(await cli(["workspace", "member", "role", "grace", "member", "--org", "acme"])).toEqual([
     'POST /api/orgs/acme/members/grace/role {"role":"member"}',
   ]);
-  expect(await cli(["member", "revoke", "7", "--org", "acme"])).toEqual([
+  expect(await cli(["workspace", "member", "revoke", "7", "--org", "acme"])).toEqual([
     "POST /api/orgs/acme/invites/7/delete {}",
   ]);
   await expect(
-    cli(["member", "invite", "grace", "--role", "owner", "--org", "acme"]),
+    cli(["workspace", "member", "invite", "grace", "--role", "owner", "--org", "acme"]),
   ).rejects.toThrow("--role must be admin or member");
 });

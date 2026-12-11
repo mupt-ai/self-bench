@@ -44,6 +44,7 @@ test("credential add takes the secret from an environment variable, never an arg
   process.env.MODAL_SECRET = "as-secret";
   const sent = await cli(
     [
+      "workspace",
       "credential",
       "add",
       "--org",
@@ -64,11 +65,21 @@ test("credential add takes the secret from an environment variable, never an arg
   });
   await expect(
     cli(
-      ["credential", "add", "--org", "acme", "--kind", "modal", "--value-env", "MODAL_SECRET"],
+      [
+        "workspace",
+        "credential",
+        "add",
+        "--org",
+        "acme",
+        "--kind",
+        "modal",
+        "--value-env",
+        "MODAL_SECRET",
+      ],
       {},
     ),
   ).rejects.toThrow("--token-id");
-  await expect(cli(["credential", "add", "--org", "acme", "--kind", "openai"], {})).rejects.toThrow(
-    "--value-env",
-  );
+  await expect(
+    cli(["workspace", "credential", "add", "--org", "acme", "--kind", "openai"], {}),
+  ).rejects.toThrow("--value-env");
 });

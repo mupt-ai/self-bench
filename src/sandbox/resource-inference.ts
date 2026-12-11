@@ -28,7 +28,7 @@ export async function inferResourceLimits(
       return { limits: VERCEL_LIMITS, source: "Vercel's published sandbox limits" };
     case "e2b":
       // E2B serves a team's limits (/unstable/teams/{id}/limits) only to dashboard sign-ins, not
-      // API keys. A template build over the memory limit still says so (selfbench_e2b.py).
+      // API keys. A template build over the memory limit still says so (selfbench_environments.py).
       return { source: "E2B does not share a team's limits with its API keys" };
     case "modal":
       return { source: "Modal does not publish per-sandbox limits through its API" };

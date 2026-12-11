@@ -1,4 +1,4 @@
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { runCommand } from "../lib/process.js";
 
@@ -34,14 +34,4 @@ export async function splitGateBundle(compiled: string, work: string): Promise<v
   await mkdir(snapshot);
   await runCommand("tar", ["-xzf", compiled, "-C", snapshot, ENVIRONMENT_SNAPSHOT]);
   await rename(join(snapshot, ENVIRONMENT_SNAPSHOT), join(work, SNAPSHOT_FILE));
-}
-
-/**
- * Writes the compiled bundle (empty when the submission did not compile) and its gate split.
- * Image builds read the split files, so a failed split fails the compile, which is retried.
- */
-export async function writeCompiled(work: string, bundle: Uint8Array | undefined): Promise<void> {
-  await writeFile(join(work, "compiled.tar.gz"), bundle ?? new Uint8Array());
-  if (!bundle) return;
-  await splitGateBundle(join(work, "compiled.tar.gz"), work);
 }

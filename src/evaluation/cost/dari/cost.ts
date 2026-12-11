@@ -9,12 +9,11 @@ export function isDariRun(run: Pick<EvaluationRun, "credentials" | "modelName">)
 }
 
 /** Use only prices returned by Dari; a trial with no valid bill has no cost. */
-export async function dariTrialCost(
+export function dariTrialCost(
   run: EvaluationRun,
   trial: EvaluationTrial,
-  _env: NodeJS.ProcessEnv,
   files: Map<string, string>,
-): Promise<Pick<EvaluationTrial, "apiCostUsd" | "costSource" | "modelVerified">> {
+): Pick<EvaluationTrial, "apiCostUsd" | "costSource" | "modelVerified"> {
   if (!isDariRun(run) || trial.harness !== "pi") return {};
   const bill = files.get(DARI_BILLING);
   if (bill === undefined) return {};

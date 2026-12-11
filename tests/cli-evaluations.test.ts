@@ -23,9 +23,6 @@ test("commands act on a repo, custom, or public benchmark, or a group, in the na
   expect(scopePath({ public: "harbor/swe", org: "acme" })).toBe(
     "/api/orgs/acme/benchmarks/harbor/swe",
   );
-  expect(scopePath({ benchmark: "harbor/swe", org: "acme" })).toBe(
-    "/api/orgs/acme/benchmarks/harbor/swe",
-  );
   expect(scopePath({ group: "web", org: "acme" })).toBe("/api/orgs/acme/groups/web");
   expect(() => scopePath({ repo: "acme/app", group: "web" })).toThrow("name one of");
   expect(() => scopePath({ custom: "bugs", public: "harbor/swe" })).toThrow("name one of");

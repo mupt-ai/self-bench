@@ -8,14 +8,13 @@ type Options = NonNullable<ParseArgsConfig["options"]>;
 
 /**
  * Which benchmark a command acts on: a Repo Benchmark (`--repo`), a Custom Benchmark (`--custom`),
- * a Public Benchmark (`--public`, or its older name `--benchmark`), or a repo group (`--group`), in
- * the workspace `--org` names. `--json` prints the API's reply.
+ * a Public Benchmark (`--public`), or a repo group (`--group`), in the workspace `--org` names.
+ * `--json` prints the API's reply.
  */
 const COMMON = {
   repo: { type: "string" },
   custom: { type: "string" },
   public: { type: "string" },
-  benchmark: { type: "string" },
   group: { type: "string" },
   org: { type: "string" },
   json: { type: "boolean", default: false },
@@ -89,7 +88,7 @@ export function repositoryPath(values: Values): string {
 
 /** The benchmark or group whose evaluations a command reads or starts. */
 export function scopePath(values: Values): string {
-  const benchmark = flag(values, "public") ?? flag(values, "benchmark");
+  const benchmark = flag(values, "public");
   const group = flag(values, "group");
   const named = [flag(values, "repo"), flag(values, "custom"), benchmark, group].filter(
     Boolean,

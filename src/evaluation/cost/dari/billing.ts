@@ -73,7 +73,7 @@ export async function retainDariBilling(root: string, files: Map<string, string>
     try {
       const stat = await file.stat();
       if (!stat.isFile()) continue;
-      // Invalid or oversized evidence blocks fallback to transcript-derived prices.
+      // Invalid or oversized evidence leaves the trial unpriced.
       const text = stat.size <= 16 * 1024 * 1024 ? await file.readFile("utf8") : "invalid";
       files.set(DARI_BILLING, files.has(DARI_BILLING) ? "invalid" : text);
     } finally {

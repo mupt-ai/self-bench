@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { frontierSettings, picks } from "./picks";
+import { frontierSettings, picks } from "../../../src/public/directory";
 import { setting } from "./test-fixture";
 
 const roles = (settings: Parameters<typeof picks>[0]) =>

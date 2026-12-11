@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { sha256File } from "../lib/hash.js";
 import { runCommand } from "../lib/process.js";
 
 /**
@@ -19,7 +18,7 @@ export async function packageExport(): Promise<void> {
       throw Error("Invalid export task ID");
     const path = join(root, "tasks", `${taskId}.tar.gz`);
     await rename(`/work/bundle-${index}.tar.gz`, path);
-    tasks.push({ taskId, sha256: await fileSha256(path) });
+    tasks.push({ taskId, sha256: await sha256File(path) });
   }
   await writeFile(
     join(root, "manifest.json"),
@@ -34,10 +33,4 @@ export async function packageExport(): Promise<void> {
     "manifest.json",
     "tasks",
   ]);
-}
-
-async function fileSha256(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest("hex");
 }

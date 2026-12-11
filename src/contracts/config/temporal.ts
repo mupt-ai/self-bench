@@ -1,8 +1,6 @@
 import { z } from "zod";
-import { fail } from "../../lib/util.js";
+import { emptyStringAsUndefined, fail } from "../../lib/util.js";
 
-const emptyStringAsUndefined = (value: unknown): unknown =>
-  typeof value === "string" && value.trim() === "" ? undefined : value;
 const optional = z.preprocess(emptyStringAsUndefined, z.string().trim().optional());
 
 export const temporalEnvironmentSchema = z.object({

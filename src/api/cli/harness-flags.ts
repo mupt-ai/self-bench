@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { harborAgentOptions } from "../../contracts/harbor-agent-options.js";
-import { flag, list, type Values } from "./args.js";
+import { list, type Values } from "./args.js";
 
 /** A repeatable ID flag's values, as numbers. */
 function ids(values: Values, name: string): number[] {
@@ -11,50 +11,15 @@ function ids(values: Values, name: string): number[] {
 }
 
 /**
- * What a batch runs besides the tasks as they are: `--saved-harness ID` and `--environment
- * ID`, both repeatable, and every pair of the two. `--no-baseline` leaves out the tasks as they
- * are. Older flags still work: `--saved-condition ID[:ENVIRONMENT_ID]` (with `--subagent-credential
- * ID` in place of the harness's own), `--condition JSON|@FILE` writing one pair out, and
- * `--harness-option AGENT.OPTION=VALUE` adding one more that sets those options, named by
- * `--options-name`.
+ * What a batch runs besides the tasks as they are: `--saved-harness ID` and `--environment ID`,
+ * both repeatable, and every pair of the two. `--no-baseline` leaves out the tasks as they are.
  */
-export async function harnessesFromFlags(values: Values): Promise<Record<string, unknown>> {
+export function harnessesFromFlags(values: Values): Record<string, unknown> {
   const harnesses = ids(values, "saved-harness");
   const environments = ids(values, "environment");
-  const subagentCredentialId = flag(values, "subagent-credential");
-  const saved = list(values, "saved-condition").map((entry) => {
-    const match = /^(\d+)(?::(\d+))?$/.exec(entry);
-    if (!match) throw new Error(`--saved-condition ${entry}: write ID or ID:ENVIRONMENT_ID`);
-    return {
-      saved: Number(match[1]),
-      ...(match[2] ? { environment: Number(match[2]) } : {}),
-      ...(subagentCredentialId ? { subagentCredentialId } : {}),
-    };
-  });
-  if (subagentCredentialId && !saved.length)
-    throw new Error(
-      "--subagent-credential needs --saved-condition; a saved harness names its own credential",
-    );
-  const given = [
-    ...saved,
-    ...(
-      await Promise.all(
-        list(values, "condition").map(async (given) => {
-          const text = given.startsWith("@") ? await readFile(given.slice(1), "utf8") : given;
-          const parsed: unknown = JSON.parse(text);
-          return Array.isArray(parsed) ? parsed : [parsed];
-        }),
-      )
-    ).flat(),
-  ];
-  const options = await harnessOptionsFromFlags(list(values, "harness-option"));
-  const conditions = options
-    ? [...given, { name: flag(values, "options-name") ?? "Options", harnessOptions: options }]
-    : given;
   return {
     ...(harnesses.length ? { harnesses } : {}),
     ...(environments.length ? { environments } : {}),
-    ...(conditions.length ? { conditions } : {}),
     ...(values["no-baseline"] === true ? { baseline: false } : {}),
   };
 }

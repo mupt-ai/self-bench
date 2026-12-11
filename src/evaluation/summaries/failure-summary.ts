@@ -10,7 +10,7 @@ import { platformModelKey } from "../../generation/billing/managed.js";
 import type { runCommand } from "../../lib/process.js";
 import { projectRoot } from "../../lib/project-paths.js";
 import { modelApiKeyVariable } from "../../model-gateways/index.js";
-import { getEvaluation, updateEvaluation } from "../store.js";
+import { getEvaluation, requireEvaluations } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationTrial, FailedTrial, FailureSummary } from "../types.js";
 import { explanationModel, headerSecrets } from "./explanation-model.js";
@@ -93,15 +93,7 @@ export async function explainTrialFailure(
     selected,
   );
   if (!summary) return;
-  if (store.evaluations) {
-    await store.evaluations.setFailureSummary(request, request.id, request.index, summary);
-    return;
-  }
-  await updateEvaluation(store, request, request.id, (latest) => {
-    const current = latest.trials[request.index];
-    if (!current || !explainable(current)) return false;
-    current.failureSummary = summary;
-  });
+  await requireEvaluations(store).setFailureSummary(request, request.id, request.index, summary);
 }
 
 /**

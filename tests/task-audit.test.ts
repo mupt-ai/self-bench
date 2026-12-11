@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
+import { withEvaluationStore } from "../src/db/evaluations.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import {
   auditTask,
@@ -14,6 +15,13 @@ import type { EvaluationRun } from "../src/evaluation/types.js";
 import type { CommandOptions } from "../src/lib/process.js";
 import { evaluationEnv, evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { type TestDatabase, testDatabase } from "./support/test-database.js";
+
+let database: TestDatabase | undefined;
+afterEach(async () => {
+  await database?.close();
+  database = undefined;
+});
 
 test("an audit's verdict line is read off, and a reply without one is Unclear", () => {
   expect(verdictOf("Verdict: Unfair\nThe tests check a log format the instruction omits.")).toEqual(
@@ -119,7 +127,11 @@ test("Audit Task needs a failed attempt and the task's files, and starts with a 
 });
 
 test("an audit keeps the model's verdict, or why the model gave none, through the saved key", async () => {
-  const store = new LocalArtifactStore(await mkdtemp(join(tmpdir(), "selfbench-audit-")));
+  database = await testDatabase();
+  const store = withEvaluationStore(
+    new LocalArtifactStore(await mkdtemp(join(tmpdir(), "selfbench-audit-"))),
+    database.db,
+  );
   const input = evaluationInput();
   const run = initialEvaluation(input, "GPT-6 Sol");
   Object.assign(run.trials[0] ?? {}, {

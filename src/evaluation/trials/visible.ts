@@ -2,7 +2,7 @@ import type { TaskStore } from "../../db/tasks.js";
 import { evaluationTaskKey } from "../models.js";
 import type { EvaluationRun } from "../types.js";
 
-/** Deleted tasks leave current results, but snapshots stay intact for published releases. */
+/** Deleted tasks leave current results, while stored trials stay intact for published releases. */
 export async function visibleTrials(
   tasks: TaskStore,
   repoId: number,

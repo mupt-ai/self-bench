@@ -56,7 +56,7 @@ export async function repoAction(
   if (action === "show") print(values, await requestJson(path));
   else if (action === "disconnect" || action === "delete")
     print(values, await requestJson(path, "DELETE"));
-  else if (action === "update" || action === "set") {
+  else if (action === "update") {
     const minutes = flag(values, "agent-minutes");
     if (!minutes) throw new Error(`usage: ${usage} --agent-minutes N`);
     print(values, await requestJson(path, "PATCH", { agentMinutes: Number(minutes) }));

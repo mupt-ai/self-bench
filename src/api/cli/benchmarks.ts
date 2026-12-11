@@ -37,12 +37,6 @@ export async function customCommand(args: string[]): Promise<void> {
     throw new Error(`usage: ${CUSTOM_USAGE}`);
 }
 
-/** `eval create NAME`, the older name of `custom create`. */
-export async function evalCommand(args: string[]): Promise<void> {
-  if (args[0] !== "create") throw new Error("usage: sbench custom create NAME");
-  await customCommand(args);
-}
-
 interface Benchmark {
   name: string;
   ref: string;
@@ -55,7 +49,7 @@ const PUBLIC_USAGE =
 
 /**
  * `public list|add|show|tasks|remove`: the Public Benchmarks (Harbor registry datasets) the
- * workspace added, whose tasks are frozen when added. `benchmark`, the older name, runs the same.
+ * workspace added, whose tasks are frozen when added.
  */
 export async function publicCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
@@ -72,7 +66,7 @@ export async function publicCommand(args: string[]): Promise<void> {
       ]),
     );
   }
-  const name = positionals[0] ?? flag(values, "public") ?? flag(values, "benchmark");
+  const name = positionals[0] ?? flag(values, "public");
   if (!name) throw new Error(`usage: ${PUBLIC_USAGE}`);
   if (action === "add") {
     const reply = await requestJson(base, "POST", { reference: name });

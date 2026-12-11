@@ -1,8 +1,6 @@
 import { z } from "zod";
+import { emptyStringAsUndefined } from "../../lib/util.js";
 import { managedOfferingEnabled } from "./managed.js";
-
-const emptyStringAsUndefined = (value: unknown): unknown =>
-  typeof value === "string" && value.trim() === "" ? undefined : value;
 
 /** Frozen policy id stored on every rate snapshot. Bump only when unit semantics change. */
 const BILLING_POLICY_VERSION = "v1";
