@@ -13,7 +13,7 @@ export interface CliConfig {
 }
 
 function directory(): string {
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "sbench");
+  return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "self-bench");
 }
 
 export const configPath = () => join(directory(), "config.json");
