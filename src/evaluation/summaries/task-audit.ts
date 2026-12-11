@@ -6,7 +6,7 @@ import { type EvaluationScope, scopeOf, scopePath } from "../scope.js";
 import { evaluationPrefix, getEvaluation, live } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun, EvaluationTrial } from "../types.js";
-import { explanationModel } from "./explanation-model.js";
+import { explanationModel, headerSecrets } from "./explanation-model.js";
 import { excerpt, timeLimit, VERIFIER_FILE } from "./failure-material.js";
 import { askModel, type FailureSummaryOptions } from "./failure-summary.js";
 import { evaluationPrompt } from "./prompts.js";
@@ -159,7 +159,7 @@ async function judge(
   const attempts = taskAttempts(((await listRuns(store, scope)).runs ?? []).filter(live), request);
   const failures = attempts.filter(failedAttempt);
   if (!failures.length) return true;
-  const secrets = [key, ...Object.values(selected.env)];
+  const secrets = [key, ...headerSecrets(selected)];
   const redact = (text: string) => options.redact(redactOutput(text, secrets));
   const material = redact(
     await auditMaterial(store, scope, await taskFiles(store, request), attempts),

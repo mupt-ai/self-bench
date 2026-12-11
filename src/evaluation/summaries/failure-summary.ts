@@ -12,7 +12,7 @@ import { scopeOf } from "../scope.js";
 import { getEvaluation, updateEvaluation } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationTrial, FailedTrial, FailureSummary } from "../types.js";
-import { explanationModel } from "./explanation-model.js";
+import { explanationModel, headerSecrets } from "./explanation-model.js";
 import { materialKey, storedFailureMaterial } from "./failure-material.js";
 import { evaluationPrompt } from "./prompts.js";
 
@@ -70,7 +70,7 @@ export async function explainTrialFailure(
     if (!key) throw new Error("Explanation API key is unavailable.");
   } else key = platformModelKey(environment);
   if (!key) return;
-  const secrets = [key, ...Object.values(selected?.env ?? {})];
+  const secrets = [key, ...headerSecrets(selected)];
   const redact = (text: string) => options.redact(redactOutput(text, secrets));
   const kept = await store.getByKey(materialKey(request));
   const material = kept

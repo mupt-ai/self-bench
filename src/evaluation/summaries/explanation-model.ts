@@ -76,6 +76,15 @@ export function explanationModel(
   };
 }
 
+/**
+ * The header values redacted with the key: those long enough to be a credential (a gateway's key).
+ * A short one (a LiteLLM tag such as `team-a`) is an ordinary word, which redaction would cut out of
+ * the material and the answer wherever it appears.
+ */
+export function headerSecrets(selected?: { env: Record<string, string> }): string[] {
+  return Object.values(selected?.env ?? {}).filter((value) => value.length >= 16);
+}
+
 function modelDefinition(id: string, name: string, reasoning: boolean) {
   return {
     id,

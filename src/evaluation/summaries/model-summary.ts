@@ -6,7 +6,7 @@ import { type EvaluationScope, scopeKey, scopeOf } from "../scope.js";
 import { listEvaluations } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun } from "../types.js";
-import { explanationModel } from "./explanation-model.js";
+import { explanationModel, headerSecrets } from "./explanation-model.js";
 import { askModel, type FailureSummaryOptions } from "./failure-summary.js";
 import { configurationName, labelOf, summaryMaterial } from "./model-summary-material.js";
 import { evaluationPrompt } from "./prompts.js";
@@ -182,7 +182,7 @@ async function summarize(
   });
   if (!chosen.length)
     throw new Error("None of the chosen configurations has a scored result on the accepted tasks.");
-  const secrets = [key, ...Object.values(selected.env)];
+  const secrets = [key, ...headerSecrets(selected)];
   const redact = (text: string) => options.redact(redactOutput(text, secrets));
   const material = redact(await summaryMaterial(store, scope, request.tasks, chosen));
   const answer = await askModel(

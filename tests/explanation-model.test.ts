@@ -3,6 +3,7 @@ import type { CredentialInfo } from "../src/db/credentials.js";
 import {
   explanationModel,
   explanationSelectionSchema,
+  headerSecrets,
 } from "../src/evaluation/summaries/explanation-model.js";
 import { refreshGateway } from "../src/model-gateways/catalog.js";
 import { setGatewayListing } from "../src/model-gateways/index.js";
@@ -63,6 +64,10 @@ test("custom explanation endpoints are saved, approved and use an environment ke
     SELFBENCH_HEADER_0: "!touch /tmp/pwned",
     SELFBENCH_HEADER_1: "$DATABASE_URL",
   });
+  // Only a credential-length value is redacted: a short tag stays readable in the answer.
+  expect(headerSecrets({ env: { A: "team-a", B: "gw_0123456789abcdef" } })).toEqual([
+    "gw_0123456789abcdef",
+  ]);
   expect(
     explanationSelectionSchema.safeParse({ credentialId: credential.id, model: "!shell-command" })
       .success,
