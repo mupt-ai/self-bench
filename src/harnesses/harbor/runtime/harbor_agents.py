@@ -115,6 +115,7 @@ def _dari_pi_class():
 
 def _contract_agent_class():
     from harbor.agents.base import BaseAgent
+    from harbor.agents.installed.base import NonZeroAgentExitCodeError
 
     class ContractAgent(BaseAgent):
         """Executes any digest-pinned declarative BYO-agent contract inside Harbor."""
@@ -201,7 +202,7 @@ def _contract_agent_class():
                 "exit_code": result.return_code,
             }
             if result.return_code != 0:
-                raise RuntimeError(
+                raise NonZeroAgentExitCodeError(
                     f"Contract run_cmd failed (exit {result.return_code}): "
                     f"{(result.stderr or result.stdout or '')[-2000:]}"
                 )

@@ -204,9 +204,11 @@ class BaseAgent:
         self.logs_dir = logs_dir
         self.model_name = model_name
         self.environment_logs_dir = "/logs/agent"
-for name in ["harbor", "harbor.agents", "harbor.agents.base"]:
+for name in ["harbor", "harbor.agents", "harbor.agents.base", "harbor.agents.installed", "harbor.agents.installed.base"]:
     sys.modules[name] = types.ModuleType(name)
+class NonZeroAgentExitCodeError(RuntimeError): pass
 sys.modules["harbor.agents.base"].BaseAgent = BaseAgent
+sys.modules["harbor.agents.installed.base"].NonZeroAgentExitCodeError = NonZeroAgentExitCodeError
 
 import harbor_agents
 assert harbor_agents.canonical_contract_digest(
@@ -262,12 +264,12 @@ async def check():
     assert run_env["MY_CODER_MODE"] == "headless"
     assert run_env["MY_TOOL_TOKEN"] == "secret-val"
     assert ctx.metadata == {"contract_name": "my-coder", "contract_digest": sys.argv[4], "exit_code": 0}
-    # Non-zero run_cmd exit fails the trial instead of grading a crashed agent.
+    # Non-zero run_cmd exit raises Harbor's NonZeroAgentExitCodeError (non-retryable).
     env.fail_run = True
     try:
         await agent.run("- Fix the bug", env, ctx)
         raise AssertionError("non-zero run_cmd must fail")
-    except RuntimeError as err:
+    except NonZeroAgentExitCodeError as err:
         assert "exit 127" in str(err) and ctx.metadata["exit_code"] == 127
     env.fail_run = False
     # Missing required secret fails fast.
