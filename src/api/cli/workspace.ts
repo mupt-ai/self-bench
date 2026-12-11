@@ -64,7 +64,7 @@ export async function repoAction(
   return true;
 }
 
-const REPO_USAGE = "self-bench repo list | repo connect|show|update|disconnect OWNER/NAME";
+const REPO_USAGE = "sbench repo list | repo connect|show|update|disconnect OWNER/NAME";
 
 /** `repo list|connect|show|update|disconnect`: the workspace's Repo Benchmarks. */
 export async function repoCommand(args: string[]): Promise<void> {
@@ -87,15 +87,14 @@ export async function repoCommand(args: string[]): Promise<void> {
     const base = repository.slice(0, repository.indexOf("/repos/") + "/repos".length);
     return print(values, await requestJson(base, "POST", { fullName: name }));
   }
-  if (!(await repoAction(action, values, repository, `self-bench repo update ${name}`)))
+  if (!(await repoAction(action, values, repository, `sbench repo update ${name}`)))
     throw new Error(`usage: ${REPO_USAGE}`);
 }
 
 /** `pr list`: a repository's merged pull requests, which `task create --pr` and batches draw on. */
 export async function prCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args[0] === "list" ? args : ["list", ...args];
-  if (action !== "list")
-    throw new Error("usage: self-bench repo pr list --repo OWNER/NAME [--page N]");
+  if (action !== "list") throw new Error("usage: sbench repo pr list --repo OWNER/NAME [--page N]");
   const { values } = parse(rest, { page: { type: "string" } });
   const page = flag(values, "page") ?? "1";
   const reply = await requestJson(`${repositoryPath(values)}/pull-requests?page=${page}`);
@@ -159,6 +158,6 @@ export async function batchCommand(args: string[]): Promise<void> {
   if (action === "show") return print(values, await requestJson(path));
   if (action === "cancel") return print(values, await requestJson(`${path}/cancel`, "POST"));
   throw new Error(
-    "usage: self-bench repo batch create|list --repo R | repo batch show|cancel BATCH --repo R",
+    "usage: sbench repo batch create|list --repo R | repo batch show|cancel BATCH --repo R",
   );
 }

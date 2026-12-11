@@ -53,14 +53,13 @@ async function download(url: string, fetcher: typeof fetch): Promise<Buffer> {
 /** The installed file this process runs, which `update` replaces. */
 function installedFile(): string {
   const script = process.argv[1];
-  if (!script)
-    throw new Error(`can't find the installed self-bench; reinstall with:\n  ${INSTALLER}`);
+  if (!script) throw new Error(`can't find the installed sbench; reinstall with:\n  ${INSTALLER}`);
   const file = realpathSync(script);
   if (file.split(/[\\/]/).includes("node_modules"))
     throw new Error(
-      `this self-bench came from npm. Remove it (npm uninstall -g self-bench) and install with:\n  ${INSTALLER}`,
+      `this sbench came from npm. Remove it (npm uninstall -g self-bench) and install with:\n  ${INSTALLER}`,
     );
-  if (basename(file) !== "self-bench" || cliVersion() === undefined)
+  if (!["sbench", "self-bench"].includes(basename(file)) || cliVersion() === undefined)
     throw new Error(`update works on the installed CLI only; install it with:\n  ${INSTALLER}`);
   return file;
 }
@@ -75,12 +74,12 @@ export async function updateCommand(args: string[], fetcher: typeof fetch = fetc
   const current = cliVersion();
   const latest = await latestVersion(fetcher);
   if (current && compareVersions(latest, current) <= 0) {
-    step(`self-bench ${current} is up to date`);
+    step(`sbench ${current} is up to date`);
     return;
   }
   if (args.includes("--check")) {
-    step(`self-bench ${latest} is available${current ? ` (you have ${current})` : ""}`);
-    console.log("Run: self-bench update");
+    step(`sbench ${latest} is available${current ? ` (you have ${current})` : ""}`);
+    console.log("Run: sbench update");
     return;
   }
   const file = installedFile();
@@ -103,5 +102,5 @@ export async function updateCommand(args: string[], fetcher: typeof fetch = fetc
     rmSync(temp, { force: true });
     throw error;
   }
-  step(`Updated self-bench ${current} → ${latest}`);
+  step(`Updated sbench ${current} → ${latest}`);
 }

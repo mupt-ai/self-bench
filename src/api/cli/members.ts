@@ -36,7 +36,7 @@ async function listMembers(args: string[]): Promise<void> {
 
 const MEMBER_ACTIONS = ["list", "invites", "invite", "revoke", "role", "remove"];
 const MEMBER_USAGE =
-  "usage: self-bench workspace member list|invites | workspace member invite|role|remove LOGIN | workspace member revoke ID";
+  "usage: sbench workspace member list|invites | workspace member invite|role|remove LOGIN | workspace member revoke ID";
 
 /** `member list`, `member invite|role|remove LOGIN`, `member invites`, `member revoke ID` (admins). */
 export async function memberCommand(args: string[]): Promise<void> {
@@ -112,6 +112,6 @@ export async function workspaceCommand(args: string[]): Promise<void> {
       }),
     );
   throw new Error(
-    "usage: self-bench workspace create NAME [--name TEXT] | connect GITHUB_ORG | rename TEXT",
+    "usage: sbench workspace create NAME [--name TEXT] | connect GITHUB_ORG | rename TEXT",
   );
 }

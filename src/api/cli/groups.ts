@@ -30,12 +30,12 @@ export async function groupCommand(args: string[]): Promise<void> {
     );
   }
   const slug = positionals[0] ?? flag(values, "group");
-  if (!slug) throw new Error("usage: self-bench group list | group create|show|update|delete SLUG");
+  if (!slug) throw new Error("usage: sbench group list | group create|show|update|delete SLUG");
   const path = `${base}/${encodeURIComponent(slug)}`;
   if (action === "show") return print(values, await requestJson(path));
   if (action === "delete") return print(values, await requestJson(path, "DELETE"));
   if (action !== "create" && action !== "update")
-    throw new Error("usage: self-bench group list | group create|show|update|delete SLUG");
+    throw new Error("usage: sbench group list | group create|show|update|delete SLUG");
   const name = flag(values, "name");
   const members = list(values, "member");
   if (!name || members.length === 0)

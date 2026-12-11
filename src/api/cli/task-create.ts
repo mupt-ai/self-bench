@@ -80,6 +80,6 @@ async function customTask(values: Values): Promise<Record<string, unknown>> {
 export async function scenarioCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   if (action !== "create")
-    throw new Error("usage: self-bench task create --repo R --title TEXT --description TEXT");
+    throw new Error("usage: sbench task create --repo R --title TEXT --description TEXT");
   await createTask(rest);
 }

@@ -5,7 +5,7 @@ description: "Sign in, the conventions every command shares, and where each comm
 icon: "terminal"
 ---
 
-Install and first steps are in the [Quickstart](/quickstart). `self-bench --help` lists the top-level commands, one line each. Add `--help` to any command for its subcommands and flags: `self-bench task --help`, `self-bench repo batch create --help`.
+Install and first steps are in the [Quickstart](/quickstart). `sbench --help` lists the top-level commands, one line each. Add `--help` to any command for its subcommands and flags: `sbench task --help`, `sbench repo batch create --help`.
 
 ## Sign In and CI
 
@@ -15,7 +15,7 @@ In CI, skip `login` and set `SELFBENCH_API_KEY` (from **Settings → API Keys**)
 
 ## Command Shape
 
-Every command is `self-bench NOUN VERB [ARGS] [FLAGS]`: `repo connect`, `task create`, `run batch list`. The verbs mean the same thing everywhere: `list`, `show`, `create`, `update`, and `delete` (or `remove`, `disconnect`, or `cancel` where those say more). A plural is short for `list`: `self-bench tasks` is `self-bench task list`.
+Every command is `sbench NOUN VERB [ARGS] [FLAGS]`: `repo connect`, `task create`, `run batch list`. The verbs mean the same thing everywhere: `list`, `show`, `create`, `update`, and `delete` (or `remove`, `disconnect`, or `cancel` where those say more). A plural is short for `list`: `sbench tasks` is `sbench task list`.
 
 ## Benchmarks
 
@@ -33,7 +33,7 @@ SelfBench has three kinds of benchmark, plus repo groups. A command that reads o
 - **Workspace.** Commands act in the workspace `login` chose. `org use` changes it; `--org NAME` overrides it once.
 - **Tasks** are named `RUN_ID/TASK_ID`, the `TASK` column `task list` prints. `RUN_ID TASK_ID`, as two arguments, works too. [`feedback`](/cli/review#feedback) also takes a task's page URL from the app.
 - **Configurations** (a model, harness, and thinking level, with any saved harness or environment) are named by the `KEY` that `results` prints.
-- **Output.** Tables on a terminal, JSON when piped or with `--json`, so `self-bench results --repo acme/app | jq` works.
+- **Output.** Tables on a terminal, JSON when piped or with `--json`, so `sbench results --repo acme/app | jq` works.
 - **Background work.** Explanations, audits, and summaries return at once. Add `--wait` to wait and print the answer.
 - **Text flags.** A flag that takes text, such as `--description` or `--feedback`, has a `-file` twin that reads it from a file: `--description-file bug.md`.
 

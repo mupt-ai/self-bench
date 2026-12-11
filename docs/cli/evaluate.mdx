@@ -20,7 +20,7 @@ icon: "play"
 ## `run create`
 
 ```bash
-self-bench run create --repo acme/app \
+sbench run create --repo acme/app \
   --model claude-opus-5-5 --model gpt-6.1-sol --harness claude-code --harness codex --thinking high
 # Batch BATCH_ID
 # EVALUATION  MODEL            SETUP     HARNESSES           STATUS   TRIALS
@@ -51,6 +51,6 @@ A harness with a subagent model runs each model as the orchestrator and the suba
 `run batch show ID` prints each evaluation's progress. If the reply names a submission error, `run batch resume ID` starts what didn't start, with the same evaluation IDs. `run batch cancel ID` stops every evaluation in it; `run cancel ID` stops one.
 
 ```bash
-self-bench run batch list --repo acme/app
-self-bench run show EVALUATION_ID --repo acme/app --json
+sbench run batch list --repo acme/app
+sbench run show EVALUATION_ID --repo acme/app --json
 ```

@@ -13,7 +13,7 @@ import { gzippedTar, tarEntries } from "./support/tar.js";
 
 let server: AuthServer | undefined;
 const roots: string[] = [];
-// A developer's own `self-bench login` must not leak into these tests.
+// A developer's own `sbench login` must not leak into these tests.
 process.env.XDG_CONFIG_HOME = "/nonexistent/selfbench-test-config";
 const environment = { ...process.env };
 afterEach(async () => {

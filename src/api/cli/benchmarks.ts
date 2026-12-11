@@ -4,7 +4,7 @@ import { flag, org, parse, repositoryPath } from "./args.js";
 import { print, table } from "./output.js";
 import { listRepos, orgPath, type Repo, repoAction } from "./workspace.js";
 
-const CUSTOM_USAGE = "self-bench custom list | custom create NAME | custom show|update|delete NAME";
+const CUSTOM_USAGE = "sbench custom list | custom create NAME | custom show|update|delete NAME";
 
 const slugOf = (repo: Repo) => repo.fullName.slice(EVAL_OWNER.length + 1);
 
@@ -33,13 +33,13 @@ export async function customCommand(args: string[]): Promise<void> {
     return print(values, reply, () => `Created ${slug}; pass it as --custom ${slug}.`);
   }
   const path = repositoryPath({ ...values, repo: undefined, custom: name });
-  if (!(await repoAction(action, values, path, `self-bench custom update ${name}`)))
+  if (!(await repoAction(action, values, path, `sbench custom update ${name}`)))
     throw new Error(`usage: ${CUSTOM_USAGE}`);
 }
 
 /** `eval create NAME`, the older name of `custom create`. */
 export async function evalCommand(args: string[]): Promise<void> {
-  if (args[0] !== "create") throw new Error("usage: self-bench custom create NAME");
+  if (args[0] !== "create") throw new Error("usage: sbench custom create NAME");
   await customCommand(args);
 }
 
@@ -51,7 +51,7 @@ interface Benchmark {
 }
 
 const PUBLIC_USAGE =
-  "self-bench public list | public add ORG/NAME[@REF] | public show|tasks|remove ORG/NAME";
+  "sbench public list | public add ORG/NAME[@REF] | public show|tasks|remove ORG/NAME";
 
 /**
  * `public list|add|show|tasks|remove`: the Public Benchmarks (Harbor registry datasets) the

@@ -88,7 +88,7 @@ export async function savedHarnessCommand(args: string[]): Promise<void> {
     case "delete":
       return print(values, await requestJson(one(), "DELETE"));
     default:
-      throw new Error("usage: self-bench harness list|create | harness show|update|delete ID");
+      throw new Error("usage: sbench harness list|create | harness show|update|delete ID");
   }
 }
 

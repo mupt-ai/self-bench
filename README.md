@@ -66,19 +66,19 @@ Every step above also runs from the terminal. Install the CLI (needs Node.js 22+
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mupt-ai/self-bench/main/scripts/install-cli.sh | sh
-self-bench login
+sbench login
 ```
 
-The installer puts `self-bench` in `~/.local/bin`. Update it with `self-bench update`, and print your version with `self-bench --version`.
+The installer puts `sbench` in `~/.local/bin`. Update it with `sbench update`, and print your version with `sbench --version`.
 
 ```bash
-self-bench repo connect acme/app
-self-bench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2
-self-bench run create --repo acme/app --model gpt-6.1-sol --harness pi
-self-bench results --repo acme/app
+sbench repo connect acme/app
+sbench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2
+sbench run create --repo acme/app --model gpt-6.1-sol --harness pi
+sbench results --repo acme/app
 ```
 
-`self-bench --help` lists every command. See the [CLI docs](https://docs.selfbench.dev/cli/overview).
+`sbench --help` lists every command. See the [CLI docs](https://docs.selfbench.dev/cli/overview).
 
 ## Self-hosting
 

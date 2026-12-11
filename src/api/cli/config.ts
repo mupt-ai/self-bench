@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** What `self-bench login` keeps: the deployment, its key, and the chosen workspace. */
+/** What `sbench login` keeps: the deployment, its key, and the chosen workspace. */
 export interface CliConfig {
   apiUrl?: string;
   apiKey?: string;
@@ -13,7 +13,7 @@ export interface CliConfig {
 }
 
 function directory(): string {
-  return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "self-bench");
+  return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "sbench");
 }
 
 export const configPath = () => join(directory(), "config.json");

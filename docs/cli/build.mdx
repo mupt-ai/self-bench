@@ -27,8 +27,8 @@ A task is built into a [benchmark](/cli/overview#benchmarks): a **repo benchmark
 `repo connect` adds a GitHub repository the SelfBench app can read; its tasks then live under `--repo OWNER/NAME`.
 
 ```bash
-self-bench repo connect acme/app
-self-bench repo update acme/app --agent-minutes 45
+sbench repo connect acme/app
+sbench repo update acme/app --agent-minutes 45
 ```
 
 ## Custom Benchmarks
@@ -36,7 +36,7 @@ self-bench repo update acme/app --agent-minutes 45
 A custom benchmark is a collection of custom tasks with no repository behind it. Its author writes each task's starting files, and its tests read only what the agent leaves in `/app`. Custom benchmarks are never released.
 
 ```bash
-self-bench custom create "Data Import Bugs"
+sbench custom create "Data Import Bugs"
 # Created data-import-bugs; pass it as --custom data-import-bugs.
 ```
 
@@ -45,16 +45,16 @@ self-bench custom create "Data Import Bugs"
 Starts a batch that picks merged PRs and writes one task from each, in three difficulty tiers. The counts are how many candidates each tier tries (1 to 300 in all). A candidate that fails review three times is rejected and not backfilled, so a batch can end with fewer tasks. `--focus` steers which PRs it picks.
 
 ```bash
-self-bench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2 --focus "billing and invoices"
+sbench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2 --focus "billing and invoices"
 # Started batch 6f1c2e9a.
-self-bench repo batch show 6f1c2e9a --repo acme/app
+sbench repo batch show 6f1c2e9a --repo acme/app
 ```
 
 With `--features`, each task is a whole feature built over several merged PRs, graded by end-to-end tests ([Feature Tasks](/concepts/how-it-works#feature-tasks)). Without `--focus`, discovery finds features among recent PRs; with it, `--focus` describes the feature to find, and discovery searches the repository's whole history for its PRs.
 
 ```bash
-self-bench repo batch create --repo acme/app --features --hard 3
-self-bench repo batch create --repo acme/app --features --hard 1 --focus "saved searches: save, list, and rerun a search"
+sbench repo batch create --repo acme/app --features --hard 3
+sbench repo batch create --repo acme/app --features --hard 1 --focus "saved searches: save, list, and rerun a search"
 ```
 
 Its tasks appear in `task list` as they finish, in `needs_review`. See [How It Works](/concepts/how-it-works) for what makes a task valid.
@@ -74,13 +74,13 @@ Creates one task and starts writing it. Pass `--pr` for a task from one merged P
 | `--attach FILE` (repeatable) | Real files from the situation, such as a log or the emails: up to 20 files and 20 MB. Details the task doesn't depend on are replaced with fictional ones |
 
 ```bash
-self-bench task create --custom data-import-bugs --title "Rows Lost on Re-Import" \
+sbench task create --custom data-import-bugs --title "Rows Lost on Re-Import" \
   --description-file rows-lost.md --attach import.log --difficulty medium
 # Started scn-evals-data-import-bugs-3f9a1c2b7d4e/scenario-rows-lost-on-re-import (in_progress).
 ```
 
 ```bash
-self-bench task create --custom stacks --greenfield --title "Team Todo App" \
+sbench task create --custom stacks --greenfield --title "Team Todo App" \
   --description "A todo app with sign-up, login, and per-user lists that survive a restart."
 ```
 

@@ -111,14 +111,14 @@ export async function runCli(args: string[]): Promise<void> {
     console.log(cliVersion() ?? "development build");
     return;
   }
-  // Bare `self-bench` signs in first, as `dari` does, then shows what it can do.
+  // Bare `sbench` signs in first, as `dari` does, then shows what it can do.
   if (command === undefined) return await welcome();
   const nested = NESTED[command]?.[rest[0] ?? ""];
   const run = nested ?? COMMANDS[command] ?? ALIASES[command];
-  if (!run) throw new Error(`unknown command: ${command} (see self-bench --help)`);
+  if (!run) throw new Error(`unknown command: ${command} (see sbench --help)`);
   const words = nested ? [command, rest[0] ?? ""] : [command];
   const after = nested ? rest.slice(1) : rest;
-  // `self-bench task` alone, or `self-bench task create --help`, shows that command's help.
+  // `sbench task` alone, or `sbench task create --help`, shows that command's help.
   const asked = after.includes("--help") || after.includes("-h");
   const bare = after.length === 0 && (nested ? run !== catalogCommand : ACTION_NOUNS.has(command));
   if (asked || bare) return printHelp([...words, ...after.filter((word) => !word.startsWith("-"))]);

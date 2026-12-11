@@ -14,7 +14,7 @@ import { GENERATION, generation } from "./generation.js";
 import { print } from "./output.js";
 
 const USAGE =
-  'usage: self-bench task feedback TASK_URL "TEXT" | task feedback OWNER/NAME RUN_ID TASK_ID "TEXT"';
+  'usage: sbench task feedback TASK_URL "TEXT" | task feedback OWNER/NAME RUN_ID TASK_ID "TEXT"';
 
 interface Task {
   runId: string;
@@ -130,7 +130,7 @@ async function auditText(repository: string, runId: string, taskId: string): Pro
   const audit = reply.audit as { verdict: string; text: string } | undefined;
   if (!audit)
     throw new Error(
-      "this task has no audit yet; run self-bench task audit TASK --model ID --credential ID --wait",
+      "this task has no audit yet; run sbench task audit TASK --model ID --credential ID --wait",
     );
   return `A fairness audit of this task (verdict: ${audit.verdict}) found:\n\n${audit.text}`;
 }

@@ -61,29 +61,33 @@ mv "$tmp/self-bench" "$tmp/self-bench.js"
   || die "checksum mismatch for $tag; nothing was installed."
 
 mkdir -p "$INSTALL_DIR"
-mv "$tmp/self-bench.js" "$INSTALL_DIR/self-bench"
-chmod +x "$INSTALL_DIR/self-bench"
+mv "$tmp/self-bench.js" "$INSTALL_DIR/sbench"
+chmod +x "$INSTALL_DIR/sbench"
+# The command used to be self-bench; keep that name working.
+ln -sf sbench "$INSTALL_DIR/self-bench"
 
 # Guard against a build without sign-in.
-help_output=$("$INSTALL_DIR/self-bench" help 2>&1) || die "installed self-bench failed to run: $help_output"
+help_output=$("$INSTALL_DIR/sbench" help 2>&1) || die "installed sbench failed to run: $help_output"
 # Help lists each command as "  login  Sign in ..." (older builds: "self-bench login").
 printf '%s\n' "$help_output" | grep -Eq '(^|[[:space:]])login([[:space:]]|$)' \
   || die "the installed build ($tag) has no sign-in command."
 
-say "self-bench installed to $INSTALL_DIR/self-bench"
+say "sbench installed to $INSTALL_DIR/sbench (also available as self-bench)"
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
   *) say "Add $INSTALL_DIR to your PATH to run it by name." ;;
 esac
 
-# An older self-bench (for example from npm) earlier on PATH would run instead of this one.
-active=$(command -v self-bench 2>/dev/null || true)
-if [ -n "$active" ] && [ "$active" != "$INSTALL_DIR/self-bench" ]; then
-  say ""
-  say "warning: $active runs before $INSTALL_DIR/self-bench on your PATH."
-  say "  Remove the old copy (for example: npm uninstall -g self-bench) so this one runs."
-fi
+# An older copy (for example from npm) earlier on PATH would run instead of this one.
+for name in sbench self-bench; do
+  active=$(command -v "$name" 2>/dev/null || true)
+  if [ -n "$active" ] && [ "$active" != "$INSTALL_DIR/$name" ]; then
+    say ""
+    say "warning: $active runs before $INSTALL_DIR/$name on your PATH."
+    say "  Remove the old copy (for example: npm uninstall -g self-bench) so this one runs."
+  fi
+done
 say ""
 say "Next steps:"
-say "  self-bench login     sign in through your browser and pick a workspace"
-say "  self-bench help      list every command"
+say "  sbench login         sign in through your browser and pick a workspace"
+say "  sbench help          list every command"

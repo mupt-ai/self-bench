@@ -46,7 +46,7 @@ export function createApiKeyRoutes(options: ApiKeyRoutesOptions): ApiKeyRoutes {
       }
       const mutation = (list && request.method === "POST") || (item && request.method === "DELETE");
       if (!mutation) return false;
-      // A key may revoke itself (`self-bench logout`), but never mint or revoke another.
+      // A key may revoke itself (`sbench logout`), but never mint or revoke another.
       const selfRevoke = item && user.apiKey?.id === Number(item[1]);
       if (user.apiKey && !selfRevoke) {
         sendJson(response, 403, { error: "API keys are managed from a signed-in browser session" });

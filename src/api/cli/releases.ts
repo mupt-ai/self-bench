@@ -63,9 +63,7 @@ export async function releaseCommand(args: string[]): Promise<void> {
   const view = (await requestJson(`${base}/preview`)) as unknown as ReleaseView;
   if (action === "preview") return print(values, view, () => previewView(view));
   if (action !== "publish")
-    throw new Error(
-      "usage: self-bench release list|preview|publish --repo R | release withdraw ID",
-    );
+    throw new Error("usage: sbench release list|preview|publish --repo R | release withdraw ID");
   const reply = await requestJson(base, "POST", {
     settings: chosenSettings(values, view.preview.settings),
     head: view.head?.id ?? null,
@@ -88,8 +86,7 @@ function chosenSettings(values: Values, settings: PreviewSetting[]): string[] {
     : settings
         .filter((setting) => values["all-settings"] === true || setting.ticked)
         .map((setting) => setting.key);
-  if (chosen.length === 0)
-    throw new Error("no settings to release; run `self-bench release preview`");
+  if (chosen.length === 0) throw new Error("no settings to release; run `sbench release preview`");
   return chosen;
 }
 
