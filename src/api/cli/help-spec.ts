@@ -37,7 +37,10 @@ export const WRITER_FLAGS: Flag[] = [
   ["--verifier-model ID", "the model that checks it"],
   ["--reasoning LEVEL", "the writer's reasoning level"],
   ["--model-credential ID", "a saved model credential to pay with"],
-  ["--sandbox KIND", "where it builds: managed, e2b, modal, daytona, or vercel"],
+  [
+    "--sandbox KIND",
+    "where it builds: managed, e2b, modal, daytona, vercel, or docker (where allowed)",
+  ],
   ["--sandbox-credential ID", "a saved sandbox credential"],
   ["--harbor ENV --harbor-credential ID", "a Harbor environment and its credential"],
   ["--generation JSON|@FILE", "all of the above as one object"],

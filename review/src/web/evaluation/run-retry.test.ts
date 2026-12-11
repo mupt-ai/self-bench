@@ -207,3 +207,18 @@ test("a retry offers the run's own model credential first, then others that run 
   };
   expect(ids(retryModelCredentials(glm, "pi", [dari, other], [gpt]))).toEqual(["other-connection"]);
 });
+
+test("a run on the deployment's Docker retries there, with no credential to pick", () => {
+  const onDocker = finishedRun((run) => {
+    run.sandbox = "docker";
+    if (run.credentials) run.credentials.sandboxCredentialId = "local-docker";
+  });
+  expect(retrySandboxes(onDocker, []).map((choice) => choice.id)).toEqual(["local-docker"]);
+  expect(retrySandboxes(onDocker, SAVED)[0]).toEqual({ id: "local-docker", label: "Docker" });
+  const retry = retrySelection(onDocker, "pi", ID, undefined, SAVED);
+  expect(retry?.selection).toMatchObject({
+    sandbox: "docker",
+    sandboxCredentialId: "local-docker",
+  });
+  expect(() => runBatchSchema.parse(retry?.selection)).not.toThrow();
+});

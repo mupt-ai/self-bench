@@ -8,6 +8,7 @@ import {
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import {
+  credentialedSandbox,
   type GenerationSandbox,
   type GenerationSettings,
   generationExecutionBackend,
@@ -34,8 +35,9 @@ export function AdvancedFields({
   /** Managed models and managed sandboxes are gated by independent platform keys. */
   managed: { models: boolean; sandbox: boolean };
 }) {
-  const hosted = value.sandbox !== "managed";
-  const hints = generationHints(managed);
+  // Managed and Docker sandboxes take no credentials or separate verification.
+  const hosted = credentialedSandbox(value.sandbox);
+  const hints = generationHints(managed, options?.sandboxes.includes("docker") ?? false);
   const models = options?.models ?? [];
   const chosen = chosenModels(value, models);
   // Managed access runs on OpenRouter, so it offers only the models OpenRouter serves. Stored
@@ -157,7 +159,7 @@ export function AdvancedFields({
                 sandbox,
                 sandboxCredentialId: undefined,
                 sandboxImage: undefined,
-                harborEnvironment: sandbox === "managed" ? undefined : sandbox,
+                harborEnvironment: credentialedSandbox(sandbox) ? sandbox : undefined,
                 harborCredentialId: undefined,
               });
             }}
@@ -172,7 +174,7 @@ export function AdvancedFields({
               ))}
           </Select>
         </label>
-        {value.sandbox !== "managed" && (
+        {hosted && (
           <label htmlFor="generation-sandbox-key" className={`${fieldStyles} content-start`}>
             {generationSandboxLabels[value.sandbox]} Credential
             <Select

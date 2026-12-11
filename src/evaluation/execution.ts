@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { LOCAL_DOCKER_SANDBOX } from "../contracts/config/providers.js";
 import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
@@ -9,7 +10,11 @@ import {
   managedSandboxCredentials,
 } from "../generation/billing/managed.js";
 import { modelApiKeyVariable } from "../model-gateways/index.js";
-import { providerCredentialEnvironment } from "../sandbox/provider-environment.js";
+import { dockerSandboxAllowed } from "../sandbox/local-docker.js";
+import {
+  providerCredentialEnvironment,
+  workerDockerEnvironment,
+} from "../sandbox/provider-environment.js";
 import { SUBAGENT_NEEDS_GATEWAY, subagentRefusal } from "./subagents.js";
 import { type TrialRoute, trialRoute } from "./trials/gateway.js";
 import { judgeCredentialRefusal } from "./trials/judge.js";
@@ -54,12 +59,17 @@ export async function credentialExecution(
     throw refuseTrial("Execution does not match the reserved batch");
   const managedModel = input.credentials.modelCredentialId === MANAGED_MODEL_CREDENTIAL;
   const managedSandbox = input.credentials.sandboxCredentialId === "managed-sandbox";
+  // The worker's own Docker daemon, which the worker must allow as well as the API that saved it.
+  const localDocker = input.credentials.sandboxCredentialId === LOCAL_DOCKER_SANDBOX;
+  if (localDocker && (input.sandbox !== "docker" || !dockerSandboxAllowed(env)))
+    throw refuseTrial("Docker sandboxes are not enabled on this worker");
   const info = managedModel
     ? { id: MANAGED_MODEL_CREDENTIAL, kind: "openrouter" as const, auth: "api-key" as const }
     : await credentials.find(orgId, input.credentials.modelCredentialId);
-  const sandbox = managedSandbox
-    ? { id: "managed-sandbox", kind: input.sandbox }
-    : await credentials.find(orgId, input.credentials.sandboxCredentialId);
+  const sandbox =
+    managedSandbox || localDocker
+      ? { id: input.credentials.sandboxCredentialId, kind: input.sandbox }
+      : await credentials.find(orgId, input.credentials.sandboxCredentialId);
   if (
     !info ||
     !sandbox ||
@@ -78,11 +88,13 @@ export async function credentialExecution(
     managedSandbox && input.sandbox === "e2b" ? managedSandboxCredentials(env) : undefined;
   const managedModal =
     managedSandbox && input.sandbox === "modal" ? managedModalEnvironment(env) : undefined;
-  const sandboxSecret = managedE2B
-    ? { value: managedE2B.apiKey }
-    : managedModal
-      ? { value: managedModal.MODAL_TOKEN_SECRET, tokenId: managedModal.MODAL_TOKEN_ID }
-      : await credentials.secret(orgId, sandbox.id);
+  const sandboxSecret = localDocker
+    ? { value: "" }
+    : managedE2B
+      ? { value: managedE2B.apiKey }
+      : managedModal
+        ? { value: managedModal.MODAL_TOKEN_SECRET, tokenId: managedModal.MODAL_TOKEN_ID }
+        : await credentials.secret(orgId, sandbox.id);
   if ((route === "direct" && !modelSecret) || !sandboxSecret)
     throw refuseTrial("Credential unavailable");
   const child: NodeJS.ProcessEnv = {
@@ -104,7 +116,12 @@ export async function credentialExecution(
   }
   Object.assign(
     child,
-    providerCredentialEnvironment(input.sandbox, { ...sandboxSecret, domain: managedE2B?.domain }),
+    localDocker
+      ? workerDockerEnvironment(env)
+      : providerCredentialEnvironment(input.sandbox, {
+          ...sandboxSecret,
+          domain: managedE2B?.domain,
+        }),
     managedModal ? { MODAL_ENVIRONMENT: managedModal.MODAL_ENVIRONMENT } : {},
   );
   return {

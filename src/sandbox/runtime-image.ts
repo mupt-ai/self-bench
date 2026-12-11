@@ -1,5 +1,5 @@
 import type { SelfBenchWorkerConfig } from "../contracts/config/index.js";
-import type { HostedExecutionBackend } from "../contracts/config/providers.js";
+import type { ExecutionBackend } from "../contracts/config/providers.js";
 import type { EncryptedRecordStore } from "../db/encrypted-records.js";
 import {
   ensureManagedE2BTemplate,
@@ -9,13 +9,14 @@ import {
 /**
  * Worker configuration that selects a provider's sandbox runtime. Modal and Daytona always build
  * from Dockerfile.sandbox, E2B defaults to the managed template built from it, and Vercel runs an
- * image published from it.
+ * image published from it. Docker runs the worker's own SELFBENCH_DOCKER_IMAGE.
  */
 export function sandboxImageEnvironment(
-  backend: HostedExecutionBackend,
+  backend: ExecutionBackend,
   image: string | undefined,
 ): Record<string, string> {
   switch (backend) {
+    case "docker":
     case "modal":
     case "daytona":
       return {};

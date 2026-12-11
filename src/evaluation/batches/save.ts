@@ -6,7 +6,7 @@ import { dariRouterId } from "../../db/credential-endpoints.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { Vault } from "../../db/vault.js";
-import { type ManagedOffer, managedHarborEnvironment } from "../../generation/billing/managed.js";
+import type { ManagedOffer } from "../../generation/billing/managed.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { type CatalogModel, evaluationCatalog } from "../catalog.js";
 import { conditionRefusal } from "../conditions.js";
@@ -28,6 +28,7 @@ import {
   selectedSubagent,
 } from "./configurations.js";
 import type { RunBatchSelection } from "./create.js";
+import { batchSandbox } from "./sandbox.js";
 
 /** Who a batch is for: its repository's or org's evaluations, and who asked. */
 export interface RunBatchOwner {
@@ -95,19 +96,7 @@ export async function saveRunBatch(
   const saved = new Map(
     (await credentials.list(owner.orgId)).map((credential) => [credential.id, credential]),
   );
-  const managedSandbox = selection.sandbox === "managed";
-  if (managedSandbox && managedHarborEnvironment(environment) !== "modal")
-    throw new BadRequestError("Managed evaluation requires platform Modal credentials.");
-  const sandbox = managedSandbox
-    ? { id: "managed-sandbox", kind: "modal" }
-    : saved.get(selection.sandboxCredentialId);
-  if (
-    !sandbox ||
-    (managedSandbox
-      ? selection.sandboxCredentialId !== "managed-sandbox"
-      : sandbox.kind !== selection.sandbox)
-  )
-    throw new BadRequestError("Select your matching sandbox credential");
+  const sandbox = batchSandbox(selection, saved, environment);
   if (
     selection.baseline === false &&
     !selection.conditions?.length &&

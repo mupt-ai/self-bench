@@ -21,6 +21,12 @@ Full values and examples are in the [Helm chart guide](https://github.com/mupt-a
 
 For a single VM or bare-metal host without Kubernetes, use [`compose.onprem.yaml`](https://github.com/mupt-ai/self-bench/blob/main/compose.onprem.yaml). It runs PostgreSQL, OSS Temporal (`temporalio/auto-setup`), the SelfBench API, workers, Docker sandboxes (`--profile sandbox`), optional MinIO S3 storage (`--profile minio`), and an optional local OCI registry (`--profile images`).
 
+### Docker Sandboxes
+
+By default the app offers only cloud sandbox providers (Modal, E2B, Daytona, Vercel), each on a credential the workspace stores. Set `SELFBENCH_ALLOW_DOCKER_SANDBOX=true` on the API and the workers to offer Docker as well: generation sandboxes, their Harbor verification, and evaluation trials then run as containers on the worker's own Docker daemon, with no sandbox credential. The Run page and task generation start on Docker, and first-run setup no longer asks for a sandbox. Through the API and CLI, pick it with `--sandbox docker`.
+
+`compose.onprem.yaml` turns it on, since its workers mount the host's Docker socket, and puts the sandboxes on their own `sandboxes` network that only the API and MinIO join, so a task agent cannot reach Postgres, Temporal, or the workers; the Helm chart's `execution.allowDockerSandbox` turns it on for workers that can reach a Docker daemon. Every Docker sandbox shares the worker's machine, so enable it only where that machine is yours.
+
 ## Task Image Registries (AWS ECR, Harbor, `registry:2`, GCP AR)
 
 To serve prebuilt task images through SelfBench's scoped `/v2/` proxy (for remote sandboxes and customer exports), set `SELFBENCH_TASK_IMAGE_REPOSITORY` to any OCI repository prefix (`<host>[:<port>]/<path>`):

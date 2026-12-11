@@ -1,4 +1,7 @@
-import { harborEnvironmentLabels } from "../../../../src/contracts/config/providers";
+import {
+  harborEnvironmentLabels,
+  LOCAL_DOCKER_SANDBOX,
+} from "../../../../src/contracts/config/providers";
 import type { HarnessOptions } from "../../../../src/contracts/harness-options";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { type CatalogModel, hostedSandboxes } from "../../../../src/evaluation/catalog";
@@ -134,8 +137,8 @@ export function conditionFields(
 }
 
 /**
- * The sandboxes a retry may run on: the org's saved sandbox credentials, and managed sandboxes when
- * the run used them. The run's own comes first when it still exists. An empty list may just not
+ * The sandboxes a retry may run on: the org's saved sandbox credentials, and managed sandboxes or
+ * the deployment's own Docker when the run used them. The run's own comes first when it still exists. An empty list may just not
  * have loaded, so the run's own bring-your-own sandbox is kept then, and the server has the final
  * say on it.
  */
@@ -151,9 +154,16 @@ export function retrySandboxes(
       id: credential.id,
       label: `${names[credential.kind] ?? credential.kind} · ${credential.name}`,
     }));
-  const unknown = own !== undefined && own !== "managed-sandbox" && saved.length === 0;
+  const unknown =
+    own !== undefined &&
+    own !== "managed-sandbox" &&
+    own !== LOCAL_DOCKER_SANDBOX &&
+    saved.length === 0;
   const choices = [
     ...(own === "managed-sandbox" ? [{ id: "managed-sandbox", label: "Managed" }] : []),
+    ...(own === LOCAL_DOCKER_SANDBOX
+      ? [{ id: LOCAL_DOCKER_SANDBOX, label: harborEnvironmentLabels.docker }]
+      : []),
     ...(unknown
       ? [{ id: own, label: `${names[run.sandbox] ?? run.sandbox} · Run's Credential` }]
       : []),

@@ -1,20 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { MAX_SUMMARY_CONFIGURATIONS } from "../../contracts/model-summary-limit.js";
 import type { ResultsReport } from "../../evaluation/results-report.js";
 import type { TaskAudit } from "../../evaluation/summaries/task-audit.js";
 import { requestJson } from "./api-client.js";
-import {
-  flag,
-  jsonOption,
-  list,
-  parse,
-  positional,
-  scopePath,
-  taskRef,
-  type Values,
-} from "./args.js";
+import { flag, jsonOption, list, parse, positional, scopePath, type Values } from "./args.js";
 import { harnessesFromFlags } from "./harness-flags.js";
 import { percent, print, table, usd } from "./output.js";
+import { selectionFromFlags } from "./selection-flags.js";
 import { waitFor } from "./wait.js";
 
 const SELECTION = {
@@ -93,30 +84,6 @@ async function createRunBatch(args: string[]): Promise<void> {
   };
   const reply = await requestJson(`${scope}/evaluations/batches`, "POST", body);
   print(values, reply, () => runBatchView(reply as unknown as Batch));
-}
-
-export function selectionFromFlags(values: Values): Record<string, unknown> {
-  const models = list(values, "model");
-  if (models.length === 0) throw new Error("run create needs --model (repeat it to run several)");
-  const harnesses = list(values, "harness");
-  const thinking = flag(values, "thinking");
-  const judge = flag(values, "judge-credential");
-  const tasks = list(values, "task").map(taskRef);
-  const credentialId = flag(values, "credential") ?? "managed-model";
-  return {
-    id: randomUUID(),
-    models: models.map((catalogId) => ({
-      catalogId,
-      credentialId,
-      ...(thinking ? { thinking } : {}),
-      harnesses: harnesses.length ? harnesses : ["pi"],
-    })),
-    sandbox: flag(values, "sandbox") ?? "managed",
-    sandboxCredentialId: flag(values, "sandbox-credential") ?? "managed-sandbox",
-    ...(values["skip-completed"] === true ? { skipCompleted: true } : {}),
-    ...(tasks.length ? { tasks } : {}),
-    ...(judge ? { judgeCredentialId: judge } : {}),
-  };
 }
 
 interface Batch {

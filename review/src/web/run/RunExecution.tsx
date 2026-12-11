@@ -4,12 +4,13 @@ import { Link } from "react-router";
 import { harborEnvironmentLabels } from "../../../../src/contracts/config/providers";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { RunBatchSelection } from "../../../../src/evaluation/batches/create";
-import type { HostedSandbox } from "../../../../src/evaluation/catalog";
+import type { EvaluationSandboxChoice } from "../../../../src/evaluation/catalog";
 import { cn } from "../primitives/cn";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, buttonStyles, fieldStyles, Notice, Select } from "../primitives/ui";
 import type { Coverage } from "../setup/readiness";
 import { SetupCallout } from "../setup/SetupCallout";
+import { sandboxCredentialFor } from "./run-draft";
 
 /**
  * What the Run page edits: the tasks, models, and sandbox, the LLM judge's credential, and the
@@ -80,7 +81,7 @@ export function RunExecution({
   pages: string;
   draft: RunDraft;
   credentials: CredentialInfo[];
-  sandboxes: (HostedSandbox | "managed")[];
+  sandboxes: (EvaluationSandboxChoice | "managed")[];
   submitted: boolean;
   busy: boolean;
   ready: boolean;
@@ -112,24 +113,25 @@ export function RunExecution({
           <span className="flex items-center gap-1.5">
             Sandbox
             <InfoTooltip
-              label={
+              label={[
                 sandboxes.includes("managed")
-                  ? "Managed sandboxes run on SelfBench's platform account. Other sandboxes use your own credential. Model usage follows each model's credential."
-                  : "Sandboxes run on a credential you store. Model usage follows each model's credential."
-              }
+                  ? "Managed sandboxes run on SelfBench's platform account. Other sandboxes use your own credential."
+                  : "Sandboxes run on a credential you store.",
+                ...(sandboxes.includes("docker")
+                  ? ["Docker runs on this deployment's own machines and needs no credential."]
+                  : []),
+                "Model usage follows each model's credential.",
+              ].join(" ")}
             />
           </span>
           <Select
             id="runpage-field-0"
             aria-label="Sandbox"
             value={draft.sandbox}
-            onChange={(event) =>
-              onChange({
-                ...draft,
-                sandbox: event.target.value as HostedSandbox | "managed",
-                sandboxCredentialId: event.target.value === "managed" ? "managed-sandbox" : "",
-              })
-            }
+            onChange={(event) => {
+              const sandbox = event.target.value as EvaluationSandboxChoice | "managed";
+              onChange({ ...draft, sandbox, sandboxCredentialId: sandboxCredentialFor(sandbox) });
+            }}
           >
             {sandboxes.map((sandbox) => (
               <option key={sandbox} value={sandbox}>
@@ -138,7 +140,7 @@ export function RunExecution({
             ))}
           </Select>
         </label>
-        {draft.sandbox !== "managed" && (
+        {draft.sandbox !== "managed" && draft.sandbox !== "docker" && (
           <label className={fieldStyles} htmlFor="runpage-field-1">
             Sandbox Credential
             <Select

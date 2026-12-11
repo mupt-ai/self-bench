@@ -111,10 +111,50 @@ test("batch settings reach discovery and candidate runtimes with saved organizat
       excludedSourcePrs: [],
     }),
   ).rejects.toThrow("credentials are not configured");
-  // Docker would run every sandbox on the shared worker, so the site never accepts it.
-  const dockerSettings = { ...f.generation, sandbox: "docker", sandboxCredentialId: undefined };
-  expect((await f.post(dockerSettings)).status).toBe(400);
+  // Docker runs every sandbox on the shared worker, so the site refuses it unless the
+  // deployment opts in.
+  const refused = await f.post(dockerGeneration(f.generation));
+  expect(refused.status).toBe(400);
+  expect((await refused.json()).error).toBe("Docker sandboxes are not enabled on this deployment.");
   expect(f.started).toHaveLength(1);
+});
+
+/** Docker settings: the model credential alone, since Docker sandboxes take none. */
+function dockerGeneration(generation: Awaited<ReturnType<typeof configured>>["generation"]) {
+  const { sandboxCredentialId, harborEnvironment, harborCredentialId, ...rest } = generation;
+  return { ...rest, sandbox: "docker" as const };
+}
+
+test("an opted-in deployment generates on its own Docker for both stages with no sandbox credential", async () => {
+  const f = await configured();
+  const previous = process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX;
+  process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX = "true";
+  try {
+    // Docker takes no sandbox or Harbor credential of its own.
+    expect(
+      (await f.post({ ...dockerGeneration(f.generation), harborEnvironment: "modal" })).status,
+    ).toBe(400);
+    expect((await f.post(dockerGeneration(f.generation))).status).toBe(202);
+    const run = f.started[0];
+    if (!run?.generation) throw new Error("missing Docker run");
+    expect(run.version).toMatchObject({ executionBackend: "docker", harborEnvironment: "docker" });
+    const worker = {
+      SELFBENCH_ALLOW_DOCKER_SANDBOX: "true",
+      DOCKER_HOST: "unix:///var/run/docker.sock",
+      MODAL_TOKEN_SECRET: "worker-modal-secret",
+    };
+    const env = await generationEnvironment(f.vault, run.runId, run.generation, worker);
+    expect(env.OPENAI_API_KEY).toBe("batch-model-secret");
+    expect(env.DOCKER_HOST).toBe("unix:///var/run/docker.sock");
+    expect(env.MODAL_TOKEN_SECRET).toBeUndefined();
+    // A worker without the opt-in refuses the run the API accepted.
+    await expect(generationEnvironment(f.vault, run.runId, run.generation, {})).rejects.toThrow(
+      "Docker sandboxes are not enabled on this deployment.",
+    );
+  } finally {
+    if (previous === undefined) delete process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX;
+    else process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX = previous;
+  }
 });
 
 test("invalid, foreign and missing batch credentials fail before discovery or workflow start", async () => {

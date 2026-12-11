@@ -53,7 +53,11 @@ x-selfbench-environment: &selfbench-environment
   # Execution & Harbor backends (defaults to local Docker).
   SELFBENCH_EXECUTION_BACKEND: ${SELFBENCH_EXECUTION_BACKEND:-docker}
   SELFBENCH_DOCKER_IMAGE: ${SELFBENCH_DOCKER_IMAGE:-selfbench-sandbox:local}
-  SELFBENCH_DOCKER_NETWORK: ${SELFBENCH_DOCKER_NETWORK:-${COMPOSE_PROJECT_NAME:-selfbench-onprem}_default}
+  # Docker sandboxes join their own network, which only the API (for their callbacks) and MinIO
+  # (for the signed snapshot URLs it hands them) share: never Postgres, Temporal, or the workers.
+  SELFBENCH_DOCKER_NETWORK: ${SELFBENCH_DOCKER_NETWORK:-${COMPOSE_PROJECT_NAME:-selfbench-onprem}_sandboxes}
+  # The app offers Docker sandboxes on this host's daemon, so no cloud sandbox credential is needed.
+  SELFBENCH_ALLOW_DOCKER_SANDBOX: ${SELFBENCH_ALLOW_DOCKER_SANDBOX:-true}
   SELFBENCH_HARBOR_ENVIRONMENT: ${SELFBENCH_HARBOR_ENVIRONMENT:-}
   SELFBENCH_TASK_IMAGE_REPOSITORY: ${SELFBENCH_TASK_IMAGE_REPOSITORY:-}
   SELFBENCH_TASK_IMAGE_REGISTRY_AUTH: ${SELFBENCH_TASK_IMAGE_REGISTRY_AUTH:-}
@@ -123,6 +127,7 @@ services:
       - "127.0.0.1:9001:9001"
     volumes:
       - minio-data:/data
+    networks: [default, sandboxes]
 
   api:
     image: ${SELFBENCH_IMAGE:-selfbench:onprem}
@@ -149,6 +154,7 @@ services:
       - "${SELFBENCH_BIND_ADDRESS:-127.0.0.1:8080}:8080"
     volumes:
       - artifacts:/var/lib/selfbench/artifacts
+    networks: [default, sandboxes]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -204,3 +210,8 @@ volumes:
   registry:
   site-postgres:
   temporal-postgres:
+
+networks:
+  default:
+  # Docker sandboxes' network (SELFBENCH_DOCKER_NETWORK): the API and MinIO, nothing else here.
+  sandboxes:

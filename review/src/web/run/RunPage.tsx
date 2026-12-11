@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import type { CatalogModel, HostedSandbox } from "../../../../src/evaluation/catalog";
+import type { CatalogModel, EvaluationSandboxChoice } from "../../../../src/evaluation/catalog";
 import { evaluationTaskKey } from "../../../../src/evaluation/models";
 import type { JudgeNeeds } from "../../../../src/harnesses/harbor/host-variables";
 import { type EvaluationOptions, evaluationRequest, evaluationRequestId } from "../evaluation/api";
@@ -8,7 +8,7 @@ import { RunMissing } from "../evaluation/RunMissing";
 import { type EvaluationScope, useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { covered, setupCoverage } from "../setup/readiness";
+import { covered } from "../setup/readiness";
 import { useOrgCredentials } from "../setup/SetupStatus";
 import { useOrg } from "../shell/SiteLayout";
 import { ablationPick } from "./RepoAblations";
@@ -30,9 +30,9 @@ import {
   submitRunBatch,
   UnsavedRunBatchError,
 } from "./run-batch-submission";
-import { restoreRunDraft } from "./run-draft";
+import { restoreRunDraft, withDefaultSandbox } from "./run-draft";
 import { harnessesProblem } from "./run-harnesses";
-import { runModels as offered, runCredentials, selectionReady } from "./run-readiness";
+import { runModels as offered, runCoverage, runCredentials, selectionReady } from "./run-readiness";
 import { useHarnessChoices } from "./useHarnessChoices";
 
 type RunState = { draft: RunDraft; submitted: boolean; sandboxDefaultPending?: boolean };
@@ -60,7 +60,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
     return restoreRunDraft(saved, search.get("tasks"));
   });
   const [models, setModels] = React.useState<CatalogModel[]>([]);
-  const [sandboxes, setSandboxes] = React.useState<HostedSandbox[]>([]);
+  const [sandboxes, setSandboxes] = React.useState<EvaluationSandboxChoice[]>([]);
   const [credentials, credentialsError] = useOrgCredentials(org.login);
   const [managed, setManaged] = React.useState<{ models: boolean; sandbox: boolean }>();
   const [availableTasks, setAvailableTasks] = React.useState<EvaluationOptions["tasks"]>([]);
@@ -81,7 +81,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
     setTasksReady(false);
     evaluationRequest<{
       models: CatalogModel[];
-      sandboxes: HostedSandbox[];
+      sandboxes: EvaluationSandboxChoice[];
       managed?: { models: boolean; sandbox: boolean };
     }>(`${url}/catalog`).then(
       (result) => {
@@ -94,9 +94,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
             return {
               ...current,
               sandboxDefaultPending: false,
-              draft: result.managed?.sandbox
-                ? { ...current.draft, sandbox: "managed", sandboxCredentialId: "managed-sandbox" }
-                : current.draft,
+              draft: withDefaultSandbox(current.draft, result.managed?.sandbox, result.sandboxes),
             };
           });
         }
@@ -139,6 +137,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
     };
   }, [url]);
   const availableCredentials = runCredentials(credentials, managed?.models);
+  const offering = managed?.sandbox ? ["managed" as const, ...sandboxes] : sandboxes;
   const runModels = offered(models, availableCredentials);
   const selected = draft.models.filter((model) => model.harnesses.length > 0);
   const pairs = selected.reduce((count, model) => count + model.harnesses.length, 0);
@@ -157,10 +156,10 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
       draft,
       models: runModels,
       credentials: availableCredentials,
-      managedSandbox: !!managed?.sandbox,
+      sandboxes: offering,
     });
   const coverage =
-    credentials && managed && !state.submitted && setupCoverage(credentials, managed).evaluate;
+    credentials && managed && !state.submitted && runCoverage(credentials, managed, offering);
   const blocker =
     !judgeReady && tasksReady && !state.submitted
       ? "Select a judge credential to continue."
@@ -285,7 +284,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
           pages={pages}
           draft={draft}
           credentials={availableCredentials}
-          sandboxes={managed?.sandbox ? ["managed", ...sandboxes] : sandboxes}
+          sandboxes={offering}
           submitted={state.submitted}
           busy={busy}
           ready={ready}

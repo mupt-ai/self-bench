@@ -80,7 +80,10 @@ export function GenerateBatch({
   } = useGenerationSettings(org, fullName, open);
   // Without a model or sandbox it can run on, the settings would be empty selects.
   const coverage = options?.available
-    ? setupCoverage(options.credentials, options.managed).generate
+    ? setupCoverage(options.credentials, {
+        models: options.managed?.models,
+        sandbox: options.managed?.sandbox || options.sandboxes.includes("docker"),
+      }).generate
     : undefined;
   const submit = async () => {
     if (submitting.current || unconfirmed || !valid || !validCandidateCounts(counts)) return;

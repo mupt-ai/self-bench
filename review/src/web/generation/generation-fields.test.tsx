@@ -11,7 +11,11 @@ import type { GenerationSettings } from "../../../../src/generation/settings/set
 import { CredentialEditor } from "../credentials/CredentialEditor";
 import { credentialProvider, isSandbox } from "../credentials/credential-presentation";
 import { GenerationFields } from "./GenerationFields";
-import { generationSelectionProblem, generationSettingsSummary } from "./generation-defaults";
+import {
+  generationSelectionProblem,
+  generationSettingsSummary,
+  withDefaultCredentials,
+} from "./generation-defaults";
 
 const credentials: CredentialInfo[] = ["openai", "modal", "e2b", "vercel", "daytona"].map(
   (kind) => ({
@@ -34,7 +38,7 @@ const base: GenerationSettings = {
 const models = catalog.filter((model) => [base.authorModel, base.verifierModel].includes(model.id));
 function render(
   value: GenerationSettings,
-  sandboxes = [...HOSTED_EXECUTION_BACKENDS],
+  sandboxes: string[] = [...HOSTED_EXECUTION_BACKENDS],
   managed = { models: false, sandbox: false },
 ) {
   return renderToStaticMarkup(
@@ -251,4 +255,29 @@ test("managed generation cannot be submitted until billing is eligible", () => {
       { ...options, billing: { configured: true, eligible: false } },
     ),
   ).toBeUndefined();
+});
+
+test("a deployment offering Docker defaults generation to it, with no sandbox credentials", () => {
+  const options = {
+    available: true,
+    sandboxes: ["docker", ...HOSTED_EXECUTION_BACKENDS],
+    models,
+    credentials,
+    managed: { models: false, sandbox: false },
+  };
+  // The app's default (managed) is not offered here, so it falls back to Docker.
+  const settings = withDefaultCredentials({ ...base, sandbox: "managed" }, options);
+  expect(settings).toMatchObject({ sandbox: "docker", modelCredentialId: base.modelCredentialId });
+  expect(settings.sandboxCredentialId).toBeUndefined();
+  expect(settings.harborEnvironment).toBeUndefined();
+  expect(generationSelectionProblem(settings, options)).toBeUndefined();
+  expect(generationSettingsSummary(settings, models)).toContain("· Docker");
+  const html = render(settings, options.sandboxes);
+  expect(html).toContain('value="docker" selected=""');
+  expect(html).not.toContain("Docker Credential");
+  expect(html).not.toContain("Harbor Verification");
+  // Without the opt-in, Docker is neither a fallback nor submittable.
+  const hosted = { ...options, sandboxes: [...HOSTED_EXECUTION_BACKENDS] };
+  expect(withDefaultCredentials({ ...base, sandbox: "managed" }, hosted).sandbox).toBe("modal");
+  expect(generationSelectionProblem(settings, hosted)).toBe("Choose a sandbox and its credential.");
 });

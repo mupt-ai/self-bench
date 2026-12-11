@@ -38,6 +38,10 @@ execution:
   harborEnvironment: ""
   dockerImage: "selfbench-sandbox:local"
   dockerNetwork: ""
+  # Offer Docker in the app (SELFBENCH_ALLOW_DOCKER_SANDBOX): runs' sandboxes and Harbor trials on
+  # the worker's own Docker daemon, with no cloud provider credential. Needs workers that can
+  # reach a Docker daemon (DOCKER_HOST or a mounted socket).
+  allowDockerSandbox: false
 
 github:
   oauthClientId: ""

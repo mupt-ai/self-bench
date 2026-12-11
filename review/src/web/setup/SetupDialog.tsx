@@ -40,6 +40,7 @@ export function SetupDialog({
   credentials,
   canManage,
   dariLink,
+  dockerSandbox = false,
   refresh,
   onClose,
 }: {
@@ -48,12 +49,14 @@ export function SetupDialog({
   canManage: boolean;
   /** What Connect with Dari needs; null when this deployment has no Dari Link. */
   dariLink: DariLinkBrowserConfig | null;
+  /** The deployment runs sandboxes on its own Docker, so a sandbox credential is optional. */
+  dockerSandbox?: boolean;
   refresh(): Promise<void>;
   onClose(): void;
 }) {
-  const coverage = setupCoverage(credentials);
+  const coverage = setupCoverage(credentials, { sandbox: dockerSandbox });
   const hasModel = coverage.evaluate.model;
-  const hasSandbox = credentials.some((entry) => isSandbox(entry.kind));
+  const hasSandbox = dockerSandbox || credentials.some((entry) => isSandbox(entry.kind));
   const [step, setStep] = React.useState(() =>
     !canManage ? 2 : !hasModel ? 0 : !coverage.generate.sandbox ? 1 : 2,
   );
@@ -85,7 +88,9 @@ export function SetupDialog({
     },
     {
       title: "Choose Where Tasks Run",
-      body: "Every task builds and runs in a sandbox on your own account.",
+      body: dockerSandbox
+        ? "Tasks can build and run in Docker on this deployment's own machines. Connect a cloud sandbox to run them on your own account instead."
+        : "Every task builds and runs in a sandbox on your own account.",
     },
     canManage
       ? {

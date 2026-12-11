@@ -120,7 +120,7 @@ export const EVALUATE: Group = {
             ["--harness AGENT", "the agent harness (repeatable)"],
             ["--thinking LEVEL", "thinking level"],
             ["--credential ID", "a saved model credential"],
-            ["--sandbox KIND", "managed, e2b, modal, daytona, or vercel"],
+            ["--sandbox KIND", "managed, e2b, modal, daytona, vercel, or docker (where allowed)"],
             ["--sandbox-credential ID", "a saved sandbox credential"],
             ["--task TASK", "only these tasks (repeatable)"],
             ["--skip-completed", "skip configurations already run"],

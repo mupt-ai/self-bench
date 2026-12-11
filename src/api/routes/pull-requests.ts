@@ -18,6 +18,7 @@ import {
 } from "../../generation/tasks/start.js";
 import type { TaskWorkflows } from "../../generation/tasks/workflow-client.js";
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
+import { offeredSandboxes } from "../../sandbox/local-docker.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import {
   candidateFromPullRequest,
@@ -128,7 +129,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
         const catalog = evaluationCatalog();
         sendJson(response, 200, {
           models: [...catalog, ...linkedCatalogModels(catalog, credentials)],
-          sandboxes: HOSTED_EXECUTION_BACKENDS,
+          sandboxes: offeredSandboxes(HOSTED_EXECUTION_BACKENDS),
           credentials,
           available: !!options.vault,
           managed: managedOffer(),

@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { scopePath } from "../src/api/cli/args.js";
-import { selectionFromFlags } from "../src/api/cli/evaluations.js";
 import { runCli } from "../src/api/cli/main.js";
+import { selectionFromFlags } from "../src/api/cli/selection-flags.js";
 import { cannedCli as cli } from "./support/cli-replies.js";
 
 // A developer's own `sbench login` must not leak into these tests.
@@ -63,6 +63,11 @@ test("compare flags become one batch of every model on the same harnesses", () =
   expect(selectionFromFlags({ model: ["m"] }).models).toEqual([
     { catalogId: "m", credentialId: "managed-model", harnesses: ["pi"] },
   ]);
+  // Docker names the deployment's own daemon rather than a credential.
+  expect(selectionFromFlags({ model: ["m"], sandbox: "docker" })).toMatchObject({
+    sandbox: "docker",
+    sandboxCredentialId: "local-docker",
+  });
 });
 
 test("release publish releases exactly the preview it read, with its default settings", async () => {

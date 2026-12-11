@@ -8,6 +8,8 @@ type Loaded = {
   credentials: CredentialInfo[];
   canManage: boolean;
   dariLink?: DariLinkBrowserConfig | null;
+  /** The deployment runs sandboxes on its own Docker, so none needs a credential. */
+  dockerSandbox?: boolean;
 };
 
 interface SetupStatus {
@@ -16,6 +18,8 @@ interface SetupStatus {
   canManage: boolean;
   /** What Connect with Dari needs, once loaded; null when this deployment has no Dari Link. */
   dariLink?: DariLinkBrowserConfig | null;
+  /** Whether runs may use the deployment's own Docker instead of a sandbox credential. */
+  dockerSandbox: boolean;
   error?: string;
   /** Loaded, and the organization cannot yet both generate and evaluate on its own credentials. */
   incomplete: boolean;
@@ -28,6 +32,7 @@ interface SetupStatus {
 
 export const SetupStatusContext = React.createContext<SetupStatus>({
   canManage: false,
+  dockerSandbox: false,
   incomplete: false,
   refresh: async () => undefined,
   dialogOpen: false,
@@ -81,7 +86,8 @@ export function useSetupStatusSource(org: string, managedOffering: boolean): Set
   const current = loaded?.url === url ? loaded : undefined;
   const data = current?.data;
   const error = current?.error;
-  const coverage = data && setupCoverage(data.credentials);
+  const coverage =
+    data && setupCoverage(data.credentials, { sandbox: data.dockerSandbox === true });
   const incomplete =
     !managedOffering && !!coverage && !(covered(coverage.generate) && covered(coverage.evaluate));
   const [dialogOrg, setDialogOrg] = React.useState<string>();
@@ -101,6 +107,7 @@ export function useSetupStatusSource(org: string, managedOffering: boolean): Set
       credentials: data?.credentials,
       canManage: data?.canManage ?? false,
       dariLink: data ? (data.dariLink ?? null) : undefined,
+      dockerSandbox: data?.dockerSandbox === true,
       error,
       incomplete,
       refresh: load,

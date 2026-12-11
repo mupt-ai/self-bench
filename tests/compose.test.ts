@@ -109,3 +109,20 @@ describe("Compose provider credential boundary", () => {
     expect(worker).not.toHaveProperty("SELFBENCH_SESSION_SECRET");
   });
 });
+
+test("on-prem Docker sandboxes share a network with only the API and MinIO", async () => {
+  const source = await Bun.file(resolve(import.meta.dir, "../compose.onprem.yaml")).text();
+  const compose = Bun.YAML.parse(source) as {
+    services: Record<string, { environment?: Record<string, string>; networks?: string[] }>;
+  };
+  const environment = compose.services.api?.environment ?? {};
+  expect(environment.SELFBENCH_ALLOW_DOCKER_SANDBOX).toBe(
+    `\${SELFBENCH_ALLOW_DOCKER_SANDBOX:-true}`,
+  );
+  expect(environment.SELFBENCH_DOCKER_NETWORK).toEndWith("_sandboxes}");
+  const onSandboxes = Object.entries(compose.services)
+    .filter(([, service]) => service.networks?.includes("sandboxes"))
+    .map(([name]) => name);
+  // A task agent must not reach Postgres, Temporal, or the workers.
+  expect(onSandboxes.sort()).toEqual(["api", "minio"]);
+});

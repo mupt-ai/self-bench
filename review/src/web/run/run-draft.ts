@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { MAX_PICKED } from "../../../../src/contracts/conditions";
+import { LOCAL_DOCKER_SANDBOX } from "../../../../src/contracts/config/providers";
 import { thinkingLevels } from "../../../../src/contracts/models";
+import type { RunBatchSelection } from "../../../../src/evaluation/batches/create";
 import { hostedSandboxes } from "../../../../src/evaluation/catalog";
 import { harnessIds } from "../../../../src/evaluation/models";
 import { evaluationRequestId } from "../evaluation/api";
@@ -29,7 +31,7 @@ const draftStateSchema = z.object({
         }),
       )
       .max(12),
-    sandbox: z.enum(["managed", ...hostedSandboxes]),
+    sandbox: z.enum(["managed", "docker", ...hostedSandboxes]),
     sandboxCredentialId: z.string().max(36),
     skipCompleted: z.boolean().optional(),
     judgeCredentialId: z.string().max(36).optional(),
@@ -91,4 +93,29 @@ export function restoreRunDraft(saved: string | null, selectedTasks: string | nu
       skipCompleted: false,
     },
   };
+}
+
+/**
+ * The sandbox credential a sandbox choice names on its own: the platform's for managed, none for
+ * the deployment's own Docker; a stored provider's is picked next.
+ */
+export function sandboxCredentialFor(sandbox: RunBatchSelection["sandbox"]): string {
+  return sandbox === "managed"
+    ? "managed-sandbox"
+    : sandbox === "docker"
+      ? LOCAL_DOCKER_SANDBOX
+      : "";
+}
+
+/**
+ * A new draft once the catalog loads, on what needs no credential when the deployment offers
+ * it: managed sandboxes, else its own Docker. Otherwise the draft as it is.
+ */
+export function withDefaultSandbox<
+  T extends Pick<RunBatchSelection, "sandbox" | "sandboxCredentialId">,
+>(draft: T, managed: boolean | undefined, sandboxes: readonly string[]): T {
+  const sandbox = managed ? "managed" : sandboxes.includes("docker") ? "docker" : undefined;
+  return sandbox
+    ? { ...draft, sandbox, sandboxCredentialId: sandboxCredentialFor(sandbox) }
+    : draft;
 }

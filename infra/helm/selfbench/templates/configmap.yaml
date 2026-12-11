@@ -40,7 +40,10 @@ data:
   {{- if .Values.execution.harborEnvironment }}
   SELFBENCH_HARBOR_ENVIRONMENT: {{ .Values.execution.harborEnvironment | quote }}
   {{- end }}
-  {{- if eq .Values.execution.backend "docker" }}
+  {{- if .Values.execution.allowDockerSandbox }}
+  SELFBENCH_ALLOW_DOCKER_SANDBOX: "true"
+  {{- end }}
+  {{- if or (eq .Values.execution.backend "docker") .Values.execution.allowDockerSandbox }}
   SELFBENCH_DOCKER_IMAGE: {{ .Values.execution.dockerImage | quote }}
   {{- if .Values.execution.dockerNetwork }}
   SELFBENCH_DOCKER_NETWORK: {{ .Values.execution.dockerNetwork | quote }}

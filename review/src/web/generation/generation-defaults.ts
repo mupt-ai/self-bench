@@ -2,6 +2,8 @@ import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
 import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import {
+  credentialedSandbox,
+  type GenerationSandbox,
   type GenerationSettings,
   generationSandboxLabels,
   generationSettingsSchema,
@@ -63,10 +65,21 @@ export function withDefaultCredentials(
 ): GenerationSettings {
   const managedModels = options.managed?.models === true;
   const managedSandbox = options.managed?.sandbox === true;
+  const offered = (sandbox: GenerationSandbox) =>
+    sandbox === "managed" ? managedSandbox : options.sandboxes.includes(sandbox);
+  // An unoffered choice falls back to what needs no credential: managed, else the deployment's
+  // own Docker, else Modal on a stored credential.
+  const sandbox: GenerationSandbox = offered(value.sandbox)
+    ? value.sandbox
+    : managedSandbox
+      ? "managed"
+      : offered("docker")
+        ? "docker"
+        : "modal";
   let next: GenerationSettings = {
     ...value,
     modelAccess: managedModels ? value.modelAccess : "credential",
-    sandbox: managedSandbox || options.sandboxes.includes(value.sandbox) ? value.sandbox : "modal",
+    sandbox,
   };
   const models = chosenModels(next, options.models);
   // A stored credential that cannot run the chosen models gives way to one that can.
@@ -84,20 +97,24 @@ export function withDefaultCredentials(
     if (current) return current;
     return options.credentials.find((item) => item.kind === kind && item.auth === "api-key")?.id;
   };
-  if (next.sandbox !== "managed")
-    next = {
-      ...next,
-      harborEnvironment: next.harborEnvironment ?? next.sandbox,
-      sandboxCredentialId: fill(next.sandbox, next.sandboxCredentialId),
-    };
-  if (next.sandbox !== "managed")
-    next = {
-      ...next,
-      harborCredentialId: next.harborEnvironment
-        ? fill(next.harborEnvironment, next.harborCredentialId)
-        : undefined,
-    };
-  return next;
+  if (!credentialedSandbox(next.sandbox)) {
+    // Managed and Docker sandboxes take no credentials or separate verification.
+    const {
+      sandboxCredentialId: _sandbox,
+      sandboxImage: _image,
+      harborEnvironment: _harbor,
+      harborCredentialId: _harborCredential,
+      ...rest
+    } = next;
+    return rest;
+  }
+  const harborEnvironment = next.harborEnvironment ?? next.sandbox;
+  return {
+    ...next,
+    harborEnvironment,
+    sandboxCredentialId: fill(next.sandbox, next.sandboxCredentialId),
+    harborCredentialId: fill(harborEnvironment, next.harborCredentialId),
+  };
 }
 
 /** Short facts shown while the generation panel is collapsed. */
@@ -140,6 +157,8 @@ export function generationSelectionProblem(
     return "Choose a model credential.";
   if (value.sandbox === "managed") {
     if (options.managed?.sandbox !== true) return "Choose a sandbox and its credential.";
+  } else if (value.sandbox === "docker") {
+    if (!options.sandboxes.includes("docker")) return "Choose a sandbox and its credential.";
   } else {
     if (
       !options.credentials.some(
@@ -169,15 +188,25 @@ export function generationSelectionProblem(
   return undefined;
 }
 
-/** Field hints, which mention managed access only where the deployment offers it. */
-export function generationHints(managed: { models: boolean; sandbox: boolean }) {
+/**
+ * Field hints, which mention managed access and the deployment's own Docker only where it
+ * offers them.
+ */
+export function generationHints(managed: { models: boolean; sandbox: boolean }, docker = false) {
   return {
     modelAccess: managed.models
       ? "Managed runs on SelfBench's account — no credential needed, and usage is tracked per run. With My Credentials, the models run on a credential you store."
       : "The models run on a credential you store.",
-    sandbox: managed.sandbox
-      ? "Managed sandboxes run on SelfBench's account — nothing to configure, usage tracked per run. The other options run on a credential you store."
-      : "Sandboxes run on a credential you store.",
+    sandbox: [
+      managed.sandbox
+        ? "Managed sandboxes run on SelfBench's account — nothing to configure, usage tracked per run. The other options run on a credential you store."
+        : "Sandboxes run on a credential you store.",
+      ...(docker
+        ? [
+            "Docker runs on this deployment's own machines, generation and verification alike, with no credential.",
+          ]
+        : []),
+    ].join(" "),
     charges:
       managed.models || managed.sandbox
         ? "Each PR starts a separate workflow. Managed model and sandbox usage is tracked per run; stored credentials may incur charges on your own accounts."
