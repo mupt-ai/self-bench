@@ -118,4 +118,4 @@ Read the docs at **[docs.selfbench.dev](https://docs.selfbench.dev)**: quickstar
 
 ## License
 
-[MIT](LICENSE) © 2026 Mupt AI.
+[Apache-2.0](LICENSE) © 2026 Mupt AI. See [`NOTICE`](NOTICE).
