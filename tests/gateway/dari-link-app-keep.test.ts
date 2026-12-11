@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { revoke } from "@mupt-ai/dari-gateway/link/client";
 import { decodeCredentials, encodeCredentials } from "@mupt-ai/dari-gateway/link/credentials";
 import { gatewayTrial } from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
@@ -163,6 +164,52 @@ test("a connect another one finished before leaves that one's grant in place", a
     expect(kept?.grant.grantId).toBe("grant-other");
     // Nor does it rename the winner's connection.
     expect((await store.find(link.orgId, id))?.name).toBe("Dari · winner");
+  } finally {
+    await link.server.close();
+    await link.dari.stop();
+  }
+}, 60_000);
+
+test("a connection deleted while the user was in the popup ends the new grant", async () => {
+  const link = await startDariLink({ linkPlans: ["openai_codex"] });
+  try {
+    const { id } = (await (await link.connect()).json()) as { id: string };
+    const store = link.vault.credentials;
+    // The user disconnected SelfBench on Dari, so Connect with Dari makes a new grant.
+    const first = readDariLinkSecret((await store.secret(link.orgId, id))?.value ?? "");
+    await revoke({ ...link.dari.app, token: first?.refreshToken ?? "" });
+    const token = (await (
+      await link.server.request("/api/orgs/avyay/credentials/dari-link/token", {
+        method: "POST",
+        body: "{}",
+      })
+    ).json()) as { gatewayUrl: string; linkToken: string };
+    const { message } = await link.dari.approve(
+      `${token.gatewayUrl}/v1/link/authorize?link_token=${encodeURIComponent(token.linkToken)}&response_mode=web_message`,
+    );
+    const live = async () =>
+      (
+        (await (
+          await fetch(`${link.dari.baseUrl}/v1/link/grants`, {
+            headers: { authorization: `Bearer ${link.dari.gatewayKey}` },
+          })
+        ).json()) as { grants: { revoked_at?: string | null }[] }
+      ).grants.filter((grant) => !grant.revoked_at).length;
+    const before = await live();
+    const deleting = {
+      ...link.vault,
+      credentials: {
+        ...store,
+        renew: async (...args: Parameters<typeof store.renew>) => {
+          await store.remove(args[0], args[1]);
+          return store.renew(...args);
+        },
+      },
+    };
+    await expect(
+      connectDari(deleting, link.orgId, link.app, { code: message.code ?? "" }),
+    ).rejects.toThrow("The Dari connection was deleted");
+    expect(await live()).toBe(before - 1);
   } finally {
     await link.server.close();
     await link.dari.stop();

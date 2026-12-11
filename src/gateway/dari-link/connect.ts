@@ -150,15 +150,18 @@ export async function connectDari(
   // finished first keeps its grant. The same grant's sign-ins are merged with those stored then,
   // which a refresh may have saved since; a plan no longer on the grant leaves with its sign-in.
   const planIds = new Set(plans.map((plan) => plan.id));
-  let superseded = false;
+  // Unset when the row was gone: deleted while the user was in the popup.
+  let outcome: "saved" | "superseded" | undefined;
   await vault.credentials
     .renew(orgId, current.id, (value) => {
       const stored = value ? readDariLinkSecret(value) : undefined;
       const storedGrant = stored?.grant.grantId;
+      outcome =
+        storedGrant === grantId || storedGrant === connected?.secret?.grant.grantId
+          ? "saved"
+          : "superseded";
       if (storedGrant === grantId) return sealed(mergeKept(stored?.credentials, added, planIds));
-      if (storedGrant === connected?.secret?.grant.grantId) return sealed(added);
-      superseded = true;
-      return undefined;
+      return outcome === "saved" ? sealed(added) : undefined;
     })
     .catch((error: unknown) =>
       unsaved(
@@ -170,12 +173,14 @@ export async function connectDari(
           : error,
       ),
     );
-  if (superseded)
+  if (outcome !== "saved")
     await unsaved(
-      new RecordStoreError(
-        409,
-        "Another Connect with Dari finished first. Reload Credentials to see it.",
-      ),
+      outcome === "superseded"
+        ? new RecordStoreError(
+            409,
+            "Another Connect with Dari finished first. Reload Credentials to see it.",
+          )
+        : new RecordStoreError(404, "The Dari connection was deleted. Connect with Dari again."),
     );
   // Saved: the grant it replaced ends on Dari, and the connection takes the new grant's name and cap.
   const previous = connected?.secret;
