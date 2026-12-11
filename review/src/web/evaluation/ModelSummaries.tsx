@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { MAX_SUMMARY_CONFIGURATIONS } from "../../../../src/contracts/model-summary-limit";
+import { trialPassed } from "../../../../src/contracts/scoring";
 import { eligibleTrial } from "../../../../src/evaluation/eligible";
 import { Dialog, DialogHeader } from "../primitives/Dialog";
 import { buttonStyles, Notice } from "../primitives/ui";
@@ -19,7 +20,7 @@ const LABELS = { action: "Summarize Models", busy: "Summarizing…", model: "Sum
 function scored({ configuration, coverage }: ChartOption) {
   const passed = configuration.latest.filter(
     (result) =>
-      coverage.has(result.task) && eligibleTrial(result.trial) && result.trial.rewards.reward === 1,
+      coverage.has(result.task) && eligibleTrial(result.trial) && trialPassed(result.trial),
   ).length;
   return { tasks: coverage.size, passed };
 }

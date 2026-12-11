@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { trialPassed, trialScore } from "../../contracts/scoring.js";
 import { platformModelKey } from "../../generation/billing/managed.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
 import { evaluationPrefix } from "../store.js";
@@ -17,12 +18,18 @@ interface FailureEvidence {
   readonly jobs: string;
   /** The trial's collected output by name (collectOutput), already redacted. */
   readonly files: ReadonlyMap<string, string>;
-  readonly trial: Pick<EvaluationTrial, "rewards" | "agentTimedOut" | "verifierTimedOut">;
+  readonly trial: Pick<
+    EvaluationTrial,
+    "rewards" | "rubric" | "agentTimedOut" | "verifierTimedOut"
+  >;
 }
 
 /** What the summary model reads about one failed trial; any part may be missing. */
 interface MaterialParts {
-  readonly trial: Pick<EvaluationTrial, "rewards" | "agentTimedOut" | "verifierTimedOut">;
+  readonly trial: Pick<
+    EvaluationTrial,
+    "rewards" | "rubric" | "agentTimedOut" | "verifierTimedOut"
+  >;
   readonly instruction?: string | undefined;
   readonly tests?: string | undefined;
   readonly reference?: string | undefined;
@@ -44,7 +51,12 @@ export async function failureMaterial(
   { env, redact }: { env?: NodeJS.ProcessEnv | undefined; redact: (text: string) => string },
 ): Promise<string | undefined> {
   try {
-    if (trial.rewards.reward !== 0 || !platformModelKey(env ?? process.env)) return undefined;
+    if (
+      trialScore(trial) === undefined ||
+      trialPassed(trial) ||
+      !platformModelKey(env ?? process.env)
+    )
+      return undefined;
     const [instruction, tests, reference, changes] = await Promise.all([
       readText(join(taskPath, "instruction.md")),
       readText(join(taskPath, "tests", "test.patch")),

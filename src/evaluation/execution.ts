@@ -64,27 +64,30 @@ export async function credentialExecution(
   const localDocker = input.credentials.sandboxCredentialId === LOCAL_DOCKER_SANDBOX;
   if (localDocker && (input.sandbox !== "docker" || !dockerSandboxAllowed(env)))
     throw refuseTrial("Docker sandboxes are not enabled on this worker");
-  const info = managedModel
-    ? { id: MANAGED_MODEL_CREDENTIAL, kind: "openrouter" as const, auth: "api-key" as const }
-    : await credentials.find(orgId, input.credentials.modelCredentialId);
+  const info =
+    harness === undefined
+      ? undefined
+      : managedModel
+        ? { id: MANAGED_MODEL_CREDENTIAL, kind: "openrouter" as const, auth: "api-key" as const }
+        : await credentials.find(orgId, input.credentials.modelCredentialId);
   const sandbox =
     managedSandbox || localDocker
       ? { id: input.credentials.sandboxCredentialId, kind: input.sandbox }
       : await credentials.find(orgId, input.credentials.sandboxCredentialId);
   if (
-    !info ||
     !sandbox ||
     sandbox.kind !== input.sandbox ||
-    info.kind !== input.credentials.provider
+    (harness !== undefined && (!info || info.kind !== input.credentials.provider))
   )
     throw refuseTrial("Credential unavailable");
   const route = harness ? trialRoute(input, harness) : undefined;
-  const subagent = input.subagent
-    ? await subagentCredential(input, input.subagent, orgId, credentials, route)
-    : undefined;
+  const subagent =
+    harness && input.subagent
+      ? await subagentCredential(input, input.subagent, orgId, credentials, route)
+      : undefined;
   // On the gateway route the gateway reads the API key itself (or the platform's, when managed).
   const modelSecret =
-    route === "direct" ? (await credentials.secret(orgId, info.id))?.value : undefined;
+    route === "direct" && info ? (await credentials.secret(orgId, info.id))?.value : undefined;
   const managedE2B =
     managedSandbox && input.sandbox === "e2b" ? managedSandboxCredentials(env) : undefined;
   const managedModal =
@@ -108,7 +111,7 @@ export async function credentialExecution(
   const secrets = [modelSecret ?? "", sandboxSecret.value, sandboxSecret.tokenId ?? ""].filter(
     Boolean,
   );
-  if (modelSecret) {
+  if (modelSecret && info) {
     // A direct API key: Dari's router (or a custom endpoint serving it), or Muse Code's Meta key.
     child[modelApiKeyVariable(info.kind)] = modelSecret;
     const endpoint = "endpoint" in info ? info.endpoint : undefined;
@@ -129,15 +132,15 @@ export async function credentialExecution(
     profile: { model: input.modelName },
     child,
     secrets,
-    auth: info.auth,
+    auth: info?.auth ?? input.credentials.auth ?? "api-key",
     ...(subagent ? { subagentAuth: subagent.auth } : {}),
     route,
     // A custom endpoint's address says which provider in Pi's registry it is (endpointPicksEffort).
     credential: {
       orgId,
-      id: info.id,
+      id: info?.id ?? input.credentials.modelCredentialId,
       endpoint:
-        info.kind === "custom" ? ("endpoint" in info ? info.endpoint : undefined) : undefined,
+        info?.kind === "custom" ? ("endpoint" in info ? info.endpoint : undefined) : undefined,
     },
     sandboxLimits: "resourceLimits" in sandbox ? sandbox.resourceLimits : undefined,
     judge: await trialJudge(input, orgId, credentials),

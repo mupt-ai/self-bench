@@ -29,7 +29,19 @@ export interface HarborRunCommand {
   verifierEnv?: readonly string[];
   /** A run condition's `--skill` and `--extra-instruction` arguments (conditionArguments). */
   conditionArguments?: readonly string[];
+  /** Skip verification in this `harbor run` so grading runs independently from persisted artifacts. */
+  disableVerification?: boolean;
   quiet?: boolean;
+}
+
+export interface HarborRegradeCommand {
+  sourcePath: string;
+  taskPath: string;
+  trialsDir: string;
+  trialName: string;
+  environment: HarborEnvironment;
+  /** Harbor `--ve` entries, `KEY=VALUE`, for the verifier (an LLM judge's key, judgeTrial). */
+  verifierEnv?: readonly string[];
 }
 
 /** Arguments remain separate strings: task paths and model names are never shell interpolated. */
@@ -55,11 +67,30 @@ export function harborRunArguments(input: HarborRunCommand): string[] {
     "0",
     "--delete",
     "--yes",
+    ...(input.disableVerification ? ["--disable-verification"] : []),
     ...(input.quiet ? ["--quiet"] : []),
     ...(input.extraAllowedHosts ?? []).flatMap((host) => ["--allow-agent-host", host]),
     ...(input.verifierEnv ?? []).flatMap((entry) => ["--ve", entry]),
     ...(input.conditionArguments ?? []),
     ...(input.solver?.agentArguments ?? []),
+  ];
+}
+
+/** Arguments for `harbor trials regrade`: runs only the separate verifier over persisted outputs. */
+export function harborRegradeArguments(input: HarborRegradeCommand): string[] {
+  return [
+    "trials",
+    "regrade",
+    input.sourcePath,
+    "--task-path",
+    input.taskPath,
+    "--env",
+    harborEnvironmentArgument(input.environment),
+    "--trials-dir",
+    input.trialsDir,
+    "--trial-name",
+    input.trialName,
+    ...(input.verifierEnv ?? []).flatMap((entry) => ["--ve", entry]),
   ];
 }
 

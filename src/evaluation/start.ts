@@ -181,6 +181,31 @@ export function evaluationStopper(client: Client): StopEvaluation {
   };
 }
 
+/** Starts on-demand re-grading for an evaluation's trials; returns false if one is already running. */
+export type EvaluationRegrader = (input: EvaluationInput, indices: number[]) => Promise<boolean>;
+
+export function evaluationRegrader(
+  client: Client,
+  fallbackQueue: string,
+  env: NodeJS.ProcessEnv = process.env,
+): EvaluationRegrader {
+  return async (input, indices) => {
+    try {
+      await client.workflow.start("selfBenchRegradeWorkflow", {
+        workflowId: `${evaluationWorkflowId(input, input.id)}/regrade`,
+        taskQueue: env.SELFBENCH_EVAL_TASK_QUEUE ?? fallbackQueue,
+        args: [input, indices],
+        workflowExecutionTimeout: "24 hours",
+        workflowIdReusePolicy: WorkflowIdReusePolicy.ALLOW_DUPLICATE,
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof WorkflowExecutionAlreadyStartedError) return false;
+      throw error;
+    }
+  };
+}
+
 /**
  * Starts freezing a benchmark's tasks on a worker, one workflow per box at a time. Adding a box
  * that failed starts it again under the same ID.

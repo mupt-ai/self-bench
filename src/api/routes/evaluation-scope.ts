@@ -36,9 +36,9 @@ import { auditTaskRoute } from "./audit-task.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { explainTrial } from "./explain-trial.js";
 import { modelSummariesRoute } from "./model-summaries.js";
+import { regradeEvaluation } from "./regrade.js";
 import { resultsRoute } from "./results.js";
 
-/** EVALUATIONS_PATH's named sections, which are never a run's id. */
 const SECTIONS = new Set([
   "options",
   "catalog",
@@ -49,13 +49,9 @@ const SECTIONS = new Set([
   "exports",
 ]);
 
-/**
- * What follows a repository or benchmark for its evaluations: the catalog, the tasks to pick from,
- * batches, task audits, model summaries, results, customer exports (a repository's only), and runs with
- * their artifacts and actions.
- */
+/** Path under a repository or benchmark's evaluations: sections, runs, artifacts, and actions. */
 export const EVALUATIONS_PATH =
-  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|download|revoke))?$/;
+  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|download|revoke))?$/;
 
 /** A request under a repository's evaluations or a benchmark's. */
 export interface ScopedRequest {
@@ -65,22 +61,14 @@ export interface ScopedRequest {
   user: User;
   owner: RunBatchOwner;
   tenant: { id: number; login: string };
-  /** What the scope's evaluations run on: the only way a repository's differ from a benchmark's. */
   dataset: EvaluationDataset;
-  /** The parts of EVALUATIONS_PATH the request matched. */
   section: string | undefined;
   id: string | undefined;
   action: string | undefined;
-  /** What a started batch's telemetry adds, such as the benchmark's name. */
   properties?: Record<string, string>;
 }
 
-/**
- * Serves one repository's or benchmark's evaluations, the same way for both: the catalog, the
- * tasks to pick from, batches (create, list, status, resume, cancel), task audits, model
- * summaries, failure explanations, and runs with their artifacts. Only what a batch runs on
- * differs, and `dataset` says that.
- */
+/** Serves one repository's or benchmark's evaluations (batches, audits, summaries, regrade, runs). */
 export async function handleScopedEvaluations(
   options: EvaluationRoutesOptions,
   scoped: ScopedRequest,
@@ -213,24 +201,36 @@ export async function handleScopedEvaluations(
     request.resume();
     return;
   }
-  if (section && !id && (action === "cancel" || action === "delete") && request.method === "POST") {
-    const trusted = trustedMutation(request, options.publicUrl, user);
-    const run = trusted ? await getEvaluation(artifacts, scope, section) : undefined;
-    if (!trusted) sendJson(response, 403, { error: "Same-origin JSON request required" });
-    else if (!run || (action === "cancel" && run.deletedAt))
-      sendJson(response, 404, { error: "Evaluation not found" });
-    else if (action === "delete")
-      sendJson(
-        response,
-        200,
-        await deleteEvaluation(artifacts, scope, section, user.login, options.stop),
-      );
-    else {
-      await cancelEvaluation(artifacts, scope, section, user.login, options.stop);
-      sendJson(response, 200, await getEvaluation(artifacts, scope, section));
+  if (section && !SECTIONS.has(section) && !id && request.method === "POST") {
+    if (action === "regrade") {
+      await regradeEvaluation(options, request, response, {
+        scope,
+        orgId,
+        evaluationId: section,
+        user,
+      });
+      request.resume();
+      return;
     }
-    request.resume();
-    return;
+    if (action === "cancel" || action === "delete") {
+      const trusted = trustedMutation(request, options.publicUrl, user);
+      const run = trusted ? await getEvaluation(artifacts, scope, section) : undefined;
+      if (!trusted) sendJson(response, 403, { error: "Same-origin JSON request required" });
+      else if (!run || (action === "cancel" && run.deletedAt))
+        sendJson(response, 404, { error: "Evaluation not found" });
+      else if (action === "delete")
+        sendJson(
+          response,
+          200,
+          await deleteEvaluation(artifacts, scope, section, user.login, options.stop),
+        );
+      else {
+        await cancelEvaluation(artifacts, scope, section, user.login, options.stop);
+        sendJson(response, 200, await getEvaluation(artifacts, scope, section));
+      }
+      request.resume();
+      return;
+    }
   }
   if (request.method !== "GET" || action) {
     sendJson(response, 405, { error: "Method not allowed" });

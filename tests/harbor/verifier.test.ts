@@ -81,6 +81,31 @@ describe("verifier script", () => {
     expect(await runVerifier()).toMatchObject({ reward: 0, patch_applied: 0 });
     expect(await readFile(join(root, "verifier/value.txt"), "utf8")).toBe("base\n");
   });
+
+  test("applies scalar score.txt only when root-owned /tests/rubric.sh is present", async () => {
+    const first = await verifierFixture();
+    await writeFile(join(first.app, "value.txt"), "broken\n");
+    await collectAgentPatch(first.root, first.app);
+    await mkdir(join(first.root, "logs"), { recursive: true });
+    // Without /tests/rubric.sh, a stray score.txt cannot forge a score.
+    await writeFile(join(first.root, "logs/score.txt"), "0.9\n");
+    expect(await first.runVerifier()).toMatchObject({ reward: 0 });
+
+    // With executable /tests/rubric.sh, its scalar score in [0, 1] is written to reward.json.
+    const second = await verifierFixture();
+    await writeFile(join(second.app, "value.txt"), "broken\n");
+    await collectAgentPatch(second.root, second.app);
+    const rubric = join(second.root, "tests/rubric.sh");
+    await writeFile(rubric, `#!/bin/bash\necho 0.75 > ${join(second.root, "logs/score.txt")}\n`, {
+      mode: 0o755,
+    });
+    const script = (await readFile(join(second.root, "test.sh"), "utf8")).replaceAll(
+      "/tests/rubric.sh",
+      rubric,
+    );
+    await writeFile(join(second.root, "test.sh"), script);
+    expect(await second.runVerifier()).toMatchObject({ reward: 0.75, patch_applied: 1 });
+  });
 });
 
 /** The collect hook exactly as task.toml renders it, pointed at a local agent tree. */

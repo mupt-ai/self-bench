@@ -2,6 +2,7 @@ import type { ArtifactStore } from "../../src/artifacts/index.js";
 import { scopeOf } from "../../src/contracts/evaluation-scope.js";
 import { failTrial, finishEvaluation, startEvaluation } from "../../src/evaluation/lifecycle.js";
 import { explainTrialFailure } from "../../src/evaluation/summaries/failure-summary.js";
+import { gradeTrial } from "../../src/evaluation/trials/grade.js";
 import { trialInput } from "../../src/evaluation/trials/input.js";
 import { environmentSecrets, redactOutput } from "../../src/evaluation/trials/output.js";
 import { executeTrial, type RunnerOptions } from "../../src/evaluation/trials/runner.js";
@@ -29,7 +30,12 @@ export function runEvaluation(
     },
     async (input, index) => {
       const trial = trialInput(input, index);
-      await executeTrial(store, trial, index, { gateway: testGateway(), ...options });
+      const outcome = await executeTrial(store, trial, index, {
+        gateway: testGateway(),
+        ...options,
+      });
+      if (outcome.needsGrading)
+        await gradeTrial(store, trial, index, { gateway: testGateway(), ...options });
       // As the trial workflow does, once the trial has ended.
       if (input.explainFailures)
         await explainTrialFailure(
