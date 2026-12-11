@@ -122,20 +122,52 @@ async function type(id: string, value: string) {
   });
 }
 
-test("a new org starts at Connect with Dari, the only way to connect a subscription", async () => {
+async function submit() {
+  await act(async () => {
+    container
+      .querySelector("form")
+      ?.dispatchEvent(
+        new browser.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event,
+      );
+  });
+}
+
+test("a new org starts at its models: an API key saved here, or a plan connected with Dari", async () => {
   await render([]);
-  expect(heading()).toBe("Connect Your AI Subscription");
+  expect(heading()).toBe("Connect Your Models");
+  expect(button("Connect OpenAI")).toBeDefined();
   expect(button("Connect with Dari")).toBeDefined();
   expect(button("Skip for Now")).toBeDefined();
-  // Nothing is pasted or signed in to here: keys and plans alike are connected on Dari.
-  expect(container.querySelector("input, textarea")).toBeNull();
+  // No provider sign-in is pasted here: plans connect only on Dari.
   expect(container.textContent).not.toContain("Sign-In");
 });
 
-test("without Dari Link on the deployment, the first step says so instead of offering a button", async () => {
+test("an API key saves straight to SelfBench, without Dari, and moves on to sandboxes", async () => {
+  await render([]);
+  await click("Connect Anthropic");
+  await type("setup-secret", "sk-ant-api-1");
+  await submit();
+  expect(posts).toEqual([
+    {
+      url: "/api/orgs/team/credentials",
+      body: { name: "Anthropic", kind: "anthropic", auth: "api-key", value: "sk-ant-api-1" },
+    },
+  ]);
+  expect(heading()).toBe("Choose Where Tasks Run");
+});
+
+test("without Dari Link on the deployment, the first step offers API keys alone", async () => {
   await render([], true, null);
   expect(button("Connect with Dari")).toBeUndefined();
-  expect(container.textContent).toContain("isn't configured on this deployment");
+  expect(button("Connect OpenAI")).toBeDefined();
+  expect(container.textContent).not.toContain("Dari");
+});
+
+test("without Dari Link, what is missing names only an API key, never a plan", async () => {
+  await render([], false, null);
+  expect(container.textContent).toContain("Needs a model API key.");
+  expect(container.textContent).toContain("to connect a model API key, and a sandbox.");
+  expect(container.textContent).not.toContain("plan");
 });
 
 test("after connecting a Claude plan, a sandbox finishes evaluation but not generation", async () => {
@@ -144,13 +176,7 @@ test("after connecting a Claude plan, a sandbox finishes evaluation but not gene
   await click("Connect Modal");
   await type("setup-tokenId", "ak-1");
   await type("setup-secret", "as-1");
-  await act(async () => {
-    container
-      .querySelector("form")
-      ?.dispatchEvent(
-        new browser.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event,
-      );
-  });
+  await submit();
   expect(posts).toEqual([
     {
       url: "/api/orgs/team/credentials",
@@ -160,8 +186,14 @@ test("after connecting a Claude plan, a sandbox finishes evaluation but not gene
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(heading()).toBe("Almost There");
   expect(container.textContent).toContain(
-    "Needs a model that can write tasks, such as a ChatGPT plan or an API key connected with Dari. Claude and Muse plans only run evaluations.",
+    "Needs a model that can write tasks, such as a model API key or a ChatGPT plan connected with Dari. Claude and Muse plans only run evaluations.",
   );
+});
+
+test("an OpenAI API key alone, with a sandbox, is ready to generate and evaluate", async () => {
+  const openai: CredentialInfo = { ...modal, id: "openai", name: "OpenAI", kind: "openai" };
+  await render([openai, modal], true, null);
+  expect(heading()).toBe("You're Set");
 });
 
 test("a ChatGPT plan connected with Dari, and a sandbox, is ready to generate and evaluate", async () => {

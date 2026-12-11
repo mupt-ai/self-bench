@@ -8,12 +8,12 @@ import { CustomEndpointFields } from "./CustomEndpointFields";
 import { isSandbox, providers, sandboxes } from "./credential-presentation";
 import { DariRouterField } from "./DariRouterField";
 
-/** Provider and gateway keys, which a saved one is replaced with. */
+/** Provider and gateway API keys. */
 const keyProviders = providers.filter((entry) => entry.id !== "custom" && entry.id !== "dari-link");
 
 /**
- * Adds a sandbox account or a custom endpoint, or replaces one (or a saved provider or gateway API
- * key) with a new one. Plans and keys connect with Connect with Dari, never here.
+ * Adds or replaces a provider or gateway API key, a sandbox account or a custom endpoint. Plans
+ * (Claude, ChatGPT, Muse) connect with Connect with Dari, never here.
  */
 export function CredentialEditor({
   previous,
@@ -60,7 +60,15 @@ export function CredentialEditor({
       aria-describedby="credential-description"
     >
       <DialogHeader
-        title={previous ? "Replace Credential" : endpoint ? "Add Endpoint" : "Add Sandbox"}
+        title={
+          previous
+            ? "Replace Credential"
+            : endpoint
+              ? "Add Endpoint"
+              : sandbox
+                ? "Add Sandbox"
+                : "Add API Key"
+        }
         titleId="credential-title"
         descriptionId="credential-description"
         description={<>Shared with {org}.</>}

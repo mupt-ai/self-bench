@@ -25,7 +25,7 @@ import { credentials } from "./schema.js";
 
 const credentialKinds = [
   "dari",
-  // A Dari Link connection: the user's plans and keys, whatever models they serve.
+  // A Dari Link connection: the user's plans (and keys, on one made before keys left Dari Link).
   "dari-link",
   "openai",
   "anthropic",

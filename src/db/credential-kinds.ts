@@ -3,9 +3,10 @@ import { modelIdPattern } from "../contracts/models.js";
 import { readDariLinkSecret } from "../gateway/dari-link/connection.js";
 
 /**
- * An API key (sandboxes, and the model keys generation and custom endpoints use), or a Dari Link
- * grant: the user's own plans and API keys, connected to Dari, which SelfBench may use until the
- * user revokes it (gateway/dari-link). Connect with Dari is the only way to connect a plan.
+ * An API key (a model provider's or gateway's, a sandbox's, or a custom endpoint's), which
+ * SelfBench seals and uses itself, never through Dari Link; or a Dari Link grant: the user's
+ * subscriptions, connected to Dari, which SelfBench may use until the user revokes it
+ * (gateway/dari-link). Connect with Dari is the only way to connect a plan.
  */
 export const connectableAuths = ["api-key", "dari-link"] as const;
 
