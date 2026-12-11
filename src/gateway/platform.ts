@@ -52,7 +52,10 @@ export interface SelfBenchGatewayDeps {
       orgId: number,
       id: string,
     ): Promise<Pick<CredentialInfo, "id" | "kind" | "auth" | "endpoint"> | undefined>;
-    secret(orgId: number, id: string): Promise<Pick<CredentialSecret, "value"> | undefined>;
+    secret(
+      orgId: number,
+      id: string,
+    ): Promise<Pick<CredentialSecret, "value" | "headers"> | undefined>;
   };
   /**
    * The gateway's config for a model Pi's catalog may lack (its provider, native id, API and
@@ -196,14 +199,18 @@ export function selfBenchPlatform(deps: SelfBenchGatewayDeps): SelfBenchPlatform
       // A Dari or custom credential's own endpoint replaces the provider's.
       if (info.kind === "dari")
         return { ...supplied, baseUrl: dariEndpoint(info.endpoint ?? undefined) };
+      // A custom endpoint's own headers (a LiteLLM proxy's tags) go on every call. Anthropic's SDK
+      // sends the key as x-api-key; compatible endpoints (Shift, Fireworks) take a bearer.
+      const headers = {
+        ...(info.kind === "custom" ? secret.headers : {}),
+        ...(info.kind === "custom" && messagesEndpoint(key, info.endpoint)
+          ? { authorization: `Bearer ${supplied.apiKey}` }
+          : {}),
+      };
       return {
         ...supplied,
         ...(info.endpoint ? { baseUrl: customBaseUrl(deps, info.endpoint, key) } : {}),
-        // Anthropic's SDK sends the key as x-api-key; compatible endpoints (Shift, Fireworks) take
-        // a bearer.
-        ...(info.kind === "custom" && messagesEndpoint(key, info.endpoint) && "apiKey" in supplied
-          ? { headers: { authorization: `Bearer ${supplied.apiKey}` } }
-          : {}),
+        ...(Object.keys(headers).length ? { headers } : {}),
       };
     },
     async writePrefixState() {},

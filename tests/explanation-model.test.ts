@@ -3,6 +3,7 @@ import type { CredentialInfo } from "../src/db/credentials.js";
 import {
   explanationModel,
   explanationSelectionSchema,
+  headerSecrets,
 } from "../src/evaluation/summaries/explanation-model.js";
 import { refreshGateway } from "../src/model-gateways/catalog.js";
 import { setGatewayListing } from "../src/model-gateways/index.js";
@@ -46,6 +47,27 @@ test("custom explanation endpoints are saved, approved and use an environment ke
     apiKey: "$OPENAI_API_KEY",
   });
   expect(model.thinking).toBe("default");
+  // A LiteLLM proxy on its own port, with headers: Pi reads each from a variable, since a value
+  // written into models.json would run as a command (`!…`) or expand the worker's variables.
+  const proxy = explanationModel(
+    key("custom", { endpoint: "https://litellm.corp:4000/v1" }),
+    "bedrock-claude",
+    { SELFBENCH_CUSTOM_MODEL_HOSTS: "litellm.corp:4000" },
+    { "x-litellm-tags": "!touch /tmp/pwned", "x-team": "$DATABASE_URL" },
+  );
+  expect(JSON.parse(proxy.models).providers.custom.headers).toEqual({
+    "x-litellm-tags": "$SELFBENCH_HEADER_0",
+    "x-team": "$SELFBENCH_HEADER_1",
+  });
+  expect(proxy.models).not.toContain("pwned");
+  expect(proxy.env).toEqual({
+    SELFBENCH_HEADER_0: "!touch /tmp/pwned",
+    SELFBENCH_HEADER_1: "$DATABASE_URL",
+  });
+  // Only a credential-length value is redacted: a short tag stays readable in the answer.
+  expect(headerSecrets({ env: { A: "team-a", B: "gw_0123456789abcdef" } })).toEqual([
+    "gw_0123456789abcdef",
+  ]);
   expect(
     explanationSelectionSchema.safeParse({ credentialId: credential.id, model: "!shell-command" })
       .success,

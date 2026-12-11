@@ -27,6 +27,14 @@ export function dariLinkGrant(draft: { kind: string; value: string }): boolean {
   return draft.kind === "dari-link" && !!readDariLinkSecret(draft.value);
 }
 
+/** A Vercel team or project ID. */
+export const providerId = z
+  .string()
+  .trim()
+  .min(1)
+  .max(256)
+  .regex(/^[a-zA-Z0-9_-]+$/);
+
 export const sandboxKinds = ["e2b", "modal", "daytona", "vercel"] as const;
 
 export const isSandboxKind = (kind: string): kind is (typeof sandboxKinds)[number] =>
@@ -37,7 +45,50 @@ export interface CredentialSecret {
   tokenId?: string;
   teamId?: string;
   projectId?: string;
+  /** A custom endpoint's own headers, sealed with its key: they may carry a second secret. */
+  headers?: Record<string, string>;
 }
+
+/** Headers SelfBench or the HTTP client sets on every call, which an endpoint's own never replace. */
+const RESERVED_HEADERS = new Set([
+  "authorization",
+  "x-api-key",
+  "proxy-authorization",
+  "host",
+  "content-length",
+  "content-type",
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+  "te",
+  "upgrade",
+]);
+
+/**
+ * Headers a custom endpoint is called with besides its key, such as a LiteLLM proxy's tags or the
+ * key a gateway in front of it asks for: at most 20, each name an HTTP token and each value one
+ * line. Names are kept lowercase, as HTTP compares them.
+ */
+export const endpointHeadersSchema = z
+  .record(
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(
+        /^[a-z0-9!#$%&'*+.^_`|~-]{1,128}$/,
+        "Header names are HTTP tokens, like x-litellm-tags",
+      )
+      .refine((name) => !RESERVED_HEADERS.has(name), "SelfBench sets this header itself"),
+    z
+      .string()
+      .trim()
+      .min(1, "Header values cannot be empty")
+      .max(4096)
+      .regex(/^[^\r\n\0]*$/, "Header values must be a single line"),
+  )
+  .refine((headers) => Object.keys(headers).length <= 20, "At most 20 headers")
+  .transform((headers) => (Object.keys(headers).length ? headers : undefined));
 
 /**
  * A custom endpoint's saved model IDs (`shift-1`, `switchyard`), so the Run page offers each with

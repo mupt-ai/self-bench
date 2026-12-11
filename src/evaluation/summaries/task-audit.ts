@@ -6,7 +6,7 @@ import { type EvaluationScope, scopeOf, scopePath } from "../scope.js";
 import { evaluationPrefix, getEvaluation, live } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun, EvaluationTrial } from "../types.js";
-import { explanationModel } from "./explanation-model.js";
+import { explanationModel, headerSecrets } from "./explanation-model.js";
 import { excerpt, timeLimit, VERIFIER_FILE } from "./failure-material.js";
 import { askModel, type FailureSummaryOptions } from "./failure-summary.js";
 import { evaluationPrompt } from "./prompts.js";
@@ -151,14 +151,16 @@ async function judge(
     throw new Error("Audit repository or benchmark is unavailable in this organization.");
   const credential = await options.vault?.credentials.find(orgId, credentialId);
   if (!credential) throw new Error("Audit API key is unavailable.");
-  const selected = explanationModel(credential, model, environment);
-  const key = (await options.vault?.credentials.secret(orgId, credentialId))?.value;
+  const secret = await options.vault?.credentials.secret(orgId, credentialId);
+  const selected = explanationModel(credential, model, environment, secret?.headers);
+  const key = secret?.value;
   if (!key) throw new Error("Audit API key is unavailable.");
 
   const attempts = taskAttempts(((await listRuns(store, scope)).runs ?? []).filter(live), request);
   const failures = attempts.filter(failedAttempt);
   if (!failures.length) return true;
-  const redact = (text: string) => options.redact(redactOutput(text, [key]));
+  const secrets = [key, ...headerSecrets(selected)];
+  const redact = (text: string) => options.redact(redactOutput(text, secrets));
   const material = redact(
     await auditMaterial(store, scope, await taskFiles(store, request), attempts),
   );

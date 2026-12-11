@@ -6,7 +6,7 @@ import { type EvaluationScope, scopeKey, scopeOf } from "../scope.js";
 import { listEvaluations } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun } from "../types.js";
-import { explanationModel } from "./explanation-model.js";
+import { explanationModel, headerSecrets } from "./explanation-model.js";
 import { askModel, type FailureSummaryOptions } from "./failure-summary.js";
 import { configurationName, labelOf, summaryMaterial } from "./model-summary-material.js";
 import { evaluationPrompt } from "./prompts.js";
@@ -170,8 +170,9 @@ async function summarize(
     throw new Error("Summary repository or benchmark is unavailable in this organization.");
   const credential = await options.vault?.credentials.find(orgId, credentialId);
   if (!credential) throw new Error("Summary API key is unavailable.");
-  const selected = explanationModel(credential, model, environment);
-  const key = (await options.vault?.credentials.secret(orgId, credentialId))?.value;
+  const secret = await options.vault?.credentials.secret(orgId, credentialId);
+  const selected = explanationModel(credential, model, environment, secret?.headers);
+  const key = secret?.value;
   if (!key) throw new Error("Summary API key is unavailable.");
 
   const settings = summarizable(await listEvaluations(store, scope), request.tasks);
@@ -181,7 +182,8 @@ async function summarize(
   });
   if (!chosen.length)
     throw new Error("None of the chosen configurations has a scored result on the accepted tasks.");
-  const redact = (text: string) => options.redact(redactOutput(text, [key]));
+  const secrets = [key, ...headerSecrets(selected)];
+  const redact = (text: string) => options.redact(redactOutput(text, secrets));
   const material = redact(await summaryMaterial(store, scope, request.tasks, chosen));
   const answer = await askModel(
     material,

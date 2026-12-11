@@ -196,6 +196,36 @@ test("credential validation rejects auth mixing and unsafe custom endpoints", as
       SELFBENCH_CUSTOM_MODEL_HOSTS: "api.example",
     }),
   ).toBe("https://api.example/v1");
+  // A host allows HTTPS's own port; `host:port` (a LiteLLM proxy on 4000) allows that port alone.
+  const hosts = { SELFBENCH_CUSTOM_MODEL_HOSTS: "api.example, LiteLLM.corp:4000" };
+  expect(validateEndpoint("https://api.example:443/v1", hosts)).toBe("https://api.example/v1");
+  expect(() => validateEndpoint("https://api.example:8443/v1", hosts)).toThrow("operator-approved");
+  expect(validateEndpoint("https://litellm.corp:4000", hosts)).toBe("https://litellm.corp:4000");
+  expect(() => validateEndpoint("https://litellm.corp/v1", hosts)).toThrow("operator-approved");
+  expect(() => validateEndpoint("http://litellm.corp:4000", hosts)).toThrow("operator-approved");
+});
+
+test("a custom endpoint's headers are sealed with its key, never set SelfBench's own, and only custom endpoints take them", () => {
+  const draft = { name: "LiteLLM", kind: "custom", value: "sk-litellm", endpoint: "https://x" };
+  expect(
+    credentialSchema.parse({ ...draft, headers: { " X-LiteLLM-Tags ": "selfbench" } }).headers,
+  ).toEqual({ "x-litellm-tags": "selfbench" });
+  expect(credentialSchema.parse({ ...draft, headers: {} }).headers).toBeUndefined();
+  for (const headers of [
+    { authorization: "Bearer other" },
+    { Host: "evil.example" },
+    { "x-tags": "a\r\nx-injected: 1" },
+    { "bad name": "x" },
+  ])
+    expect(credentialSchema.safeParse({ ...draft, headers }).success).toBe(false);
+  expect(
+    credentialSchema.safeParse({
+      ...draft,
+      kind: "openai",
+      endpoint: undefined,
+      headers: { a: "b" },
+    }).success,
+  ).toBe(false);
 });
 
 test("the credentials API still takes an OpenRouter management key from older clients, and drops it", async () => {
