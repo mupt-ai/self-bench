@@ -34,6 +34,7 @@ test("AWS ECR client lists paginated digests, deletes unkept images, and tolerat
         throw err;
       }
       if (command instanceof ListImagesCommand) {
+        expect(command.input.filter).toEqual({ tagStatus: "TAGGED" });
         if (command.input.repositoryName === `selfbench-tasks/${names.agent}`) {
           if (!command.input.nextToken) {
             return { imageIds: [{ imageDigest: digest("a") }], nextToken: "p2" };
@@ -145,4 +146,36 @@ test("Generic OCI client cleans up via tags/list + HEAD + DELETE and tolerates 4
   await expect(
     removeRegistryImage(`${repository}/${names.agent}@${digest("3")}`, client),
   ).rejects.toThrow("answered 403");
+});
+
+test("OCI manifest DELETE requests delete scope when Bearer challenge omits scope", async () => {
+  const repository = "harbor.internal.example.com/selfbench/tasks";
+  const requestedScopes: string[] = [];
+  const ociFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get("authorization");
+    if (url.startsWith("https://harbor.internal.example.com/service/token")) {
+      const scope = new URL(url).searchParams.get("scope") ?? "";
+      requestedScopes.push(scope);
+      return Response.json({ token: scope.endsWith(":delete") ? "del-token" : "pull-token" });
+    }
+    if (init?.method === "DELETE") {
+      if (auth === "Bearer del-token") return new Response(null, { status: 202 });
+      return new Response("unauthorized", {
+        status: 401,
+        headers: {
+          "www-authenticate":
+            'Bearer realm="https://harbor.internal.example.com/service/token",service="harbor-registry"',
+        },
+      });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const client = createOciRegistryClient(
+    { repository, auth: { kind: "basic", username: "robot", password: "secret" } },
+    { fetch: ociFetch },
+  );
+  await removeRegistryImage(`${repository}/run-1/cand-1/agent@${digest("7")}`, client);
+  expect(requestedScopes).toEqual(["repository:selfbench/tasks/run-1/cand-1/agent:delete"]);
 });

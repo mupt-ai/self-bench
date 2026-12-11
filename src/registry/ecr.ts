@@ -133,10 +133,13 @@ export function createAwsEcrRegistryClient(options: AwsEcrRegistryOptions): OciR
       let nextToken: string | undefined;
       try {
         do {
+          // Only list tagged top-level images so untagged child/attestation manifests of a kept
+          // OCI image index are never treated as unkept candidates and deleted.
           const result = (await ecr.send(
             new ListImagesCommand({
               registryId: options.accountId,
               repositoryName,
+              filter: { tagStatus: "TAGGED" },
               ...(nextToken ? { nextToken } : {}),
             }),
           )) as {

@@ -52,6 +52,12 @@ function parseBearerChallenge(
   };
 }
 
+function defaultScope(fullRepo: string, method: string): string {
+  const action =
+    method === "DELETE" ? "delete" : method === "GET" || method === "HEAD" ? "pull" : "pull,push";
+  return `repository:${fullRepo}:${action}`;
+}
+
 /**
  * Creates a reusable OCI Distribution v2 fetcher that supports Basic auth, anonymous access,
  * and automatic `WWW-Authenticate: Bearer` token exchange (Harbor, GHCR, Artifactory, Docker Hub).
@@ -83,6 +89,7 @@ export function createOciV2Fetcher(
   async function exchangeBearer(
     challengeHeader: string | null,
     fullRepo: string,
+    method: string,
     credentials: DockerCredentials | undefined,
   ): Promise<{ readonly token: string; readonly scope: string } | undefined> {
     const challenge = parseBearerChallenge(challengeHeader);
@@ -97,7 +104,7 @@ export function createOciV2Fetcher(
       realmUrl.protocol === "https:" ||
       (options.scheme === "http" && realmUrl.protocol === "http:");
     if (!allowedProtocol) return undefined;
-    const scope = challenge.scope ?? `repository:${fullRepo}:pull`;
+    const scope = challenge.scope ?? defaultScope(fullRepo, method);
     if (challenge.service) realmUrl.searchParams.set("service", challenge.service);
     realmUrl.searchParams.set("scope", scope);
     const headers: Record<string, string> = {};
@@ -156,7 +163,7 @@ export function createOciV2Fetcher(
     if (cached) tokens.delete(pullScope);
     if (credentials === undefined) credentials = await options.credentials();
 
-    const exchanged = await exchangeBearer(challenge, fullRepo, credentials);
+    const exchanged = await exchangeBearer(challenge, fullRepo, method, credentials);
     if (exchanged) {
       await first.body?.cancel();
       const retryHeaders = new Headers(init.headers);
