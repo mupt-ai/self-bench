@@ -120,8 +120,15 @@ export async function connectDari(
       grant: { grantId, plans, models },
       ...(kept ? { credentials: kept } : {}),
     } satisfies DariLinkSecret);
+  // A grant SelfBench could not save would stay on the user's Dari with nothing here to end it;
+  // one already saved here (update mode keeps the grant's id) stays, serving what it did.
+  const unsaved = async (error: unknown): Promise<never> => {
+    if (!sameGrant) await revoke({ ...app, token: refreshToken }).catch(() => undefined);
+    throw error;
+  };
+  let draft: ReturnType<typeof credentialSchema.parse>;
   try {
-    const draft = credentialSchema.parse({
+    draft = credentialSchema.parse({
       name: credentialName(tokens),
       kind: "dari-link",
       auth: "dari-link",
@@ -131,60 +138,59 @@ export async function connectDari(
         ? { maxSandboxes: CHATGPT_SIGN_IN_MAX_SANDBOXES }
         : {}),
     });
-    const current = connected?.credential;
-    if (!current) {
-      const created = await vault.credentials.create(orgId, draft, {}, randomUUID());
-      return { id: created.id, name: created.name };
-    }
-    // Under the row's lock, and only over the grant this started from or its own: a connect that
-    // finished first keeps its grant. The same grant's sign-ins are merged with those stored then,
-    // which a refresh may have saved since; a plan no longer on the grant leaves with its sign-in.
-    const planIds = new Set(plans.map((plan) => plan.id));
-    const renew = async () => {
-      let superseded = false;
-      await vault.credentials.renew(orgId, current.id, (value) => {
-        const stored = value ? readDariLinkSecret(value) : undefined;
-        const storedGrant = stored?.grant.grantId;
-        if (storedGrant === grantId) return sealed(mergeKept(stored?.credentials, added, planIds));
-        if (storedGrant === connected?.secret?.grant.grantId) return sealed(added);
-        superseded = true;
-        return undefined;
-      });
-      if (superseded)
-        throw new RecordStoreError(
-          409,
-          "Another Connect with Dari finished first. Reload Credentials to see it.",
-        );
-    };
-    // The same grant is saved first, since Dari will not hand its new sign-ins over again.
-    if (sameGrant) await renew();
-    // A new grant is saved last: once it is, nothing below fails.
-    await vault.credentials.rename(orgId, current.id, draft.name);
-    // A plan caps the connection's sandboxes (an admin's lower cap stays); keys alone lift the cap.
-    const cap = draft.maxSandboxes;
-    const limit = cap
-      ? Math.min(current.maxSandboxes ?? cap, cap)
-      : current.maxSandboxes === CHATGPT_SIGN_IN_MAX_SANDBOXES
-        ? undefined
-        : current.maxSandboxes;
-    if (limit !== current.maxSandboxes) await vault.credentials.limit(orgId, current.id, limit);
-    if (!sameGrant) await renew();
-    const previous = connected?.secret;
-    if (previous && previous.grant.grantId !== grantId)
-      await revoke({ ...app, token: previous.refreshToken }).catch(() => undefined);
-    return { id: current.id, name: draft.name };
   } catch (error) {
-    // A grant SelfBench could not save would stay on the user's Dari with nothing here to end it;
-    // one already saved here (update mode keeps the grant's id) stays, serving what it did.
-    if (!sameGrant) {
-      await revoke({ ...app, token: refreshToken }).catch(() => undefined);
-      throw error;
-    }
-    throw new RecordStoreError(
-      error instanceof RecordStoreError ? error.status : 500,
-      `Dari saved your changes, but SelfBench could not: ${(error as Error).message}. Choose Update Plans and connect again.`,
-    );
+    return unsaved(error);
   }
+  const current = connected?.credential;
+  if (!current) {
+    const created = await vault.credentials.create(orgId, draft, {}, randomUUID()).catch(unsaved);
+    return { id: created.id, name: created.name };
+  }
+  // Under the row's lock, and only over the grant this started from or its own: a connect that
+  // finished first keeps its grant. The same grant's sign-ins are merged with those stored then,
+  // which a refresh may have saved since; a plan no longer on the grant leaves with its sign-in.
+  const planIds = new Set(plans.map((plan) => plan.id));
+  let superseded = false;
+  await vault.credentials
+    .renew(orgId, current.id, (value) => {
+      const stored = value ? readDariLinkSecret(value) : undefined;
+      const storedGrant = stored?.grant.grantId;
+      if (storedGrant === grantId) return sealed(mergeKept(stored?.credentials, added, planIds));
+      if (storedGrant === connected?.secret?.grant.grantId) return sealed(added);
+      superseded = true;
+      return undefined;
+    })
+    .catch((error: unknown) =>
+      unsaved(
+        sameGrant
+          ? new RecordStoreError(
+              error instanceof RecordStoreError ? error.status : 500,
+              `Dari saved your changes, but SelfBench could not: ${(error as Error).message}. Choose Update Plans and connect again.`,
+            )
+          : error,
+      ),
+    );
+  if (superseded)
+    await unsaved(
+      new RecordStoreError(
+        409,
+        "Another Connect with Dari finished first. Reload Credentials to see it.",
+      ),
+    );
+  // Saved: the grant it replaced ends on Dari, and the connection takes the new grant's name and cap.
+  const previous = connected?.secret;
+  if (previous && previous.grant.grantId !== grantId)
+    await revoke({ ...app, token: previous.refreshToken }).catch(() => undefined);
+  await vault.credentials.rename(orgId, current.id, draft.name);
+  // A plan caps the connection's sandboxes (an admin's lower cap stays); keys alone lift the cap.
+  const cap = draft.maxSandboxes;
+  const limit = cap
+    ? Math.min(current.maxSandboxes ?? cap, cap)
+    : current.maxSandboxes === CHATGPT_SIGN_IN_MAX_SANDBOXES
+      ? undefined
+      : current.maxSandboxes;
+  if (limit !== current.maxSandboxes) await vault.credentials.limit(orgId, current.id, limit);
+  return { id: current.id, name: draft.name };
 }
 
 /** Ends a deleted credential's grant on Dari, so Dari no longer lists SelfBench. */

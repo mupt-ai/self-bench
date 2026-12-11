@@ -151,6 +151,7 @@ test("a connect another one finished before leaves that one's grant in place", a
         ...store,
         renew: async (...args: Parameters<typeof store.renew>) => {
           await store.renew(args[0], args[1], other);
+          await store.rename(args[0], args[1], "Dari · winner");
           return store.renew(...args);
         },
       },
@@ -160,6 +161,8 @@ test("a connect another one finished before leaves that one's grant in place", a
     ).rejects.toThrow("Another Connect with Dari finished first");
     const kept = readDariLinkSecret((await store.secret(link.orgId, id))?.value ?? "");
     expect(kept?.grant.grantId).toBe("grant-other");
+    // Nor does it rename the winner's connection.
+    expect((await store.find(link.orgId, id))?.name).toBe("Dari · winner");
   } finally {
     await link.server.close();
     await link.dari.stop();
