@@ -1,0 +1,227 @@
+{{- if .Values.harborWorker.enabled }}
+{{- $workerSecret := include "selfbench.workerSecretName" . -}}
+{{- $harborQueue := printf "%s-harbor" .Values.temporal.taskQueue -}}
+{{- if eq .Values.harborWorker.mode "keda" }}
+{{- if .Values.harborWorker.keda.authSecretName }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ include "selfbench.fullname" . }}-temporal
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+spec:
+  secretTargetRef:
+    - parameter: apiKey
+      name: {{ .Values.harborWorker.keda.authSecretName | quote }}
+      key: {{ .Values.harborWorker.keda.authSecretApiKeyKey | quote }}
+---
+{{- end }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: {{ include "selfbench.fullname" . }}-harbor-worker
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+    app.kubernetes.io/component: harbor-worker
+spec:
+  maxReplicaCount: {{ .Values.harborWorker.maxReplicas }}
+  scalingStrategy:
+    strategy: accurate
+  rollout:
+    strategy: gradual
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 5
+  triggers:
+    - type: temporal
+      metadata:
+        endpoint: {{ include "selfbench.temporalAddress" . | quote }}
+        namespace: {{ .Values.temporal.namespace | quote }}
+        taskQueue: {{ $harborQueue | quote }}
+        queueTypes: activity
+        targetQueueSize: {{ .Values.harborWorker.harborSlots | quote }}
+      {{- if .Values.harborWorker.keda.authSecretName }}
+      authenticationRef:
+        name: {{ include "selfbench.fullname" . }}-temporal
+      {{- end }}
+  jobTargetRef:
+    backoffLimit: 0
+    template:
+      metadata:
+        labels:
+          {{- include "selfbench.selectorLabels" . | nindent 10 }}
+          app.kubernetes.io/component: harbor-worker
+        annotations:
+          cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      spec:
+        restartPolicy: Never
+        shareProcessNamespace: true
+        serviceAccountName: {{ include "selfbench.serviceAccountName" . }}
+        {{- with .Values.imagePullSecrets }}
+        imagePullSecrets:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          fsGroup: 1000
+        containers:
+          - name: worker
+            image: {{ include "selfbench.image" . | quote }}
+            imagePullPolicy: {{ .Values.image.pullPolicy }}
+            command: ["node", "dist/temporal/worker-main.js"]
+            envFrom:
+              - configMapRef:
+                  name: {{ include "selfbench.fullname" . }}-config
+              - secretRef:
+                  name: {{ include "selfbench.sharedSecretName" . }}
+              {{- if $workerSecret }}
+              - secretRef:
+                  name: {{ $workerSecret }}
+              {{- end }}
+            env:
+              - name: SELFBENCH_API_HOST
+                value: "127.0.0.1"
+              - name: SELFBENCH_WORKER_ROLE
+                value: harbor
+              - name: SELFBENCH_HARBOR_CONCURRENCY
+                value: {{ .Values.harborWorker.harborSlots | quote }}
+              - name: SELFBENCH_WORKER_IDLE_EXIT_SECONDS
+                value: {{ .Values.harborWorker.idleExitSeconds | quote }}
+              - name: SELFBENCH_WORKER_SHUTDOWN_GRACE_SECONDS
+                value: {{ .Values.harborWorker.shutdownGraceSeconds | quote }}
+              {{- range $key, $val := .Values.harborWorker.extraEnv }}
+              - name: {{ $key | quote }}
+                value: {{ $val | quote }}
+              {{- end }}
+            resources:
+              {{- toYaml .Values.harborWorker.resources | nindent 14 }}
+            volumeMounts:
+              - name: scratch
+                mountPath: /tmp
+              {{- include "selfbench.temporalTlsVolumeMount" . | nindent 14 }}
+              {{- include "selfbench.localArtifactsVolumeMount" . | nindent 14 }}
+        volumes:
+          - name: scratch
+            {{- if .Values.harborWorker.scratch.storageClassName }}
+            ephemeral:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: ["ReadWriteOnce"]
+                  storageClassName: {{ .Values.harborWorker.scratch.storageClassName | quote }}
+                  resources:
+                    requests:
+                      storage: {{ .Values.harborWorker.scratch.sizeLimit | quote }}
+            {{- else }}
+            emptyDir:
+              sizeLimit: {{ .Values.harborWorker.scratch.sizeLimit | quote }}
+            {{- end }}
+          {{- include "selfbench.temporalTlsVolume" . | nindent 10 }}
+          {{- include "selfbench.localArtifactsVolume" . | nindent 10 }}
+        {{- with .Values.harborWorker.nodeSelector }}
+        nodeSelector:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.harborWorker.tolerations }}
+        tolerations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.harborWorker.affinity }}
+        affinity:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+{{- else }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "selfbench.fullname" . }}-harbor-worker
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+    app.kubernetes.io/component: harbor-worker
+spec:
+  replicas: {{ .Values.harborWorker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "selfbench.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: harbor-worker
+  template:
+    metadata:
+      labels:
+        {{- include "selfbench.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: harbor-worker
+    spec:
+      shareProcessNamespace: true
+      terminationGracePeriodSeconds: {{ .Values.harborWorker.shutdownGraceSeconds }}
+      serviceAccountName: {{ include "selfbench.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: worker
+          image: {{ include "selfbench.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "dist/temporal/worker-main.js"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "selfbench.fullname" . }}-config
+            - secretRef:
+                name: {{ include "selfbench.sharedSecretName" . }}
+            {{- if $workerSecret }}
+            - secretRef:
+                name: {{ $workerSecret }}
+            {{- end }}
+          env:
+            - name: SELFBENCH_API_HOST
+              value: "127.0.0.1"
+            - name: SELFBENCH_WORKER_ROLE
+              value: harbor
+            - name: SELFBENCH_HARBOR_CONCURRENCY
+              value: {{ .Values.harborWorker.harborSlots | quote }}
+            - name: SELFBENCH_WORKER_SHUTDOWN_GRACE_SECONDS
+              value: {{ .Values.harborWorker.shutdownGraceSeconds | quote }}
+            {{- range $key, $val := .Values.harborWorker.extraEnv }}
+            - name: {{ $key | quote }}
+              value: {{ $val | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.harborWorker.resources | nindent 12 }}
+          volumeMounts:
+            - name: scratch
+              mountPath: /tmp
+            {{- include "selfbench.temporalTlsVolumeMount" . | nindent 12 }}
+            {{- include "selfbench.localArtifactsVolumeMount" . | nindent 12 }}
+      volumes:
+        - name: scratch
+          {{- if .Values.harborWorker.scratch.storageClassName }}
+          ephemeral:
+            volumeClaimTemplate:
+              spec:
+                accessModes: ["ReadWriteOnce"]
+                storageClassName: {{ .Values.harborWorker.scratch.storageClassName | quote }}
+                resources:
+                  requests:
+                    storage: {{ .Values.harborWorker.scratch.sizeLimit | quote }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: {{ .Values.harborWorker.scratch.sizeLimit | quote }}
+          {{- end }}
+        {{- include "selfbench.temporalTlsVolume" . | nindent 8 }}
+        {{- include "selfbench.localArtifactsVolume" . | nindent 8 }}
+      {{- with .Values.harborWorker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.harborWorker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.harborWorker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}

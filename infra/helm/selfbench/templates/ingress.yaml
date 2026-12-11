@@ -1,0 +1,46 @@
+{{- if .Values.ingress.enabled }}
+{{- $apiService := printf "%s-api" (include "selfbench.fullname" .) -}}
+{{- $gatewayService := printf "%s-gateway" (include "selfbench.fullname" .) -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "selfbench.fullname" . }}
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- if $.Values.gateway.enabled }}
+          - path: /gateway
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $gatewayService }}
+                port:
+                  number: {{ $.Values.gateway.port }}
+          {{- end }}
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ $apiService }}
+                port:
+                  number: {{ $.Values.api.port }}
+          {{- end }}
+    {{- end }}
+{{- end }}

@@ -88,11 +88,15 @@ export async function assertHostSafeTask(
 ): Promise<void> {
   const config = await readTaskConfig(taskDirectory);
   rejectHostKeys(config, "");
+  const extraHostsEnv =
+    harborEnv.SELFBENCH_EXTRA_PACKAGE_HOSTS !== undefined ? harborEnv : process.env;
   config.agent = {
     ...(isRecord(config.agent) ? config.agent : {}),
     timeout_sec: agentSeconds,
     network_mode: "allowlist",
-    allowed_hosts: greenfieldTask(config) ? [...PACKAGE_REGISTRY_HOSTS] : [],
+    allowed_hosts: greenfieldTask(config)
+      ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraPackageRegistryHosts(extraHostsEnv)])]
+      : [],
   };
   await writeFile(join(taskDirectory, "task.toml"), stringify(config));
   await assertHostSafeCompose(taskDirectory, harborEnv);
@@ -153,6 +157,28 @@ const PACKAGE_REGISTRY_HOSTS = [
   "objects.githubusercontent.com",
   "release-assets.githubusercontent.com",
 ] as const;
+
+const HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+
+/**
+ * Additional package registry hostnames an operator allows greenfield agents to reach
+ * (`SELFBENCH_EXTRA_PACKAGE_HOSTS`, comma-separated), e.g. internal Artifactory or CodeArtifact
+ * mirrors on private networks.
+ */
+function extraPackageRegistryHosts(env: NodeJS.ProcessEnv): string[] {
+  const raw = env.SELFBENCH_EXTRA_PACKAGE_HOSTS?.trim();
+  if (!raw) return [];
+  const hosts: string[] = [];
+  for (const part of raw.split(",")) {
+    const host = part.trim().toLowerCase();
+    if (!host) continue;
+    if (!HOSTNAME_PATTERN.test(host)) {
+      throw new Error(`invalid hostname in SELFBENCH_EXTRA_PACKAGE_HOSTS: ${host}`);
+    }
+    hosts.push(host);
+  }
+  return hosts;
+}
 
 /**
  * Whether Harbor gives a published task's agent the public network: its `[agent]` mode when it

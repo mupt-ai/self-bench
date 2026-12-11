@@ -1,0 +1,202 @@
+# On-premises / single-host production Docker Compose stack.
+# Runs entirely on self-hosted services (PostgreSQL, OSS Temporal, optional MinIO S3-compatible
+# storage, Docker sandboxes, and optional local OCI registry) with zero GCP, Temporal Cloud,
+# Stripe, or Dari Link dependencies.
+#
+# Required env vars (in .env or shell):
+#   SELFBENCH_POSTGRES_PASSWORD, TEMPORAL_POSTGRES_PASSWORD,
+#   SELFBENCH_API_TOKEN, SELFBENCH_SANDBOX_SECRET (32+ chars),
+#   SELFBENCH_EVAL_CREDENTIAL_KEY (64 lowercase hex chars: `openssl rand -hex 32`)
+#
+# Optional profiles:
+#   --profile sandbox  Build the local Docker sandbox runtime image
+#   --profile minio    Run local S3-compatible MinIO object storage
+#   --profile images   Run a local OCI registry:2 for prebuilt task images
+#
+# Example:
+#   docker compose -f compose.onprem.yaml --profile sandbox up -d --build
+
+x-selfbench-environment: &selfbench-environment
+  SELFBENCH_API_HOST: 0.0.0.0
+  SELFBENCH_API_PORT: 8080
+  SELFBENCH_ENVIRONMENT: ${SELFBENCH_ENVIRONMENT:-onprem}
+  SELFBENCH_MANAGED_OFFERING: "false"
+  SELFBENCH_OFFLINE_CATALOG: ${SELFBENCH_OFFLINE_CATALOG:-false}
+  SELFBENCH_DATABASE_URL: postgres://selfbench:${SELFBENCH_POSTGRES_PASSWORD:?set SELFBENCH_POSTGRES_PASSWORD}@site-postgres:5432/selfbench
+  SELFBENCH_EVAL_CREDENTIAL_KEY: ${SELFBENCH_EVAL_CREDENTIAL_KEY:?set SELFBENCH_EVAL_CREDENTIAL_KEY}
+  SELFBENCH_SANDBOX_SECRET: ${SELFBENCH_SANDBOX_SECRET:?set SELFBENCH_SANDBOX_SECRET}
+  SELFBENCH_SANDBOX_CALLBACK_URL: ${SELFBENCH_SANDBOX_CALLBACK_URL:-http://api:8080}
+  # Self-hosted OSS Temporal (no Temporal Cloud API key or TLS required inside the Compose network).
+  SELFBENCH_TEMPORAL_ADDRESS: ${SELFBENCH_TEMPORAL_ADDRESS:-temporal:7233}
+  SELFBENCH_TEMPORAL_NAMESPACE: ${SELFBENCH_TEMPORAL_NAMESPACE:-default}
+  SELFBENCH_TEMPORAL_TLS: ${SELFBENCH_TEMPORAL_TLS:-false}
+  SELFBENCH_TASK_QUEUE: ${SELFBENCH_TASK_QUEUE:-selfbench}
+  SELFBENCH_GENERATION_TASK_QUEUE: ${SELFBENCH_GENERATION_TASK_QUEUE:-selfbench}
+  SELFBENCH_EVAL_TASK_QUEUE: ${SELFBENCH_EVAL_TASK_QUEUE:-selfbench}
+  # Artifacts: default local volume, or set SELFBENCH_ARTIFACT_BACKEND=s3 (AWS S3 or MinIO).
+  SELFBENCH_ARTIFACT_BACKEND: ${SELFBENCH_ARTIFACT_BACKEND:-local}
+  SELFBENCH_ARTIFACT_DIR: /var/lib/selfbench/artifacts
+  SELFBENCH_S3_BUCKET: ${SELFBENCH_S3_BUCKET:-}
+  SELFBENCH_S3_PREFIX: ${SELFBENCH_S3_PREFIX:-selfbench}
+  SELFBENCH_S3_REGION: ${SELFBENCH_S3_REGION:-}
+  SELFBENCH_S3_ENDPOINT: ${SELFBENCH_S3_ENDPOINT:-}
+  SELFBENCH_S3_FORCE_PATH_STYLE: ${SELFBENCH_S3_FORCE_PATH_STYLE:-false}
+  # AWS credentials and Bedrock AssumeRole env vars pass through only when set on the host,
+  # so EC2/IAM instance profiles are never shadowed by empty strings.
+  AWS_ACCESS_KEY_ID:
+  AWS_SECRET_ACCESS_KEY:
+  AWS_SESSION_TOKEN:
+  AWS_REGION:
+  SELFBENCH_BEDROCK_REGION: ${SELFBENCH_BEDROCK_REGION:-}
+  DARI_AWS_ASSUME_ROLE_ACCESS_KEY_ID:
+  DARI_AWS_ASSUME_ROLE_SECRET_ACCESS_KEY:
+  # Execution & Harbor backends (defaults to local Docker).
+  SELFBENCH_EXECUTION_BACKEND: ${SELFBENCH_EXECUTION_BACKEND:-docker}
+  SELFBENCH_DOCKER_IMAGE: ${SELFBENCH_DOCKER_IMAGE:-selfbench-sandbox:local}
+  SELFBENCH_DOCKER_NETWORK: ${SELFBENCH_DOCKER_NETWORK:-${COMPOSE_PROJECT_NAME:-selfbench-onprem}_default}
+  SELFBENCH_HARBOR_ENVIRONMENT: ${SELFBENCH_HARBOR_ENVIRONMENT:-}
+  SELFBENCH_TASK_IMAGE_REPOSITORY: ${SELFBENCH_TASK_IMAGE_REPOSITORY:-}
+  SELFBENCH_TASK_IMAGE_BUILDER: ${SELFBENCH_TASK_IMAGE_BUILDER:-}
+  SELFBENCH_EXTRA_PACKAGE_HOSTS: ${SELFBENCH_EXTRA_PACKAGE_HOSTS:-}
+  SELFBENCH_CUSTOM_MODEL_HOSTS: ${SELFBENCH_CUSTOM_MODEL_HOSTS:-}
+
+services:
+  temporal-postgres:
+    image: postgres:17.6-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: temporal
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: ${TEMPORAL_POSTGRES_PASSWORD:?set TEMPORAL_POSTGRES_PASSWORD}
+    volumes:
+      - temporal-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  site-postgres:
+    image: postgres:17.6-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: selfbench
+      POSTGRES_USER: selfbench
+      POSTGRES_PASSWORD: ${SELFBENCH_POSTGRES_PASSWORD:?set SELFBENCH_POSTGRES_PASSWORD}
+    volumes:
+      - site-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U selfbench"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  temporal:
+    image: temporalio/auto-setup:1.29.6
+    restart: unless-stopped
+    depends_on:
+      temporal-postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_POSTGRES_PASSWORD:?set TEMPORAL_POSTGRES_PASSWORD}
+      POSTGRES_SEEDS: temporal-postgres
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    profiles: ["minio"]
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-selfbench}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD for minio profile}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio-data:/data
+
+  api:
+    image: ${SELFBENCH_IMAGE:-selfbench:onprem}
+    build:
+      context: .
+      args:
+        SELFBENCH_BUILD_COMMIT: ${SELFBENCH_BUILD_COMMIT:-}
+    restart: unless-stopped
+    depends_on:
+      temporal:
+        condition: service_started
+      site-postgres:
+        condition: service_healthy
+    environment:
+      <<: *selfbench-environment
+      SELFBENCH_API_TOKEN: ${SELFBENCH_API_TOKEN:?set SELFBENCH_API_TOKEN}
+      SELFBENCH_PUBLIC_URL: ${SELFBENCH_PUBLIC_URL:-http://127.0.0.1:8080}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+      SELFBENCH_SESSION_SECRET: ${SELFBENCH_SESSION_SECRET:-}
+      GITHUB_URL: ${GITHUB_URL:-https://github.com}
+      GITHUB_API_URL: ${GITHUB_API_URL:-https://api.github.com}
+      SELFBENCH_ALLOWED_GITHUB_ORGS: ${SELFBENCH_ALLOWED_GITHUB_ORGS:-}
+      GH_TOKEN: ${GH_TOKEN:-}
+    ports:
+      - "${SELFBENCH_BIND_ADDRESS:-127.0.0.1:8080}:8080"
+    volumes:
+      - artifacts:/var/lib/selfbench/artifacts
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    image: ${SELFBENCH_IMAGE:-selfbench:onprem}
+    build:
+      context: .
+      args:
+        SELFBENCH_BUILD_COMMIT: ${SELFBENCH_BUILD_COMMIT:-}
+    command: ["node", "dist/temporal/worker-main.js"]
+    restart: unless-stopped
+    depends_on:
+      temporal:
+        condition: service_started
+      site-postgres:
+        condition: service_healthy
+    environment:
+      <<: *selfbench-environment
+      SELFBENCH_API_HOST: 127.0.0.1
+      SELFBENCH_ACTIVITY_CONCURRENCY: ${SELFBENCH_ACTIVITY_CONCURRENCY:-}
+      SELFBENCH_HARBOR_CONCURRENCY: ${SELFBENCH_HARBOR_CONCURRENCY:-}
+      GH_TOKEN: ${GH_TOKEN:-}
+    group_add:
+      - ${DOCKER_GID:-0}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - artifacts:/var/lib/selfbench/artifacts
+
+  sandbox:
+    image: ${SELFBENCH_DOCKER_IMAGE:-selfbench-sandbox:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.sandbox
+    profiles: ["sandbox"]
+    restart: "no"
+    entrypoint: ["true"]
+
+  registry:
+    image: registry:2.8.3
+    profiles: ["images"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SELFBENCH_REGISTRY_PORT:-5000}:5000"
+    volumes:
+      - registry:/var/lib/registry
+
+volumes:
+  artifacts:
+  minio-data:
+  registry:
+  site-postgres:
+  temporal-postgres:

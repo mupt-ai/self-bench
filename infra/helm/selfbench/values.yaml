@@ -1,0 +1,228 @@
+# Portable SelfBench Helm values.
+# Works on AWS EKS, on-prem Kubernetes, k3s, kind, or any standard CNCF cluster without
+# Temporal Cloud or GCP-specific services.
+
+image:
+  repository: ghcr.io/mupt-ai/self-bench
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  # Example for AWS EKS IRSA (S3 artifacts / ECR / Bedrock):
+  # annotations:
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/selfbench
+  annotations: {}
+
+# Public origin browsers reach SelfBench on (no trailing slash).
+publicUrl: "https://selfbench.example.com"
+# Origin sandboxes call back to (defaults to publicUrl when unset).
+sandboxCallbackUrl: ""
+environment: "production"
+managedOffering: false
+# Set true for air-gapped or private-VPC clusters so boot skips public OpenRouter/Vercel catalog fetches.
+offlineCatalog: false
+# Optional comma-separated extra hostnames greenfield agents may install packages from (e.g. Artifactory/CodeArtifact).
+extraPackageHosts: ""
+# Optional comma-separated hostnames allowed for Custom Endpoint credentials.
+customModelHosts: ""
+
+execution:
+  backend: "modal"
+  harborEnvironment: ""
+  dockerImage: "selfbench-sandbox:local"
+  dockerNetwork: ""
+
+github:
+  oauthClientId: ""
+  url: "https://github.com"
+  apiUrl: "https://api.github.com"
+  allowedOrgs: ""
+
+bedrock:
+  # Optional default AWS region override for Amazon Bedrock (SELFBENCH_BEDROCK_REGION).
+  region: ""
+
+artifacts:
+  # "s3" (AWS S3 or MinIO/Ceph), "gcs", or "local"
+  backend: "s3"
+  s3:
+    bucket: ""
+    prefix: "selfbench"
+    region: ""
+    endpoint: ""
+    forcePathStyle: false
+  gcs:
+    bucket: ""
+    prefix: "selfbench"
+  local:
+    directory: "/var/lib/selfbench/artifacts"
+    # Required when artifacts.backend is "local": a ReadWriteMany PVC shared by API and workers.
+    existingClaim: ""
+
+temporal:
+  # Leave empty when temporal.bundled.enabled is true to use the in-cluster OSS Temporal service.
+  address: ""
+  namespace: "default"
+  taskQueue: "selfbench"
+  tls:
+    enabled: false
+    serverName: ""
+    # Optional K8s Secret containing PEM files for private CA / mTLS (mounted at /etc/selfbench/temporal-tls).
+    existingSecret: ""
+    caKey: ""
+    certKey: ""
+    keyKey: ""
+  # Optional in-cluster OSS Temporal server backed by plain PostgreSQL (no Temporal Cloud required).
+  bundled:
+    enabled: false
+    image: "temporalio/auto-setup:1.29.6"
+    db: "postgres12"
+    dbHost: ""
+    dbPort: 5432
+    dbUser: "temporal"
+    dbName: "temporal"
+    visibilityDbName: "temporal_visibility"
+    # Secret containing the Temporal Postgres password (required when bundled.enabled is true).
+    existingPasswordSecret: ""
+    existingPasswordKey: "TEMPORAL_DB_PASSWORD"
+    tls:
+      # Enable for RDS or any Postgres requiring TLS.
+      enabled: false
+      verifyHost: false
+      existingCaSecret: ""
+      caKey: "ca.crt"
+      serverName: ""
+    resources:
+      requests:
+        cpu: "500m"
+        memory: "1Gi"
+      limits:
+        cpu: "2"
+        memory: "2Gi"
+
+secrets:
+  # Recommended in production: point at Secrets managed by External Secrets Operator, AWS Secrets
+  # Manager, Vault, or Sealed Secrets. Leave empty to let Helm render Secrets from the values below.
+  existingSecret: ""
+  existingApiSecret: ""
+  existingWorkerSecret: ""
+  # Shared by API, gateway (when enabled), and workers.
+  shared:
+    databaseUrl: ""
+    evalCredentialKey: ""
+    sandboxSecret: ""
+    temporalApiKey: ""
+    # Optional AWS IAM credentials used by the gateway/worker to assume customer Bedrock roles.
+    dariAwsAssumeRoleAccessKeyId: ""
+    dariAwsAssumeRoleSecretAccessKey: ""
+    # Optional static S3/MinIO credentials (omit on AWS EKS when using IRSA/Pod Identity).
+    awsAccessKeyId: ""
+    awsSecretAccessKey: ""
+  # API-only secrets (never mounted into workers or gateway).
+  apiOnly:
+    apiToken: ""
+    sessionSecret: ""
+    githubOauthClientSecret: ""
+  # Worker-only secrets (optional distinct worker token or sandbox credentials).
+  workerOnly:
+    apiToken: ""
+
+api:
+  replicas: 2
+  port: 8080
+  serviceType: ClusterIP
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: {}
+
+# Optional split model gateway service (bun dist/gateway/main.js). When disabled, the API serves /gateway directly.
+gateway:
+  enabled: false
+  replicas: 2
+  port: 8080
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: {}
+
+workflowWorker:
+  enabled: true
+  replicas: 1
+  activityConcurrency: 8
+  shutdownGraceSeconds: 25
+  resources:
+    requests:
+      cpu: "1"
+      memory: "2Gi"
+    limits:
+      cpu: "2"
+      memory: "4Gi"
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: {}
+
+harborWorker:
+  enabled: true
+  # "deployment" works on any cluster; "keda" creates a KEDA ScaledJob for queue-driven autoscaling.
+  mode: "deployment"
+  replicas: 1
+  maxReplicas: 20
+  harborSlots: 4
+  idleExitSeconds: 300
+  shutdownGraceSeconds: 3600
+  keda:
+    # Optional K8s Secret holding a Temporal API key for KEDA's TriggerAuthentication.
+    # Leave empty for unauthenticated in-cluster OSS Temporal.
+    authSecretName: ""
+    authSecretApiKeyKey: "SELFBENCH_TEMPORAL_API_KEY"
+  scratch:
+    sizeLimit: "50Gi"
+    # Set a storageClassName to use an ephemeral PVC instead of emptyDir.
+    storageClassName: ""
+  resources:
+    requests:
+      cpu: "2"
+      memory: "4Gi"
+    limits:
+      cpu: "4"
+      memory: "8Gi"
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: selfbench.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+extraEnv: {}

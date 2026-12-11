@@ -1,0 +1,83 @@
+{{- if .Values.workflowWorker.enabled }}
+{{- $workerSecret := include "selfbench.workerSecretName" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "selfbench.fullname" . }}-workflow-worker
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+    app.kubernetes.io/component: workflow-worker
+spec:
+  replicas: {{ .Values.workflowWorker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "selfbench.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: workflow-worker
+  template:
+    metadata:
+      labels:
+        {{- include "selfbench.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: workflow-worker
+    spec:
+      shareProcessNamespace: true
+      serviceAccountName: {{ include "selfbench.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: worker
+          image: {{ include "selfbench.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "dist/temporal/worker-main.js"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "selfbench.fullname" . }}-config
+            - secretRef:
+                name: {{ include "selfbench.sharedSecretName" . }}
+            {{- if $workerSecret }}
+            - secretRef:
+                name: {{ $workerSecret }}
+            {{- end }}
+          env:
+            - name: SELFBENCH_API_HOST
+              value: "127.0.0.1"
+            - name: SELFBENCH_WORKER_ROLE
+              value: workflows
+            - name: SELFBENCH_ACTIVITY_CONCURRENCY
+              value: {{ .Values.workflowWorker.activityConcurrency | quote }}
+            - name: SELFBENCH_WORKER_SHUTDOWN_GRACE_SECONDS
+              value: {{ .Values.workflowWorker.shutdownGraceSeconds | quote }}
+            {{- range $key, $val := .Values.workflowWorker.extraEnv }}
+            - name: {{ $key | quote }}
+              value: {{ $val | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.workflowWorker.resources | nindent 12 }}
+          {{- if or .Values.temporal.tls.existingSecret (eq .Values.artifacts.backend "local") }}
+          volumeMounts:
+            {{- include "selfbench.temporalTlsVolumeMount" . | nindent 12 }}
+            {{- include "selfbench.localArtifactsVolumeMount" . | nindent 12 }}
+          {{- end }}
+      {{- if or .Values.temporal.tls.existingSecret (eq .Values.artifacts.backend "local") }}
+      volumes:
+        {{- include "selfbench.temporalTlsVolume" . | nindent 8 }}
+        {{- include "selfbench.localArtifactsVolume" . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.workflowWorker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.workflowWorker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.workflowWorker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

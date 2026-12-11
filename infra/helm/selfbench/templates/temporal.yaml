@@ -1,0 +1,108 @@
+{{- if .Values.temporal.bundled.enabled }}
+{{- $dbHost := required "temporal.bundled.dbHost is required when temporal.bundled.enabled is true" .Values.temporal.bundled.dbHost -}}
+{{- $pwdSecret := required "temporal.bundled.existingPasswordSecret is required when temporal.bundled.enabled is true" .Values.temporal.bundled.existingPasswordSecret -}}
+{{- $tlsEnabled := or .Values.temporal.bundled.tls.enabled (ne .Values.temporal.bundled.tls.existingCaSecret "") -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "selfbench.fullname" . }}-temporal
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+    app.kubernetes.io/component: temporal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "selfbench.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: temporal
+  template:
+    metadata:
+      labels:
+        {{- include "selfbench.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: temporal
+    spec:
+      containers:
+        - name: temporal
+          image: {{ .Values.temporal.bundled.image | quote }}
+          ports:
+            - name: grpc
+              containerPort: 7233
+              protocol: TCP
+          env:
+            - name: DB
+              value: {{ .Values.temporal.bundled.db | quote }}
+            - name: DB_PORT
+              value: {{ .Values.temporal.bundled.dbPort | quote }}
+            - name: POSTGRES_SEEDS
+              value: {{ $dbHost | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.temporal.bundled.dbUser | quote }}
+            - name: DBNAME
+              value: {{ .Values.temporal.bundled.dbName | quote }}
+            - name: VISIBILITY_DBNAME
+              value: {{ .Values.temporal.bundled.visibilityDbName | quote }}
+            - name: POSTGRES_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $pwdSecret | quote }}
+                  key: {{ .Values.temporal.bundled.existingPasswordKey | quote }}
+            {{- if $tlsEnabled }}
+            - name: POSTGRES_TLS_ENABLED
+              value: "true"
+            - name: SQL_TLS_ENABLED
+              value: "true"
+            - name: POSTGRES_TLS_DISABLE_HOST_VERIFICATION
+              value: {{ ternary "false" "true" .Values.temporal.bundled.tls.verifyHost | quote }}
+            - name: SQL_HOST_VERIFICATION
+              value: {{ ternary "true" "false" .Values.temporal.bundled.tls.verifyHost | quote }}
+            {{- if .Values.temporal.bundled.tls.existingCaSecret }}
+            - name: POSTGRES_TLS_CA_FILE
+              value: {{ printf "/etc/temporal/postgres-ca/%s" .Values.temporal.bundled.tls.caKey | quote }}
+            - name: SQL_CA
+              value: {{ printf "/etc/temporal/postgres-ca/%s" .Values.temporal.bundled.tls.caKey | quote }}
+            {{- end }}
+            {{- if .Values.temporal.bundled.tls.serverName }}
+            - name: POSTGRES_TLS_SERVER_NAME
+              value: {{ .Values.temporal.bundled.tls.serverName | quote }}
+            - name: SQL_HOST_NAME
+              value: {{ .Values.temporal.bundled.tls.serverName | quote }}
+            {{- end }}
+            {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.temporal.bundled.resources | nindent 12 }}
+          {{- if .Values.temporal.bundled.tls.existingCaSecret }}
+          volumeMounts:
+            - name: postgres-ca
+              mountPath: /etc/temporal/postgres-ca
+              readOnly: true
+          {{- end }}
+      {{- if .Values.temporal.bundled.tls.existingCaSecret }}
+      volumes:
+        - name: postgres-ca
+          secret:
+            secretName: {{ .Values.temporal.bundled.tls.existingCaSecret | quote }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "selfbench.fullname" . }}-temporal
+  labels:
+    {{- include "selfbench.labels" . | nindent 4 }}
+    app.kubernetes.io/component: temporal
+spec:
+  type: ClusterIP
+  ports:
+    - name: grpc
+      port: 7233
+      targetPort: grpc
+      protocol: TCP
+  selector:
+    {{- include "selfbench.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: temporal
+{{- end }}

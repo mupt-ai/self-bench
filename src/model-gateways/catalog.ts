@@ -115,10 +115,29 @@ export async function refreshGateway(
 }
 
 /**
- * Loads every gateway now and hourly. Each fails on its own: the failure is logged and that
- * gateway's last good listing stays in use.
+ * When true (`SELFBENCH_OFFLINE_CATALOG=true`), server processes keep only the bundled model
+ * catalog and never reach out to public OpenRouter or Vercel AI Gateway endpoints at boot or
+ * hourly — for air-gapped or private-VPC on-prem deployments.
  */
-export function keepGatewaysFresh(): { ready: Promise<void>; stop(): void } {
+function offlineCatalogEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = env.SELFBENCH_OFFLINE_CATALOG?.trim();
+  if (!raw || raw === "false") return false;
+  if (raw === "true") return true;
+  throw new Error('SELFBENCH_OFFLINE_CATALOG must be "true" or "false"');
+}
+
+/**
+ * Loads every gateway now and hourly. Each fails on its own: the failure is logged and that
+ * gateway's last good listing stays in use. With `SELFBENCH_OFFLINE_CATALOG=true`, skips all
+ * remote refreshes and resolves immediately.
+ */
+export function keepGatewaysFresh(env: NodeJS.ProcessEnv = process.env): {
+  ready: Promise<void>;
+  stop(): void;
+} {
+  if (offlineCatalogEnabled(env)) {
+    return { ready: Promise.resolve(), stop: () => undefined };
+  }
   const refresh = async () => {
     await Promise.all(
       gatewayIds.map((gateway) =>
