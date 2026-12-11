@@ -200,6 +200,11 @@ def _contract_agent_class():
                 "contract_digest": self._contract["digest"],
                 "exit_code": result.return_code,
             }
+            if result.return_code != 0:
+                raise RuntimeError(
+                    f"Contract run_cmd failed (exit {result.return_code}): "
+                    f"{(result.stderr or result.stdout or '')[-2000:]}"
+                )
 
     return ContractAgent
 

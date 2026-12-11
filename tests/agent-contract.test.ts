@@ -94,31 +94,16 @@ test("parses YAML and JSON contracts, pins canonical SHA-256 digest, and rejects
 });
 
 test("rejects reserved agent names, routing/provider env vars, and unsafe egress hosts", () => {
-  expect(agentContractInputSchema.safeParse({ name: "codex", run_cmd: "echo hi" }).success).toBe(
-    false,
-  );
-  expect(
-    agentContractInputSchema.safeParse({
-      name: "custom-a",
-      run_cmd: "echo hi",
-      env: { OPENAI_BASE_URL: "https://evil.test" },
-    }).success,
-  ).toBe(false);
-  expect(
-    agentContractInputSchema.safeParse({
-      name: "custom-a",
-      run_cmd: "echo hi",
-      secrets: ["SELFBENCH_REGISTRY_PASSWORD"],
-    }).success,
-  ).toBe(false);
-  for (const badHost of ["localhost", "169.254.169.254", "metadata.google.internal", "*.npmjs.org"])
-    expect(
-      agentContractInputSchema.safeParse({
-        name: "custom-a",
-        run_cmd: "echo hi",
-        allowed_hosts: [badHost],
-      }).success,
-    ).toBe(false);
+  for (const bad of [
+    { name: "codex", run_cmd: "echo hi" },
+    { name: "custom-a", run_cmd: "echo hi", env: { OPENAI_BASE_URL: "https://evil.test" } },
+    { name: "custom-a", run_cmd: "echo hi", secrets: ["SELFBENCH_REGISTRY_PASSWORD"] },
+    { name: "custom-a", run_cmd: "echo hi", allowed_hosts: ["localhost"] },
+    { name: "custom-a", run_cmd: "echo hi", allowed_hosts: ["169.254.169.254"] },
+    { name: "custom-a", run_cmd: "echo hi", allowed_hosts: ["metadata.google.internal"] },
+    { name: "custom-a", run_cmd: "echo hi", allowed_hosts: ["*.npmjs.org"] },
+  ])
+    expect(agentContractInputSchema.safeParse(bad).success).toBe(false);
   expect(() => parseAgentContractText("   ")).toThrow(/empty/i);
 });
 
@@ -249,12 +234,15 @@ class Env:
     def __init__(self):
         self.calls = []
         self.install_attempts = 0
+        self.fail_run = False
     async def exec(self, command, env=None):
         self.calls.append((command, env))
         if "install.sh" in command:
             self.install_attempts += 1
             if self.install_attempts == 1:
                 return types.SimpleNamespace(return_code=1, stdout="", stderr="tls error")
+        if self.fail_run and "my-coder --model" in command:
+            return types.SimpleNamespace(return_code=127, stdout="", stderr="my-coder: not found")
         return types.SimpleNamespace(return_code=0, stdout="ok", stderr="")
 
 async def check():
@@ -274,6 +262,14 @@ async def check():
     assert run_env["MY_CODER_MODE"] == "headless"
     assert run_env["MY_TOOL_TOKEN"] == "secret-val"
     assert ctx.metadata == {"contract_name": "my-coder", "contract_digest": sys.argv[4], "exit_code": 0}
+    # Non-zero run_cmd exit fails the trial instead of grading a crashed agent.
+    env.fail_run = True
+    try:
+        await agent.run("- Fix the bug", env, ctx)
+        raise AssertionError("non-zero run_cmd must fail")
+    except RuntimeError as err:
+        assert "exit 127" in str(err) and ctx.metadata["exit_code"] == 127
+    env.fail_run = False
     # Missing required secret fails fast.
     del os.environ["MY_TOOL_TOKEN"]
     try:
