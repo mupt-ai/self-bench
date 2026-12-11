@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { HttpError as GatewayHttpError } from "@mupt-ai/dari-gateway/http/errors";
 import { eq } from "drizzle-orm";
 import { verifiedKey } from "../src/api/model-keys.js";
 import { credentialSchema } from "../src/db/credentials.js";
@@ -67,8 +68,15 @@ test("a Bedrock role is assumed with the org's own external ID, where the deploy
   await expect(verifiedKey(draft("amazon-bedrock", role), 7, {})).rejects.toThrow(
     "cannot assume AWS roles",
   );
-  const assumed: unknown[] = [];
   const env = { DARI_AWS_ASSUME_ROLE_ACCESS_KEY_ID: "AKIAEXAMPLE" };
+  // The deployment's own AWS credentials failing is its operator's to fix, not the user's role.
+  const misconfigured = verifiedKey(draft("amazon-bedrock", role), 7, env, {
+    assumeRole: async () => {
+      throw new GatewayHttpError(500, "no AWS credentials", "configuration_error");
+    },
+  });
+  await expect(misconfigured).rejects.toThrow("cannot assume AWS roles right now");
+  const assumed: unknown[] = [];
   const saved = await verifiedKey(draft("amazon-bedrock", role), 7, env, {
     assumeRole: async (auth) => {
       assumed.push(auth);

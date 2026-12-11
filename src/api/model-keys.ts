@@ -78,8 +78,8 @@ export async function verifiedKey(
   try {
     checked = await verifyKey(draft.kind, key, options);
   } catch (error) {
-    // The deployment's own AWS credentials, which assume a role, are its operator's to fix.
-    if (error instanceof GatewayHttpError)
+    // Only assuming a role throws one: the deployment's own AWS credentials are its operator's.
+    if (bedrock && "roleArn" in bedrock && error instanceof GatewayHttpError)
       throw new HttpError(503, "This deployment cannot assume AWS roles right now");
     throw error;
   }
