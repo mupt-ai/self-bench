@@ -7,7 +7,7 @@ import { repoPagePath, useRepoParams } from "../paths";
 import { GitHubMark } from "../primitives/GitHubMark";
 import { pageGutter } from "../primitives/layout";
 import { Breadcrumbs, Button, Notice, PageFrame } from "../primitives/ui";
-import { useDocumentTitle } from "../session";
+import { useDocumentTitle, useGitHubUrl } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { FeaturePullRequests } from "../task/FeaturePullRequests";
 import { FeedbackSheet } from "../task/FeedbackSheet";
@@ -28,10 +28,10 @@ import { TaskView } from "../task/TaskView";
 import { taskTitle } from "../task/task-title";
 import { taskTechnicalDetails } from "../task/technical-details";
 
-/** Whether a link goes to GitHub, so it can carry GitHub's mark. */
-function isGitHub(url: string): boolean {
+/** Whether a link goes to the configured GitHub / GHES host, so it can carry GitHub's mark. */
+function isGitHub(url: string, githubUrl: string): boolean {
   try {
-    return new URL(url).hostname === "github.com";
+    return new URL(url).hostname.toLowerCase() === new URL(githubUrl).hostname.toLowerCase();
   } catch {
     return false;
   }
@@ -46,6 +46,7 @@ export function TaskPage() {
 
 function TaskPageContent() {
   const { org } = useOrg();
+  const githubUrl = useGitHubUrl();
   const { owner = "", name = "", runId = "", taskId = "" } = useRepoParams();
   const fullName = `${owner}/${name}`;
   const [task, setTask] = React.useState<TaskItem | null | undefined>(undefined);
@@ -167,7 +168,7 @@ function TaskPageContent() {
                 rel="noreferrer"
               >
                 {title}
-                {isGitHub(task.sourceUrl) && (
+                {isGitHub(task.sourceUrl, githubUrl) && (
                   <GitHubMark className="ml-2 inline size-4 align-[-0.125em] text-faint group-hover:text-foreground" />
                 )}
               </a>

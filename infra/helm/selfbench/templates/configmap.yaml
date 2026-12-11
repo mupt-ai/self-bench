@@ -77,7 +77,9 @@ data:
   GITHUB_OAUTH_CLIENT_ID: {{ .Values.github.oauthClientId | quote }}
   {{- end }}
   GITHUB_URL: {{ .Values.github.url | quote }}
+  {{- if .Values.github.apiUrl }}
   GITHUB_API_URL: {{ .Values.github.apiUrl | quote }}
+  {{- end }}
   {{- if .Values.github.allowedOrgs }}
   SELFBENCH_ALLOWED_GITHUB_ORGS: {{ .Values.github.allowedOrgs | quote }}
   {{- end }}

@@ -12,6 +12,7 @@ import {
 } from "../../contracts/index.js";
 import type { TaskRecord, TaskStart } from "../../db/tasks.js";
 import type { Vault } from "../../db/vault.js";
+import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { saveGenerationRecords } from "../settings/credentials.js";
 import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
 import type { GenerationReference } from "../settings/settings.js";
@@ -58,6 +59,7 @@ export async function reviseFeature<Row extends { readonly runId: string }>(opti
   readonly start: WorkflowStarter;
   readonly vault?: Vault;
   readonly repository: { readonly id: number; readonly fullName: string };
+  readonly githubUrl?: string;
   readonly task: TaskRecord;
   readonly startedBy: number;
   readonly feedback: string;
@@ -117,7 +119,7 @@ export async function reviseFeature<Row extends { readonly runId: string }>(opti
   const run = buildRunRequest(options.config, {
     runId: row.runId,
     repository: {
-      url: `https://github.com/${repository.fullName}`,
+      url: githubRepositoryUrl(repository.fullName, options.githubUrl),
       commit: candidate.completedCommit,
     },
     provenance: runProvenance,

@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { fail } from "../../lib/util.js";
+import { DEFAULT_GITHUB_URL, defaultGitHubApiUrl } from "../../third_party/github/repository.js";
 
 const emptyStringAsUndefined = (value: unknown): unknown =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
+
+const httpUrl = z
+  .string()
+  .url()
+  .refine((value) => /^https?:\/\//i.test(value), "expected an http or https URL");
 
 const environmentSchema = z.object({
   GITHUB_OAUTH_CLIENT_ID: z.preprocess(emptyStringAsUndefined, z.string().min(1).optional()),
@@ -10,8 +16,8 @@ const environmentSchema = z.object({
   SELFBENCH_SESSION_SECRET: z.preprocess(emptyStringAsUndefined, z.string().optional()),
   SELFBENCH_PUBLIC_URL: z.preprocess(emptyStringAsUndefined, z.string().url().optional()),
   SELFBENCH_DATABASE_URL: z.preprocess(emptyStringAsUndefined, z.string().min(1).optional()),
-  GITHUB_URL: z.string().url().default("https://github.com"),
-  GITHUB_API_URL: z.string().url().default("https://api.github.com"),
+  GITHUB_URL: z.preprocess(emptyStringAsUndefined, httpUrl.optional()),
+  GITHUB_API_URL: z.preprocess(emptyStringAsUndefined, httpUrl.optional()),
   SELFBENCH_ALLOWED_GITHUB_ORGS: z.preprocess(emptyStringAsUndefined, z.string().optional()),
 });
 
@@ -53,8 +59,10 @@ export function loadAuthConfig(
     ).replace(/\/+$/, ""),
     databaseUrl:
       value.SELFBENCH_DATABASE_URL ?? fail("SELFBENCH_DATABASE_URL is required for GitHub sign-in"),
-    githubUrl: value.GITHUB_URL.replace(/\/+$/, ""),
-    githubApiUrl: value.GITHUB_API_URL.replace(/\/+$/, ""),
+    githubUrl: (value.GITHUB_URL ?? DEFAULT_GITHUB_URL).replace(/\/+$/, ""),
+    githubApiUrl: (
+      value.GITHUB_API_URL ?? defaultGitHubApiUrl(value.GITHUB_URL ?? DEFAULT_GITHUB_URL)
+    ).replace(/\/+$/, ""),
     allowedOrgs: (value.SELFBENCH_ALLOWED_GITHUB_ORGS ?? "")
       .split(",")
       .map((login) => login.trim().toLowerCase())

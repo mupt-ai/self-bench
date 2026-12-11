@@ -73,6 +73,9 @@ const batches =
           tasks,
           runs: createRunStore(database.db),
           artifacts,
+          ...(process.env.GITHUB_API_URL?.trim()
+            ? { githubApiUrl: process.env.GITHUB_API_URL.trim() }
+            : {}),
           ...(vault ? { vault } : {}),
           ...(usage ? { usage } : {}),
         }),

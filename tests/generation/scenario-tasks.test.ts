@@ -100,7 +100,7 @@ test("a repository scenario starts from the commit its branch resolves to", asyn
   expect(input?.candidate).toMatchObject({ kind: "scenario", baseCommit: head });
   // The run clones the resolved commit, so a later push to the branch changes nothing.
   expect(input?.run.repository).toEqual({
-    url: "https://github.com/Mupt-AI/self-bench",
+    url: "https://github.example/Mupt-AI/self-bench",
     commit: head,
   });
 });

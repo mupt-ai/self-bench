@@ -102,7 +102,7 @@ describe("task routes", () => {
     const started = await site.request(`${REPO}/tasks/from-pr`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ pr: "https://github.com/Mupt-AI/self-bench/pull/46" }),
+      body: JSON.stringify({ pr: "https://github.example/Mupt-AI/self-bench/pull/46" }),
     });
     expect(started.status).toBe(201);
     const { task } = (await started.json()) as {

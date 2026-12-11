@@ -27,6 +27,7 @@ export async function reviseScenario<Row extends { readonly runId: string }>(opt
   readonly start: WorkflowStarter;
   readonly vault?: Vault;
   readonly repository: { readonly id: number; readonly fullName: string };
+  readonly githubUrl?: string;
   readonly task: TaskRecord;
   readonly startedBy: number;
   readonly feedback: string;
@@ -77,6 +78,7 @@ export async function reviseScenario<Row extends { readonly runId: string }>(opt
     config: options.config,
     start: options.start,
     repository,
+    ...(options.githubUrl ? { githubUrl: options.githubUrl } : {}),
     runId: row.runId,
     ...staged,
     ...(options.generation ? { generation: options.generation } : {}),

@@ -56,6 +56,7 @@ export function createBatchActivities(options: {
   tasks: TaskStore;
   runs: Pick<RunStore, "repoOf">;
   artifacts: ArtifactStore;
+  githubApiUrl?: string;
   vault?: Vault;
   usage?: UsageLedger;
 }): BatchActivities {
@@ -79,6 +80,7 @@ export function createBatchActivities(options: {
           token,
           artifacts,
           attempt: Date.now(),
+          ...(options.githubApiUrl ? { githubApiUrl: options.githubApiUrl } : {}),
         });
         batch = await store.update(runId, (state) => recordShards(state, shards));
       } else if (batch.phase === "cancelling") batch = await store.update(runId, finishCancel);

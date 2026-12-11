@@ -200,6 +200,7 @@ describe("/api/me and logout", () => {
     expect(await me.json()).toEqual({
       auth: "session",
       managedOffering: false,
+      githubUrl: "https://github.example",
       user: { githubId: 42, login: "avyay", name: "Avyay", avatarUrl: "https://a/x.png" },
       orgs: [
         {
@@ -261,8 +262,17 @@ describe("auth config", () => {
     expect(loadAuthConfig(base)).toMatchObject({
       publicUrl: "https://selfbench.dev",
       githubUrl: "https://github.com",
+      githubApiUrl: "https://api.github.com",
       allowedOrgs: [],
     });
+    const ghes = "https://github.enterprise.example";
+    expect(loadAuthConfig({ ...base, GITHUB_URL: `${ghes}/`, GITHUB_API_URL: "" })).toMatchObject({
+      githubUrl: ghes,
+      githubApiUrl: `${ghes}/api/v3`,
+    });
+    expect(
+      loadAuthConfig({ ...base, GITHUB_URL: ghes, GITHUB_API_URL: "https://api.ghes.example/v3/" }),
+    ).toMatchObject({ githubUrl: ghes, githubApiUrl: "https://api.ghes.example/v3" });
     expect(
       loadAuthConfig({ ...base, SELFBENCH_ALLOWED_GITHUB_ORGS: " Mupt-AI, dari " }),
     ).toMatchObject({ allowedOrgs: ["mupt-ai", "dari"] });

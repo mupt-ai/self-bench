@@ -93,3 +93,32 @@ test("null descriptions and unavailable diff stats do not discard unrelated PRs"
   });
   expect(result.map((row) => row.sourcePr)).toEqual([1, 3]);
 });
+test("queries GHES GraphQL endpoint derived from githubApiUrl or repositoryUrl", async () => {
+  const urls: string[] = [];
+  const ghesPr = {
+    ...pr(7),
+    url: "https://github.enterprise.example/studio/app/pull/7",
+  };
+  const fetchImpl = (async (url: string) => {
+    urls.push(url);
+    return page([ghesPr]);
+  }) as typeof fetch;
+
+  const viaApi = await fetchBatchPullRequests({
+    repositoryUrl: "https://github.enterprise.example/studio/app",
+    githubApiUrl: "https://github.enterprise.example/api/v3",
+    token: "ghes-token",
+    fetchImpl,
+  });
+  const viaRepo = await fetchBatchPullRequests({
+    repositoryUrl: "https://github.enterprise.example/studio/app",
+    token: "ghes-token",
+    fetchImpl,
+  });
+  expect(urls).toEqual([
+    "https://github.enterprise.example/api/graphql",
+    "https://github.enterprise.example/api/graphql",
+  ]);
+  expect(viaApi[0]?.sourceUrl).toBe("https://github.enterprise.example/studio/app/pull/7");
+  expect(viaRepo[0]?.sourcePr).toBe(7);
+});

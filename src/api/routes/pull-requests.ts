@@ -41,7 +41,7 @@ const route =
 
 export interface PullRequestRoutesOptions {
   readonly config: SelfBenchConfig;
-  readonly auth: Pick<AuthConfig, "githubApiUrl">;
+  readonly auth: Pick<AuthConfig, "githubApiUrl"> & Partial<Pick<AuthConfig, "githubUrl">>;
   readonly users: UserStore;
   readonly repos: RepoStore;
   readonly tasks: TaskStore;
@@ -150,7 +150,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
         return true;
       }
       const { generation } = requested;
-      const number = parsePullRequestRef(String(body.pr ?? ""), repo.fullName);
+      const number = parsePullRequestRef(String(body.pr ?? ""), repo.fullName, auth.githubUrl);
       if (!number) {
         sendJson(response, 400, {
           error: "pr must be a number or a pull request URL of this repository",
@@ -189,6 +189,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
           await start(workflowId, input);
         },
         repository: repo,
+        ...(auth.githubUrl ? { githubUrl: auth.githubUrl } : {}),
         pullRequest,
         attempt: 1,
         runId: row.runId,

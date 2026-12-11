@@ -18,6 +18,7 @@ import {
 } from "../../contracts/index.js";
 import { runCommand } from "../../lib/process.js";
 import { withTemporaryDirectory } from "../../sandbox/temporary.js";
+import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
 import type { GenerationReference } from "../settings/settings.js";
 import type { WorkflowStarter } from "./start.js";
@@ -149,6 +150,7 @@ export async function startTaskFromScenario(options: {
   readonly config: SelfBenchConfig;
   readonly start: WorkflowStarter;
   readonly repository: { readonly fullName: string };
+  readonly githubUrl?: string;
   readonly runId: string;
   readonly candidate: ScenarioCandidate;
   readonly runProvenance: ArtifactRef;
@@ -161,7 +163,7 @@ export async function startTaskFromScenario(options: {
     // A repository scenario clones its commit; a workspace scenario clones nothing, and the run
     // names its repository only to own the task.
     repository: {
-      url: `https://github.com/${options.repository.fullName}`,
+      url: githubRepositoryUrl(options.repository.fullName, options.githubUrl),
       commit: candidate.baseCommit ?? NO_COMMIT,
     },
     provenance: options.runProvenance,

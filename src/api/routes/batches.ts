@@ -37,7 +37,7 @@ const route =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/batches(?:\/(batch-[a-z0-9-]+)(?:\/(cancel))?)?$/;
 export interface BatchRoutesOptions {
   config: SelfBenchConfig;
-  auth: Pick<AuthConfig, "githubApiUrl">;
+  auth: Pick<AuthConfig, "githubApiUrl"> & Partial<Pick<AuthConfig, "githubUrl">>;
   users: UserStore;
   repos: RepoStore;
   runs: RunStore;
@@ -161,6 +161,7 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
           repo,
           token,
           githubApiUrl: options.auth.githubApiUrl,
+          ...(options.auth.githubUrl ? { githubUrl: options.auth.githubUrl } : {}),
         });
         // Persist ownership BEFORE starting paid work. A failed/ambiguous start remains visible
         // and recoverable under this repo rather than leaving an unowned running workflow.
