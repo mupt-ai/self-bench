@@ -46,6 +46,15 @@ const trial = (input: EvaluationInput) =>
       heartbeat: "2 minutes",
     }),
   );
+// Grading runs over persisted solver artifacts without calling any solver LLM.
+const grading = (input: EvaluationInput) =>
+  proxyActivities<EvaluationActivities>(
+    harbor({
+      timeout: trialTimeouts(input.agentMinutes, input.taskMinutes).activityMs,
+      attempts: 3,
+      heartbeat: "2 minutes",
+    }),
+  );
 // Building a large task's two images from cold takes minutes; retrying once covers a lost worker.
 const prepare = () =>
   proxyActivities<EvaluationActivities>(
@@ -63,14 +72,7 @@ const summarizing = proxyActivities<EvaluationActivities>(
   task({ timeout: "15 minutes", attempts: 1 }),
 );
 
-/**
- * Runs each trial as its own child workflow, `<evaluation workflow ID>/trial/<index>`, all started
- * at once, so a trial's history stands alone in Temporal and the Harbor queue sees the whole
- * evaluation; under a credential's limit (maxTrials), each starts as another ends. Cancelling the
- * evaluation cancels every trial workflow and waits for each to record where it stopped; closing
- * it any other way terminates them. A task's trials start once its images are built
- * (taskImagesReady).
- */
+/** Runs each trial as its own child workflow under `<evaluation workflow ID>/trial/<index>`. */
 export async function selfBenchEvaluationRunWorkflow(input: EvaluationInput): Promise<void> {
   const { workflowId } = workflowInfo();
   const ready = taskImagesReady(input, {
@@ -128,9 +130,8 @@ export function taskImagesReady(
 }
 
 /**
- * One trial of an evaluation: its Harbor activity, and its failure when it recorded none. In an
- * evaluation that explains failures, the trial then starts `<trial workflow ID>/explain` and ends
- * without waiting for it, so the explanation never holds the evaluation's place for another trial.
+ * Runs one trial of an evaluation; in an evaluation that explains failures, starts its explain
+ * workflow without waiting so explanations never hold the evaluation's place.
  */
 export async function selfBenchSolverTrialWorkflow(
   input: EvaluationInput,
@@ -140,8 +141,8 @@ export async function selfBenchSolverTrialWorkflow(
     input,
     index,
     {
-      runSolverTrial: (trialInput, trialIndex) =>
-        whenSandboxFree(() => trial(trialInput).runSolverTrial(trialInput, trialIndex)),
+      runSolverTrial: (t, i) => whenSandboxFree(() => trial(t).runSolverTrial(t, i)),
+      gradeSolverTrial: (t, i) => whenSandboxFree(() => grading(t).gradeSolverTrial(t, i)),
     },
     records,
   );
@@ -202,18 +203,49 @@ export async function selfBenchModelSummaryWorkflow(request: ModelSummaryRequest
   await summarizing.summarizeSolverModels(request);
 }
 
-/**
- * Runs one trial. A trial activity that fails without recording an outcome (a lost worker, a
- * timeout) fails that trial alone; a cancellation propagates once the activity has stopped.
- */
+/** Re-grades selected trials from their persisted solver artifacts without re-running the solver. */
+export async function selfBenchRegradeWorkflow(
+  input: EvaluationInput,
+  indices: number[],
+): Promise<void> {
+  const limit = Math.min(MAX_PENDING_TRIAL_WORKFLOWS, input.maxTrials ?? Number.POSITIVE_INFINITY);
+  let next = 0;
+  const lane = async () => {
+    while (next < indices.length) {
+      const index = indices[next++];
+      if (index === undefined) break;
+      const single = trialInput(input, index);
+      try {
+        await whenSandboxFree(() => grading(single).gradeSolverTrial(single, index));
+      } catch (error) {
+        if (isCancellation(error)) throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(indices.length, limit) }, lane));
+}
+
+/** Runs one trial; a failed activity fails only that trial, while cancellation propagates. */
 export async function runTrial(
   input: EvaluationInput,
   index: number,
-  harbor: Pick<EvaluationActivities, "runSolverTrial">,
+  harbor: {
+    runSolverTrial(input: EvaluationInput, index: number): Promise<unknown>;
+    gradeSolverTrial?(input: EvaluationInput, index: number): Promise<void>;
+  },
   records: Pick<EvaluationActivities, "failSolverTrial">,
 ): Promise<void> {
   try {
-    await harbor.runSolverTrial(input, index);
+    const outcome = await harbor.runSolverTrial(input, index);
+    if (
+      harbor.gradeSolverTrial &&
+      typeof outcome === "object" &&
+      outcome !== null &&
+      "needsGrading" in outcome &&
+      outcome.needsGrading === true
+    ) {
+      await harbor.gradeSolverTrial(input, index);
+    }
   } catch (error) {
     if (isCancellation(error)) throw error;
     // A trial whose images could not be built fails with why, before it ran.

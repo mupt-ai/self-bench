@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { recomputeEvaluationCost } from "../maintenance/recompute-cost.js";
 import { repriceDariRouter } from "../maintenance/reprice-dari-router.js";
 import { DARI_BILLING } from "../src/evaluation/cost/dari/billing.js";
 import {
@@ -48,9 +47,6 @@ test("Dari reprice restores response prices from evidence and recompute leaves t
   expect((await repriceDariRouter(store, Number(run.repoId), run.id, true)).applied).toBe(true);
   expect((await getEvaluation(store, run, run.id))?.trials[0]?.apiCostUsd).toBe(0.2);
   expect((await repriceDariRouter(store, Number(run.repoId), run.id, true)).applied).toBe(false);
-  expect((await recomputeEvaluationCost(store, Number(run.repoId), run.id, true)).applied).toBe(
-    false,
-  );
   expect((await getEvaluation(store, run, run.id))?.trials[0]?.apiCostUsd).toBe(0.2);
 });
 

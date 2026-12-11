@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { OAUTH_STATE_COOKIE } from "../src/api/routes/auth.js";
+import { createSiteAuth, OAUTH_STATE_COOKIE } from "../src/api/routes/auth.js";
+import { memoryVault } from "./support/evaluation-vault.js";
 import { signedIn } from "./support/sign-in.js";
 import {
   type AuthServer,
@@ -87,6 +88,8 @@ test("the CLI signs in through the browser and gets a key only with its PKCE ver
   expect((await exchange({ code: `${code}x`, verifier })).status).toBe(400);
   const issued = await exchange({ code, verifier });
   expect(issued.status).toBe(201);
+  // A code is single-use: replaying it within the 5-minute TTL must not mint a second key.
+  expect((await exchange({ code, verifier })).status).toBe(400);
   const { secret, key, user } = await issued.json();
   expect(user.login).toBeString();
   expect(key).toMatchObject({ name: "CLI on laptop", scope: "write" });
@@ -105,4 +108,55 @@ test("the CLI signs in through the browser and gets a key only with its PKCE ver
     (await site.request(`/api/api-keys/${key.id}`, { method: "DELETE", headers: bearer })).status,
   ).toBe(200);
   expect((await site.request("/api/me", { headers: bearer })).status).toBe(401);
+});
+
+test("CLI authorization codes are single-use across replicas and concurrent exchanges", async () => {
+  const vault = memoryVault();
+  server = await startAuthServer({ fetchImpl: fakeGitHub().fetch, vault });
+  const site = server;
+  const { cookie } = await signedIn(site);
+  const approved = await site.request("/auth/cli", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+    body: asked.toString(),
+  });
+  expect(approved.status).toBe(302);
+  const code = new URL(approved.headers.get("location") ?? "").searchParams.get("code") ?? "";
+
+  // A second API replica sharing the same record store sees the same single-use ledger.
+  const replica = createSiteAuth({
+    config: (await import("./support/site-fixture.js")).testAuthConfig,
+    users: site.users,
+    apiKeys: site.apiKeys,
+    records: vault.records,
+    fetchImpl: fakeGitHub().fetch,
+  });
+  const exchangeOn = (target: typeof site) =>
+    target.request("/auth/cli/token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, verifier }),
+    });
+  // Concurrent exchange attempts race on the same code: at most one mints a key.
+  const [first, second] = await Promise.all([exchangeOn(site), exchangeOn(site)]);
+  expect([first.status, second.status].sort()).toEqual([201, 400]);
+
+  // Replaying the already-consumed code against another replica is also refused.
+  const { createServer } = await import("node:http");
+  const replicaServer = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (!(await replica.handle(req, url, res))) res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => replicaServer.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = (replicaServer.address() as import("node:net").AddressInfo).port;
+    const replay = await fetch(`http://127.0.0.1:${port}/auth/cli/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, verifier }),
+    });
+    expect(replay.status).toBe(400);
+  } finally {
+    await new Promise((resolve) => replicaServer.close(resolve));
+  }
 });

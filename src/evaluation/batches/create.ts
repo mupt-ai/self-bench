@@ -7,6 +7,7 @@ import { modelIdPattern, thinkingLevels } from "../../contracts/models.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { Vault } from "../../db/vault.js";
+import { spendCapUsdSchema } from "../../gateway/spend-cap.js";
 import type { ManagedOffer } from "../../generation/billing/managed.js";
 import { mergeJudgeNeeds } from "../../harnesses/harbor/host-variables.js";
 import { BadRequestError } from "../../lib/http-error.js";
@@ -77,6 +78,9 @@ const selectionFields = {
    * row's saved harness. Default true.
    */
   baseline: z.boolean().optional(),
+  /** Optional hard USD spend caps enforced by the gateway per trial and per run. */
+  maxTrialCostUsd: spendCapUsdSchema.optional(),
+  maxRunCostUsd: spendCapUsdSchema.optional(),
 };
 const runBatchSelection = z.object(selectionFields).strict();
 export type RunBatchSelection = z.infer<typeof runBatchSelection>;

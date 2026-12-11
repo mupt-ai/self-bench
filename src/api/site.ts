@@ -17,6 +17,7 @@ import { createUserStore } from "../db/users.js";
 import { createVault, type Vault } from "../db/vault.js";
 import {
   benchmarkWiring,
+  evaluationRegrader,
   evaluationStarter,
   evaluationStopper,
   failureExplainer,
@@ -161,7 +162,13 @@ export async function openSite(
           }),
         }
       : {}),
-    auth: createSiteAuth({ config: auth, users, apiKeys, managedOffering }),
+    auth: createSiteAuth({
+      config: auth,
+      users,
+      apiKeys,
+      ...(vault ? { records: vault.records } : {}),
+      managedOffering,
+    }),
     apiKeys: createApiKeyRoutes({ keys: apiKeys, publicUrl }),
     evaluations: createEvaluationRoutes({
       users,
@@ -188,6 +195,7 @@ export async function openSite(
       ...(vault ? { vault } : {}),
       start: evaluationStarter(client, config.temporal.taskQueue),
       stop: evaluationStopper(client),
+      regrade: evaluationRegrader(client, config.temporal.taskQueue),
       explain: failureExplainer(client, config.temporal.taskQueue),
       audit: taskAuditor(client, config.temporal.taskQueue),
       summarize: modelSummarizer(client, config.temporal.taskQueue),

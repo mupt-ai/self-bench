@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ApiKeyError, type ApiKeyStore, presentedApiKey } from "../../db/api-keys.js";
+import type { EncryptedRecordStore } from "../../db/encrypted-records.js";
 import type { Org, User, UserStore } from "../../db/users.js";
 import { constantTimeEqual, randomToken } from "../../lib/crypto.js";
 import { track } from "../../lib/telemetry/posthog.js";
@@ -37,6 +38,8 @@ export interface SiteAuthOptions {
   readonly users: UserStore;
   /** When present, `Authorization: Bearer sbk_…` and `X-API-Key` resolve to their owner. */
   readonly apiKeys?: ApiKeyStore;
+  /** Shared record store so single-use CLI login codes cannot replay across replicas. */
+  readonly records?: EncryptedRecordStore;
   /** Whether the app shows the managed offering's Billing page; reported on /api/me. */
   readonly managedOffering?: boolean;
   readonly fetchImpl?: typeof fetch;
@@ -170,6 +173,7 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
     config,
     users,
     ...(options.apiKeys ? { apiKeys: options.apiKeys } : {}),
+    ...(options.records ? { records: options.records } : {}),
     now,
     // Only a browser session approves a CLI; an API key can't mint another key.
     sessionUser: async (request) => {

@@ -5,10 +5,20 @@ import { getEvaluation } from "../src/evaluation/store.js";
 import { cyberBlocked } from "../src/evaluation/trials/output.js";
 import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import type { runCommand } from "../src/lib/process.js";
+import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 
-test("token usage comes from the whole transcript, though stored artifacts are cut", async () => {
+const gatewayFor = (
+  input: { id: string; modelName: string },
+  usage: { calls: number; input: number; output: number; cacheRead: number; cacheWrite: number },
+  cost?: { costUsd: number; complete: boolean },
+) =>
+  testGateway(cost ? { [`${input.id}/0`]: cost } : {}, {
+    [`${input.id}/0`]: [{ model: input.modelName, ...usage }],
+  });
+
+test("token usage and model verification come from the gateway ledger even when stored artifacts are cut", async () => {
   const { store, input, vault } = await runnerFixture();
   const step = { source: "agent", model_name: "test-model", message: "x".repeat(1024 * 1024) };
   const command: typeof runCommand = async (_name, args) => {
@@ -16,17 +26,24 @@ test("token usage comes from the whole transcript, though stored artifacts are c
     const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver", "task__123");
     await mkdir(join(trial, "agent"), { recursive: true });
     await writeFile(join(trial, "agent", "trajectory.json"), JSON.stringify({ steps: [step] }));
-    const tokens = { n_input_tokens: 1000, n_cache_tokens: 200, n_output_tokens: 100 };
+    const tokens = { n_input_tokens: 9999, n_cache_tokens: 0, n_output_tokens: 9999, cost_usd: 99 };
     await writeFile(
       join(trial, "result.json"),
       JSON.stringify({ agent_result: tokens, verifier_result: { rewards: { reward: 1 } } }),
     );
     return { stdout: "", stderr: "", exitCode: 0 };
   };
-  await runEvaluation(store, input, { env: {}, vault, command, pollMs: 5, progressMs: 0 });
+  const gateway = gatewayFor(
+    input,
+    { calls: 1, input: 800, output: 100, cacheRead: 200, cacheWrite: 0 },
+    { costUsd: 0.12, complete: true },
+  );
+  await runEvaluation(store, input, { env: {}, vault, command, gateway, pollMs: 5, progressMs: 0 });
   const run = await getEvaluation(store, input, input.id);
   expect(run?.trials[0]).toMatchObject({
     modelVerified: true,
+    apiCostUsd: 0.12,
+    costSource: "gateway",
     tokenUsage: { input: 800, output: 100, cacheRead: 200, cacheWrite: 0 },
   });
 });
@@ -101,7 +118,21 @@ test("an agent stopped at its time limit completes on Harbor's scores, or fails 
       );
       return { stdout: "", stderr: "", exitCode: 0 };
     };
-    await runEvaluation(store, input, { env: {}, vault, command, pollMs: 5, progressMs: 0 });
+    const gateway = gatewayFor(input, {
+      calls: 2,
+      input: 200,
+      output: 20,
+      cacheRead: 100,
+      cacheWrite: 0,
+    });
+    await runEvaluation(store, input, {
+      env: {},
+      vault,
+      command,
+      gateway,
+      pollMs: 5,
+      progressMs: 0,
+    });
     return (await getEvaluation(store, input, input.id))?.trials[0];
   };
 
@@ -150,7 +181,14 @@ test("tests that run past their time limit fail the trial instead of erroring it
     );
     return { stdout: "", stderr: "", exitCode: 0 };
   };
-  await runEvaluation(store, input, { env: {}, vault, command, pollMs: 5, progressMs: 0 });
+  const gateway = gatewayFor(input, {
+    calls: 1,
+    input: 100,
+    output: 10,
+    cacheRead: 0,
+    cacheWrite: 0,
+  });
+  await runEvaluation(store, input, { env: {}, vault, command, gateway, pollMs: 5, progressMs: 0 });
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   expect(trial).toMatchObject({
     status: "completed",

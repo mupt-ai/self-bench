@@ -5,10 +5,9 @@ import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { trialTimeouts } from "../../contracts/agent-limit.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
-import type { CredentialInfo } from "../../db/credentials.js";
 import type { Vault } from "../../db/vault.js";
 import type { SandboxCallback } from "../../generation/pipeline/sandbox-job.js";
-import type { HarborOutputGuard } from "../../harnesses/harbor/output-guard.js";
+import { hasSeparateVerifier, readTaskConfig } from "../../harnesses/harbor/task-safety.js";
 import { runCommand } from "../../lib/process.js";
 import { DARI_BILLING, retainDariBilling } from "../cost/dari/billing.js";
 import { isDariRun } from "../cost/dari/cost.js";
@@ -20,6 +19,8 @@ import { agentTimingOf } from "./agent-timing.js";
 import { saveTrialArtifacts } from "./artifacts.js";
 import { claimTrial, WorkerStoppingError } from "./claim.js";
 import {
+  agentTimedOut,
+  applyVerifierScoring,
   blockedScores,
   collectOutput,
   completeLines,
@@ -27,12 +28,11 @@ import {
   piFailure,
   record,
   redactOutput,
-  timeLimitScores,
   trialLog,
-  verifierRewards,
   wholeTranscripts,
 } from "./output.js";
 import { setUpTrial } from "./setup.js";
+import { persistTrialSolverOutputs } from "./solver-archive.js";
 import { solverArguments } from "./solver-arguments.js";
 import { transcriptSteps } from "./transcript.js";
 
@@ -48,28 +48,23 @@ export interface RunnerOptions {
   /** Signs the snapshot links Modal image builds fetch; see unpackTrialTask. */
   snapshotLink?: SandboxCallback;
   gateway?: TrialGateway;
-  /**
-   * Another attempt follows if this one throws: a trial whose setup fails before its solver
-   * starts is then returned to the queue for it, unless the failure is final (refuseTrial).
-   */
+  /** Requeues setup failures before the solver starts when another Temporal attempt follows. */
   retry?: boolean;
   /** Aborts when the worker is being stopped: a trial not yet solving then leaves for another. */
   stopping?: AbortSignal;
 }
 
 /**
- * Runs one trial of a started evaluation under this attempt's claim (claimTrial), so the solver
- * starts at most once however often the trial is delivered. A retryable failure before the solver
- * starts, or the worker stopping then, returns the claim for the next attempt. Every save replaces
- * only this trial, so trials running in parallel never overwrite each other. A trial that failed
- * its tests keeps the material explainTrialFailure reads before it is saved.
+ * Runs one trial under this attempt's claim (claimTrial), so the solver starts at most once.
+ * Separate-verifier tasks solve with `--disable-verification`, persist solver outputs, and return
+ * `{ needsGrading: true }` so verification runs in an independent, retryable activity.
  */
 export async function executeTrial(
   store: ArtifactStore,
   input: EvaluationInput,
   index: number,
   options: RunnerOptions = {},
-): Promise<void> {
+): Promise<{ needsGrading: boolean }> {
   // The last attempt runs to the end on a stopping worker, since nothing would take it over.
   const stopping = options.retry ? options.stopping : undefined;
   if (stopping?.aborted) throw new WorkerStoppingError();
@@ -83,6 +78,7 @@ export async function executeTrial(
   // The solver may spend from the moment it starts, so only a failure before then is retried.
   let solving = false;
   let retrying = false;
+  let needsGrading = false;
   try {
     const signals = [options.signal, stopping].filter((signal) => signal !== undefined);
     const ready = await setUpTrial(store, input, run, trial, index, root, secrets, {
@@ -91,11 +87,13 @@ export async function executeTrial(
       command,
       env: environment,
     });
+    const separate = hasSeparateVerifier(await readTaskConfig(ready.taskPath));
     if (stopping?.aborted) throw new WorkerStoppingError();
     await claim.startSolver();
     solving = true;
-    const solver = { store, run, trial, index, save, command, redact, options };
+    const solver = { store, run, trial, index, save, command, redact, options, separate };
     const material = await runTrial({ ...solver, ...ready });
+    needsGrading = separate;
     // Kept before the trial is saved completed, so no explanation can start without it.
     if (material !== undefined)
       await keepFailureMaterial(store, { ...scopeOf(input), id: input.id, index }, material);
@@ -121,16 +119,14 @@ export async function executeTrial(
         () => false,
       ));
     if (retrying) throw failure;
-    // Only the solver's own failures can be a provider's block; setup failures stay unscored.
     const blocked = solving ? blockedScores(failure.message) : undefined;
-    // A timed-out agent's trial can still fail after its scores were read (Harbor's exit status).
     Object.assign(trial, blocked ?? { status: "failed" }, { error: failure.message });
     delete trial.agentTimedOut;
     delete trial.verifierTimedOut;
   } finally {
     try {
       if (!retrying) {
-        trial.finishedAt = new Date().toISOString();
+        if (!needsGrading) trial.finishedAt = new Date().toISOString();
         await save();
       }
     } finally {
@@ -138,34 +134,22 @@ export async function executeTrial(
     }
   }
   options.signal?.throwIfAborted();
+  return { needsGrading };
 }
 
-async function runTrial(context: {
+type RunTrialContext = {
   store: ArtifactStore;
   run: EvaluationRun;
   trial: EvaluationTrial;
   index: number;
   save: () => Promise<void>;
-  taskPath: string;
-  jobs: string;
-  guard: HarborOutputGuard;
-  model: string;
-  agent: string;
-  agentArguments: string[];
-  modelAuth: CredentialInfo["auth"];
-  /** The auth of the credential serving the run's subagent model, when it has one. */
-  subagentAuth?: CredentialInfo["auth"];
-  /** The organization a gateway trial's calls were recorded under. */
-  gatewayOrgId?: number;
-  /** The Dari connection the trial's LLM judge called with, whose usage Dari reports. */
-  dariJudge?: { orgId: number; credentialId: string };
-  child: NodeJS.ProcessEnv;
-  extraAllowedHosts?: readonly string[];
-  verifierEnv?: readonly string[];
+  separate: boolean;
   command: typeof runCommand;
   redact: (text: string) => string;
   options: RunnerOptions;
-}): Promise<string | undefined> {
+} & Awaited<ReturnType<typeof setUpTrial>>;
+
+async function runTrial(context: RunTrialContext): Promise<string | undefined> {
   const { store, run, trial, index, save, taskPath, jobs, model, child, command, redact, options } =
     context;
   let stdout = "";
@@ -221,18 +205,19 @@ async function runTrial(context: {
           },
         ),
       );
-      trial.rewards = verifierRewards(parsed);
-      const stopped = timeLimitScores(parsed);
-      if (stopped) Object.assign(trial, stopped);
-      else if (parsed.exception_info)
-        throw new Error(
-          String(record(parsed.exception_info).exception_message ?? "Harbor trial failed"),
-        );
       const pi = [...records].find(([name]) => name.endsWith("/pi.txt"));
       const failure = pi && piFailure(pi[1]);
       if (failure) throw new Error(`Pi stopped on a model error: ${failure}`);
-      if (Object.keys(trial.rewards).length === 0)
-        throw new Error("Harbor returned no verifier scores");
+      if (context.separate) {
+        if (agentTimedOut(parsed)) trial.agentTimedOut = true;
+        else if (parsed.exception_info)
+          throw new Error(
+            String(record(parsed.exception_info).exception_message ?? "Harbor trial failed"),
+          );
+        await persistTrialSolverOutputs(store, run, trial, index, jobs, redact);
+      } else {
+        applyVerifierScoring(trial, parsed, clean);
+      }
     }
     // Trials share one record: live output waits ten seconds or a second per trial, if longer.
     const interval = options.progressMs ?? Math.max(10_000, run.trials.length * 1_000);
@@ -266,7 +251,11 @@ async function runTrial(context: {
           run.sandbox,
           context.extraAllowedHosts,
           context.verifierEnv,
-          { condition: run.condition, harness: context.trial.harness },
+          {
+            condition: run.condition,
+            harness: context.trial.harness,
+            disableVerification: context.separate,
+          },
         ),
         {
           env: child,
@@ -284,9 +273,11 @@ async function runTrial(context: {
     await polling;
     await refresh(true);
     if (result.exitCode !== 0) throw new Error(`Harbor exited with status ${result.exitCode}`);
+    if (context.separate) return undefined;
     trial.status = "completed";
-    if (!run.explainFailures) return undefined;
-    return await failureMaterial({ taskPath, jobs, files: outputs, trial }, { ...options, redact });
+    return run.explainFailures
+      ? await failureMaterial({ taskPath, jobs, files: outputs, trial }, { ...options, redact })
+      : undefined;
   } catch (error) {
     clearInterval(timer);
     await polling;
