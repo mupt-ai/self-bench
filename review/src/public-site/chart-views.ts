@@ -1,5 +1,8 @@
 import type { ParetoPlotProps } from "@mupt-ai/dari-pareto";
+import { minutesTick } from "../../../src/public/setting-table";
 import { accuracyTick, dollars } from "./format";
+
+export { minutesTick };
 
 /**
  * The results chart's views: accuracy up, and across it either cost or time per task (the agent's
@@ -28,12 +31,6 @@ export interface ChartMeasure {
   cost: number;
   /** Mean wall-clock minutes per task, when its tasks were timed. */
   minutes?: number;
-}
-
-/** Minutes as a tick or a word: "45 min", "2 h", "1.5 h". */
-export function minutesTick(minutes: number): string {
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  return `${Number((minutes / 60).toFixed(1))} h`;
 }
 
 /** The point a view draws for a measure, or undefined when the view cannot place it. */

@@ -38,6 +38,7 @@ interface PageHead {
   releasedAt: string;
   tasks: number;
   settings: number;
+  cohortMode?: "fixed" | "intersection";
   endorsed: boolean;
   /** Set on a public benchmark's page, which has no repository to link to. */
   benchmark?: { ref: string };
@@ -51,6 +52,7 @@ const headOf = (page: PublicRepoPage): PageHead => ({
   releasedAt: page.release.releasedAt,
   tasks: page.release.tasks,
   settings: page.release.settings.length,
+  ...(page.release.cohortMode ? { cohortMode: page.release.cohortMode } : {}),
   endorsed: page.endorsed,
 });
 
@@ -207,7 +209,11 @@ function Results({ head, page }: { head: PageHead; page?: PublicRepoPage }) {
           : {})}
         publisher={head.publisher}
         releasedAt={head.releasedAt}
-        facts={[`${head.tasks} tasks`, `${head.settings} settings`]}
+        facts={[
+          `${head.tasks} tasks`,
+          `${head.settings} settings`,
+          ...(head.cohortMode === "intersection" ? ["Exploratory · Shared Tasks"] : []),
+        ]}
         endorsed={head.endorsed}
       />
 

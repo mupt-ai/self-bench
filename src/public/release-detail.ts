@@ -1,5 +1,80 @@
+import type { TrialAttempt } from "../evaluation/scoring.js";
+import { trialMinutes } from "../evaluation/trials/attempt-minutes.js";
+import { canonicalJson, sha256 } from "../lib/hash.js";
 import type { CredentialFacts } from "./release-results.js";
-import type { Candidate } from "./release-rule.js";
+import { approvedKeys, type Candidate, type ReleaseTask } from "./release-rule.js";
+
+function summarizeAttempts(
+  entries: ReadonlyMap<string, TrialAttempt>,
+  approved: ReadonlySet<string>,
+) {
+  return [...entries.entries()]
+    .filter(([task]) => approved.has(task))
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([task, { run, index, trial }]) => [
+      task,
+      run.id,
+      index,
+      trial.status,
+      trial.rewards.reward,
+      trial.apiCostUsd,
+    ]);
+}
+
+/** Changes whenever anything the release would contain, or the line's head, changes. */
+export function fingerprintOf(
+  inputs: { tasks: readonly ReleaseTask[]; headId?: string; currentId?: string },
+  all: readonly Candidate[],
+): string {
+  const approved = new Set(approvedKeys(inputs.tasks));
+  return sha256(
+    canonicalJson({
+      head: inputs.headId ?? null,
+      current: inputs.currentId ?? null,
+      tasks: [...inputs.tasks].sort((left, right) => left.key.localeCompare(right.key)),
+      settings: all.map((entry) => [
+        entry.setting.key,
+        summarizeAttempts(entry.results, approved),
+        summarizeAttempts(entry.latest, approved),
+      ]),
+    }),
+  );
+}
+
+/** Private per-setting, per-task trial map stored on `detail.results` (only graded tasks). */
+export function resultsOf(chosen: readonly Candidate[], tasks: readonly string[]) {
+  return Object.fromEntries(
+    chosen.map((entry) => [
+      entry.setting.key,
+      Object.fromEntries(
+        tasks.flatMap((task) => {
+          const result = entry.results.get(task);
+          if (!result) return [];
+          const { trial } = result;
+          const minutes = trialMinutes(trial);
+          return [
+            [
+              task,
+              {
+                pass: trial.rewards.reward === 1,
+                costUsd: trial.apiCostUsd,
+                costSource: trial.costSource,
+                tokens: trial.tokenUsage,
+                cacheWritesInferred: trial.cacheWritesInferred,
+                startedAt: trial.startedAt,
+                finishedAt: trial.finishedAt,
+                ...(minutes !== undefined ? { minutes } : {}),
+                evaluationId: result.run.id,
+                trialIndex: result.index,
+                batchId: result.run.batchId,
+              },
+            ],
+          ];
+        }),
+      ),
+    ]),
+  );
+}
 
 /** Private per-setting detail: routes, pricing, token sums, and trial dates. */
 export function detailOf(

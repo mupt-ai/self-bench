@@ -75,3 +75,19 @@ test("the default charts the group with the most results, and a saved choice rep
   expect(chosenOptions(options, [])).toEqual([]);
   expect(thinking(chosenOptions(options, ["gone"]))).toEqual(["high", "medium"]);
 });
+
+test("fixed-cohort chart points pin accuracy to the full cohort and link exact scored runs", () => {
+  // medium passed task-1 and task-2 in run "medium"; its newer run "medium-again" errored on task-2.
+  const point = configurationPoint(medium.configuration, accepted);
+  expect(point).toMatchObject({
+    accuracy: 50, // 2 passed / 4 accepted tasks (fixed cohort)
+    tasks: 4,
+    graded: 2,
+    attempted: 2,
+    errors: 0,
+    unpriced: 0,
+    // Drill-down points at "medium" (the exact run that produced the scored attempts), NOT "medium-again".
+    runId: "medium",
+    runIds: ["medium"],
+  });
+});

@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { MAX_SUMMARY_CONFIGURATIONS } from "../../../../src/contracts/model-summary-limit";
 import { eligibleTrial } from "../../../../src/evaluation/eligible";
+import { scoreCohort, type TrialAttempt } from "../../../../src/evaluation/scoring";
 import { Dialog, DialogHeader } from "../primitives/Dialog";
 import { buttonStyles, Notice } from "../primitives/ui";
 import { useSession } from "../session";
@@ -15,13 +16,22 @@ import { useModelSummaries } from "./useModelSummaries";
 
 const LABELS = { action: "Summarize Models", busy: "Summarizing…", model: "Summary Model" };
 
-/** A configuration's scored tasks now, and how many passed, to tell whether its summary is stale. */
+/** A configuration's scored tasks now, and how many passed, via shared `scoreCohort`. */
 function scored({ configuration, coverage }: ChartOption) {
-  const passed = configuration.latest.filter(
-    (result) =>
-      coverage.has(result.task) && eligibleTrial(result.trial) && result.trial.rewards.reward === 1,
-  ).length;
-  return { tasks: coverage.size, passed };
+  const eligible = new Map<string, TrialAttempt>(
+    configuration.latest
+      .filter((result) => eligibleTrial(result.trial))
+      .map((result) => [
+        result.task,
+        {
+          run: result.run,
+          trial: result.trial,
+          index: result.trialIndex ?? result.run.trials.indexOf(result.trial),
+        },
+      ]),
+  );
+  const { graded: tasks, passed } = scoreCohort([...coverage], eligible);
+  return { tasks, passed };
 }
 
 /**

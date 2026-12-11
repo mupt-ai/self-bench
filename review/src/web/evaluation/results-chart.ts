@@ -1,14 +1,13 @@
-import { costTotal } from "../../../../src/evaluation/cost/total";
 import { eligibleTrial } from "../../../../src/evaluation/eligible";
-import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
+import { scoreCohort, type TrialAttempt } from "../../../../src/evaluation/scoring";
 import type { BenchmarkPoint } from "./benchmark";
 import type { Configuration, TaskResult } from "./results-model";
+import { trialParam } from "./results-view";
 
 /**
- * The chart's points: one per chosen configuration, from each task's latest usable result, as a
- * release takes it, over the accepted tasks every chosen configuration has a usable result on, as
- * a release picks its tasks from the settings ticked (`taskSet` in src/public/release-rule.ts). So every point covers the same
- * tasks, and choosing fewer configurations can widen them.
+ * The chart's points: one per chosen configuration, computed through `scoreCohort`
+ * (`src/evaluation/scoring.ts`) so chart scores agree with public releases and link back to the
+ * exact scored runs and attempts.
  */
 
 /** A configuration the chart can plot, and the accepted tasks, by key, it has a usable result on. */
@@ -17,13 +16,21 @@ export interface ChartOption {
   coverage: Set<string>;
 }
 
-/** A configuration's usable results, by task key. */
-function usableResults(configuration: Configuration): Map<string, TaskResult> {
-  return new Map(
-    configuration.latest
-      .filter((result) => eligibleTrial(result.trial))
-      .map((result) => [result.task, result]),
-  );
+/** A configuration's eligible and latest attempts, keyed by task key. */
+function attemptMaps(configuration: Configuration) {
+  const eligible = new Map<string, TrialAttempt>();
+  const latest = new Map<string, TrialAttempt>();
+  const toAttempt = (result: TaskResult): TrialAttempt => ({
+    run: result.run,
+    trial: result.trial,
+    index: result.trialIndex ?? result.run.trials.indexOf(result.trial),
+  });
+  for (const result of configuration.latest) {
+    const attempt = toAttempt(result);
+    latest.set(result.task, attempt);
+    if (eligibleTrial(result.trial)) eligible.set(result.task, attempt);
+  }
+  return { eligible, latest };
 }
 
 /** The configurations with a usable result on some accepted task. */
@@ -32,8 +39,8 @@ export function chartOptions(
   accepted: readonly string[],
 ): ChartOption[] {
   return configurations.flatMap((configuration) => {
-    const usable = usableResults(configuration);
-    const coverage = new Set(accepted.filter((task) => usable.has(task)));
+    const { eligible } = attemptMaps(configuration);
+    const coverage = new Set(accepted.filter((task) => eligible.has(task)));
     return coverage.size ? [{ configuration, coverage }] : [];
   });
 }
@@ -74,32 +81,42 @@ export function chosenOptions(
   return defaultPicks(options);
 }
 
-/** A configuration's point over tasks it has a usable result on every one of. */
+/** A configuration's point scored over `tasks` through `scoreCohort`, linking exact scored runs. */
 export function configurationPoint(
   configuration: Configuration,
   tasks: readonly string[],
 ): BenchmarkPoint | undefined {
-  const usable = usableResults(configuration);
-  const results = tasks.flatMap((task) => usable.get(task) ?? []);
-  const cost = costTotal(results.map((result) => result.trial)).perTask;
-  if (!results.length) return undefined;
-  const mean = (values: number[]) =>
-    values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
-  const minutes = results.flatMap((result) => trialMinutes(result.trial) ?? []);
+  if (!tasks.length) return undefined;
+  const { eligible, latest } = attemptMaps(configuration);
+  const scored = scoreCohort(tasks, eligible, latest);
+  if (!scored.graded) return undefined;
+  const createdByRun = new Map(configuration.batches.map((batch) => [batch.id, batch.createdAt]));
+  const runIds = [...new Set(scored.attempts.map((attempt) => attempt.runId))].sort(
+    (left, right) =>
+      (createdByRun.get(right) ?? "").localeCompare(createdByRun.get(left) ?? "") ||
+      right.localeCompare(left),
+  );
+  const firstAttempt = scored.attempts.length === 1 ? scored.attempts[0] : undefined;
+  const single = firstAttempt ? eligible.get(firstAttempt.task) : undefined;
   return {
     id: configuration.key,
-    // Selecting the point opens the configuration's most recent run.
-    runId: configuration.batches.at(-1)?.id ?? "",
+    runId: runIds[0] ?? configuration.batches.at(-1)?.id ?? "",
+    runIds,
+    ...(single ? { attemptParam: trialParam(single.run, single.trial) } : {}),
     name: `${configuration.label} · ${configuration.thinking ?? "unrecorded effort"}`,
     modelLabel: configuration.label,
     provider: configuration.provider,
     model: configuration.modelName,
     thinking: configuration.thinking ?? "default",
     harness: configuration.harness,
-    accuracy: mean(results.map((result) => result.trial.rewards.reward ?? 0)) * 100,
-    cost: cost ?? 0,
-    ...(minutes.length ? { minutes: mean(minutes) } : {}),
-    tasks: results.length,
-    datasetKey: String(tasks.length),
+    accuracy: scored.accuracy,
+    cost: scored.costPerTaskUsd,
+    ...(scored.minutesPerTask !== undefined ? { minutes: scored.minutesPerTask } : {}),
+    tasks: scored.cohort,
+    graded: scored.graded,
+    attempted: scored.attempted,
+    errors: scored.errors,
+    unpriced: scored.unpriced,
+    datasetKey: String(scored.cohort),
   };
 }

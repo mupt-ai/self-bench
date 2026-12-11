@@ -1,7 +1,12 @@
 import type { ThinkingLevel } from "../../../../src/contracts/models";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { costTotal } from "../../../../src/evaluation/cost/total";
-import { eligibleTrial } from "../../../../src/evaluation/eligible";
+import {
+  bestAttempt,
+  type TrialAttempt,
+  type TrialOutcome,
+  trialOutcome,
+} from "../../../../src/evaluation/scoring";
 import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 
 import type { EvaluationRun, EvaluationTrial, Harness } from "./api";
@@ -15,13 +20,7 @@ import { routeLabel } from "./results-presentation";
  */
 
 export type Outcome =
-  | "passed"
-  | "failed"
-  | "unscored"
-  | "error"
-  | "cancelled"
-  | "running"
-  | "queued"
+  | TrialOutcome
   /**
    * Accepted tasks the configuration has no result for, in the coverage view only: one accepted
    * before its last run that the run left out, or one accepted since.
@@ -32,6 +31,8 @@ export type Outcome =
 export interface TaskResult {
   run: EvaluationRun;
   trial: EvaluationTrial;
+  /** Index of `trial` inside `run.trials`, matching `TrialAttempt.index`. */
+  trialIndex?: number;
   /** The task's key: its source batch and task id. */
   task: string;
   outcome: Outcome;
@@ -115,11 +116,7 @@ function minutesBetween(from: string | undefined, to: string | number | undefine
 }
 
 export function outcomeOf(trial: EvaluationTrial): Outcome {
-  if (trial.status === "queued" || trial.status === "running") return trial.status;
-  if (trial.status === "failed")
-    return /^Cancelled\b/.test(trial.error ?? "") ? "cancelled" : "error";
-  const reward = trial.rewards.reward;
-  return reward === 1 ? "passed" : reward === 0 ? "failed" : "unscored";
+  return trialOutcome(trial);
 }
 
 const noOutcomes = (): Record<Outcome, number> => ({
@@ -172,44 +169,34 @@ function batchesOf(
   );
 }
 
-/**
- * Whether a usable result is later than another, as a release orders them (later in
- * src/public/release-results.ts): by when it finished, then its run's start, run id and place.
- */
-function later(left: TaskResult, right: TaskResult): boolean {
-  const order = ({ run, trial }: TaskResult) => [
-    trial.finishedAt ?? "",
-    run.createdAt,
-    run.id,
-    String(run.trials.indexOf(trial)).padStart(8, "0"),
-  ];
-  const [a, b] = [order(left), order(right)];
-  for (let position = 0; position < a.length; position += 1) {
-    const [x = "", y = ""] = [a[position], b[position]];
-    if (x !== y) return x > y;
-  }
-  return false;
-}
-
 function configurationOf(
   identity: Identity,
   results: TaskResult[],
   routeOf: (run: EvaluationRun) => string,
 ) {
-  // Results arrive oldest first. Each task's latest usable result counts, as a release takes it;
-  // while it has none, its latest of any kind, so errors and running tasks still show.
+  // Each task's latest usable result counts (shared `bestAttempt`), or while it has none, its
+  // latest of any kind so errors and running tasks still show.
   const byTask = new Map<string, TaskResult[]>();
   for (const result of results) {
     byTask.set(result.task, [...(byTask.get(result.task) ?? []), result]);
   }
   const counted = [...byTask.values()].flatMap((tried) => {
-    const usable = tried
-      .filter((result) => eligibleTrial(result.trial))
-      .reduce<TaskResult | undefined>(
-        (best, result) => (!best || later(result, best) ? result : best),
-        undefined,
-      );
-    const counts = usable ?? tried.at(-1);
+    const chosen = bestAttempt(
+      tried.map(
+        (result): TrialAttempt => ({
+          run: result.run,
+          trial: result.trial,
+          index: result.trialIndex ?? result.run.trials.indexOf(result.trial),
+        }),
+      ),
+    );
+    const counts = chosen
+      ? tried.find(
+          (result) =>
+            result.run === chosen.run &&
+            (result.trialIndex ?? result.run.trials.indexOf(result.trial)) === chosen.index,
+        )
+      : undefined;
     if (!counts) return [];
     for (const result of tried) if (result !== counts) result.replacedBy = counts;
     return [counts];
@@ -257,7 +244,7 @@ export function configurationsOf(
       if (!identity) continue;
       const group = groups.get(identity.key) ?? { identity, results: [] };
       groups.set(identity.key, group);
-      for (const trial of run.trials) {
+      for (const [trialIndex, trial] of run.trials.entries()) {
         if (trial.harness !== harness) continue;
         // A finished trial's time is its agent's, where it has one (trialMinutes).
         const minutes = trial.finishedAt
@@ -266,6 +253,7 @@ export function configurationsOf(
         group.results.push({
           run,
           trial,
+          trialIndex,
           task: `${trial.runId}/${trial.taskId}`,
           outcome: outcomeOf(trial),
           ...(minutes !== undefined ? { minutes } : {}),

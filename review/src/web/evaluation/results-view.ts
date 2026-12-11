@@ -40,18 +40,31 @@ export interface ResultsView {
   layout?: "grid";
 }
 
-/** A legacy run link reveals that run in the table instead of opening a second results page. */
+/** Reveals one or more runs (optionally scoped to a single configuration) in the Results table. */
 export function revealRun(
   view: ResultsView,
   configurations: readonly Configuration[],
   runId: string,
+  configKey?: string,
 ): ResultsView | undefined {
-  const matching = configurations.filter((configuration) =>
-    configuration.batches.some((batch) => batch.id === runId),
+  const wantedRuns = runId
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (!wantedRuns.length) return undefined;
+  const runSet = new Set(wantedRuns);
+  const matching = configurations.filter(
+    (configuration) =>
+      (!configKey || configuration.key === configKey) &&
+      configuration.batches.some((batch) => runSet.has(batch.id)),
   );
   if (!matching.length) return undefined;
   const keys = matching.map((configuration) => configuration.key);
-  const batches = matching.map((configuration) => `${configuration.key}\n${runId}`);
+  const batches = matching.flatMap((configuration) =>
+    configuration.batches
+      .filter((batch) => runSet.has(batch.id))
+      .map((batch) => `${configuration.key}\n${batch.id}`),
+  );
   return {
     ...view,
     states: [],

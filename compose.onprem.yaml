@@ -130,9 +130,10 @@ services:
     networks: [default, sandboxes]
 
   api:
-    image: ${SELFBENCH_IMAGE:-selfbench:onprem}
+    image: ${SELFBENCH_API_IMAGE:-${SELFBENCH_IMAGE:-selfbench-api:onprem}}
     build:
       context: .
+      target: api
       args:
         SELFBENCH_BUILD_COMMIT: ${SELFBENCH_BUILD_COMMIT:-}
     restart: unless-stopped
@@ -162,9 +163,10 @@ services:
       retries: 10
 
   worker:
-    image: ${SELFBENCH_IMAGE:-selfbench:onprem}
+    image: ${SELFBENCH_WORKER_IMAGE:-${SELFBENCH_IMAGE:-selfbench-worker:onprem}}
     build:
       context: .
+      target: worker
       args:
         SELFBENCH_BUILD_COMMIT: ${SELFBENCH_BUILD_COMMIT:-}
     command: ["node", "dist/temporal/worker-main.js"]
