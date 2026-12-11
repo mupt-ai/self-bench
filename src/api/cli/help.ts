@@ -5,8 +5,8 @@ import type { Flag, Group, Noun, Verb } from "./help-spec.js";
 import { out } from "./style.js";
 
 /**
- * `self-bench help`, laid out like `dari --help`: a short top level that lists each command with
- * one line, grouped, and `self-bench NOUN --help` (or `NOUN VERB --help`) for the detail.
+ * `sbench help`, laid out like `dari --help`: a short top level that lists each command with
+ * one line, grouped, and `sbench NOUN --help` (or `NOUN VERB --help`) for the detail.
  */
 
 const GROUPS: Group[] = [GET_STARTED, BENCHMARKS, TASKS, EVALUATE, WORKSPACE];
@@ -37,7 +37,7 @@ const TAGLINE = "Build coding-agent benchmarks, run models on them, and publish 
 function root(): string {
   return [
     `${out.accent("◆")} ${out.bold("selfbench")}  ${out.dim(TAGLINE)}`,
-    `${heading("Usage")}\n  self-bench ${out.dim("[command]")}`,
+    `${heading("Usage")}\n  sbench ${out.dim("[command]")}`,
     ...GROUPS.map(
       (group) =>
         `${heading(group.title)}\n${columns(group.nouns.map((noun) => [noun.name, noun.summary]))}`,
@@ -47,13 +47,13 @@ function root(): string {
       ["help", "Help about any command"],
     ])}`,
     `${heading("Flags")}\n${flags(GLOBAL_FLAGS)}`,
-    footer("self-bench"),
+    footer("sbench"),
     out.dim(DOCS),
   ].join("\n\n");
 }
 
 function nounHelp(path: string[], noun: Noun): string {
-  const name = `self-bench ${path.join(" ")}`;
+  const name = `sbench ${path.join(" ")}`;
   const argText = noun.args ? ` ${out.dim(noun.args)}` : "";
   const rows: [string, string][] = [
     ...(noun.verbs ?? []).map((verb): [string, string] => [verb.name, verb.summary]),
@@ -76,13 +76,13 @@ function nounHelp(path: string[], noun: Noun): string {
 function verbHelp(path: string[], verb: Verb): string {
   return [
     verb.long ?? verb.summary,
-    `${heading("Usage")}\n  self-bench ${[...path, verb.name].join(" ")}${verb.args ? ` ${out.dim(verb.args)}` : ""}`,
+    `${heading("Usage")}\n  sbench ${[...path, verb.name].join(" ")}${verb.args ? ` ${out.dim(verb.args)}` : ""}`,
     ...(verb.flags ? [`${heading("Flags")}\n${flags(verb.flags)}`] : []),
     `${heading("Global Flags")}\n${flags(GLOBAL_FLAGS)}`,
   ].join("\n\n");
 }
 
-/** Older top-level nouns, now nested or renamed, so `self-bench pr --help` still finds its help. */
+/** Older top-level nouns, now nested or renamed, so `sbench pr --help` still finds its help. */
 const MOVED: Record<string, string[]> = {
   pr: ["repo", "pr"],
   batch: ["repo", "batch"],
@@ -125,7 +125,7 @@ export function printHelp(words: string[] = []): void {
   console.log(helpText(words));
 }
 
-/** Nouns that do nothing alone, so `self-bench NOUN` shows their help instead. */
+/** Nouns that do nothing alone, so `sbench NOUN` shows their help instead. */
 export const ACTION_NOUNS = new Set([
   ...NOUNS.filter((noun) => (noun.verbs || noun.nouns) && !noun.args).map((noun) => noun.name),
   ...Object.keys(MOVED).filter((name) => name !== "catalog"),

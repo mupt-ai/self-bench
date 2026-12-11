@@ -57,7 +57,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
     }
     default:
       throw new Error(
-        "usage: self-bench workspace credential list|add | workspace credential rename|remove ID",
+        "usage: sbench workspace credential list|add | workspace credential rename|remove ID",
       );
   }
 }

@@ -164,7 +164,7 @@ export async function runBatchCommand(args: string[]): Promise<void> {
     return print(values, reply, () => batches.map(runBatchView).join("\n\n") || "(none)");
   }
   if (action !== "show" && action !== "resume" && action !== "cancel")
-    throw new Error("usage: self-bench run batch list S | run batch show|resume|cancel ID S");
+    throw new Error("usage: sbench run batch list S | run batch show|resume|cancel ID S");
   const path = `${base}/${encodeURIComponent(positional(positionals, 0, "batch ID"))}`;
   const reply = await requestJson(
     action === "show" ? path : `${path}/${action}`,
@@ -203,7 +203,7 @@ export async function evaluationCommand(args: string[]): Promise<void> {
   if (action === "show") return print(values, await requestJson(path));
   if (action === "cancel" || action === "delete")
     return print(values, await requestJson(`${path}/${action}`, "POST"));
-  throw new Error("usage: self-bench run create|list S | run show|cancel|delete ID S");
+  throw new Error("usage: sbench run create|list S | run show|cancel|delete ID S");
 }
 
 /** `results`: each configuration's score on the tasks results count on. */
@@ -247,7 +247,7 @@ function resultsView(report: ResultsReport): string {
 export async function summaryCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   if (action !== "show" && action !== "create")
-    throw new Error("usage: self-bench results summary show|create S");
+    throw new Error("usage: sbench results summary show|create S");
   const { values } = parse(rest, {
     config: { type: "string", multiple: true },
     model: { type: "string" },

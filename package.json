@@ -13,7 +13,8 @@
   },
   "type": "module",
   "bin": {
-    "self-bench": "dist/api/cli/bin.js"
+    "self-bench": "dist/api/cli/bin.js",
+    "sbench": "dist/api/cli/bin.js"
   },
   "files": [
     "assets",

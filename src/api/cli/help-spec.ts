@@ -4,7 +4,7 @@ export type Flag = [usage: string, summary: string];
 
 export interface Verb {
   name: string;
-  /** Positionals and required flags, after `self-bench NOUN VERB`. */
+  /** Positionals and required flags, after `sbench NOUN VERB`. */
   args?: string;
   summary: string;
   long?: string;
@@ -15,7 +15,7 @@ export interface Noun {
   name: string;
   summary: string;
   long?: string;
-  /** For a noun that runs on its own (`login`, `results`): what follows `self-bench NOUN`. */
+  /** For a noun that runs on its own (`login`, `results`): what follows `sbench NOUN`. */
   args?: string;
   flags?: Flag[];
   verbs?: Verb[];

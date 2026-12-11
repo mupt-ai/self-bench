@@ -3,7 +3,7 @@ import { fail } from "../../lib/util.js";
 import { download, passthrough } from "./api-client.js";
 import { requiredArgument } from "./values.js";
 
-const RUN_USAGE = "usage: self-bench operator run list | operator run show|cancel|download RUN_ID";
+const RUN_USAGE = "usage: sbench operator run list | operator run show|cancel|download RUN_ID";
 
 /**
  * `operator run|grant`: deployment-level commands on SELFBENCH_API_TOKEN, the deployment's own
@@ -13,7 +13,7 @@ export async function operatorCommand(args: string[]): Promise<void> {
   const [noun, ...rest] = args;
   if (noun === "run") return await runCommand(rest);
   if (noun === "grant") return await grantCommand(rest);
-  throw new Error("usage: self-bench operator run|grant … (see self-bench operator --help)");
+  throw new Error("usage: sbench operator run|grant … (see sbench operator --help)");
 }
 
 /** `operator run list|show|cancel|download`: generation runs, and a batch's Harbor export. */
@@ -41,9 +41,7 @@ export async function grantCommand(args: string[]): Promise<void> {
       `/v1/registry-grants/${encodeURIComponent(requiredArgument(rest, "grant ID"))}/revoke`,
     );
   if (action !== "create")
-    throw new Error(
-      "usage: self-bench operator grant create|list | operator grant revoke GRANT_ID",
-    );
+    throw new Error("usage: sbench operator grant create|list | operator grant revoke GRANT_ID");
   const { values } = parseArgs({
     args: rest,
     options: {

@@ -10,14 +10,14 @@ Needs Node.js 22 or later.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mupt-ai/self-bench/main/scripts/install-cli.sh | sh
-self-bench login
+sbench login
 ```
 
-The installer puts `self-bench` in `~/.local/bin`, and says so if that folder isn't on your `PATH`. Run `self-bench update` to upgrade, or re-run the installer and set `SELFBENCH_CLI_VERSION=0.3.15` to pin a version. If you installed with npm before, run `npm uninstall -g self-bench` so the new copy runs. `login` opens your browser to approve the CLI and pick a workspace.
+The installer puts `sbench` in `~/.local/bin`, and says so if that folder isn't on your `PATH`. Run `sbench update` to upgrade, or re-run the installer and set `SELFBENCH_CLI_VERSION=0.3.15` to pin a version. If you installed with npm before, run `npm uninstall -g sbench` so the new copy runs. `login` opens your browser to approve the CLI and pick a workspace.
 
 ## 2. Connect Credentials
 
-Workspace admins connect a model and a sandbox under **Credentials**, or with `self-bench workspace credential add`. See [Credentials](/concepts/credentials).
+Workspace admins connect a model and a sandbox under **Credentials**, or with `sbench workspace credential add`. See [Credentials](/concepts/credentials).
 
 ## 3. Run It
 
@@ -25,14 +25,14 @@ Each step works in the app or the CLI. Use the same repository name, `acme/app`,
 
 | Step | In the app | With the CLI |
 | --- | --- | --- |
-| Connect a repository | **Repo Benchmarks → Connect a Repository** | `self-bench repo connect acme/app` |
-| Generate tasks | **Batch Generation** | `self-bench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2` |
-| Review | **Dataset**: inspect, approve, reject | `self-bench task list --repo acme/app --state needs_review`, then `task approve TASK --repo acme/app` |
-| Give feedback | **Feedback** on a task | `self-bench task feedback TASK_URL "…"`, with the task's page address |
-| Evaluate | **Run** | `self-bench run create --repo acme/app --model gpt-6.1-sol --harness pi` |
-| Read results | **Results** | `self-bench results --repo acme/app` |
-| Explain or audit | **Explain Failure**, **Audit Task** | `self-bench task explain TASK --repo acme/app --wait` |
-| Publish | **Releases** (public repositories) | `self-bench release preview --repo acme/app`, then `release publish` |
+| Connect a repository | **Repo Benchmarks → Connect a Repository** | `sbench repo connect acme/app` |
+| Generate tasks | **Batch Generation** | `sbench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2` |
+| Review | **Dataset**: inspect, approve, reject | `sbench task list --repo acme/app --state needs_review`, then `task approve TASK --repo acme/app` |
+| Give feedback | **Feedback** on a task | `sbench task feedback TASK_URL "…"`, with the task's page address |
+| Evaluate | **Run** | `sbench run create --repo acme/app --model gpt-6.1-sol --harness pi` |
+| Read results | **Results** | `sbench results --repo acme/app` |
+| Explain or audit | **Explain Failure**, **Audit Task** | `sbench task explain TASK --repo acme/app --wait` |
+| Publish | **Releases** (public repositories) | `sbench release preview --repo acme/app`, then `release publish` |
 
 `TASK` is the `RUN_ID/TASK_ID` that `task list` prints. Tasks are approved before they can be evaluated, and `run create` runs every approved task unless you name some. For the full command list, see [CLI](/cli/overview).
 

@@ -53,7 +53,7 @@ export async function taskCommand(args: string[]): Promise<void> {
   if (action === "create") return await createTask(rest);
   if (action === "add-pr") return await createTask(rest, true);
   if (!action || !ACTIONS.split("|").includes(action))
-    throw new Error(`usage: self-bench task ${ACTIONS} (see self-bench task --help)`);
+    throw new Error(`usage: sbench task ${ACTIONS} (see sbench task --help)`);
   const { values, positionals } = parse(rest, TASK_FLAGS);
   const repository = repositoryPath(values);
   if (action === "list") return await listTasks(values, repository);
@@ -124,7 +124,7 @@ export async function taskCommand(args: string[]): Promise<void> {
     case "delete":
       return print(values, await requestJson(task, "DELETE"));
     default:
-      throw new Error(`usage: self-bench task ${ACTIONS}`);
+      throw new Error(`usage: sbench task ${ACTIONS}`);
   }
 }
 

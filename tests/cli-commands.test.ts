@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { cannedCli as cli, type Sent } from "./support/cli-replies.js";
 
-// A developer's own `self-bench login` must not leak into these tests.
+// A developer's own `sbench login` must not leak into these tests.
 process.env.XDG_CONFIG_HOME = "/nonexistent/selfbench-test-config";
 const environment = { ...process.env };
 afterEach(() => {

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** What `self-bench login` keeps: the deployment, its key, and the chosen workspace. */
+/** What `sbench login` keeps: the deployment, its key, and the chosen workspace. */
 export interface CliConfig {
   apiUrl?: string;
   apiKey?: string;

@@ -25,7 +25,7 @@ export const GET_STARTED: Group = {
     {
       name: "update",
       summary: "Update the CLI to the newest release",
-      long: "Download the newest CLI release, check its SHA-256, and replace this one.\n\n`self-bench --version` prints the version you have.",
+      long: "Download the newest CLI release, check its SHA-256, and replace this one.\n\n`sbench --version` prints the version you have.",
       flags: [["--check", "only say whether a newer release exists"]],
     },
   ],

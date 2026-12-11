@@ -43,7 +43,7 @@ export interface CliLoginOptions {
 }
 
 /**
- * The CLI's browser sign-in (`self-bench login`), as an OAuth authorization-code flow with PKCE:
+ * The CLI's browser sign-in (`sbench login`), as an OAuth authorization-code flow with PKCE:
  * GET /auth/cli asks the signed-in person to approve, POST /auth/cli redirects to the CLI's
  * loopback callback with a signed code, and POST /auth/cli/token exchanges the code and the PKCE
  * verifier for a new personal write key. Codes are stateless, signed, and expire in five minutes;
@@ -88,7 +88,7 @@ button{font:inherit;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#
 code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
 <h1>Authorize the SelfBench CLI</h1>
 <p>Signed in as <b>${escapeHtml(user.login)}</b>. The CLI on <code>${escapeHtml(request.name)}</code> will get a personal API key that can do whatever you can in your workspaces.</p>
-<p>Only continue if you just ran <code>self-bench login</code>.</p>
+<p>Only continue if you just ran <code>sbench login</code>.</p>
 <form method="post" action="/auth/cli">${hidden}<button type="submit">Authorize</button></form>`);
   };
 
@@ -110,7 +110,7 @@ code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
             : undefined;
         if (!claims || !user || !options.apiKeys) {
           sendJson(response, 400, {
-            error: "This sign-in expired or was already used. Run self-bench login again.",
+            error: "This sign-in expired or was already used. Run sbench login again.",
           });
           return true;
         }
@@ -129,7 +129,7 @@ code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
           : new URLSearchParams((await readBody(request, 8192)).toString());
       const asked = parsed(params);
       if (!asked) {
-        sendJson(response, 400, { error: "Start sign-in from self-bench login." });
+        sendJson(response, 400, { error: "Start sign-in from sbench login." });
         return true;
       }
       const user = await options.sessionUser(request);

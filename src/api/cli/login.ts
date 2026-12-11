@@ -179,13 +179,13 @@ async function chooseOrg(named?: string): Promise<void> {
         label: entry.login,
         note: entry.kind === "user" ? "personal" : entry.role,
       })),
-      [grayLine("Change it later with self-bench org use."), ""],
+      [grayLine("Change it later with sbench org use."), ""],
     );
     org = orgs[index];
   }
   if (!org) {
     step(
-      `Workspaces: ${orgs.map((entry) => entry.login).join(", ")}. Pick one with self-bench org use NAME.`,
+      `Workspaces: ${orgs.map((entry) => entry.login).join(", ")}. Pick one with sbench org use NAME.`,
     );
     return;
   }
@@ -197,9 +197,9 @@ async function chooseOrg(named?: string): Promise<void> {
 export async function orgCommand(args: string[]): Promise<void> {
   const [action, name] = args;
   if (action === "use") return await chooseOrg(name);
-  if (action !== undefined) throw new Error("usage: self-bench org [use [NAME]]");
+  if (action !== undefined) throw new Error("usage: sbench org [use [NAME]]");
   const config = readConfig();
-  console.log(config.org ?? "(none; run self-bench org use)");
+  console.log(config.org ?? "(none; run sbench org use)");
 }
 
 /** `logout`: revokes the saved key and forgets it. */
