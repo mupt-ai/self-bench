@@ -1,9 +1,10 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { runCommand } from "../../lib/process.js";
 import { isRecord } from "../../lib/util.js";
 import { parseImageReference } from "../task/image-registry.js";
+import { agentLayerDockerfile, verifierLayerDockerfile } from "../task/render.js";
 
 /** The two images of a task and the build context each is built from. */
 export const IMAGE_CONTEXTS = [
@@ -13,6 +14,9 @@ export const IMAGE_CONTEXTS = [
 
 /** Both contexts' Dockerfiles copy this, the repository snapshot the gate task leaves out. */
 export const SNAPSHOT_IN_CONTEXT = "repo.tar.gz";
+
+/** The shared base Dockerfile written by the compiler beside `environment/Dockerfile`. */
+const BASE_DOCKERFILE = "Dockerfile.base";
 
 /** Harbor's own default when a task sets no build timeout (harbor/models/task/config.py). */
 const DEFAULT_BUILD_SECONDS = 600;
@@ -62,4 +66,35 @@ export async function packContexts(taskDirectory: string, archive: string, signa
     ["-czf", archive, "-C", taskDirectory, ...IMAGE_CONTEXTS.map(({ context }) => context)],
     { signal },
   );
+}
+
+/**
+ * Stages a minimal build context containing only the shared base Dockerfile (mirrored when
+ * configured), ready to receive `repo.tar.gz` and build the single verification base image.
+ */
+export async function stageBaseContext(
+  taskDirectory: string,
+  destination: string,
+  mirror: string | undefined,
+): Promise<void> {
+  const source = await readFile(join(taskDirectory, "environment", BASE_DOCKERFILE), "utf8");
+  await mkdir(destination, { recursive: true });
+  await writeFile(
+    join(destination, "Dockerfile"),
+    mirror ? mirrorDockerHub(source, mirror) : source,
+  );
+}
+
+/**
+ * Rewrites `environment/Dockerfile` and `tests/Dockerfile` in `taskDirectory` to thin layers
+ * `FROM <baseImage>`, ready to bake final `agent` and `verifier` images without `repo.tar.gz`.
+ */
+export async function rewriteBakeDockerfiles(
+  taskDirectory: string,
+  baseImage: string,
+): Promise<void> {
+  await Promise.all([
+    writeFile(join(taskDirectory, "environment/Dockerfile"), agentLayerDockerfile(baseImage)),
+    writeFile(join(taskDirectory, "tests/Dockerfile"), verifierLayerDockerfile(baseImage)),
+  ]);
 }

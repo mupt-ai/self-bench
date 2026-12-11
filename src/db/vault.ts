@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { EvaluationScope } from "../evaluation/scope.js";
+import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import { type CredentialStore, createCredentialStore } from "./credentials.js";
 import { createEncryptedRecords, type EncryptedRecordStore } from "./encrypted-records.js";

@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { ArtifactStore } from "../artifacts/index.js";
+import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "../db/client.js";
 import { credentialAuths } from "../db/credentials.js";
 import { currentOf, headOf, type ReleaseRow } from "../db/releases.js";
@@ -8,7 +9,6 @@ import { runnable, taskState } from "../db/task-record.js";
 import { createTaskStore } from "../db/tasks.js";
 import { evaluationTaskKey } from "../evaluation/models.js";
 import { listRuns } from "../evaluation/run-list.js";
-import type { EvaluationScope } from "../evaluation/scope.js";
 import { evaluationPrefix, getEvaluation, live } from "../evaluation/store.js";
 import { withAgentTimings } from "../evaluation/trials/agent-timing.js";
 import type { EvaluationRun } from "../evaluation/types.js";

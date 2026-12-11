@@ -17,8 +17,17 @@ export function candidateImageNames(
   runId: string,
   candidateId: string,
 ): { readonly agent: string; readonly verifier: string } {
-  const path = [runId, candidateId].map(imageComponent).join("/");
+  const path = candidateImagePath(runId, candidateId);
   return { agent: `${path}/agent`, verifier: `${path}/verifier` };
+}
+
+/** The repository path of a candidate's shared verification base image: `<runId>/<candidateId>/base`. */
+export function candidateBaseImageName(runId: string, candidateId: string): string {
+  return `${candidateImagePath(runId, candidateId)}/base`;
+}
+
+function candidateImagePath(runId: string, candidateId: string): string {
+  return [runId, candidateId].map(imageComponent).join("/");
 }
 
 /** Lowercase letters and digits joined by single separators, as a registry path component. */
@@ -65,7 +74,11 @@ export async function discardCandidateImages(
   );
   const keeps = typeof keep === "function" ? keep : async (digest: string) => kept.has(digest);
   let removed = 0;
-  for (const name of Object.values(candidateImageNames(runId, candidateId))) {
+  const packages = [
+    ...Object.values(candidateImageNames(runId, candidateId)),
+    candidateBaseImageName(runId, candidateId),
+  ];
+  for (const name of packages) {
     const image = `${repository}/${name}`;
     for (const digest of await versions(image, access)) {
       if (await keeps(digest)) continue;

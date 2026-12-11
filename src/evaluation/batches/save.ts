@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { conditionRunsOn } from "../../contracts/conditions.js";
+import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import { dariRouterId } from "../../db/credential-endpoints.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
@@ -12,7 +13,6 @@ import { conditionRefusal } from "../conditions.js";
 import { defaultThinking, thinkingOptions } from "../models.js";
 import { assertTasksFitSandbox } from "../resource-check.js";
 import { listRuns } from "../run-list.js";
-import { type EvaluationScope, sameScope } from "../scope.js";
 import { live } from "../store.js";
 import { SUBAGENT_NEEDS_GATEWAY } from "../subagents.js";
 import { trialRoute } from "../trials/gateway.js";

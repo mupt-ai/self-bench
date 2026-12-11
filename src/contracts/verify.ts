@@ -46,12 +46,46 @@ export const verifyReportSchema = z
 
 export type VerifyReport = z.infer<typeof verifyReportSchema>;
 
+/** Layered content digests for skipping unchanged image builds and Harbor gates across turns. */
+export const verificationFingerprintsSchema = z.object({
+  base: z.string().regex(/^[a-f0-9]{64}$/),
+  nop: z.string().regex(/^[a-f0-9]{64}$/),
+  oracle: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export type VerificationFingerprints = z.infer<typeof verificationFingerprintsSchema>;
+
+/**
+ * Reusable verification state carried across authoring turns and reviewer rounds of one candidate:
+ * the archived repo snapshot, the built shared base image, and passed gate results by fingerprint.
+ */
+export interface VerifyCache {
+  readonly snapshot?: ArtifactRef;
+  readonly base?: { readonly digest: string; readonly image: string };
+  readonly nop?: {
+    readonly digest: string;
+    readonly build: VerifyReport["build"];
+    readonly smoke: VerifyReport["smoke"];
+    readonly nop: VerifyReport["nop"];
+  };
+  readonly oracle?: {
+    readonly digest: string;
+    readonly oracle: VerifyReport["oracle"];
+  };
+}
+
 export interface VerifyOutcome {
   readonly report: VerifyReport;
   /** Stored JSON report for this round. */
   readonly reportRef: ArtifactRef;
   /** The compiled Harbor bundle; absent when compilation failed. */
   readonly task?: AuthoredTask;
+  /** Shared base image verified on this check, ready for final agent/verifier baking on acceptance. */
+  readonly baseImage?: string;
+  /** Lightweight gate task (without repo snapshots) matching `task.bundle`. */
+  readonly gate?: ArtifactRef;
+  /** Updated reusable state for the next turn or round of this candidate. */
+  readonly cache?: VerifyCache;
 }
 
 const rejectedRoundSchema = z.object({

@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse, stringify } from "smol-toml";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
@@ -55,21 +55,32 @@ function taskImagePull(
  * Harbor starts from them instead of building the Dockerfiles. Runs after the task-safety check,
  * which refuses any `docker_image` a bundle sets itself.
  */
-async function applyTaskImages(taskDirectory: string, images: TaskImages): Promise<void> {
+async function applyTaskImages(
+  taskDirectory: string,
+  images: TaskImages,
+  sharedBase = false,
+): Promise<void> {
   const path = join(taskDirectory, "task.toml");
   const config = parse(await readFile(path, "utf8"));
   config.environment = {
     ...(isRecord(config.environment) ? config.environment : {}),
     docker_image: images.agent,
   };
-  const verifier = isRecord(config.verifier) ? config.verifier : {};
-  config.verifier = {
-    ...verifier,
-    environment: {
-      ...(isRecord(verifier.environment) ? verifier.environment : {}),
-      docker_image: images.verifier,
-    },
-  };
+  if (sharedBase) {
+    // Leaving [verifier.environment].docker_image unset and removing tests/Dockerfile tells
+    // Harbor's separate verifier to reuse [environment].docker_image AND upload tests/ into
+    // /tests at runtime (bundled_tests = False), so test/script edits never require rebuilding.
+    await rm(join(taskDirectory, "tests/Dockerfile"), { force: true });
+  } else {
+    const verifier = isRecord(config.verifier) ? config.verifier : {};
+    config.verifier = {
+      ...verifier,
+      environment: {
+        ...(isRecord(verifier.environment) ? verifier.environment : {}),
+        docker_image: images.verifier,
+      },
+    };
+  }
   await writeFile(path, stringify(config));
   // Compose builds `main` from the context's Dockerfile rather than `docker_image`, so a service
   // context starts FROM the proxied image the run's login covers, not the registry it lives in.
@@ -101,6 +112,7 @@ export async function startFromTaskImages(
     readonly env: NodeJS.ProcessEnv;
     readonly callback?: { url: string; secret: string };
     readonly signal?: AbortSignal;
+    readonly sharedBase?: boolean;
   },
 ): Promise<Readonly<Record<string, string>>> {
   // E2B installs its own packages into an image with the image's apt.
@@ -113,7 +125,7 @@ export async function startFromTaskImages(
   );
   if (!pulled) return {};
   if (environment === "docker") {
-    await applyTaskImages(taskDirectory, pulled);
+    await applyTaskImages(taskDirectory, pulled, serving.sharedBase);
     return {};
   }
   const repository = serving.env.SELFBENCH_TASK_IMAGE_REPOSITORY;
@@ -127,6 +139,6 @@ export async function startFromTaskImages(
     origin: callback.url,
     secret: callback.secret,
   });
-  await applyTaskImages(taskDirectory, pull.images);
+  await applyTaskImages(taskDirectory, pull.images, serving.sharedBase);
   return pull.env;
 }

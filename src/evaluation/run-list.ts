@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ArtifactStore } from "../artifacts/index.js";
-import { type EvaluationScope, scopeKey, scopeOf } from "./scope.js";
+import { type EvaluationScope, scopeKey, scopeOf } from "../contracts/evaluation-scope.js";
 import {
   evaluationPrefix,
   getEvaluation,

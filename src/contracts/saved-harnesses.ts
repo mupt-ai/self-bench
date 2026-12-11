@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { harnessIds } from "../evaluation/models.js";
 import {
   changesSomething,
   credentialId,
@@ -7,6 +6,7 @@ import {
   harnessFits,
   subagentSchema,
 } from "./conditions.js";
+import { harnessIds } from "./harnesses.js";
 
 /**
  * A saved harness's fields as older clients sent them, when it was a "saved condition": the agent

@@ -25,14 +25,13 @@ import { openDatabase } from "../src/db/client.js";
 import { baseRatesLimit } from "../src/contracts/models.js";
 import { referencePricing } from "../src/evaluation/catalog.js";
 import { trialCost } from "../src/evaluation/cost/trial.js";
-import { referenceCost } from "../src/evaluation/cost/requests.js";
+import { HOUR_CACHE_WRITE_MULTIPLIER, referenceCost } from "../src/evaluation/cost/requests.js";
 import { evaluationCredentialOrg } from "../src/evaluation/execution.js";
 import { record } from "../src/evaluation/trials/output.js";
 import { evaluationPrefix, getEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationRun, EvaluationTrial } from "../src/evaluation/types.js";
 import { isGateway } from "../src/model-gateways/index.js";
 import { refreshGateway } from "../src/model-gateways/catalog.js";
-import { HOUR_CACHE_WRITE_MULTIPLIER } from "../src/harnesses/claude-code/cost.js";
 import { releaseCredentials } from "../src/public/release-sources.js";
 
 export type ModelAuth = NonNullable<NonNullable<EvaluationRun["credentials"]>["auth"]>;

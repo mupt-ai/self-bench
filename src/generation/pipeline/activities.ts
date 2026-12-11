@@ -5,6 +5,7 @@ import type {
   AuthoringTurnResult,
   DiscoveryResult,
   ReviewRoundResult,
+  TaskImages,
   VerifyOutcome,
 } from "../../contracts/index.js";
 import type { UsageLedger } from "../../db/usage.js";
@@ -21,6 +22,7 @@ import {
   finishAuthoringTurn,
   startAuthoringTurn,
 } from "./authoring.js";
+import { type BakeTaskImagesInput, bakeTaskImages } from "./bake-images.js";
 import {
   type DiscoveryShardInput,
   type FinishDiscoveryShardInput,
@@ -67,6 +69,7 @@ export interface SelfBenchActivities {
   discoverCandidateShard(input: DiscoveryShardInput): Promise<DiscoveryResult>;
   runAuthoringTurn(input: AuthoringTurnInput): Promise<AuthoringTurnResult>;
   compileAndVerify(input: CompileAndVerifyInput): Promise<VerifyOutcome>;
+  bakeTaskImages(input: BakeTaskImagesInput): Promise<TaskImages | undefined>;
   runReviewRound(input: ReviewRoundInput): Promise<ReviewRoundResult>;
 }
 
@@ -79,6 +82,7 @@ export interface WorkerActivities {
   compileTask(input: CompileAndVerifyInput): Promise<SandboxJobOutcome>;
   finishCompile(input: VerifyCompiledInput): Promise<SandboxJobOutcome>;
   verifyCompiled(input: VerifyCompiledInput): Promise<VerifyOutcome>;
+  bakeTaskImages(input: BakeTaskImagesInput): Promise<TaskImages | undefined>;
   startReviewRound(input: ReviewRoundInput): Promise<SandboxJobOutcome>;
   finishReviewRound(input: FinishReviewRoundInput): Promise<ReviewRoundResult>;
   compactCandidateBundles(input: CompactCandidateInput): Promise<Compaction>;
@@ -142,6 +146,7 @@ export function createActivities(
           verifyCompiled(store, harbor, { ...input, run }, callback, builder),
         "harbor",
       ),
+    bakeTaskImages: (input) => bakeTaskImages(store, input, builder),
     startReviewRound: (input) =>
       runtime(input.run, "verifier", (sandbox, _harbor, run) =>
         startReviewRound(store, sandbox, callback, { ...input, run }),

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { LOCAL_DOCKER_SANDBOX } from "../contracts/config/providers.js";
+import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
@@ -14,8 +15,6 @@ import {
   providerCredentialEnvironment,
   workerDockerEnvironment,
 } from "../sandbox/provider-environment.js";
-import { sameScope } from "./scope.js";
-import { withBatchId } from "./store.js";
 import { SUBAGENT_NEEDS_GATEWAY, subagentRefusal } from "./subagents.js";
 import { type TrialRoute, trialRoute } from "./trials/gateway.js";
 import { judgeCredentialRefusal } from "./trials/judge.js";

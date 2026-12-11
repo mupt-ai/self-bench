@@ -1,23 +1,52 @@
 import { chmod, cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { VerificationFingerprints } from "../../contracts/verify.js";
 import { sha256 } from "../../lib/hash.js";
 import { COMPILER_REVISION, HARBOR_SCHEMA_VERSION } from "./constants.js";
-import { agentDockerfile, type TaskIdentity, taskToml, verifierDockerfile } from "./render.js";
+import {
+  agentDockerfile,
+  baseDockerfile,
+  type TaskIdentity,
+  taskToml,
+  verifierDockerfile,
+} from "./render.js";
 import { verifierRuntimeFiles } from "./runtime-assets.js";
 import { SUBMISSION_FILES, type Submission } from "./submission.js";
 import { solutionScript, testScript } from "./verifier.js";
 
 /**
- * Renders a checked submission (checkSubmission, its base images pinned) as a Harbor task over
- * `snapshot`, the repository at the task's base commit as `git archive` makes it. Both image
- * contexts get the snapshot as repo.tar.gz; only the verifier's holds the hidden tests, and
- * neither holds the solution. A task without services gets an empty services.sh, so both images
- * are built the same way.
+ * Layered content digests of one compiled submission:
+ * - `base`: pinned Dockerfile + repository snapshot -> determines the shared base image.
+ * - `nop`: `base` + smoke/services/test-runner/test.patch -> determines smoke & nop gates.
+ * - `oracle`: `nop` + gold.patch -> determines oracle gate (all mechanical gates; excludes instruction.md).
+ */
+export function verificationFingerprints(
+  submission: Submission,
+  snapshotSha256: string,
+): VerificationFingerprints {
+  const base = sha256(JSON.stringify([baseDockerfile(submission.Dockerfile), snapshotSha256]));
+  const nop = sha256(
+    JSON.stringify([
+      base,
+      submission["smoke.sh"],
+      submission["services.sh"],
+      submission["run-tests.sh"],
+      submission["test.patch"],
+    ]),
+  );
+  const oracle = sha256(JSON.stringify([nop, submission["gold.patch"]]));
+  return { base, nop, oracle };
+}
+
+/**
+ * Renders a checked submission (checkSubmission, its base images pinned) as a Harbor task.
+ * When `snapshot` is provided, copies it into both image contexts as `repo.tar.gz`; omit it to
+ * render only the lightweight gate task (all files except the snapshots).
  */
 export async function compileHarborTask(
   submission: Submission,
   task: TaskIdentity,
-  snapshot: string,
+  snapshot: string | undefined,
   outputDirectory: string,
 ): Promise<void> {
   await rm(outputDirectory, { recursive: true, force: true });
@@ -31,11 +60,13 @@ export async function compileHarborTask(
   ]);
 
   await Promise.all([
-    cp(snapshot, join(environment, "repo.tar.gz")),
-    cp(snapshot, join(tests, "repo.tar.gz")),
+    ...(snapshot
+      ? [cp(snapshot, join(environment, "repo.tar.gz")), cp(snapshot, join(tests, "repo.tar.gz"))]
+      : []),
     writeFile(join(outputDirectory, "instruction.md"), `${submission["instruction.md"].trim()}\n`),
     writeFile(join(outputDirectory, "task.toml"), taskToml(task)),
     writeFile(join(environment, "Dockerfile"), agentDockerfile(submission.Dockerfile)),
+    writeFile(join(environment, "Dockerfile.base"), `${baseDockerfile(submission.Dockerfile)}\n`),
     writeFile(join(environment, "smoke.sh"), submission["smoke.sh"]),
     writeFile(join(environment, "services.sh"), submission["services.sh"]),
     writeFile(join(tests, "Dockerfile"), verifierDockerfile(submission.Dockerfile)),

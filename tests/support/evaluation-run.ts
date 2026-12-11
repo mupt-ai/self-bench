@@ -1,6 +1,6 @@
 import type { ArtifactStore } from "../../src/artifacts/index.js";
+import { scopeOf } from "../../src/contracts/evaluation-scope.js";
 import { failTrial, finishEvaluation, startEvaluation } from "../../src/evaluation/lifecycle.js";
-import { scopeOf } from "../../src/evaluation/scope.js";
 import { explainTrialFailure } from "../../src/evaluation/summaries/failure-summary.js";
 import { trialInput } from "../../src/evaluation/trials/input.js";
 import { environmentSecrets, redactOutput } from "../../src/evaluation/trials/output.js";

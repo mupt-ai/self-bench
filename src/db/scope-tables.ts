@@ -1,4 +1,4 @@
-import { type EvaluationScope, scopeOf } from "../evaluation/scope.js";
+import { type EvaluationScope, scopeOf } from "../contracts/evaluation-scope.js";
 import {
   benchmarkSummaries,
   benchmarks,

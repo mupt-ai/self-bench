@@ -1,130 +1,187 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { ArtifactStore } from "../../artifacts/index.js";
 import type { TaskImageBuilderConfig } from "../../contracts/config/task-images.js";
 import type { ArtifactRef } from "../../contracts/index.js";
 import { sha256 } from "../../lib/hash.js";
+import { runCommand } from "../../lib/process.js";
 import { tail } from "../../lib/util.js";
-import type { BuildFromTask } from "./builder.js";
-import { type CloudBuildApi, googleCloudBuild } from "./cloud-build-api.js";
+import type { TaskImageBackend } from "./builder.js";
+import { type CloudBuildApi, type FinishedBuild, googleCloudBuild } from "./cloud-build-api.js";
+import {
+  AGENT_STEP,
+  BAKE_AGENT_STEP,
+  BAKE_VERIFIER_STEP,
+  BASE_STEP,
+  bakeSteps,
+  baseBuildSteps,
+  buildSteps,
+  VERIFIER_STEP,
+} from "./cloud-build-steps.js";
 import {
   buildSeconds,
-  IMAGE_CONTEXTS,
   mirrorContexts,
   packContexts,
-  SNAPSHOT_IN_CONTEXT,
+  rewriteBakeDockerfiles,
+  stageBaseContext,
 } from "./contexts.js";
-import { candidateImageNames } from "./registry.js";
+import { candidateBaseImageName, candidateImageNames } from "./registry.js";
+
+export { buildSteps };
 
 type CloudBuildConfig = Extract<TaskImageBuilderConfig, { kind: "cloud-build" }>;
 
-// Google's own builder images: nothing a build runs before the task's steps comes from Docker Hub.
-const FETCHER = "gcr.io/cloud-builders/gcloud";
-const DOCKER = "gcr.io/cloud-builders/docker";
 const BUILDKIT = "moby/buildkit:v0.17.0";
 /** A signed link outlives any wait for a build to start. */
 const LINK_TTL_MS = 6 * 60 * 60_000;
 /** Allows for the fetch and BuildKit's start ahead of the task's own build limit. */
 const OVERHEAD_SECONDS = 30 * 60;
+/** Pulling the base image and pushing thin agent/verifier layers on Cloud Build. */
+const BAKE_TIMEOUT = "1200s";
 
 /**
- * Builds a task's two images on Google Cloud Build, as the build's own service account (it may only
- * push task and cache images and read the Docker Hub mirror): the task's setup steps are code from
- * the repository under test, so they never run with the worker's identity.
- *
- * The worker uploads only the two small contexts. The build's first step, before any task code
- * runs, fetches them and the repository snapshot through short-lived signed links, checks both
- * digests, and puts the snapshot where the Dockerfiles copy it from, so each image builds exactly
- * as compiled. Both images then build side by side with BuildKit, which keeps a layer cache per
- * candidate in the cache repository, so a candidate's later checks rebuild only what changed.
- * Each image is pushed by digest, which the step hands back as its output.
+ * Builds task images on Google Cloud Build, as the build's own service account (it may only push
+ * task and cache images and read the Docker Hub mirror): the task's setup steps are code from the
+ * repository under test, so they never run with the worker's identity.
  */
 export function cloudBuild(
   repository: string,
   config: CloudBuildConfig,
   api: CloudBuildApi | undefined = undefined,
-): BuildFromTask {
+): TaskImageBackend {
   const cloud = api ?? googleCloudBuild(config);
-  return async (task, store, build, signal) => {
-    await mirrorContexts(task.directory, config.mirror);
-    const archive = join(task.root, "contexts.tar.gz");
-    await packContexts(task.directory, archive, signal);
+  const buildkit = config.mirror ? `${config.mirror}/${BUILDKIT}` : BUILDKIT;
+
+  async function uploadContexts(
+    store: ArtifactStore,
+    prefix: string,
+    archive: string,
+    tag: string,
+  ) {
     const bytes = await readFile(archive);
-    const key = `${build.prefix}/image-contexts-${sha256(bytes).slice(0, 16)}.tar.gz`;
+    const key = `${prefix}/${tag}-${sha256(bytes).slice(0, 16)}.tar.gz`;
     const existing = await store.stat(key);
-    const contexts: ArtifactRef = existing
+    return existing
       ? { ...existing, contentType: "application/gzip" }
       : await store.put(key, bytes, "application/gzip");
-    const link = async (ref: ArtifactRef) => {
-      const url = await store.signedReadUrl?.(ref, LINK_TTL_MS);
-      if (!url) throw new Error("Cloud Build needs an artifact store that signs read links");
-      return url;
-    };
-    const names = candidateImageNames(build.runId, build.candidateId);
-    const seconds = await buildSeconds(task.directory);
-    const steps = buildSteps({
-      contexts: { url: await link(contexts), sha256: contexts.sha256 },
-      snapshot: { url: await link(build.snapshot), sha256: build.snapshot.sha256 },
-      images: {
-        agent: `${repository}/${names.agent}`,
-        verifier: `${repository}/${names.verifier}`,
-      },
-      ...(config.cache
-        ? {
-            cache: {
-              agent: `${config.cache}/${names.agent}:cache`,
-              verifier: `${config.cache}/${names.verifier}:cache`,
-            },
-            ...(build.cacheFrom
-              ? { seed: seedCache(config.cache, build.cacheFrom, build.candidateId) }
-              : {}),
-          }
-        : {}),
-      buildkit: config.mirror ? `${config.mirror}/${BUILDKIT}` : BUILDKIT,
-      seconds,
-    });
-    const finished = await cloud.run(
-      { steps, timeout: `${seconds + OVERHEAD_SECONDS}s`, tags: ["selfbench-task-images"] },
-      signal,
-    );
-    if (finished.status === "SUCCESS") {
-      const digest = (index: number) => {
-        const output = Buffer.from(finished.results?.buildStepOutputs?.[index] ?? "", "base64")
-          .toString("utf8")
-          .trim();
-        if (!/^sha256:[0-9a-f]{64}$/.test(output))
-          throw new Error(`Cloud Build ${finished.id} returned no digest for step ${index}`);
-        return output;
-      };
-      return {
+  }
+
+  async function signedLink(store: ArtifactStore, ref: ArtifactRef): Promise<string> {
+    const url = await store.signedReadUrl?.(ref, LINK_TTL_MS);
+    if (!url) throw new Error("Cloud Build needs an artifact store that signs read links");
+    return url;
+  }
+
+  return {
+    async build(task, store, build, signal) {
+      await mirrorContexts(task.directory, config.mirror);
+      const archive = join(task.root, "contexts.tar.gz");
+      await packContexts(task.directory, archive, signal);
+      const contexts = await uploadContexts(store, build.prefix, archive, "image-contexts");
+      const names = candidateImageNames(build.runId, build.candidateId);
+      const seconds = await buildSeconds(task.directory);
+      const steps = buildSteps({
+        contexts: { url: await signedLink(store, contexts), sha256: contexts.sha256 },
+        snapshot: { url: await signedLink(store, build.snapshot), sha256: build.snapshot.sha256 },
         images: {
-          agent: `${repository}/${names.agent}@${digest(AGENT_STEP)}`,
-          verifier: `${repository}/${names.verifier}@${digest(VERIFIER_STEP)}`,
+          agent: `${repository}/${names.agent}`,
+          verifier: `${repository}/${names.verifier}`,
         },
-      };
-    }
-    const failed = finished.steps?.findIndex((step) =>
-      ["FAILURE", "TIMEOUT"].includes(step.status ?? ""),
-    );
-    const role =
-      failed === AGENT_STEP ? "agent" : failed === VERIFIER_STEP ? "verifier" : undefined;
-    const step = failed === undefined || failed < 0 ? undefined : finished.steps?.[failed];
-    // A step over its own limit may end the build as TIMEOUT rather than FAILURE.
-    if (["FAILURE", "TIMEOUT"].includes(finished.status) && role && step) {
-      const log = stepLog(await cloud.log(finished.id), step.id ?? role);
-      if (step.status === "TIMEOUT")
+        ...(config.cache
+          ? {
+              cache: {
+                agent: `${config.cache}/${names.agent}:cache`,
+                verifier: `${config.cache}/${names.verifier}:cache`,
+              },
+              ...(build.cacheFrom
+                ? { seed: seedCache(config.cache, build.cacheFrom, build.candidateId) }
+                : {}),
+            }
+          : {}),
+        buildkit,
+        seconds,
+      });
+      const finished = await cloud.run(
+        { steps, timeout: `${seconds + OVERHEAD_SECONDS}s`, tags: ["selfbench-task-images"] },
+        signal,
+      );
+      if (finished.status === "SUCCESS") {
         return {
-          failure: `The ${role} image build exceeded its ${seconds}-second limit.\n\n${log}`,
+          images: {
+            agent: `${repository}/${names.agent}@${stepDigest(finished, AGENT_STEP)}`,
+            verifier: `${repository}/${names.verifier}@${stepDigest(finished, VERIFIER_STEP)}`,
+          },
         };
-      if (authoredFailure(log)) return { failure: `--- ${role} image build ---\n${log}` };
-    }
-    throw new Error(
-      `Cloud Build ${finished.id} ended ${finished.status}${finished.statusDetail ? `: ${finished.statusDetail}` : ""}`,
-    );
+      }
+      const failure = await authoredStepFailure(
+        cloud,
+        finished,
+        { [AGENT_STEP]: "agent", [VERIFIER_STEP]: "verifier" },
+        seconds,
+      );
+      if (failure) return { failure };
+      throw buildError(finished);
+    },
+
+    async buildBase(task, store, build, signal) {
+      const baseDir = join(task.root, "base-context");
+      await stageBaseContext(task.directory, baseDir, config.mirror);
+      const archive = join(task.root, "base-contexts.tar.gz");
+      await runCommand("tar", ["-czf", archive, "-C", baseDir, "Dockerfile"], { signal });
+      const contexts = await uploadContexts(store, build.prefix, archive, "base-context");
+      const baseName = candidateBaseImageName(build.runId, build.candidateId);
+      const seconds = await buildSeconds(task.directory);
+      const cache = config.cache ? baseCaches(config.cache, build) : { from: [], to: [] };
+      const steps = baseBuildSteps({
+        contexts: { url: await signedLink(store, contexts), sha256: contexts.sha256 },
+        snapshot: { url: await signedLink(store, build.snapshot), sha256: build.snapshot.sha256 },
+        image: `${repository}/${baseName}`,
+        cacheFrom: cache.from,
+        cacheTo: cache.to,
+        buildkit,
+        seconds,
+      });
+      const finished = await cloud.run(
+        { steps, timeout: `${seconds + OVERHEAD_SECONDS}s`, tags: ["selfbench-task-base"] },
+        signal,
+      );
+      if (finished.status === "SUCCESS") {
+        return { image: `${repository}/${baseName}@${stepDigest(finished, BASE_STEP)}` };
+      }
+      const failure = await authoredStepFailure(cloud, finished, { [BASE_STEP]: "base" }, seconds);
+      if (failure) return { failure };
+      throw buildError(finished);
+    },
+
+    async bakeImages(task, store, bake, signal) {
+      await rewriteBakeDockerfiles(task.directory, bake.baseImage);
+      const archive = join(task.root, "bake-contexts.tar.gz");
+      await packContexts(task.directory, archive, signal);
+      const contexts = await uploadContexts(store, bake.prefix, archive, "bake-contexts");
+      const names = candidateImageNames(bake.runId, bake.candidateId);
+      const tag = `bake-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+      const steps = bakeSteps({
+        contexts: { url: await signedLink(store, contexts), sha256: contexts.sha256 },
+        images: {
+          agent: `${repository}/${names.agent}`,
+          verifier: `${repository}/${names.verifier}`,
+        },
+        tag,
+      });
+      const finished = await cloud.run(
+        { steps, timeout: BAKE_TIMEOUT, tags: ["selfbench-task-bake"] },
+        signal,
+      );
+      if (finished.status === "SUCCESS") {
+        return {
+          agent: `${repository}/${names.agent}@${stepDigest(finished, BAKE_AGENT_STEP)}`,
+          verifier: `${repository}/${names.verifier}@${stepDigest(finished, BAKE_VERIFIER_STEP)}`,
+        };
+      }
+      throw buildError(finished);
+    },
   };
 }
-
-const AGENT_STEP = 2;
-const VERIFIER_STEP = 3;
 
 /** The caches another run of the candidate wrote, for a build that reads them too. */
 function seedCache(cache: string, runId: string, candidateId: string) {
@@ -132,95 +189,59 @@ function seedCache(cache: string, runId: string, candidateId: string) {
   return { agent: `${cache}/${names.agent}:cache`, verifier: `${cache}/${names.verifier}:cache` };
 }
 
-/** One task's build: fetch, start BuildKit, then each image (AGENT_STEP and VERIFIER_STEP). */
-export function buildSteps(input: {
-  readonly contexts: { readonly url: string; readonly sha256: string };
-  readonly snapshot: { readonly url: string; readonly sha256: string };
-  readonly images: { readonly agent: string; readonly verifier: string };
-  readonly cache?: { readonly agent: string; readonly verifier: string };
-  /** Another run's caches, read but never written (ImageBuild.cacheFrom). */
-  readonly seed?: { readonly agent: string; readonly verifier: string };
-  readonly buildkit: string;
-  readonly seconds: number;
-}) {
-  const fetch = [
-    "set -euo pipefail",
-    'curl -fsSL --retry 5 -o /workspace/contexts.tar.gz "$CONTEXTS_URL"',
-    'curl -fsSL --retry 5 -o /workspace/snapshot.tar.gz "$SNAPSHOT_URL"',
-    'echo "$CONTEXTS_SHA256  /workspace/contexts.tar.gz" | sha256sum -c -',
-    'echo "$SNAPSHOT_SHA256  /workspace/snapshot.tar.gz" | sha256sum -c -',
-    "mkdir -p /workspace/task",
-    "tar -xzf /workspace/contexts.tar.gz -C /workspace/task",
-    ...IMAGE_CONTEXTS.map(
-      ({ context }) =>
-        `cp /workspace/snapshot.tar.gz /workspace/task/${context}/${SNAPSHOT_IN_CONTEXT}`,
-    ),
-  ];
-  const image = (role: "agent" | "verifier", context: string) => {
-    const cache = input.cache?.[role];
-    // Both images share the author's Dockerfile steps, so each also reads the other's cache: a
-    // verifier whose build was cut short still finds the dependency layers the agent's pushed.
-    const other = input.cache?.[role === "agent" ? "verifier" : "agent"];
-    return [
-      "set -euo pipefail",
-      [
-        "docker buildx build --builder selfbench --platform linux/amd64 --progress plain",
-        ...(cache
-          ? [
-              `--cache-from type=registry,ref=${cache}`,
-              ...(other ? [`--cache-from type=registry,ref=${other}`] : []),
-              ...(input.seed
-                ? [
-                    `--cache-from type=registry,ref=${input.seed[role]}`,
-                    `--cache-from type=registry,ref=${input.seed[role === "agent" ? "verifier" : "agent"]}`,
-                  ]
-                : []),
-              `--cache-to type=registry,ref=${cache},mode=max,image-manifest=true,oci-mediatypes=true`,
-            ]
-          : []),
-        `--output type=image,name=${input.images[role]},push-by-digest=true,name-canonical=true,push=true`,
-        `--metadata-file /workspace/${role}.json /workspace/task/${context}`,
-      ].join(" "),
-      `grep -o '"containerimage.digest": *"sha256:[0-9a-f]*"' /workspace/${role}.json | grep -o 'sha256:[0-9a-f]*' > "$BUILDER_OUTPUT/output"`,
-    ];
-  };
-  const script = (lines: readonly string[]) => ["-c", literal(lines.join("\n"))];
-  return [
-    {
-      id: "fetch",
-      name: FETCHER,
-      entrypoint: "bash",
-      args: script(fetch),
-      env: [
-        `CONTEXTS_URL=${input.contexts.url}`,
-        `CONTEXTS_SHA256=${input.contexts.sha256}`,
-        `SNAPSHOT_URL=${input.snapshot.url}`,
-        `SNAPSHOT_SHA256=${input.snapshot.sha256}`,
-      ].map(literal),
-    },
-    {
-      id: "buildkit",
-      name: DOCKER,
-      entrypoint: "bash",
-      args: script([
-        `docker buildx create --name selfbench --driver docker-container --driver-opt image=${input.buildkit} --bootstrap`,
-      ]),
-      waitFor: ["-"],
-    },
-    ...IMAGE_CONTEXTS.map(({ role, context }) => ({
-      id: role,
-      name: DOCKER,
-      entrypoint: "bash",
-      args: script(image(role, context)),
-      waitFor: ["fetch", "buildkit"],
-      timeout: `${input.seconds}s`,
-    })),
-  ];
+/** Candidate, variant-seed, and tenant-scoped shared repository caches for one base build. */
+function baseCaches(
+  cache: string,
+  build: { runId: string; candidateId: string; cacheFrom?: string; sharedCacheKey?: string },
+): { from: string[]; to: string[] } {
+  const own = `${cache}/${candidateBaseImageName(build.runId, build.candidateId)}:cache`;
+  const shared = build.sharedCacheKey
+    ? `${cache}/shared/${build.sharedCacheKey}/base:cache`
+    : undefined;
+  const seed = build.cacheFrom
+    ? [
+        `${cache}/${candidateBaseImageName(build.cacheFrom, build.candidateId)}:cache`,
+        // Variants of older tasks built before shared base images still find their agent cache.
+        `${cache}/${candidateImageNames(build.cacheFrom, build.candidateId).agent}:cache`,
+      ]
+    : [];
+  const from = [own, ...(shared ? [shared] : []), ...seed];
+  const to = [own, ...(shared ? [shared] : [])];
+  return { from, to };
 }
 
-/** Cloud Build substitutes `$NAME` in a build's strings; `$$` is a literal `$`. */
-function literal(text: string): string {
-  return text.replace(/\$/g, () => "$$");
+function stepDigest(finished: FinishedBuild, index: number): string {
+  const output = Buffer.from(finished.results?.buildStepOutputs?.[index] ?? "", "base64")
+    .toString("utf8")
+    .trim();
+  if (!/^sha256:[0-9a-f]{64}$/.test(output))
+    throw new Error(`Cloud Build ${finished.id} returned no digest for step ${index}`);
+  return output;
+}
+
+async function authoredStepFailure(
+  cloud: CloudBuildApi,
+  finished: FinishedBuild,
+  roles: Readonly<Record<number, string>>,
+  seconds: number,
+): Promise<string | undefined> {
+  const failed = finished.steps?.findIndex((step) =>
+    ["FAILURE", "TIMEOUT"].includes(step.status ?? ""),
+  );
+  const role = failed === undefined || failed < 0 ? undefined : roles[failed];
+  const step = failed === undefined || failed < 0 ? undefined : finished.steps?.[failed];
+  if (!["FAILURE", "TIMEOUT"].includes(finished.status) || !role || !step) return undefined;
+  const log = stepLog(await cloud.log(finished.id), step.id ?? role);
+  if (step.status === "TIMEOUT")
+    return `The ${role} image build exceeded its ${seconds}-second limit.\n\n${log}`;
+  if (authoredFailure(log)) return `--- ${role} image build ---\n${log}`;
+  return undefined;
+}
+
+function buildError(finished: FinishedBuild): Error {
+  return new Error(
+    `Cloud Build ${finished.id} ended ${finished.status}${finished.statusDetail ? `: ${finished.statusDetail}` : ""}`,
+  );
 }
 
 /** A Dockerfile step of the task's own failed, or its base image does not exist: the author's. */
