@@ -8,7 +8,7 @@ import { servedModelCost } from "../../model-gateways/catalog.js";
 import { gatewayModelId, gatewayTrialTag } from "../trials/gateway.js";
 import type { EvaluationRun, EvaluationTrial } from "../types.js";
 import { dariTrialCost } from "./dari/cost.js";
-import { trialCost } from "./trial.js";
+import { measureMuseCodeCost } from "./muse-code.js";
 
 /** SelfBench's model gateway, which a trial's agent and judge reach their models through. */
 export interface TrialGateway {
@@ -23,15 +23,9 @@ export interface TrialGateway {
 }
 
 /**
- * What the gateway recorded the trial's calls cost, which replaces any estimate: the provider's
- * own charge where it reports one (OpenRouter, Vercel AI Gateway), else the model's list price,
- * which on a plan bills nothing. A trial with a call neither priced has no gateway cost;
- * nor does one that made no call.
- *
- * The total covers every model the trial's key served, so a run with a subagent model is priced
- * call by call at each call's own model. It is also what was billed only when every call was on
- * an API key: with the run's model or its subagents' on a plan, part of the total is the list
- * price of calls a plan covered, so no billed cost is recorded.
+ * Authoritative solver cost from `gateway_requests`: the provider's reported charge when given,
+ * else the gateway's list price. When any token-bearing call went unpriced, cost stays unknown
+ * rather than falling back to harness transcript estimates.
  */
 async function gatewayTrialCost(
   gateway: TrialGateway,
@@ -52,25 +46,19 @@ async function gatewayTrialCost(
 }
 
 /**
- * What a trial of a run with a subagent model used, from the gateway's records alone. No one
- * transcript measures such a trial: Harbor's Claude Code trajectory mixes the subagents' calls
- * into the run's own under the subagent model's name, and its Codex one holds a single session.
- * The gateway serves the trial's key exactly the run's model and its subagent model and records
- * each call's model and tokens, so the model is verified when the run's own model served calls
- * and nothing else but the subagent model did, and the tokens are both models' together.
- * `subagentCalls` is how many calls the subagent model served: none means the agent never
- * delegated, and the trial measured the run's model alone.
+ * Authoritative model verification and token usage from `gateway_requests`, covering both
+ * single-model runs and runs with a delegated subagent model.
  */
-async function subagentTrialUsage(
+async function gatewayTrialUsage(
   gateway: TrialGateway,
   orgId: number,
   run: EvaluationRun,
   index: number,
 ): Promise<Pick<EvaluationTrial, "modelVerified" | "tokenUsage" | "subagentCalls">> {
   const models = await gateway.usage.trialModels(orgId, gatewayTrialTag(run, index));
-  if (!run.subagent || models.length === 0) return {};
+  if (models.length === 0) return {};
   const own = gatewayModelId(run);
-  const served = new Set([own, run.subagent.model]);
+  const served = new Set([own, ...(run.subagent ? [run.subagent.model] : [])]);
   const sum = (count: (usage: (typeof models)[number]) => number) =>
     models.reduce((total, usage) => total + count(usage), 0);
   return {
@@ -83,16 +71,16 @@ async function subagentTrialUsage(
       cacheRead: sum((usage) => usage.cacheRead),
       cacheWrite: sum((usage) => usage.cacheWrite),
     },
-    subagentCalls: models.find((usage) => usage.model === run.subagent?.model)?.calls ?? 0,
+    ...(run.subagent
+      ? { subagentCalls: models.find((usage) => usage.model === run.subagent?.model)?.calls ?? 0 }
+      : {}),
   };
 }
 
 /**
- * What a finished trial used and cost. A gateway trial's cost is the gateway's record of it, which
- * replaces the transcript's estimate. A run with a subagent model has no such estimate to
- * replace: one model's transcript and rates cannot measure a trial that called two, so its model,
- * tokens and cost all come from the gateway's records, and its cost stays unknown when any call
- * went unpriced.
+ * Measures what a finished trial used and cost. Gateway trials read model verification, token
+ * counts, and cost strictly from the gateway's ledger (`gateway_requests`); only the two direct
+ * routes (Muse Code on Meta and Pi on Dari's router) read their own direct-route records.
  */
 export async function measureTrial(
   run: EvaluationRun,
@@ -135,24 +123,23 @@ export async function measureTrial(
       },
       { record: recordUsage, listCost: servedModelCost },
     ).catch((error: unknown) => reportError(error, { tags: { route: "dari-link-usage" } }));
-  const measured = run.subagent
-    ? gateway
-      ? await subagentTrialUsage(gateway.at, gateway.orgId, run, index)
-      : {}
-    : {
-        ...trialCost(run, trial.harness, harbor.records, harbor.result, route.modelAuth),
-        ...(await dariTrialCost(run, trial, harbor.child, harbor.records)),
-      };
-  if (!gateway) return measured;
-  return {
-    ...measured,
-    ...(await gatewayTrialCost(
-      gateway.at,
-      gateway.orgId,
-      run,
-      index,
-      route.modelAuth,
-      route.subagentAuth,
-    )),
-  };
+  if (gateway) {
+    const [usage, cost] = await Promise.all([
+      gatewayTrialUsage(gateway.at, gateway.orgId, run, index),
+      gatewayTrialCost(gateway.at, gateway.orgId, run, index, route.modelAuth, route.subagentAuth),
+    ]);
+    return { ...usage, ...cost };
+  }
+  if (trial.harness === "muse-code") {
+    const muse = measureMuseCodeCost(harbor.records, harbor.result);
+    if (!muse) return {};
+    return {
+      modelVerified: muse.modelVerified,
+      tokenUsage: muse.tokenUsage,
+      ...(muse.apiCostUsd === undefined
+        ? {}
+        : { apiCostUsd: muse.apiCostUsd, costSource: "reference-rates" as const }),
+    };
+  }
+  return await dariTrialCost(run, trial, harbor.child, harbor.records);
 }

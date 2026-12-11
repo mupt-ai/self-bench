@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { parseRubricFile, rubricRewards } from "../../contracts/scoring.js";
 import type { EvaluationTrial } from "../types.js";
 
 /** The values of the worker's secret variables, to redact from anything it records. */
@@ -35,7 +36,7 @@ export function record(value: unknown): Record<string, unknown> {
 export const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 /** The verifier's scores in Harbor's trial result: its finite numbers only. */
-export function verifierRewards(result: unknown): Record<string, number> {
+function verifierRewards(result: unknown): Record<string, number> {
   return Object.fromEntries(
     Object.entries(record(record(record(result).verifier_result).rewards)).filter(
       (pair): pair is [string, number] => typeof pair[1] === "number" && Number.isFinite(pair[1]),
@@ -51,7 +52,7 @@ export function agentTimedOut(result: unknown): boolean {
  * own scores: a stopped agent is scored on what it left, if scored, and tests that run past theirs
  * fail. Undefined for a trial stopped for anything else, or not stopped.
  */
-export function timeLimitScores(
+function timeLimitScores(
   result: unknown,
 ): Pick<EvaluationTrial, "rewards" | "agentTimedOut" | "verifierTimedOut"> | undefined {
   const stopped = record(record(result).exception_info).exception_type;
@@ -60,6 +61,41 @@ export function timeLimitScores(
   if (agentTimedOut(result) && Object.keys(rewards).length > 0)
     return { rewards, agentTimedOut: true };
   return undefined;
+}
+/**
+ * Applies verifier scores (and optional `/logs/verifier/rubric.json`) from a Harbor trial result
+ * to `trial`. Shared by fused trials and decoupled `gradeTrial` runs.
+ */
+export function applyVerifierScoring(
+  trial: EvaluationTrial,
+  parsed: Record<string, unknown>,
+  files: ReadonlyMap<string, string>,
+): void {
+  trial.rewards = verifierRewards(parsed);
+  delete trial.rubric;
+  const stopped = timeLimitScores(parsed);
+  if (stopped) Object.assign(trial, stopped);
+  else if (parsed.exception_info)
+    throw new Error(
+      String(record(parsed.exception_info).exception_message ?? "Harbor trial failed"),
+    );
+  // Apply optional structured rubric when setup and patch succeeded (never override a failed patch
+  // or broken service setup, and never override a verifier timeout).
+  const rubricFile = [...files].find(([name]) => /\/verifier\/rubric\.json$/.test(name));
+  if (
+    rubricFile &&
+    !trial.verifierTimedOut &&
+    trial.rewards.patch_applied !== 0 &&
+    trial.rewards.setup_completed !== 0
+  ) {
+    const rubric = parseRubricFile(rubricFile[1]);
+    if (rubric) {
+      trial.rubric = rubric;
+      trial.rewards = { ...trial.rewards, ...rubricRewards(rubric) };
+    }
+  }
+  if (Object.keys(trial.rewards).length === 0)
+    throw new Error("Harbor returned no verifier scores");
 }
 /**
  * The errors provider cyber classifiers raise when they block a request: Anthropic's through Claude
@@ -141,7 +177,7 @@ export function piFailure(text: string): string | undefined {
     : `Model request ${reason}`;
 }
 /** Prefixed to a log collectOutput cut to its last megabyte. */
-export const TRUNCATED_OUTPUT = "[Earlier output truncated]\n";
+const TRUNCATED_OUTPUT = "[Earlier output truncated]\n";
 
 export async function collectOutput(root: string): Promise<Map<string, string>> {
   const found = new Map<string, string>();
@@ -159,7 +195,7 @@ export async function collectOutput(root: string): Promise<Map<string, string>> 
         await walk(path, `${name}/`, depth + 1);
       } else if (
         entry.isFile() &&
-        /^(result\.json|trajectory\.json|pi\.txt|codex\.txt|claude-code\.txt|trial\.log|job\.log|test-stdout\.txt|test-stderr\.txt|reward\.txt|reward\.json)$/.test(
+        /^(result\.json|trajectory\.json|pi\.txt|codex\.txt|claude-code\.txt|trial\.log|job\.log|test-stdout\.txt|test-stderr\.txt|reward\.txt|reward\.json|rubric\.json)$/.test(
           entry.name,
         )
       ) {

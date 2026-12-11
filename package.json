@@ -2,7 +2,7 @@
   "name": "self-bench",
   "version": "0.3.17",
   "description": "Turn completed repository changes into durable, private Harbor evaluations",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/mupt-ai/self-bench.git"
@@ -26,7 +26,8 @@
     "Dockerfile",
     "Dockerfile.sandbox",
     "bun.lock",
-    ".dockerignore"
+    ".dockerignore",
+    "NOTICE"
   ],
   "engines": {
     "node": ">=22"

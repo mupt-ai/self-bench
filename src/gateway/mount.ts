@@ -40,6 +40,18 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
     response: ServerResponse,
     key: TrialKey | undefined,
   ) {
+    if (key && deps.checkSpendCap) {
+      const refused = await deps.checkSpendCap(key);
+      if (refused) {
+        request.resume();
+        const body = JSON.stringify({
+          error: { type: "spend_cap_exceeded", code: "spend_cap_exceeded", message: refused },
+        });
+        response.writeHead(402, { "content-type": "application/json; charset=utf-8" });
+        response.end(body);
+        return;
+      }
+    }
     const target = new URL(url.pathname.slice(GATEWAY_PATH.length) || "/", url);
     target.search = url.search;
     const abort = new AbortController();

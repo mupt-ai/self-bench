@@ -1,7 +1,8 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { ApiKeyStore } from "../../db/api-keys.js";
+import { type EncryptedRecordStore, RecordStoreError } from "../../db/encrypted-records.js";
 import type { User, UserStore } from "../../db/users.js";
 import { constantTimeEqual, deriveKey, hmacSign } from "../../lib/crypto.js";
 import { readBody, sendJson } from "../http.js";
@@ -37,33 +38,75 @@ export interface CliLoginOptions {
   readonly config: AuthConfig;
   readonly users: UserStore;
   readonly apiKeys?: ApiKeyStore;
+  /** Shared store for consumed authorization-code IDs across replicas; defaults to process memory. */
+  readonly records?: EncryptedRecordStore;
   /** The browser session's user, or undefined when nobody is signed in. */
   readonly sessionUser: (request: IncomingMessage) => Promise<User | undefined>;
   readonly now: () => Date;
+}
+
+const USED_CODES_PATH = "cli-login/used";
+
+/** Atomically records a CLI authorization code's jti once across replicas, pruning expired ones. */
+function codeConsumer(
+  records: EncryptedRecordStore | undefined,
+  now: () => Date,
+): (jti: string, expiresAt: number) => Promise<boolean> {
+  if (!records) {
+    const used = new Map<string, number>();
+    return async (jti, expiresAt) => {
+      const current = now().getTime();
+      for (const [id, until] of used) if (until <= current) used.delete(id);
+      if (used.has(jti)) return false;
+      used.set(jti, expiresAt);
+      return true;
+    };
+  }
+  return async (jti, expiresAt) => {
+    for (;;) {
+      const saved = await records.read<{ jti: string; expiresAt: number }[]>(USED_CODES_PATH);
+      const current = now().getTime();
+      const active = (saved?.value ?? []).filter((entry) => entry.expiresAt > current);
+      if (active.some((entry) => entry.jti === jti)) return false;
+      try {
+        await records.write(USED_CODES_PATH, [...active, { jti, expiresAt }], saved?.version ?? 0);
+        return true;
+      } catch (error) {
+        if (!(error instanceof RecordStoreError) || error.status !== 409) throw error;
+      }
+    }
+  };
 }
 
 /**
  * The CLI's browser sign-in (`sbench login`), as an OAuth authorization-code flow with PKCE:
  * GET /auth/cli asks the signed-in person to approve, POST /auth/cli redirects to the CLI's
  * loopback callback with a signed code, and POST /auth/cli/token exchanges the code and the PKCE
- * verifier for a new personal write key. Codes are stateless, signed, and expire in five minutes;
- * only the CLI that holds the verifier can exchange one.
+ * verifier for a new personal write key. Codes are signed, single-use (by jti), and expire in
+ * five minutes; only the CLI that holds the verifier can exchange one.
  */
 export function createCliLogin(options: CliLoginOptions) {
   const key = deriveKey(options.config.sessionSecret, "cli-login");
+  const consume = codeConsumer(options.records, options.now);
   const sign = (payload: string) => `${payload}.${hmacSign(key, payload)}`;
   const opened = (code: string) => {
     const at = code.lastIndexOf(".");
     const payload = code.slice(0, at);
     if (at < 1 || !constantTimeEqual(hmacSign(key, payload), code.slice(at + 1))) return undefined;
     const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      /** Single-use authorization-code id. */
+      jti?: string;
       /** The GitHub id of the person who approved. */
       user: number;
       challenge: string;
       name: string;
       expires: number;
     };
-    return claims.expires > options.now().getTime() ? claims : undefined;
+    return typeof claims.jti === "string" &&
+      claims.jti.length > 0 &&
+      claims.expires > options.now().getTime()
+      ? { ...claims, jti: claims.jti }
+      : undefined;
   };
 
   const parsed = (params: URLSearchParams): CliRequest | undefined => {
@@ -108,7 +151,7 @@ code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
           claims && constantTimeEqual(challenge, claims.challenge)
             ? await options.users.findByGitHubId(claims.user)
             : undefined;
-        if (!claims || !user || !options.apiKeys) {
+        if (!claims || !user || !options.apiKeys || !(await consume(claims.jti, claims.expires))) {
           sendJson(response, 400, {
             error: "This sign-in expired or was already used. Run sbench login again.",
           });
@@ -150,6 +193,7 @@ code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
       }
       const payload = Buffer.from(
         JSON.stringify({
+          jti: randomUUID(),
           user: user.githubId,
           challenge: asked.challenge,
           name: asked.name,

@@ -1,4 +1,4 @@
-import { type AnyColumn, sql } from "drizzle-orm";
+import { type AnyColumn, gte, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { gatewayRequests } from "../db/schema.js";
 import type { GatewayUsage } from "./platform.js";
@@ -12,6 +12,13 @@ export interface TrialModelUsage {
   readonly output: number;
   readonly cacheRead: number;
   readonly cacheWrite: number;
+}
+
+/** Recorded gateway spend across trial, run, and organization scopes. */
+export interface SpendTotals {
+  readonly trialUsd: number;
+  readonly runUsd: number;
+  readonly orgUsd: number;
 }
 
 /** Where the gateway's per-call usage lands, and the per-trial totals read back from it. */
@@ -83,6 +90,39 @@ export function createGatewayUsageStore(db: Database) {
               + coalesce(${gatewayRequests.cacheReadTokens}, 0) + coalesce(${gatewayRequests.cacheWriteTokens}, 0) > 0`,
         )
         .groupBy(gatewayRequests.model);
+    },
+    /**
+     * Recorded USD spend across trial, run, and organization-month scopes in one query, for
+     * gateway spend-cap enforcement.
+     */
+    async spendTotals(
+      orgId: number,
+      scope: { readonly trial?: string; readonly run?: string; readonly orgSince?: Date },
+    ): Promise<SpendTotals> {
+      const trialFilter = scope.trial
+        ? sql`${gatewayRequests.tags}->>'trial' = ${scope.trial} and ${gatewayRequests.tags}->>'judge' is null`
+        : sql`false`;
+      const runFilter = scope.run
+        ? sql`${gatewayRequests.tags}->>'run' = ${scope.run} and ${gatewayRequests.tags}->>'judge' is null`
+        : sql`false`;
+      const orgFilter = scope.orgSince
+        ? gte(gatewayRequests.createdAt, scope.orgSince)
+        : sql`false`;
+      const [row] = await db
+        .select({
+          trialUsd: sql<number>`coalesce(sum(${gatewayRequests.costUsd}) filter (where ${trialFilter}), 0)::float8`,
+          runUsd: sql<number>`coalesce(sum(${gatewayRequests.costUsd}) filter (where ${runFilter}), 0)::float8`,
+          orgUsd: sql<number>`coalesce(sum(${gatewayRequests.costUsd}) filter (where ${orgFilter}), 0)::float8`,
+        })
+        .from(gatewayRequests)
+        .where(
+          sql`${gatewayRequests.orgId} = ${orgId} and (${trialFilter} or ${runFilter} or ${orgFilter})`,
+        );
+      return {
+        trialUsd: row?.trialUsd ?? 0,
+        runUsd: row?.runUsd ?? 0,
+        orgUsd: row?.orgUsd ?? 0,
+      };
     },
   };
 }

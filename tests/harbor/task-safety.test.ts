@@ -112,7 +112,7 @@ test.each([
   'network_mode = "public"',
   'network_mode = "allowlist"\nallowed_hosts = ["unrelated.example"]',
 ])(
-  "old agent network policy is backfilled without changing setup or verifier: %s",
+  "old agent and verifier network policies are locked down without changing setup: %s",
   async (policy) => {
     const original = `[agent]\nuser = "root"\n${policy}\n[environment]\nnetwork_mode = "public"\n[verifier]\nnetwork_mode = "public"\n[verifier.environment]\nnetwork_mode = "public"\n`;
     const root = await taskDirectory(original);
@@ -126,11 +126,37 @@ test.each([
       allowed_hosts: [],
     });
     expect(updated.environment).toEqual(before.environment);
-    expect(updated.verifier).toEqual(before.verifier);
+    expect(updated.verifier).toEqual({
+      network_mode: "no-network",
+      environment: { network_mode: "no-network" },
+    });
     await assertHostSafeTask(root, harborEnv, 60);
     expect(parse(await readFile(join(root, "task.toml"), "utf8"))).toEqual(updated);
   },
 );
+
+test("greenfield verifier reaches only package registries, never public internet", async () => {
+  const root = await taskDirectory(
+    taskToml({
+      taskId: "todo",
+      difficulty: "medium",
+      repo: "evals/stacks",
+      scenario: { title: "Todo", workspaceCommit: "b".repeat(40), greenfield: true },
+    }),
+  );
+  await assertHostSafeTask(root, harborEnv, 60);
+  const updated = parse(await readFile(join(root, "task.toml"), "utf8")) as {
+    verifier: {
+      network_mode: string;
+      allowed_hosts: string[];
+      environment: { network_mode: string; allowed_hosts: string[] };
+    };
+  };
+  expect(updated.verifier.network_mode).toBe("allowlist");
+  expect(updated.verifier.allowed_hosts).toContain("registry.npmjs.org");
+  expect(updated.verifier.environment.network_mode).toBe("allowlist");
+  expect(updated.verifier.environment.allowed_hosts).toEqual(updated.verifier.allowed_hosts);
+});
 
 test("free-form metadata may use any key", async () => {
   const root = await taskDirectory('schema_version = "1.4"\n[metadata]\nenv = "prod"\n');

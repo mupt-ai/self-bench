@@ -46,7 +46,7 @@ export async function releaseTasks(db: Database, repoId: number): Promise<Releas
 }
 
 /** The sign-in type and endpoint of every model credential the workspace ever had. */
-export async function releaseCredentials(
+async function releaseCredentials(
   db: Database,
   orgId: number,
 ): Promise<Map<string, CredentialFacts>> {

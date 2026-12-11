@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { scopeOf } from "../src/contracts/evaluation-scope.js";
 import { credentialExecution } from "../src/evaluation/execution.js";
 import { evaluationPrefix, getEvaluation, listEvaluations } from "../src/evaluation/store.js";
 import {
@@ -241,10 +242,21 @@ test("ATIF and Pi tool calls retain the matching tool output", () => {
 });
 test("a gateway trial's cost is what the gateway recorded for its calls", async () => {
   const { store, input, vault } = await runnerFixture();
-  let tags: unknown;
+  input.maxTrialCostUsd = 1.5;
+  input.maxRunCostUsd = 10;
+  input.batchId = crypto.randomUUID();
+  await vault.batches.insert({
+    id: input.batchId,
+    orgId: 1,
+    scope: scopeOf(input),
+    createdAt: input.createdAt,
+    signature: "spend-cap",
+    inputs: [input],
+  });
+  let keyClaims: ReturnType<typeof readTrialKey>;
   const command: typeof runCommand = async (_name, args, options) => {
     if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    tags = readTrialKey(options?.env?.OPENAI_API_KEY ?? "", TEST_GATEWAY_API.secret)?.tags;
+    keyClaims = readTrialKey(options?.env?.OPENAI_API_KEY ?? "", TEST_GATEWAY_API.secret);
     const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver", "task__123");
     await mkdir(trial, { recursive: true });
     await writeFile(
@@ -255,7 +267,8 @@ test("a gateway trial's cost is what the gateway recorded for its calls", async 
   };
   const gateway = testGateway({ [`${input.id}/0`]: { costUsd: 0.42, complete: true } });
   await runEvaluation(store, input, { env: {}, vault, command, gateway });
-  expect(tags).toEqual({ run: input.id, trial: `${input.id}/0`, harness: "codex" });
+  expect(keyClaims?.tags).toEqual({ run: input.id, trial: `${input.id}/0`, harness: "codex" });
+  expect(keyClaims?.spendCap).toEqual({ trialUsd: 1.5, runUsd: 10 });
   expect((await getEvaluation(store, input, input.id))?.trials[0]).toMatchObject({
     status: "completed",
     apiCostUsd: 0.42,

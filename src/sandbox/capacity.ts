@@ -3,6 +3,7 @@ import { ApplicationFailure } from "@temporalio/common";
 import type { EncryptedRecordStore } from "../db/encrypted-records.js";
 import { orgRecords, RecordStoreError } from "../db/encrypted-records.js";
 import type { Vault } from "../db/vault.js";
+import { reportError } from "../lib/telemetry/sentry.js";
 import { SandboxCapacityError, type SandboxExecutor } from "./contracts.js";
 
 /**
@@ -32,11 +33,12 @@ export function credentialCapacity(
   counting: "sandbox" | "build" = "sandbox",
 ) {
   const path = `${counting}-capacity/${credentialId}`;
-  const update = async (change: (leases: Reservation[]) => Reservation[]) => {
+  const update = async (change: (leases: Reservation[]) => Reservation[] | undefined) => {
     for (;;) {
       const saved = await records.read<Reservation[]>(path);
       const leases = (saved?.value ?? []).filter((lease) => lease.expiresAt > Date.now());
       const next = change(leases);
+      if (next === undefined) return;
       try {
         await records.write(path, next, saved?.version ?? 0);
         return;
@@ -54,8 +56,22 @@ export function credentialCapacity(
       });
       return id;
     },
+    async renew(id: string, timeoutMs: number, reclaim = false) {
+      await update((leases) => {
+        if (leases.some((lease) => lease.id === id))
+          return leases.map((lease) =>
+            lease.id === id ? { ...lease, expiresAt: Date.now() + timeoutMs } : lease,
+          );
+        if (!reclaim) return undefined;
+        return [...leases, { id, expiresAt: Date.now() + timeoutMs }];
+      });
+    },
     async release(id: string) {
-      await update((leases) => leases.filter((lease) => lease.id !== id));
+      await update((leases) =>
+        leases.some((lease) => lease.id === id)
+          ? leases.filter((lease) => lease.id !== id)
+          : undefined,
+      );
     },
   };
 }
@@ -80,6 +96,9 @@ function combinedCapacity(capacities: CredentialCapacity[]): CredentialCapacity 
         throw error;
       }
       return id;
+    },
+    async renew(id: string, timeoutMs: number, reclaim = false) {
+      await Promise.all(capacities.map((capacity) => capacity.renew(id, timeoutMs, reclaim)));
     },
     async release(id: string) {
       await Promise.all(capacities.map((capacity) => capacity.release(id)));
@@ -154,18 +173,19 @@ export function capacityLimitedSandbox(
   };
 }
 
-/** Long enough for any held operation (a solver trial's longest run); a dead worker's lease expires. */
-const HELD_LEASE_MS = 72 * 60 * 60_000;
-/** Longer than a task's image builds may take (PREPARE_TIMEOUT_MS, src/evaluation/prepare.ts). */
-const BUILD_LEASE_MS = 2 * 60 * 60_000;
+/** Short TTL for held in-process leases; heartbeats keep live work alive while dead pods recover fast. */
+const HELD_LEASE_TTL_MS = 5 * 60_000;
+/** How often a held lease extends its TTL while `run` is active. */
+const HELD_LEASE_RENEW_MS = 60_000;
 
-/** Runs `run` holding a lease of `capacity`, refused as the SandboxCapacityError a workflow waits on. */
+/** Runs `run` holding a heartbeated lease of `capacity`, refused as the SandboxCapacityError a workflow waits on. */
 async function holding<T>(
   capacity: CredentialCapacity,
-  timeoutMs: number,
   run: () => Promise<T>,
+  leaseTtlMs = HELD_LEASE_TTL_MS,
+  renewMs = HELD_LEASE_RENEW_MS,
 ): Promise<T> {
-  const lease = await capacity.acquire(timeoutMs).catch((error: unknown) => {
+  const lease = await capacity.acquire(leaseTtlMs).catch((error: unknown) => {
     if (!(error instanceof SandboxCapacityError)) throw error;
     throw ApplicationFailure.create({
       type: SandboxCapacityError.type,
@@ -173,9 +193,24 @@ async function holding<T>(
       nonRetryable: true,
     });
   });
+  let releasing = false;
+  let renewing: Promise<void> | undefined;
+  const timer = setInterval(() => {
+    if (releasing || renewing) return;
+    renewing = capacity
+      .renew(lease, leaseTtlMs, true)
+      .catch((error) => reportError(error, { tags: { area: "sandbox-capacity" } }))
+      .finally(() => {
+        renewing = undefined;
+      });
+  }, renewMs);
+  timer.unref();
   try {
     return await run();
   } finally {
+    releasing = true;
+    clearInterval(timer);
+    await renewing;
     await capacity.release(lease);
   }
 }
@@ -194,7 +229,7 @@ export async function holdingCapacity<T>(
 ): Promise<T> {
   const capacity = await credentialsCapacity(vault, orgId, ids, unlimited);
   if (!capacity) return run();
-  return holding(capacity, HELD_LEASE_MS, run);
+  return holding(capacity, run);
 }
 
 /**
@@ -216,5 +251,5 @@ export async function holdingBuildSlot<T>(
     credential.maxBuilds,
     "build",
   );
-  return holding(capacity, BUILD_LEASE_MS, run);
+  return holding(capacity, run);
 }
