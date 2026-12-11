@@ -5,6 +5,7 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import type { TaskImageConfig } from "../../contracts/config/task-images.js";
 import type { ArtifactRef, TaskImages } from "../../contracts/index.js";
 import type { runCommand } from "../../lib/process.js";
+import { createOciRegistryClient, type OciRegistryClient } from "../../registry/index.js";
 import { unpackTask } from "../pipeline/remote-gate.js";
 import { cloudBuild } from "./cloud-build.js";
 import type { CloudBuildApi } from "./cloud-build-api.js";
@@ -110,15 +111,23 @@ async function withUnpackedGate<T>(
 /** The deployment's builder; none when it builds no task images (Harbor builds Dockerfiles). */
 export function taskImageBuilder(
   config: TaskImageConfig | undefined,
-  /** Stand-ins for Cloud Build's API and the local `docker`, in tests. */
-  using: { readonly cloud?: CloudBuildApi; readonly command?: typeof runCommand } = {},
+  /** Stand-ins for Cloud Build's API, local `docker`, and OCI registry client in tests. */
+  using: {
+    readonly cloud?: CloudBuildApi;
+    readonly command?: typeof runCommand;
+    readonly registry?: Pick<OciRegistryClient, "host" | "dockerCredentials" | "ensureRepository">;
+  } = {},
 ): TaskImageBuilder | undefined {
   const builder = config?.builder;
   if (!config || !builder) return undefined;
   const backend =
     builder.kind === "cloud-build"
       ? cloudBuild(config.repository, builder, using.cloud)
-      : dockerBuild(config.repository, using.command);
+      : dockerBuild(
+          config.repository,
+          using.command,
+          using.registry ?? createOciRegistryClient(config),
+        );
   return {
     build: (store, build, signal) =>
       withUnpackedGate(store, build.gate, signal, (task) =>

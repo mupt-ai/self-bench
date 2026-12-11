@@ -19,7 +19,7 @@ import type { EvaluationRoutesOptions } from "./evaluations.js";
 /** What customer exports need: grants on the task image repository, which `/v2/` serves. */
 export interface CustomerExportRegistry {
   readonly grants: Pick<RegistryGrantStore, "createForImages" | "find" | "revoke">;
-  /** `<region>-docker.pkg.dev/<project>/<repository>`, the task image repository. */
+  /** Configured OCI task image repository prefix (`<host>[:<port>]/<path>`). */
   readonly repository: string;
 }
 

@@ -74,7 +74,10 @@ function cloud(finished: Omit<FinishedBuild, "id">, log = "") {
 async function build(finished: Omit<FinishedBuild, "id">, log = "") {
   const { store, build: input } = await attempt();
   const { api, runs } = cloud(finished, log);
-  const builder = taskImageBuilder({ repository: REPOSITORY, builder: config }, { cloud: api });
+  const builder = taskImageBuilder(
+    { repository: REPOSITORY, auth: { kind: "gcp" }, builder: config },
+    { cloud: api },
+  );
   if (!builder) throw new Error("Missing builder");
   const result = builder.build(store, input, new AbortController().signal);
   return { result, runs, store, input };
@@ -210,7 +213,10 @@ test("a variant's build reads its task's layer cache too, and writes only its ow
     status: "SUCCESS",
     results: { buildStepOutputs: ["", "", output(`${digest("a")}\n`), output(digest("b"))] },
   });
-  const builder = taskImageBuilder({ repository: REPOSITORY, builder: config }, { cloud: api });
+  const builder = taskImageBuilder(
+    { repository: REPOSITORY, auth: { kind: "gcp" }, builder: config },
+    { cloud: api },
+  );
   if (!builder) throw new Error("Missing builder");
   await builder.build(store, { ...input, cacheFrom: "task-run" }, new AbortController().signal);
   const steps = (runs[0]?.steps ?? []) as { id: string; args: string[] }[];

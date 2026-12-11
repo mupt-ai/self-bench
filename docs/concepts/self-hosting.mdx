@@ -21,6 +21,15 @@ Full values and examples are in the [Helm chart guide](https://github.com/mupt-a
 
 For a single VM or bare-metal host without Kubernetes, use [`compose.onprem.yaml`](https://github.com/mupt-ai/self-bench/blob/main/compose.onprem.yaml). It runs PostgreSQL, OSS Temporal (`temporalio/auto-setup`), the SelfBench API, workers, Docker sandboxes (`--profile sandbox`), optional MinIO S3 storage (`--profile minio`), and an optional local OCI registry (`--profile images`).
 
+## Task Image Registries (AWS ECR, Harbor, `registry:2`, GCP AR)
+
+To serve prebuilt task images through SelfBench's scoped `/v2/` proxy (for remote sandboxes and customer exports), set `SELFBENCH_TASK_IMAGE_REPOSITORY` to any OCI repository prefix (`<host>[:<port>]/<path>`):
+
+- **AWS ECR**: Point `SELFBENCH_TASK_IMAGE_REPOSITORY` at `<account>.dkr.ecr.<region>.amazonaws.com/<prefix>`. Auth auto-detects `aws-ecr` and uses the pod/host IAM role (IRSA, EKS Pod Identity, or EC2 instance role) for ECR tokens, repository creation, and image cleanup.
+- **Harbor, GHCR, Artifactory, or authenticated `registry:2`**: Set `SELFBENCH_TASK_IMAGE_REGISTRY_USERNAME` and `SELFBENCH_TASK_IMAGE_REGISTRY_PASSWORD`. SelfBench handles Basic auth and OCI `WWW-Authenticate: Bearer` token exchange automatically.
+- **Internal plaintext `registry:2`**: Leave credentials unset (`none`) and set `SELFBENCH_TASK_IMAGE_REGISTRY_INSECURE=true` inside a trusted private network.
+- **GCP Artifact Registry**: Point `SELFBENCH_TASK_IMAGE_REPOSITORY` at `<region>-docker.pkg.dev/<project>/<repository>` (auto-detects `gcp`).
+
 ## GCP Terraform Reference Deployment
 
 The hosted GCP reference stack (Cloud Run, GKE Autopilot, Cloud SQL, GCS, Artifact Registry, and Secret Manager) lives in [`infra/`](https://github.com/mupt-ai/self-bench/tree/main/infra). See the [infrastructure guide](https://github.com/mupt-ai/self-bench/blob/main/infra/README.md) for Terraform steps. For a local development stack, see [Development](https://github.com/mupt-ai/self-bench#development).

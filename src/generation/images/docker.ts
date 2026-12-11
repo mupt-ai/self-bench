@@ -1,9 +1,11 @@
 import { createWriteStream } from "node:fs";
-import { copyFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { runCommand } from "../../lib/process.js";
 import { tail } from "../../lib/util.js";
+import type { DockerCredentials, OciRegistryClient } from "../../registry/types.js";
 import type { TaskImageBackend } from "./builder.js";
 import {
   buildSeconds,
@@ -14,14 +16,40 @@ import {
 } from "./contexts.js";
 import { candidateBaseImageName, candidateImageNames } from "./registry.js";
 
+type DockerPushRegistry = Pick<
+  OciRegistryClient,
+  "host" | "dockerCredentials" | "ensureRepository"
+>;
+
+async function withDockerAuth<T>(
+  host: string,
+  credentials: DockerCredentials,
+  fn: (env: NodeJS.ProcessEnv) => Promise<T>,
+): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), "selfbench-docker-auth-"));
+  try {
+    const auth = Buffer.from(`${credentials.username}:${credentials.password}`).toString("base64");
+    const auths: Record<string, { auth: string }> = { [host]: { auth } };
+    if (host === "docker.io" || host === "index.docker.io") {
+      auths["https://index.docker.io/v1/"] = { auth };
+    }
+    await writeFile(join(dir, "config.json"), JSON.stringify({ auths }), { mode: 0o600 });
+    return await fn({ ...process.env, DOCKER_CONFIG: dir });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 /**
- * Builds task images with the worker's own Docker and pushes them to `repository`, for a local
- * stack (a registry beside it, such as `registry:2` on localhost). The daemon's layer cache keeps
- * later checks fast. A Dockerfile step that fails is the author's to fix.
+ * Builds task images with the worker's own Docker and pushes them to `repository` (AWS ECR,
+ * Harbor, GHCR, GCP Artifact Registry, or a local `registry:2`). When the configured registry
+ * client supplies credentials (e.g. AWS ECR token or Basic auth), pushes use a temporary
+ * `DOCKER_CONFIG` so worker hosts do not need manual `docker login` or credential helpers.
  */
 export function dockerBuild(
   repository: string,
   command: typeof runCommand = runCommand,
+  registry?: DockerPushRegistry,
 ): TaskImageBackend {
   async function buildAndPush(
     role: string,
@@ -51,7 +79,14 @@ export function dockerBuild(
         return { failure: `--- ${role} image build ---\n${output}` };
       throw new Error(`docker build of the ${role} image failed:\n${output}`);
     }
-    const pushed = await command("docker", ["push", image], { signal });
+    await registry?.ensureRepository?.(name);
+    const credentials = await registry?.dockerCredentials();
+    const pushed =
+      credentials && registry
+        ? await withDockerAuth(registry.host, credentials, (env) =>
+            command("docker", ["push", image], { env, signal }),
+          )
+        : await command("docker", ["push", image], { signal });
     const digest = /digest: (sha256:[0-9a-f]{64})/.exec(pushed.stdout)?.[1];
     if (!digest) throw new Error(`docker push printed no digest for the ${role} image`);
     return { image: `${repository}/${name}@${digest}` };

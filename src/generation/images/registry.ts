@@ -1,4 +1,5 @@
 import { googleAccessToken } from "../../lib/google-access-token.js";
+import type { OciRegistryClient } from "../../registry/types.js";
 import { parseImageReference } from "../task/image-registry.js";
 
 /** How the worker reaches Artifact Registry; tests replace both. */
@@ -11,6 +12,11 @@ const GOOGLE: RegistryAccess = {
   token: googleAccessToken,
   fetch: (input, init) => fetch(input, init),
 };
+const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/;
+
+function isOciClient(value: unknown): value is OciRegistryClient {
+  return typeof value === "object" && value !== null && "deleteDigest" in value;
+}
 
 /** The repository path of a run's candidate's images: `<runId>/<candidateId>/{agent,verifier}`. */
 export function candidateImageNames(
@@ -42,19 +48,83 @@ function imageComponent(value: string): string {
 }
 
 /**
- * Deletes one image version from Artifact Registry. An image already gone is not an error, so a
- * retried removal finishes.
+ * Deletes one image version from the task image registry (GCP Artifact Registry, AWS ECR, or
+ * generic OCI v2). An image already gone is not an error, so a retried removal finishes.
  */
 export async function removeRegistryImage(
   image: string,
-  access: RegistryAccess = GOOGLE,
+  target: RegistryAccess | OciRegistryClient = GOOGLE,
 ): Promise<void> {
-  const response = await access.fetch(`${versionUrl(image)}?force=true`, {
+  if (isOciClient(target)) {
+    const prefix = `${target.repository}/`;
+    const at = image.indexOf("@");
+    const name = at > prefix.length ? image.slice(prefix.length, at) : "";
+    const digest = at !== -1 ? image.slice(at + 1) : "";
+    if (!image.startsWith(prefix) || !name || !SHA256_DIGEST.test(digest)) {
+      throw new Error(`Image ${image} is not by digest in ${target.repository}`);
+    }
+    await target.deleteDigest(name, digest);
+    return;
+  }
+  const response = await target.fetch(`${versionUrl(image)}?force=true`, {
     method: "DELETE",
-    headers: { authorization: `Bearer ${await access.token()}` },
+    headers: { authorization: `Bearer ${await target.token()}` },
   });
   if (!response.ok && response.status !== 404)
     throw new Error(`Artifact Registry answered ${response.status} deleting a task image`);
+}
+
+/**
+ * Orders unkept digests so OCI image indices are deleted before their child manifests, while
+ * protecting every child manifest reachable from a kept root digest.
+ */
+async function deleteUnkeptFromOci(
+  client: OciRegistryClient,
+  name: string,
+  keeps: (digest: string) => Promise<boolean>,
+): Promise<number> {
+  const all = await client.listDigests(name);
+  if (all.length === 0) return 0;
+  const keptRoots: string[] = [];
+  const unkept: string[] = [];
+  for (const digest of all) {
+    if (await keeps(digest)) keptRoots.push(digest);
+    else unkept.push(digest);
+  }
+  if (unkept.length === 0) return 0;
+  let removable = unkept;
+  let protectedDigests: Set<string> | undefined;
+  if (client.childDigests) {
+    protectedDigests = new Set<string>(keptRoots);
+    for (const root of keptRoots) {
+      for (const child of await client.childDigests(name, root)) protectedDigests.add(child);
+    }
+    removable = unkept.filter((digest) => !protectedDigests?.has(digest));
+    if (removable.length === 0) return 0;
+    const removableSet = new Set(removable);
+    const parentsOf = new Map<string, Set<string>>(removable.map((digest) => [digest, new Set()]));
+    for (const digest of removable) {
+      for (const child of await client.childDigests(name, digest)) {
+        if (child !== digest && removableSet.has(child)) parentsOf.get(child)?.add(digest);
+      }
+    }
+    const ordered: string[] = [];
+    const remaining = new Set(removable);
+    while (remaining.size > 0) {
+      const ready = [...remaining].filter((digest) => {
+        const parents = parentsOf.get(digest);
+        return !parents || [...parents].every((parent) => !remaining.has(parent));
+      });
+      const batch = ready.length > 0 ? ready : [...remaining];
+      for (const digest of batch) {
+        ordered.push(digest);
+        remaining.delete(digest);
+      }
+    }
+    removable = ordered;
+  }
+  for (const digest of removable) await client.deleteDigest(name, digest, protectedDigests);
+  return removable.length;
 }
 
 /**
@@ -63,7 +133,7 @@ export async function removeRegistryImage(
  * how many went.
  */
 export async function discardCandidateImages(
-  repository: string,
+  repositoryOrClient: string | OciRegistryClient,
   runId: string,
   candidateId: string,
   keep: readonly string[] | ((digest: string) => Promise<boolean>),
@@ -79,7 +149,11 @@ export async function discardCandidateImages(
     candidateBaseImageName(runId, candidateId),
   ];
   for (const name of packages) {
-    const image = `${repository}/${name}`;
+    if (isOciClient(repositoryOrClient)) {
+      removed += await deleteUnkeptFromOci(repositoryOrClient, name, keeps);
+      continue;
+    }
+    const image = `${repositoryOrClient}/${name}`;
     for (const digest of await versions(image, access)) {
       if (await keeps(digest)) continue;
       await removeRegistryImage(`${image}@${digest}`, access);

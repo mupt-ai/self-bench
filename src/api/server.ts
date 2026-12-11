@@ -2,13 +2,12 @@ import { createServer } from "node:http";
 import { Client } from "@temporalio/client";
 import { createArtifactStore } from "../artifacts/index.js";
 import type { SelfBenchConfig } from "../contracts/config/index.js";
-import { isArtifactRegistry } from "../contracts/config/task-images.js";
 import { apiKeyDenies } from "../db/api-keys.js";
 import { openDatabase } from "../db/client.js";
 import { createRegistryGrantStore } from "../db/registry-grants.js";
 import { selfBenchGateway } from "../gateway/serve.js";
 import { createGenerationBatches, RunNotFoundError } from "../generation/batches/service.js";
-import { googleAccessToken } from "../lib/google-access-token.js";
+import { createOciRegistryClient } from "../registry/index.js";
 import { connectTemporalClient } from "../temporal/connection.js";
 import type { AuthConfig } from "./auth/config.js";
 import { sendExpiredSession } from "./auth/session-expired.js";
@@ -63,19 +62,16 @@ export async function startApi(
       ? createGenerationBatches(localDatabase.db, client, artifacts, config.temporal.taskQueue)
       : undefined);
   const database = site?.database ?? localDatabase;
-  // Sandbox providers pull from Artifact Registry through here; a local registry serves Docker.
-  const repository = config.taskImages?.repository;
-  const artifactRepository = repository && isArtifactRegistry(repository) ? repository : undefined;
-  // Customers who run tasks themselves pull through the same registry with a grant of their own.
+  // Sandbox providers and customer exports pull task images through here from any configured OCI registry.
+  const taskImages = config.taskImages;
   const registryGrants =
-    artifactRepository && database
-      ? createRegistryGrantStore(database.db, secret, artifactRepository)
+    taskImages && database
+      ? createRegistryGrantStore(database.db, secret, taskImages.repository)
       : undefined;
   const registry =
-    artifactRepository &&
+    taskImages &&
     taskImageRegistry({
-      repository: artifactRepository,
-      token: googleAccessToken,
+      client: createOciRegistryClient(taskImages),
       ...(registryGrants ? { customerGrant: (password) => registryGrants.resolve(password) } : {}),
     });
   const runStatus = async (runId: string) => {

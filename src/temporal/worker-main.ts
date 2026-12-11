@@ -116,7 +116,7 @@ const builder = taskImageBuilder(config.taskImages);
 const { taskImages, rebuilds } = taskImageWorkerActivities(
   database?.db,
   artifacts,
-  config.taskImages?.repository,
+  config.taskImages,
   vault && builder && snapshotSecret && snapshotOrigin
     ? {
         vault,

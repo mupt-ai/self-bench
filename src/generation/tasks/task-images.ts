@@ -2,10 +2,10 @@ import { dirname } from "node:path";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ArtifactStore } from "../../artifacts/index.js";
-import { isArtifactRegistry } from "../../contracts/config/task-images.js";
 import type { TaskImages } from "../../contracts/index.js";
 import type { Database } from "../../db/client.js";
 import { releases, runBatches, tasks } from "../../db/schema.js";
+import type { OciRegistryClient } from "../../registry/types.js";
 import { removeRegistryImage } from "../images/registry.js";
 
 const EXECUTION_BUNDLE = "/execution-task.tar.gz";
@@ -199,17 +199,17 @@ export function taskImageRows(db: Database) {
 export function taskImageReconciler(options: {
   readonly db: Database;
   readonly store: ArtifactStore;
-  /** The task image repository; a local registry keeps its images, so only the row changes. */
-  readonly repository: string | undefined;
+  /** The OCI registry client; unauthenticated local registries keep their images so only the row changes. */
+  readonly registry: OciRegistryClient | undefined;
 }) {
-  const deletes = !!options.repository && isArtifactRegistry(options.repository);
+  const registry = options.registry;
   const rows = taskImageRows(options.db);
   return async (task: ReviewedTask): Promise<TaskImageOutcome> =>
     await reconcileTaskImages(options.store, task, {
       save: (bundleKey) => rows.save(task, bundleKey),
       referenced: rows.referenced,
       removeImage: async (image) => {
-        if (deletes) await removeRegistryImage(image);
+        if (registry?.managedCleanup) await removeRegistryImage(image, registry);
       },
     });
 }

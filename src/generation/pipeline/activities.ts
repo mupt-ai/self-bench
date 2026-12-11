@@ -1,6 +1,5 @@
 import { createArtifactStore } from "../../artifacts/index.js";
 import type { SelfBenchWorkerConfig } from "../../contracts/config/index.js";
-import { isArtifactRegistry } from "../../contracts/config/task-images.js";
 import type {
   AuthoringTurnResult,
   DiscoveryResult,
@@ -11,6 +10,7 @@ import type {
 import type { UsageLedger } from "../../db/usage.js";
 import type { Vault } from "../../db/vault.js";
 import type { DariLinkGrants } from "../../gateway/dari-link/link.js";
+import { createOciRegistryClient } from "../../registry/index.js";
 import { createSandboxExecutor } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
 import { taskImageBuilder } from "../images/builder.js";
@@ -105,7 +105,7 @@ export function createActivities(
   }
   const callback = { secret, url };
   const builder = taskImageBuilder(config.taskImages);
-  const repository = config.taskImages?.repository;
+  const registry = config.taskImages ? createOciRegistryClient(config.taskImages) : undefined;
   const runtime = <T>(
     run: AuthoringTurnInput["run"],
     stage: "author" | "verifier",
@@ -162,10 +162,10 @@ export function createActivities(
           apply: true,
         }),
       ),
-    // A local registry keeps its images; only Artifact Registry's are deleted.
+    // Unauthenticated local registries keep their images; managed registries clean up.
     discardCandidateImages: async ({ runId, candidateId, keep }) =>
-      repository && isArtifactRegistry(repository)
-        ? await discardCandidateImages(repository, runId, candidateId, keep)
+      registry?.managedCleanup
+        ? await discardCandidateImages(registry, runId, candidateId, keep)
         : 0,
   };
 }
