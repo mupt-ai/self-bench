@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ApiKeyError, type ApiKeyStore, presentedApiKey } from "../../db/api-keys.js";
 import type { Org, User, UserStore } from "../../db/users.js";
+import { constantTimeEqual, randomToken } from "../../lib/crypto.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import {
   authorizeUrl,
@@ -15,7 +16,6 @@ import { createOrgGate, OrgAccessError } from "../auth/allowed-orgs.js";
 import { createCliLogin } from "../auth/cli-login.js";
 import type { AuthConfig } from "../auth/config.js";
 import { clearCookie, parseCookies, sendRedirect, setCookie } from "../auth/cookies.js";
-import { constantTimeEqual, randomToken } from "../auth/crypto.js";
 import { createSessionSigner, SESSION_COOKIE, SESSION_TTL_SECONDS } from "../auth/session.js";
 import { bearerMatches, requireTrustedMutation, sendJson } from "../http.js";
 

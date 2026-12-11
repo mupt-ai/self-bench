@@ -151,6 +151,7 @@ export function acceptingActivities(
       session: ref(`file:///${value.candidateId}/authoring/session/round-${round}.jsonl`),
     }),
     compileAndVerify: async ({ task, stage, round }) => greenOutcome(task, stage, round),
+    bakeTaskImages: async () => undefined,
     runReviewRound: async ({ candidate: value, round }) => ({
       kind: "accepted",
       session: ref(`file:///${value.candidateId}/review/session/round-${round}.jsonl`),

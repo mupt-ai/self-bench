@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
-import { executionEnvironment } from "../../contracts/config/execution-environment.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import type {
   AuthoredTask,
@@ -10,35 +9,21 @@ import type {
   TaskImages,
   VerifyReport,
 } from "../../contracts/index.js";
-import {
-  assertHarborVersion,
-  HARBOR_PROCESS_TIMEOUT_MS,
-  harborProcessEnvironment,
-  harborRunArguments,
-} from "../../harnesses/harbor/command.js";
-import { authoredImageBuildFailure } from "../../harnesses/harbor/image-build.js";
-import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
-import {
-  type HarborJobResult,
-  harborInfrastructureError,
-  readHarborJobResult,
-} from "../../harnesses/harbor/results.js";
-import { prepareHarborRun, refuseWithoutRetry } from "../../harnesses/harbor/task-safety.js";
-import { runCommand } from "../../lib/process.js";
+import type { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
+import type { HarborJobResult } from "../../harnesses/harbor/results.js";
 import { tail } from "../../lib/util.js";
-import { providerEnvironment } from "../../sandbox/provider-environment.js";
 import type { ImageBuild, TaskImageBuilder } from "../images/builder.js";
-import { type HarborLiveRun, harborLiveFeed, providerSecrets } from "./harbor-live.js";
+import type { HarborLiveRun } from "./harbor-live.js";
+import { harborRun } from "./harbor-run.js";
 import { activityAttempt } from "./helpers.js";
 import { unpackTask } from "./remote-gate.js";
 import { smokeLog, smokeResult } from "./smoke-result.js";
 import { agentStarted, rewards, trialError } from "./trial-result.js";
 import { nopGatePassed, oracleGatePassed } from "./verify-report.js";
 
-export type HarborGates = Pick<VerifyReport, "build" | "smoke" | "nop" | "oracle">;
+export { harborRun };
 
-/** Runs smoke.sh inside the agent phase; see runtime/harbor_smoke.py. */
-const SMOKE_AGENT = "harbor_smoke:SmokeAgent";
+export type HarborGates = Pick<VerifyReport, "build" | "smoke" | "nop" | "oracle">;
 
 export function notRunGates(): HarborGates {
   const gate = { ran: false, ok: false, logTail: "" };
@@ -56,15 +41,32 @@ export interface GateImages {
   readonly build: ImageBuild;
   /** What a provider needs to pull them: the worker's environment and the callback origin. */
   readonly serving: Parameters<typeof startFromTaskImages>[3];
+  /** Build and verify against one shared base image instead of baking both images every turn. */
+  readonly sharedBase?: boolean;
+  /** Already-built shared base image matching this compile's Dockerfile + snapshot. */
+  readonly cachedBaseImage?: string;
 }
 
+/** Passed gate results reused when the corresponding submission inputs did not change. */
+export interface CachedGates {
+  readonly nop?: {
+    readonly build: VerifyReport["build"];
+    readonly smoke: VerifyReport["smoke"];
+    readonly nop: VerifyReport["nop"];
+  };
+  readonly oracle?: VerifyReport["oracle"];
+}
+
+export type HarborGateResult = HarborGates & {
+  readonly images?: TaskImages;
+  readonly baseImage?: string;
+};
+
 /**
- * The build gate and two Harbor runs over the compiled task. With a builder, the build gate builds
- * both images into the task image repository (a failing Dockerfile step is the author's) and both
- * runs start from those digests on the run's provider; without one, the first run builds the full
- * bundle's Dockerfiles. The first run then runs smoke as the agent (agent image, [agent] user,
- * agent network allowlist) and the real nop split; the second is the oracle. Harbor or provider
- * outages throw so Temporal retries them instead of charging the author.
+ * The build gate and Harbor runs over the compiled task. With a builder in `sharedBase` mode,
+ * builds ONE shared base image (or reuses `cachedBaseImage`) and injects smoke/runtime scripts at
+ * runtime; in full mode, builds both agent and verifier images; without a builder, Harbor builds
+ * the full bundle's Dockerfiles. Cached `nop` / `oracle` results skip unchanged Harbor runs.
  */
 export async function runHarborGates(
   store: ArtifactStore,
@@ -73,10 +75,10 @@ export async function runHarborGates(
   prefix: string,
   signal: AbortSignal,
   images?: GateImages,
-): Promise<HarborGates & { images?: TaskImages }> {
+  cached?: CachedGates,
+): Promise<HarborGateResult> {
   const root = await mkdtemp(join(tmpdir(), `selfbench-${task.taskId}-`));
   try {
-    // Artifacts are write-once: a retried verification keeps its gate outputs in its own folder.
     const attempt = activityAttempt();
     const gateOutputs = attempt > 1 ? `${prefix}/attempt-${attempt}` : prefix;
     const log = async (name: string, raw: string) => ({
@@ -89,13 +91,26 @@ export async function runHarborGates(
     });
     const gates = notRunGates();
     let built: TaskImages | undefined;
-    if (images) {
-      // Marks this attempt's build start for the check's progress; a retry reuses its contexts.
-      await store.put(
-        `${gateOutputs}/images-started.txt`,
-        Buffer.from(`${new Date().toISOString()}\n`),
-        "text/plain",
-      );
+    let baseImage: string | undefined;
+    if (images?.sharedBase && images.builder.buildBase) {
+      if (images.cachedBaseImage) {
+        baseImage = images.cachedBaseImage;
+      } else {
+        await markBuildStarted(store, gateOutputs);
+        const result = await images.builder.buildBase(store, images.build, signal);
+        if ("failure" in result) {
+          gates.build = {
+            ran: true,
+            ok: false,
+            infrastructure: false,
+            ...(await log("build.log", result.failure)),
+          };
+          return gates;
+        }
+        baseImage = result.image;
+      }
+    } else if (images) {
+      await markBuildStarted(store, gateOutputs);
       const result = await images.builder.build(store, images.build, signal);
       if ("failure" in result) {
         gates.build = {
@@ -108,9 +123,27 @@ export async function runHarborGates(
       }
       built = result.images;
     }
-    const pulling = built && images ? { images: built, serving: images.serving } : undefined;
-    // Starting from images rewrites task.toml, which each run's safety check reads afresh, so each
-    // run gets its own copy of the small gate task; a full bundle is unpacked once.
+    const carry = () => ({
+      ...(baseImage ? { baseImage } : {}),
+    });
+    if (cached?.nop && cached?.oracle) {
+      return {
+        build: cached.nop.build,
+        smoke: cached.nop.smoke,
+        nop: cached.nop.nop,
+        oracle: cached.oracle,
+        ...(built ? { images: built } : {}),
+        ...carry(),
+      };
+    }
+    const pulling =
+      images && (built || baseImage)
+        ? {
+            images: built ?? { agent: baseImage as string, verifier: baseImage as string },
+            serving: baseImage ? { ...images.serving, sharedBase: true } : images.serving,
+          }
+        : undefined;
+    const hasPrebuilt = Boolean(built || baseImage);
     const bundle = images ? undefined : await unpackTask(store, task.bundle, root, signal);
     const directory = async (run: HarborLiveRun) => {
       if (bundle || !images) return bundle ?? "";
@@ -119,47 +152,53 @@ export async function runHarborGates(
       return await unpackTask(store, images.build.gate, folder, signal);
     };
     const live = (run: HarborLiveRun) => ({ store, prefix, run });
-    const first = await harborRun(
-      await directory("nop"),
-      root,
-      task.taskId,
-      "nop",
-      harborEnvironment,
-      signal,
-      live("nop"),
-      pulling,
-    );
-    await storeResult(store, `${gateOutputs}/smoke-nop`, first);
-    const smoke = smokeResult(first.trial);
-    const buildError = trialError(first.trial);
-    // The images built already, so a trial that failed before smoke could not start from them:
-    // Harbor's or the provider's trouble, which Temporal retries, never the author's.
-    if (buildError && !smoke.failed && built)
-      throw new Error(`Harbor nop could not start ${task.taskId} from its images: ${buildError}`);
-    if (buildError && !smoke.failed) {
-      gates.build = {
+    if (cached?.nop) {
+      gates.build = cached.nop.build;
+      gates.smoke = cached.nop.smoke;
+      gates.nop = cached.nop.nop;
+    } else {
+      const nopDir = await directory("nop");
+      const first = await harborRun(
+        nopDir,
+        root,
+        task.taskId,
+        "nop",
+        harborEnvironment,
+        signal,
+        live("nop"),
+        pulling,
+        baseImage ? { SELFBENCH_SMOKE_DIR: join(nopDir, "environment") } : undefined,
+      );
+      await storeResult(store, `${gateOutputs}/smoke-nop`, first);
+      const smoke = smokeResult(first.trial);
+      const buildError = trialError(first.trial);
+      if (buildError && !smoke.failed && hasPrebuilt)
+        throw new Error(`Harbor nop could not start ${task.taskId} from its images: ${buildError}`);
+      if (buildError && !smoke.failed) {
+        gates.build = {
+          ran: true,
+          ok: false,
+          infrastructure: false,
+          ...(await log("build.log", failureText(buildError, first))),
+        };
+        return { ...gates, ...carry() };
+      }
+      gates.build = { ran: true, ok: true, infrastructure: false, logTail: "" };
+      gates.smoke = {
         ran: true,
-        ok: false,
-        infrastructure: false,
-        ...(await log("build.log", failureText(buildError, first))),
+        ok: !smoke.failed,
+        ...(await log("smoke.log", smokeLog(smoke, buildError))),
       };
-      return gates;
+      if (smoke.failed) return { ...gates, ...carry() };
+      const nopRewards = numericRewards(rewards(first.trial));
+      gates.nop = {
+        ran: true,
+        ok: nopGatePassed(nopRewards),
+        rewards: nopRewards,
+        ...(await log("nop.log", verifierOutput(first))),
+      };
+      if (!gates.nop.ok) return { ...gates, ...carry() };
     }
-    gates.build = { ran: true, ok: true, infrastructure: false, logTail: "" };
-    gates.smoke = {
-      ran: true,
-      ok: !smoke.failed,
-      ...(await log("smoke.log", smokeLog(smoke, buildError))),
-    };
-    if (smoke.failed) return gates;
-    const nopRewards = numericRewards(rewards(first.trial));
-    gates.nop = {
-      ran: true,
-      ok: nopGatePassed(nopRewards),
-      rewards: nopRewards,
-      ...(await log("nop.log", verifierOutput(first))),
-    };
-    if (!gates.nop.ok) return gates;
 
     const oracle = await harborRun(
       await directory("oracle"),
@@ -173,9 +212,7 @@ export async function runHarborGates(
     );
     await storeResult(store, `${gateOutputs}/oracle`, oracle);
     const oracleError = trialError(oracle.trial);
-    // Nop already started from these images, so an oracle trial that never reached its agent hit
-    // Harbor's or the provider's trouble, which Temporal retries, never the author's.
-    if (oracleError && built && !agentStarted(oracle.trial))
+    if (oracleError && hasPrebuilt && !agentStarted(oracle.trial))
       throw new Error(
         `Harbor oracle could not start ${task.taskId} from its images: ${oracleError}`,
       );
@@ -189,88 +226,25 @@ export async function runHarborGates(
         oracleError ? failureText(oracleError, oracle) : verifierOutput(oracle),
       )),
     };
-    return gates.oracle.ok && built ? { ...gates, images: built } : gates;
+    return {
+      ...gates,
+      ...(gates.oracle.ok && built ? { images: built } : {}),
+      ...carry(),
+    };
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 }
 
-/** One `harbor run` over a task directory; jobs land under `<root>/jobs`. */
-export async function harborRun(
-  taskDirectory: string,
-  root: string,
-  taskId: string,
-  run: HarborLiveRun,
-  environment: SelfBenchConfig["harborEnvironment"],
-  signal: AbortSignal,
-  /** Where to publish progress snapshots while the run is in flight. */
-  live?: { store: ArtifactStore; prefix: string; run: HarborLiveRun },
-  /** The task's images, which the run starts from instead of building its Dockerfiles. */
-  pulling?: { readonly images: TaskImages; readonly serving: GateImages["serving"] },
-): Promise<HarborJobResult> {
-  const jobsDirectory = join(root, "jobs");
-  const agent = run === "nop" ? SMOKE_AGENT : "oracle";
-  const jobName = `${taskId}-${run}-${crypto.randomUUID().slice(0, 8)}`;
-  const env = harborProcessEnvironment(providerEnvironment(executionEnvironment(), environment));
-  const version = await runCommand("harbor", ["--version"], {
-    env,
-    timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
-    signal,
-  });
-  assertHarborVersion(version.stdout);
-  const harbor = await prepareHarborRun(taskDirectory, root, env, signal).catch(refuseWithoutRetry);
-  const pull = pulling
-    ? await startFromTaskImages(taskDirectory, pulling.images, environment, pulling.serving)
-    : {};
-  const runEnv = { ...harbor.env, ...pull };
-  const feed =
-    live &&
-    harborLiveFeed(live.store, live.prefix, live.run, join(jobsDirectory, jobName), {
-      attempt: activityAttempt(),
-      secrets: providerSecrets(runEnv),
-    });
-  const trial = runCommand(
-    "harbor",
-    harborRunArguments({
-      taskPath: taskDirectory,
-      jobsPath: jobsDirectory,
-      jobName,
-      agent,
-      environment,
-      quiet: false,
-    }),
-    {
-      allowFailure: true,
-      env: runEnv,
-      timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.gate,
-      signal: harbor.guard.signal,
-      ...(feed ? { onOutput: feed.push } : {}),
-    },
+async function markBuildStarted(store: ArtifactStore, gateOutputs: string): Promise<void> {
+  await store.put(
+    `${gateOutputs}/images-started.txt`,
+    Buffer.from(`${new Date().toISOString()}\n`),
+    "text/plain",
   );
-  const exited = await harbor.guard
-    .watch(trial)
-    .catch(refuseWithoutRetry)
-    .finally(() => feed?.close());
-  if (exited.exitCode !== 0) {
-    throw new Error(
-      `Harbor ${run} exited ${exited.exitCode} for ${taskId}:\n${tail(`${exited.stdout}\n${exited.stderr}`.trim())}`,
-    );
-  }
-  const result = await readHarborJobResult(jobsDirectory, jobName).catch(refuseWithoutRetry);
-  const infrastructure = harborInfrastructureError(result.trial);
-  if (!infrastructure) return result;
-  // A build that failed in the task's own Dockerfile steps is the author's to fix, not a retry.
-  const buildLog = await authoredImageBuildFailure(infrastructure, env, signal);
-  if (buildLog)
-    return { ...result, trialLog: [result.trialLog, buildLog].filter(Boolean).join("\n\n") };
-  throw new Error(`Harbor ${run} infrastructure failure for ${taskId}: ${infrastructure}`);
 }
 
-async function storeResult(
-  store: ArtifactStore,
-  prefix: string,
-  result: HarborJobResult,
-): Promise<void> {
+async function storeResult(store: ArtifactStore, prefix: string, result: HarborJobResult) {
   const body = JSON.stringify({ job: result.job, trial: result.trial }, null, 2);
   await store.put(`${prefix}.json`, Buffer.from(`${body}\n`), "application/json");
   const output = verifierOutput(result);

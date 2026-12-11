@@ -113,6 +113,34 @@ test("Mini-SWE-Agent records cache writes in prompt token details", () => {
   });
 });
 
+test("step.extra prompt token details count toward both usage and Harbor cost", () => {
+  const trajectory = {
+    agent: { model_name: "test-model" },
+    steps: [
+      {
+        source: "agent",
+        model_name: "test-model",
+        extra: { prompt_tokens_details: { cached_tokens: 200, cache_creation_tokens: 500 } },
+        metrics: { prompt_tokens: 1000, completion_tokens: 50, cost_usd: 0.004 },
+      },
+      {
+        source: "agent",
+        model_name: "test-model",
+        extra: { prompt_tokens_details: { cached_tokens: 100, cache_creation_tokens: 250 } },
+        metrics: { prompt_tokens: 1500, completion_tokens: 25, cost_usd: 0.003 },
+      },
+    ],
+  };
+  expect(
+    trialCost(makeRun("mini-swe-agent"), "mini-swe-agent", files(trajectory), result()),
+  ).toEqual({
+    modelVerified: true,
+    tokenUsage: { input: 1450, output: 75, cacheRead: 300, cacheWrite: 750 },
+    apiCostUsd: 0.007,
+    costSource: "harbor",
+  });
+});
+
 test("identical consecutive ATIF calls retain both Harbor costs", () => {
   const trajectory = atif();
   const first = trajectory.steps[0];

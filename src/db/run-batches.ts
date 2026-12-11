@@ -1,7 +1,6 @@
 import { count, desc, eq } from "drizzle-orm";
-import { type EvaluationScope, scopeOf } from "../evaluation/scope.js";
-import { withBatchId } from "../evaluation/store.js";
-import type { EvaluationInput } from "../evaluation/types.js";
+import type { EvaluationInput } from "../contracts/evaluation.js";
+import { type EvaluationScope, scopeOf, withBatchId } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import { runBatches } from "./schema.js";
 import { scopeTables } from "./scope-tables.js";

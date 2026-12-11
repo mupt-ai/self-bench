@@ -17,7 +17,7 @@ const CANDIDATE_DEADLINE_MS = 14 * 24 * 60 * 60_000;
 const agents = proxyActivities<Pick<WorkerActivities, "startAuthoringTurn" | "startReviewRound">>(
   task({ timeout: "5 hours", attempts: 4, heartbeat: "5 minutes" }),
 );
-const compile = proxyActivities<Pick<WorkerActivities, "compileTask">>(
+const compile = proxyActivities<Pick<WorkerActivities, "compileTask" | "bakeTaskImages">>(
   task({ timeout: "1 hour", attempts: 4, heartbeat: "5 minutes" }),
 );
 const discovery = proxyActivities<Pick<WorkerActivities, "startDiscoveryShard">>(
@@ -72,6 +72,7 @@ const workflowActivities: SelfBenchActivities = {
     const finished = await finish.finishCompile({ ...input, compiled });
     return await whenSandboxFree(() => checks().verifyCompiled({ ...input, compiled: finished }));
   },
+  bakeTaskImages: (input) => compile.bakeTaskImages(input),
 };
 
 /** One discovery shard of a batch; the batch workflow fetched its merged PRs. */

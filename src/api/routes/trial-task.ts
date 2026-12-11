@@ -1,6 +1,6 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import type { Vault } from "../../db/vault.js";
-import { type EvaluationScope, sameScope } from "../../evaluation/scope.js";
 import { evaluationPrefix } from "../../evaluation/store.js";
 import { trialInput } from "../../evaluation/trials/input.js";
 import type { EvaluationRun } from "../../evaluation/types.js";

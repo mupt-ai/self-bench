@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import tempfile
+from pathlib import Path
 
 from harbor.environments.vercel import VercelSandboxEnvironment
 from harbor.environments.vercel import environment as runtime
@@ -84,13 +86,17 @@ class SelfBenchVercelEnvironment(VercelSandboxEnvironment):
         if self._compose or not login or not image or not image.startswith(f"{login[0]}/"):
             return await super()._prepare_vcr_image(force_build=force_build)
         scope = await runtime.resolve_vcr_scope()
-        self._resolved_task_image = await runtime.build_or_mirror_task_image(
-            PullAuthenticatedBuilder(runtime.vercel_sandbox_module, login, image),
-            scope=scope, environment_dir=self.environment_dir, docker_image=image,
-            builder_image=self._builder_image,
-            build_timeout_sec=int(self.task_env_config.build_timeout_sec),
-            force=force_build, force_scope=str(self.trial_paths.trial_dir.parent.resolve()),
-        )
+        # A prebuilt image's VCR tag depends only on `docker_image` (not scripts in
+        # `environment_dir`), so agent and verifier sharing a base image — and later turns that
+        # only change tests or patches — reuse one mirrored VCR image.
+        with tempfile.TemporaryDirectory(prefix="selfbench-vcr-empty-") as empty:
+            self._resolved_task_image = await runtime.build_or_mirror_task_image(
+                PullAuthenticatedBuilder(runtime.vercel_sandbox_module, login, image),
+                scope=scope, environment_dir=Path(empty), docker_image=image,
+                builder_image=self._builder_image,
+                build_timeout_sec=int(self.task_env_config.build_timeout_sec),
+                force=force_build, force_scope=str(self.trial_paths.trial_dir.parent.resolve()),
+            )
         return True
 
     async def _sdk_upload_dir(self, source_dir, target_dir):

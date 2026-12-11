@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { createSecretBox } from "../api/auth/crypto.js";
+import { createSecretBox } from "../lib/crypto.js";
 import { HttpError } from "../lib/http-error.js";
 import type { Database } from "./client.js";
 import { evaluationRecords } from "./schema.js";

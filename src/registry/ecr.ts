@@ -7,7 +7,7 @@ import {
 } from "@aws-sdk/client-ecr";
 import { parseOciRepository } from "../contracts/config/task-images.js";
 import type { DockerCredentials, OciRegistryClient } from "./types.js";
-import { createOciV2Fetcher } from "./v2-http.js";
+import { createOciV2Fetcher, OCI_MANIFEST_ACCEPT } from "./v2-http.js";
 
 const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/;
 // ECR authorization tokens last 12 hours; refresh 15 minutes before expiry.
@@ -101,6 +101,71 @@ export function createAwsEcrRegistryClient(options: AwsEcrRegistryOptions): OciR
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
 
+  async function childDigests(name: string, rootDigest: string): Promise<string[]> {
+    const children = new Set<string>();
+    const pending = [rootDigest];
+    const visited = new Set<string>([rootDigest]);
+    for (let next = pending.pop(); next; next = pending.pop()) {
+      const response = await fetchV2(name, `manifests/${next}`, {
+        method: "GET",
+        headers: { accept: OCI_MANIFEST_ACCEPT },
+      });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        continue;
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`AWS ECR answered ${response.status} reading manifest ${name}@${next}`);
+      }
+      const manifest = (await response.json().catch(() => ({}))) as {
+        manifests?: { digest?: string }[];
+      };
+      for (const entry of manifest.manifests ?? []) {
+        if (!entry.digest || !SHA256_DIGEST.test(entry.digest)) continue;
+        children.add(entry.digest);
+        if (!visited.has(entry.digest)) {
+          visited.add(entry.digest);
+          pending.push(entry.digest);
+        }
+      }
+    }
+    return [...children];
+  }
+
+  async function batchDelete(
+    repositoryName: string,
+    digests: readonly string[],
+    ignoredFailureCodes: ReadonlySet<string>,
+  ): Promise<void> {
+    for (let offset = 0; offset < digests.length; offset += 100) {
+      const chunk = digests.slice(offset, offset + 100);
+      try {
+        const result = (await ecr.send(
+          new BatchDeleteImageCommand({
+            registryId: options.accountId,
+            repositoryName,
+            imageIds: chunk.map((imageDigest) => ({ imageDigest })),
+          }),
+        )) as {
+          failures?: { failureCode?: string; failureReason?: string }[];
+        };
+        const realFailures = (result.failures ?? []).filter(
+          (failure) => !failure.failureCode || !ignoredFailureCodes.has(failure.failureCode),
+        );
+        if (realFailures.length > 0) {
+          const detail = realFailures
+            .map((failure) => failure.failureReason ?? failure.failureCode ?? "unknown error")
+            .join("; ");
+          throw new Error(`AWS ECR failed deleting task image(s): ${detail}`);
+        }
+      } catch (error) {
+        if (errorName(error) === "RepositoryNotFoundException") return;
+        throw error;
+      }
+    }
+  }
+
   return {
     repository: options.repository,
     host: parsed.host,
@@ -110,6 +175,7 @@ export function createAwsEcrRegistryClient(options: AwsEcrRegistryOptions): OciR
     managedCleanup: true,
     fetchV2,
     dockerCredentials: getCredentials,
+    childDigests,
     async ensureRepository(name) {
       const repositoryName = `${parsed.path}/${name}`;
       try {
@@ -133,13 +199,10 @@ export function createAwsEcrRegistryClient(options: AwsEcrRegistryOptions): OciR
       let nextToken: string | undefined;
       try {
         do {
-          // Only list tagged top-level images so untagged child/attestation manifests of a kept
-          // OCI image index are never treated as unkept candidates and deleted.
           const result = (await ecr.send(
             new ListImagesCommand({
               registryId: options.accountId,
               repositoryName,
-              filter: { tagStatus: "TAGGED" },
               ...(nextToken ? { nextToken } : {}),
             }),
           )) as {
@@ -159,30 +222,20 @@ export function createAwsEcrRegistryClient(options: AwsEcrRegistryOptions): OciR
       }
       return [...digests];
     },
-    async deleteDigest(name, digest) {
+    async deleteDigest(name, digest, protectedDigests) {
       const repositoryName = `${parsed.path}/${name}`;
-      try {
-        const result = (await ecr.send(
-          new BatchDeleteImageCommand({
-            registryId: options.accountId,
-            repositoryName,
-            imageIds: [{ imageDigest: digest }],
-          }),
-        )) as {
-          failures?: { failureCode?: string; failureReason?: string }[];
-        };
-        const realFailures = (result.failures ?? []).filter(
-          (failure) => failure.failureCode !== "ImageNotFound",
+      // Inspect child manifests before deleting an OCI index so unreferenced children are removed
+      // too, while any protected or still-referenced child stays intact.
+      const children = (await childDigests(name, digest)).filter(
+        (child) => !protectedDigests?.has(child),
+      );
+      await batchDelete(repositoryName, [digest], new Set(["ImageNotFound"]));
+      if (children.length > 0) {
+        await batchDelete(
+          repositoryName,
+          children,
+          new Set(["ImageNotFound", "ImageReferencedByManifestList"]),
         );
-        if (realFailures.length > 0) {
-          const detail = realFailures
-            .map((failure) => failure.failureReason ?? failure.failureCode ?? "unknown error")
-            .join("; ");
-          throw new Error(`AWS ECR failed deleting task image ${digest}: ${detail}`);
-        }
-      } catch (error) {
-        if (errorName(error) === "RepositoryNotFoundException") return;
-        throw error;
       }
     },
   };

@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  constantTimeEqual,
-  createSecretBox,
-  deriveKey,
-  randomToken,
-} from "../src/api/auth/crypto.js";
 import { createSessionSigner, SESSION_TTL_SECONDS } from "../src/api/auth/session.js";
+import { constantTimeEqual, createSecretBox, deriveKey, randomToken } from "../src/lib/crypto.js";
 
 const SECRET = "session-secret-for-tests-that-is-long-enough-000";
 

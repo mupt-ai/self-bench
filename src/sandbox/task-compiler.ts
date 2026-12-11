@@ -1,11 +1,12 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   FeatureCandidate,
   PullRequestCandidate,
   ScenarioCandidate,
+  VerificationFingerprints,
 } from "../contracts/index.js";
-import { compileHarborTask } from "../generation/task/compiler.js";
+import { compileHarborTask, verificationFingerprints } from "../generation/task/compiler.js";
 import { pinBaseImages } from "../generation/task/dockerfile.js";
 import type { RegistryOptions } from "../generation/task/image-registry.js";
 import type { TaskIdentity } from "../generation/task/render.js";
@@ -15,6 +16,7 @@ import {
   workspaceRepository,
 } from "../generation/task/scenario-workspace.js";
 import { checkSubmission, readSubmission } from "../generation/task/submission.js";
+import { sha256File } from "../lib/hash.js";
 import { runCommand } from "../lib/process.js";
 import { githubRepository } from "../third_party/github/repository.js";
 import { withTemporaryDirectory } from "./temporary.js";
@@ -55,14 +57,24 @@ export interface SubmissionCompileInput {
   readonly taskId: string;
   readonly candidate: CompileCandidate;
   readonly token?: string;
+  /** An already-archived `repo.tar.gz` for `candidate.baseCommit`, skipping Git clone & archive. */
+  readonly existingSnapshotPath?: string;
+  /** Write compiled outputs straight to disk instead of returning the bundle in memory. */
+  readonly outputs?: {
+    readonly bundle: string;
+    readonly gate: string;
+    readonly snapshot?: string;
+  };
   readonly signal?: AbortSignal;
 }
 
 export interface SubmissionCompileResult {
   readonly compileErrors: readonly string[];
   readonly auditBlockers: readonly string[];
-  /** The compiled Harbor task, once the submission compiles. */
+  /** The compiled Harbor task in memory, when `outputs` was not given. */
   readonly bundle?: Uint8Array;
+  /** Layered content digests for skipping unchanged image builds and gates. */
+  readonly fingerprints?: VerificationFingerprints;
 }
 
 /**
@@ -96,62 +108,104 @@ export async function compileSubmission(
     return { compileErrors: pinned.problems, auditBlockers: check.blockers };
   }
   const repo = githubRepository(input.repositoryUrl);
-  const bundle = await withTemporaryDirectory(
-    `selfbench-compile-${input.taskId}-`,
-    async (root) => {
-      const repository = join(root, "repository");
-      let task: TaskIdentity;
-      let commit: string;
-      const baseCommit = candidate.baseCommit;
-      if (!baseCommit) {
-        if (candidate.kind !== "scenario") throw new Error("a pull request needs a base commit");
-        const workspaceCommit = await workspaceRepository(workspace, repository, input.signal);
-        commit = workspaceCommit;
-        task = {
-          taskId: input.taskId,
-          difficulty: check.difficulty,
-          repo,
-          scenario: {
-            title: candidate.title,
-            workspaceCommit,
-            ...(candidate.greenfield ? { greenfield: true } : {}),
-          },
-        };
-      } else {
-        commit = baseCommit;
-        task = {
-          taskId: input.taskId,
-          difficulty: check.difficulty,
-          repo,
-          ...(candidate.kind === "scenario"
-            ? { scenario: { title: candidate.title, baseCommit } }
-            : candidate.kind === "feature"
-              ? { baseCommit, feature: { title: candidate.title, sourcePrs: candidate.sourcePrs } }
-              : { baseCommit, sourcePr: candidate.sourcePr }),
-        };
-        await services
-          .cloneRepository(input.repositoryUrl, baseCommit, repository, input.token, input.signal)
-          .catch((error: unknown) => {
-            throw new TaskCompilerInfrastructureError("failed to materialize source repository", {
-              cause: error,
-            });
-          });
-      }
-      // The snapshot holds no Git history, as the solver gets the repository.
-      const snapshot = join(root, "repo.tar.gz");
-      await runCommand(
-        "git",
-        ["-C", repository, "archive", "--format=tar.gz", `--output=${snapshot}`, commit],
-        signal,
-      );
-      const compiled = { ...submission, Dockerfile: pinned.dockerfile };
-      await compileHarborTask(compiled, task, snapshot, join(root, "harbor-task"));
-      const archive = join(root, "harbor-task.tar.gz");
-      await runCommand("tar", ["-czf", archive, "-C", root, "harbor-task"], signal);
-      return await readFile(archive);
-    },
+  const compiled = { ...submission, Dockerfile: pinned.dockerfile };
+  const built = await withTemporaryDirectory(`selfbench-compile-${input.taskId}-`, async (root) => {
+    const { task, snapshot } = await materializeSnapshot(
+      root,
+      repo,
+      check.difficulty,
+      workspace,
+      input,
+      services,
+      signal,
+    );
+    const snapshotDigest = await sha256File(snapshot);
+    const taskDir = join(root, "harbor-task");
+    // Render the small gate task first (without repo.tar.gz), pack it directly, then copy the
+    // snapshot into both contexts for the full Harbor bundle: zero redundant decompressions.
+    await compileHarborTask(compiled, task, undefined, taskDir);
+    if (input.outputs) {
+      await runCommand("tar", ["-czf", input.outputs.gate, "-C", root, "harbor-task"], signal);
+      if (input.outputs.snapshot && input.outputs.snapshot !== snapshot)
+        await cp(snapshot, input.outputs.snapshot);
+    }
+    await Promise.all([
+      cp(snapshot, join(taskDir, "environment/repo.tar.gz")),
+      cp(snapshot, join(taskDir, "tests/repo.tar.gz")),
+    ]);
+    const archive = input.outputs?.bundle ?? join(root, "harbor-task.tar.gz");
+    await runCommand("tar", ["-czf", archive, "-C", root, "harbor-task"], signal);
+    const fingerprints = verificationFingerprints(compiled, snapshotDigest);
+    return {
+      ...(input.outputs ? {} : { bundle: await readFile(archive) }),
+      fingerprints,
+    };
+  });
+  return { compileErrors: [], auditBlockers: check.blockers, ...built };
+}
+
+async function materializeSnapshot(
+  root: string,
+  repo: string,
+  difficulty: CompileCandidate["difficulty"],
+  workspace: string,
+  input: SubmissionCompileInput,
+  services: TaskCompilerServices,
+  signal: { signal?: AbortSignal },
+): Promise<{ task: TaskIdentity; snapshot: string }> {
+  const { candidate } = input;
+  const baseCommit = candidate.baseCommit;
+  if (!baseCommit) {
+    if (candidate.kind !== "scenario") throw new Error("a pull request needs a base commit");
+    const repository = join(root, "repository");
+    const workspaceCommit = await workspaceRepository(workspace, repository, input.signal);
+    const snapshot = join(root, "repo.tar.gz");
+    await runCommand(
+      "git",
+      ["-C", repository, "archive", "--format=tar.gz", `--output=${snapshot}`, workspaceCommit],
+      signal,
+    );
+    return {
+      snapshot,
+      task: {
+        taskId: input.taskId,
+        difficulty,
+        repo,
+        scenario: {
+          title: candidate.title,
+          workspaceCommit,
+          ...(candidate.greenfield ? { greenfield: true } : {}),
+        },
+      },
+    };
+  }
+  const task: TaskIdentity = {
+    taskId: input.taskId,
+    difficulty,
+    repo,
+    ...(candidate.kind === "scenario"
+      ? { scenario: { title: candidate.title, baseCommit } }
+      : candidate.kind === "feature"
+        ? { baseCommit, feature: { title: candidate.title, sourcePrs: candidate.sourcePrs } }
+        : { baseCommit, sourcePr: candidate.sourcePr }),
+  };
+  if (input.existingSnapshotPath) return { task, snapshot: input.existingSnapshotPath };
+  const repository = join(root, "repository");
+  await services
+    .cloneRepository(input.repositoryUrl, baseCommit, repository, input.token, input.signal)
+    .catch((error: unknown) => {
+      throw new TaskCompilerInfrastructureError("failed to materialize source repository", {
+        cause: error,
+      });
+    });
+  // The snapshot holds no Git history, as the solver gets the repository.
+  const snapshot = join(root, "repo.tar.gz");
+  await runCommand(
+    "git",
+    ["-C", repository, "archive", "--format=tar.gz", `--output=${snapshot}`, baseCommit],
+    signal,
   );
-  return { compileErrors: [], auditBlockers: check.blockers, bundle };
+  return { task, snapshot };
 }
 
 const defaultCompilerServices: TaskCompilerServices = {

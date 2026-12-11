@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
@@ -9,8 +10,6 @@ import {
 } from "../generation/billing/managed.js";
 import { modelApiKeyVariable } from "../model-gateways/index.js";
 import { providerCredentialEnvironment } from "../sandbox/provider-environment.js";
-import { sameScope } from "./scope.js";
-import { withBatchId } from "./store.js";
 import { SUBAGENT_NEEDS_GATEWAY, subagentRefusal } from "./subagents.js";
 import { type TrialRoute, trialRoute } from "./trials/gateway.js";
 import { judgeCredentialRefusal } from "./trials/judge.js";

@@ -6,6 +6,7 @@ import { createSessionSigner, SESSION_COOKIE } from "../../src/api/auth/session.
 import { createSiteAuth } from "../../src/api/routes/auth.js";
 import { createEvaluationRoutes } from "../../src/api/routes/evaluations.js";
 import { LocalArtifactStore } from "../../src/artifacts/index.js";
+import { scopeKey, scopeOf } from "../../src/contracts/evaluation-scope.js";
 import { apiKeyDenies, createApiKeyStore } from "../../src/db/api-keys.js";
 import { createBenchmarkStore } from "../../src/db/benchmarks.js";
 import { createRunSummaryStore } from "../../src/db/evaluation-summaries.js";
@@ -13,7 +14,6 @@ import { createRepoStore } from "../../src/db/repos.js";
 import { createTaskStore } from "../../src/db/tasks.js";
 import { createUserStore } from "../../src/db/users.js";
 import { createVault, type Vault } from "../../src/db/vault.js";
-import { scopeKey, scopeOf } from "../../src/evaluation/scope.js";
 import { keepRunSummaries } from "../../src/evaluation/store.js";
 import type { TaskAuditRequest } from "../../src/evaluation/summaries/task-audit.js";
 import type { EvaluationInput, FailedTrial } from "../../src/evaluation/types.js";

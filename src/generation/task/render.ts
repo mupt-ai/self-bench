@@ -164,14 +164,7 @@ const COLLECT_AGENT_PATCH = [
   `${BASE_GIT} diff --cached --binary HEAD > /opt/selfbench/agent.patch`,
 ].join(" && ");
 
-export function agentDockerfile(authored: string): string {
-  // The post-setup tree is committed as the baseline for agent.patch, so files that the author's
-  // setup creates and does not gitignore never land in the agent's diff and never collide with
-  // the verifier image, built from the same Dockerfile. The agent runs as root with the HOME and
-  // caches the Dockerfile left. Only this image runs smoke.sh, in the agent phase; services.sh is
-  // here for smoke and the agent to start the task's services themselves.
-  return `${baseDockerfile(authored)}
-COPY smoke.sh services.sh /opt/selfbench-environment/
+const AGENT_LAYER = `COPY smoke.sh services.sh /opt/selfbench-environment/
 RUN chmod 755 /opt/selfbench-environment/smoke.sh /opt/selfbench-environment/services.sh \\
     && git -C /app add -A \\
     && git -C /app -c core.hooksPath=/dev/null commit -qm selfbench-setup --allow-empty --no-verify \\
@@ -179,11 +172,8 @@ RUN chmod 755 /opt/selfbench-environment/smoke.sh /opt/selfbench-environment/ser
     && cp -a /app/.git /opt/selfbench/base.git
 WORKDIR /app
 `;
-}
 
-export function verifierDockerfile(authored: string): string {
-  return `${baseDockerfile(authored)}
-RUN useradd --create-home --shell /bin/bash verifier \\
+const VERIFIER_LAYER = `RUN useradd --create-home --shell /bin/bash verifier \\
     && mkdir -p /opt/selfbench \\
     && chmod 700 /opt/selfbench
 ENV HOME=/home/verifier
@@ -193,14 +183,37 @@ COPY test.patch test.sh /tests/
 RUN chmod 700 /tests && chmod 600 /tests/test.patch && chmod +x /tests/test.sh
 WORKDIR /app
 `;
+
+export function agentDockerfile(authored: string): string {
+  // The post-setup tree is committed as the baseline for agent.patch, so files that the author's
+  // setup creates and does not gitignore never land in the agent's diff and never collide with
+  // the verifier image, built from the same Dockerfile. The agent runs as root with the HOME and
+  // caches the Dockerfile left. Only this image runs smoke.sh, in the agent phase; services.sh is
+  // here for smoke and the agent to start the task's services themselves.
+  return `${baseDockerfile(authored)}\n${AGENT_LAYER}`;
+}
+
+export function verifierDockerfile(authored: string): string {
+  return `${baseDockerfile(authored)}\n${VERIFIER_LAYER}`;
+}
+
+/** Final agent image baked directly on top of a prebuilt base image digest. */
+export function agentLayerDockerfile(baseImage: string): string {
+  return `FROM ${baseImage}\n${AGENT_LAYER}`;
+}
+
+/** Final verifier image baked directly on top of a prebuilt base image digest. */
+export function verifierLayerDockerfile(baseImage: string): string {
+  return `FROM ${baseImage}\n${VERIFIER_LAYER}`;
 }
 
 /**
  * The author's Dockerfile, with apt back on its live mirrors (LIVE_APT_SOURCES), then the snapshot
  * it unpacked into /app committed as the base, which the setup it ran leaves as uncommitted
- * changes. Both images share this.
+ * changes. Both images share this, and generation checks run directly on it until acceptance bakes
+ * the final agent and verifier pair on top.
  */
-function baseDockerfile(authored: string): string {
+export function baseDockerfile(authored: string): string {
   const fail = (problem: string) => `{ echo ${JSON.stringify(problem)} >&2; exit 1; }`;
   return `${authored.trimEnd()}
 USER root
@@ -219,5 +232,6 @@ RUN for tool in bash git pkill runuser tar useradd; do \\
     && git -C /app --work-tree=/tmp/selfbench-repo add -A \\
     && git -C /app -c core.hooksPath=/dev/null commit -qm base --no-verify \\
     && if [ "$(git -C /app ls-files --deleted | wc -l)" -eq "$(git -C /app ls-files | wc -l)" ]; then ${fail("/app holds none of repo.tar.gz: unpack it with ADD repo.tar.gz /app/")}; fi \\
-    && rm -rf /tmp/selfbench-repo /tmp/selfbench-repo.tar.gz`;
+    && rm -rf /tmp/selfbench-repo /tmp/selfbench-repo.tar.gz
+WORKDIR /app`;
 }

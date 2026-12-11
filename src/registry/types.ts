@@ -39,6 +39,11 @@ export interface OciRegistryClient {
   ensureRepository?(name: string): Promise<void>;
   /** Lists every image digest stored under `<repository>/<name>`. */
   listDigests(name: string): Promise<string[]>;
+  /**
+   * Lists child manifest digests referenced by an OCI index / manifest list `digest` under
+   * `<repository>/<name>`, when the registry tracks child manifests separately (AWS ECR).
+   */
+  childDigests?(name: string, digest: string): Promise<string[]>;
   /** Deletes one image digest under `<repository>/<name>`; missing images succeed silently. */
-  deleteDigest(name: string, digest: string): Promise<void>;
+  deleteDigest(name: string, digest: string, protectedDigests?: ReadonlySet<string>): Promise<void>;
 }

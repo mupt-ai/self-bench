@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   BatchDeleteImageCommand,
   CreateRepositoryCommand,
+  GetAuthorizationTokenCommand,
   ListImagesCommand,
 } from "@aws-sdk/client-ecr";
 import {
@@ -13,33 +14,67 @@ import { createOciRegistryClient } from "../src/registry/index.js";
 
 const digest = (char: string) => `sha256:${char.repeat(64)}`;
 
-test("AWS ECR client lists paginated digests, deletes unkept images, and tolerates missing repos", async () => {
+test("AWS ECR protects kept index children, cleans superseded/orphaned children, and tolerates missing repos", async () => {
   const repository = "123456789012.dkr.ecr.us-east-1.amazonaws.com/selfbench-tasks";
   const names = candidateImageNames("run-1", "cand-1");
-  const deleted: { repo: string; digest: string }[] = [];
+  const indexKept = digest("b");
+  const childKept = digest("c");
+  const attestKept = digest("d");
+  const indexOld = digest("a");
+  const childOld = digest("e");
+  const orphan = digest("9");
+
+  const manifests: Record<string, { manifests?: { digest: string }[] }> = {
+    [indexKept]: { manifests: [{ digest: childKept }, { digest: attestKept }] },
+    [childKept]: {},
+    [attestKept]: {},
+    [indexOld]: { manifests: [{ digest: childOld }, { digest: childKept }] },
+    [childOld]: {},
+    [orphan]: {},
+  };
+  const deletedBatches: { repo: string; digests: string[] }[] = [];
   const created: string[] = [];
 
   const ecrClient = {
     send: async (command: unknown) => {
+      if (command instanceof GetAuthorizationTokenCommand) {
+        return {
+          authorizationData: [
+            {
+              authorizationToken: Buffer.from("AWS:token").toString("base64"),
+              expiresAt: new Date(Date.now() + 3_600_000),
+            },
+          ],
+        };
+      }
       if (command instanceof CreateRepositoryCommand) {
         const name = command.input.repositoryName ?? "";
         created.push(name);
-        if (name.endsWith("/agent")) {
-          const err = new Error("exists");
-          err.name = "RepositoryAlreadyExistsException";
-          throw err;
-        }
-        const err = new Error("denied");
-        err.name = "AccessDeniedException";
+        const err = new Error(name.endsWith("/agent") ? "exists" : "denied");
+        err.name = name.endsWith("/agent")
+          ? "RepositoryAlreadyExistsException"
+          : "AccessDeniedException";
         throw err;
       }
       if (command instanceof ListImagesCommand) {
-        expect(command.input.filter).toEqual({ tagStatus: "TAGGED" });
         if (command.input.repositoryName === `selfbench-tasks/${names.agent}`) {
           if (!command.input.nextToken) {
-            return { imageIds: [{ imageDigest: digest("a") }], nextToken: "p2" };
+            return {
+              imageIds: [
+                { imageDigest: childOld },
+                { imageDigest: indexOld },
+                { imageDigest: orphan },
+              ],
+              nextToken: "p2",
+            };
           }
-          return { imageIds: [{ imageDigest: digest("b") }] };
+          return {
+            imageIds: [
+              { imageDigest: indexKept },
+              { imageDigest: childKept },
+              { imageDigest: attestKept },
+            ],
+          };
         }
         const err = new Error("missing");
         err.name = "RepositoryNotFoundException";
@@ -47,37 +82,58 @@ test("AWS ECR client lists paginated digests, deletes unkept images, and tolerat
       }
       if (command instanceof BatchDeleteImageCommand) {
         const repo = command.input.repositoryName ?? "";
-        const d = command.input.imageIds?.[0]?.imageDigest ?? "";
-        deleted.push({ repo, digest: d });
-        if (d === digest("f")) {
+        const digests = (command.input.imageIds ?? [])
+          .map((id) => id.imageDigest ?? "")
+          .filter(Boolean);
+        deletedBatches.push({ repo, digests });
+        if (digests.includes(digest("f"))) {
           return { failures: [{ failureCode: "InvalidImageDigest", failureReason: "bad digest" }] };
         }
         return {
-          failures: d === digest("0") ? [{ failureCode: "ImageNotFound" }] : [],
+          failures: digests
+            .filter((d) => d === digest("0") || d === childKept)
+            .map((d) => ({
+              failureCode: d === childKept ? "ImageReferencedByManifestList" : "ImageNotFound",
+            })),
         };
       }
       throw new Error("unexpected ECR command");
     },
   };
 
+  const ecrFetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    const d = /\/manifests\/(sha256:[0-9a-f]{64})$/.exec(url)?.[1];
+    if (d && d in manifests) return Response.json(manifests[d]);
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
   const client = createOciRegistryClient(
     {
       repository,
       auth: { kind: "aws-ecr", accountId: "123456789012", region: "us-east-1" },
     },
-    { ecrClient },
+    { ecrClient, fetch: ecrFetch },
   );
 
-  // Repository creation tolerates both already-existing repos and AccessDenied (creation templates).
   await client.ensureRepository?.(names.agent);
   await client.ensureRepository?.(names.verifier);
   expect(created).toEqual([`selfbench-tasks/${names.agent}`, `selfbench-tasks/${names.verifier}`]);
 
   const removed = await discardCandidateImages(client, "run-1", "cand-1", [
-    `${repository}/${names.agent}@${digest("b")}`,
+    `${repository}/${names.agent}@${indexKept}`,
   ]);
-  expect(removed).toBe(1);
-  expect(deleted).toEqual([{ repo: `selfbench-tasks/${names.agent}`, digest: digest("a") }]);
+  expect(removed).toBe(3);
+
+  const flatDeleted = deletedBatches.flatMap((batch) => batch.digests);
+  // Parent index is deleted before its child manifest; orphan is also deleted.
+  expect(flatDeleted.indexOf(indexOld)).toBeGreaterThanOrEqual(0);
+  expect(flatDeleted.indexOf(childOld)).toBeGreaterThan(flatDeleted.indexOf(indexOld));
+  expect(flatDeleted).toContain(orphan);
+  // Kept index and ALL of its children (including shared childKept) are never targeted for deletion.
+  expect(flatDeleted).not.toContain(indexKept);
+  expect(flatDeleted).not.toContain(childKept);
+  expect(flatDeleted).not.toContain(attestKept);
 
   // ImageNotFound is idempotent; real ECR failures and foreign repositories throw.
   await removeRegistryImage(`${repository}/${names.agent}@${digest("0")}`, client);
@@ -110,7 +166,7 @@ test("Generic OCI client cleans up via tags/list + HEAD + DELETE and tolerates 4
       }
       return Response.json({ tags: ["t2"] });
     }
-    if (method === "GET" && url.includes(`/${names.verifier}/tags/list`)) {
+    if (method === "GET" && url.includes("/tags/list")) {
       return new Response("not found", { status: 404 });
     }
     if (method === "HEAD" && url.endsWith("/manifests/t1")) {

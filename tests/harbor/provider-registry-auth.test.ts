@@ -96,3 +96,52 @@ print('ok')
   const result = await runCommand("python3", ["-I", "-c", script, runtime]);
   expect(result.stdout.trim()).toBe("ok");
 });
+
+test("Daytona and Vercel key prebuilt image caches by docker_image rather than environment_dir files", async () => {
+  const script = `
+import asyncio, os, pathlib, sys, types
+sys.path.insert(0, sys.argv[1])
+os.environ.update(SELFBENCH_REGISTRY_HOST='registry.test', SELFBENCH_REGISTRY_USERNAME='selfbench', SELFBENCH_REGISTRY_PASSWORD='scoped-token')
+for name in ['daytona_api_client_async','daytona_api_client_async.api','daytona_api_client_async.models','harbor','harbor.environments','harbor.models','harbor.models.task']:
+ sys.modules[name]=types.ModuleType(name)
+sys.modules['daytona_api_client_async.api.docker_registry_api']=types.SimpleNamespace(DockerRegistryApi=object)
+sys.modules['daytona_api_client_async.models.create_docker_registry']=types.SimpleNamespace(CreateDockerRegistry=object)
+class DaytonaBase:
+ @property
+ def environment_id(self): return 'from-dir'
+sys.modules['harbor.environments.daytona']=types.SimpleNamespace(DaytonaEnvironment=DaytonaBase)
+seen_dirs=[]
+async def mirror(_sdk, **kwargs):
+ seen_dirs.append((kwargs['docker_image'], list(pathlib.Path(kwargs['environment_dir']).iterdir())))
+ return 'vcr/image:v1'
+async def resolve_scope(): return 'scope'
+vercel_mod=types.ModuleType('harbor.environments.vercel')
+vercel_mod.VercelSandboxEnvironment=object
+vercel_mod.environment=types.SimpleNamespace(resolve_vcr_scope=resolve_scope, build_or_mirror_task_image=mirror, vercel_sandbox_module=object())
+sys.modules['harbor.environments.vercel']=vercel_mod
+sys.modules['harbor.models.task.config']=types.SimpleNamespace(NetworkMode=None)
+from selfbench_daytona import SelfBenchDaytonaEnvironment
+from selfbench_vercel import SelfBenchVercelEnvironment
+async def check():
+ base='registry.test/run/cand/base@sha256:' + '9' * 64
+ d1, d2 = SelfBenchDaytonaEnvironment(), SelfBenchDaytonaEnvironment()
+ for d in (d1, d2):
+  d._compose_mode=False
+  d.task_env_config=types.SimpleNamespace(docker_image=base)
+ assert d1.environment_id == d2.environment_id and d1.environment_id != 'from-dir'
+ v=SelfBenchVercelEnvironment()
+ v._compose=False
+ v._builder_image='builder'
+ v.environment_dir=pathlib.Path('/nonempty/dir')
+ v.trial_paths=types.SimpleNamespace(trial_dir=pathlib.Path('/tmp/trial'))
+ v.task_env_config=types.SimpleNamespace(docker_image=base, build_timeout_sec=600)
+ assert await v._prepare_vcr_image(force_build=False) is True
+ # Vercel passes an empty environment_dir when mirroring docker_image so VCR tag ignores scripts/tests.
+ assert seen_dirs == [(base, [])], seen_dirs
+asyncio.run(check())
+print('ok')
+`;
+  const result = await runCommand("python3", ["-I", "-c", script, runtime]);
+  expect(result.stderr).toBe("");
+  expect(result.stdout.trim()).toBe("ok");
+});

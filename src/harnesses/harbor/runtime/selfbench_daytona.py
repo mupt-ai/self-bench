@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import cached_property
+import hashlib
 from uuid import uuid4
 
 from daytona_api_client_async.api.docker_registry_api import DockerRegistryApi
@@ -11,6 +13,15 @@ from registry_auth import clear_compose_login, registry_login, stage_compose_log
 
 
 class SelfBenchDaytonaEnvironment(DaytonaEnvironment):
+    @cached_property
+    def environment_id(self) -> str:
+        image = getattr(getattr(self, "task_env_config", None), "docker_image", None)
+        if image and not getattr(self, "_compose_mode", False):
+            # A prebuilt image's snapshot identity depends only on `docker_image` (not scripts in
+            # `environment_dir`), so agent and verifier sharing a base image reuse one snapshot.
+            return hashlib.sha256(image.encode("utf-8")).hexdigest()[:32]
+        return super().environment_id
+
     def _root_exec(self, command):
         return self._sandbox_exec(command, user="root")
 

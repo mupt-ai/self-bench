@@ -23,8 +23,17 @@ export function candidateImageNames(
   runId: string,
   candidateId: string,
 ): { readonly agent: string; readonly verifier: string } {
-  const path = [runId, candidateId].map(imageComponent).join("/");
+  const path = candidateImagePath(runId, candidateId);
   return { agent: `${path}/agent`, verifier: `${path}/verifier` };
+}
+
+/** The repository path of a candidate's shared verification base image: `<runId>/<candidateId>/base`. */
+export function candidateBaseImageName(runId: string, candidateId: string): string {
+  return `${candidateImagePath(runId, candidateId)}/base`;
+}
+
+function candidateImagePath(runId: string, candidateId: string): string {
+  return [runId, candidateId].map(imageComponent).join("/");
 }
 
 /** Lowercase letters and digits joined by single separators, as a registry path component. */
@@ -66,6 +75,59 @@ export async function removeRegistryImage(
 }
 
 /**
+ * Orders unkept digests so OCI image indices are deleted before their child manifests, while
+ * protecting every child manifest reachable from a kept root digest.
+ */
+async function deleteUnkeptFromOci(
+  client: OciRegistryClient,
+  name: string,
+  keeps: (digest: string) => Promise<boolean>,
+): Promise<number> {
+  const all = await client.listDigests(name);
+  if (all.length === 0) return 0;
+  const keptRoots: string[] = [];
+  const unkept: string[] = [];
+  for (const digest of all) {
+    if (await keeps(digest)) keptRoots.push(digest);
+    else unkept.push(digest);
+  }
+  if (unkept.length === 0) return 0;
+  let removable = unkept;
+  let protectedDigests: Set<string> | undefined;
+  if (client.childDigests) {
+    protectedDigests = new Set<string>(keptRoots);
+    for (const root of keptRoots) {
+      for (const child of await client.childDigests(name, root)) protectedDigests.add(child);
+    }
+    removable = unkept.filter((digest) => !protectedDigests?.has(digest));
+    if (removable.length === 0) return 0;
+    const removableSet = new Set(removable);
+    const parentsOf = new Map<string, Set<string>>(removable.map((digest) => [digest, new Set()]));
+    for (const digest of removable) {
+      for (const child of await client.childDigests(name, digest)) {
+        if (child !== digest && removableSet.has(child)) parentsOf.get(child)?.add(digest);
+      }
+    }
+    const ordered: string[] = [];
+    const remaining = new Set(removable);
+    while (remaining.size > 0) {
+      const ready = [...remaining].filter((digest) => {
+        const parents = parentsOf.get(digest);
+        return !parents || [...parents].every((parent) => !remaining.has(parent));
+      });
+      const batch = ready.length > 0 ? ready : [...remaining];
+      for (const digest of batch) {
+        ordered.push(digest);
+        remaining.delete(digest);
+      }
+    }
+    removable = ordered;
+  }
+  for (const digest of removable) await client.deleteDigest(name, digest, protectedDigests);
+  return removable.length;
+}
+
+/**
  * Deletes every image a candidate built except `keep` (its accepted pair, or a test of each digest):
  * the attempts verification rejected, or all of them for a candidate that was not accepted. Returns
  * how many went.
@@ -82,13 +144,13 @@ export async function discardCandidateImages(
   );
   const keeps = typeof keep === "function" ? keep : async (digest: string) => kept.has(digest);
   let removed = 0;
-  for (const name of Object.values(candidateImageNames(runId, candidateId))) {
+  const packages = [
+    ...Object.values(candidateImageNames(runId, candidateId)),
+    candidateBaseImageName(runId, candidateId),
+  ];
+  for (const name of packages) {
     if (isOciClient(repositoryOrClient)) {
-      for (const digest of await repositoryOrClient.listDigests(name)) {
-        if (await keeps(digest)) continue;
-        await repositoryOrClient.deleteDigest(name, digest);
-        removed += 1;
-      }
+      removed += await deleteUnkeptFromOci(repositoryOrClient, name, keeps);
       continue;
     }
     const image = `${repositoryOrClient}/${name}`;

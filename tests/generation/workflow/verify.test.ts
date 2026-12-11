@@ -83,10 +83,12 @@ describe("SelfBench verify turns", () => {
       };
     };
     let checks = 0;
-    const original = activities.compileAndVerify;
     activities.compileAndVerify = async (input) => {
       checks += 1;
-      return await original(input);
+      return {
+        report: redReport(input.stage, input.round, input.task.taskId, { oracle: true }),
+        reportRef: ref(`file:///verify-t${input.turn}`),
+      };
     };
 
     const result = await authorCandidates(activities);
@@ -94,6 +96,109 @@ describe("SelfBench verify turns", () => {
     expect(result.acceptedTaskIds).toEqual([]);
     expect(turns).toEqual(Array.from({ length: AUTHOR_VERIFY_BUDGET + 1 }, (_, i) => i + 1));
     expect(checks).toBe(AUTHOR_VERIFY_BUDGET);
+  });
+
+  test("a green verify auto-submits straight to review, propagates cache across rounds, and bakes final images once on acceptance", async () => {
+    const activities = acceptingActivities([candidate("fast", 1)]);
+    const events: string[] = [];
+    const seenCaches: unknown[] = [];
+    activities.runAuthoringTurn = async ({ candidate: value, round, turn }) => {
+      events.push(`author:r${round}t${turn}`);
+      return {
+        kind: "verify",
+        task: draft(value.candidateId, `-r${round}t${turn}`),
+        session: ref(`file:///session-r${round}t${turn}`),
+      };
+    };
+    const original = activities.compileAndVerify;
+    const baseImage = `us-central1-docker.pkg.dev/p/tasks/r/fast/base@sha256:${"a".repeat(64)}`;
+    const gate = ref("file:///gate-task.tar.gz");
+    activities.compileAndVerify = async (input) => {
+      events.push(`verify:r${input.round}t${input.turn ?? "submit"}`);
+      seenCaches.push(input.cache);
+      const cache = {
+        snapshot: ref("file:///repo.tar.gz"),
+        base: { digest: "1".repeat(64), image: baseImage },
+      };
+      if (input.round === 1 && input.turn === 1) {
+        return {
+          report: redReport(input.stage, input.round, input.task.taskId, { oracle: true }),
+          reportRef: ref("file:///verify-r1t1"),
+          baseImage,
+          gate,
+          cache,
+        };
+      }
+      const green = await original(input);
+      return { ...green, baseImage, gate, cache };
+    };
+    activities.runReviewRound = async ({ round }) => {
+      events.push(`review:r${round}`);
+      if (round === 1) {
+        return {
+          kind: "suggestions",
+          session: ref("file:///review-1"),
+          summary: "clarify instruction",
+          suggestions: "tighten wording",
+        };
+      }
+      return { kind: "accepted", session: ref("file:///review-2"), reason: "looks great" };
+    };
+    const baked: string[] = [];
+    activities.bakeTaskImages = async ({ baseImage: base }) => {
+      events.push("bake");
+      baked.push(base);
+      return {
+        agent: `us-central1-docker.pkg.dev/p/tasks/r/fast/agent@sha256:${"b".repeat(64)}`,
+        verifier: `us-central1-docker.pkg.dev/p/tasks/r/fast/verifier@sha256:${"c".repeat(64)}`,
+      };
+    };
+
+    const result = await authorCandidates(activities);
+
+    expect(result.acceptedTaskIds).toEqual(["fast-task"]);
+    // Green verify in round 1 and round 2 skips both the extra submit turn and duplicate verify,
+    // and final images are baked only once after review round 2 accepts.
+    expect(events).toEqual([
+      "author:r1t1",
+      "verify:r1t1",
+      "author:r1t2",
+      "verify:r1t2",
+      "review:r1",
+      "author:r2t1",
+      "verify:r2t1",
+      "review:r2",
+      "bake",
+    ]);
+    expect(baked).toEqual([baseImage]);
+    expect(seenCaches[0]).toBeUndefined();
+    expect(seenCaches[1]).toMatchObject({ base: { image: baseImage } });
+    expect(seenCaches[2]).toMatchObject({ base: { image: baseImage } });
+  });
+
+  test("a rejected candidate never bakes final images", async () => {
+    const activities = acceptingActivities([candidate("drop", 1)]);
+    const original = activities.compileAndVerify;
+    activities.compileAndVerify = async (input) => ({
+      ...(await original(input)),
+      baseImage: `us-central1-docker.pkg.dev/p/tasks/r/drop/base@sha256:${"a".repeat(64)}`,
+      gate: ref("file:///gate-task.tar.gz"),
+    });
+    activities.runReviewRound = async () => ({
+      kind: "rejected",
+      candidateId: "drop",
+      reason: "unfair test",
+    });
+    let baked = 0;
+    activities.bakeTaskImages = async () => {
+      baked += 1;
+      return undefined;
+    };
+
+    const result = await authorCandidates(activities);
+
+    expect(result.acceptedTaskIds).toEqual([]);
+    expect(baked).toBe(0);
   });
 
   test("a new round starts at turn 1 with a fresh budget, the submission report, and its draft", async () => {

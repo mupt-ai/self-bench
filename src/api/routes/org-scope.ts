@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { Org, User } from "../../db/users.js";
 import { unfinished } from "../../evaluation/batches/create.js";
-import type { EvaluationScope } from "../../evaluation/scope.js";
 import { tenantFor } from "../auth/tenant.js";
 import { sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";

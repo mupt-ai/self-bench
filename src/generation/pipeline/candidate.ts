@@ -9,6 +9,8 @@ import {
   type CandidateWorkflowResult,
   MAX_AUTHORING_ROUNDS,
   type TaskProgress,
+  type VerifyCache,
+  type VerifyOutcome,
 } from "../../contracts/index.js";
 import type { SelfBenchActivities } from "./activities.js";
 import { verifyReportSummary } from "./verify-report.js";
@@ -26,10 +28,10 @@ export function initialProgress(candidate: Candidate): TaskProgress {
 
 /**
  * Up to MAX_AUTHORING_ROUNDS rounds. Within a round the author works in turns: each `verify` ends
- * a turn, the worker checks the draft, and the next turn resumes the session with the report. A
- * submission is verified again, and a green task goes to a fresh reviewer who accepts, rejects, or
- * sends suggestions back. Activities that exhaust their retries mark the candidate
- * infrastructure_failed.
+ * a turn, the worker checks the draft (reusing the candidate's snapshot, shared base image, and
+ * passed gates across unchanged inputs), and a green verify auto-submits straight to review. A
+ * fresh reviewer accepts, rejects, or sends suggestions back. Final agent and verifier images are
+ * baked from the verified base image only once, when the candidate is accepted.
  */
 export async function executeCandidate(
   input: CandidateWorkflowInput,
@@ -50,10 +52,24 @@ export async function executeCandidate(
   const finish = (status: "rejected" | "infrastructure_failed", reason: string) => ({
     progress: { ...progress, status, reason },
   });
+  const finalizeTask = async (verified: VerifyOutcome): Promise<AuthoredTask> => {
+    const task = verified.task;
+    if (!task) throw new Error("cannot finalize a task that did not compile");
+    if (task.images || !verified.baseImage || !verified.gate) return task;
+    const images = await activities.bakeTaskImages({
+      run,
+      candidate,
+      task,
+      baseImage: verified.baseImage,
+      gate: verified.gate,
+    });
+    return images ? { ...task, images } : task;
+  };
   // A revision restores the task it revises and hands the person's feedback to the first turn.
   const maintainerFeedback = input.revision?.feedback;
   let session: ArtifactRef | undefined;
   let draft: AuthoredTaskDraft | undefined = input.revision?.draft;
+  let verifyCache: VerifyCache | undefined;
   let lastReport: ArtifactRef | undefined;
   let feedback: string | undefined;
   let lastSummary = "no verification report";
@@ -71,12 +87,14 @@ export async function executeCandidate(
         round: 1,
         ...(input.revision.cacheFrom ? { cacheFrom: input.revision.cacheFrom } : {}),
       });
-      if (verified.report.green && verified.task)
+      if (verified.report.green && verified.task) {
+        const task = await finalizeTask(verified);
         return {
           progress: { ...progress, status: "accepted" },
-          task: verified.task,
+          task,
           report: verified.reportRef,
         };
+      }
       return finish(
         "rejected",
         `The variant did not pass its checks: ${verifyReportSummary(verified.report)}`,
@@ -86,6 +104,7 @@ export async function executeCandidate(
       await update({ status: "authoring", stage: "authoring", round });
       let turnReport = lastReport;
       let submitted: AuthoredTaskDraft | undefined;
+      let verified: VerifyOutcome | undefined;
       for (let turn = 1; ; turn += 1) {
         const authored = await activities.runAuthoringTurn({
           run,
@@ -116,21 +135,34 @@ export async function executeCandidate(
           stage: "authoring",
           round,
           turn,
+          session,
+          ...(verifyCache ? { cache: verifyCache } : {}),
         });
+        if (checked.cache) verifyCache = checked.cache;
         turnReport = checked.reportRef;
+        // A green verify already passed every mechanical gate: auto-submit straight to review
+        // instead of burning another authoring sandbox turn and re-verifying identical files.
+        if (checked.report.green && checked.task) {
+          verified = checked;
+          break;
+        }
         await update({ status: "authoring" });
       }
-      if (!submitted) {
-        return finish("rejected", `authoring round ${round}: the agent never submitted a task`);
+      if (!verified) {
+        if (!submitted) {
+          return finish("rejected", `authoring round ${round}: the agent never submitted a task`);
+        }
+        await update({ status: "verifying", taskId: submitted.taskId });
+        verified = await activities.compileAndVerify({
+          run,
+          candidate,
+          task: submitted,
+          stage: "authoring",
+          round,
+          ...(verifyCache ? { cache: verifyCache } : {}),
+        });
+        if (verified.cache) verifyCache = verified.cache;
       }
-      await update({ status: "verifying", taskId: submitted.taskId });
-      const verified = await activities.compileAndVerify({
-        run,
-        candidate,
-        task: submitted,
-        stage: "authoring",
-        round,
-      });
       lastReport = verified.reportRef;
       lastSummary = verifyReportSummary(verified.report);
       feedback = undefined;
@@ -146,8 +178,14 @@ export async function executeCandidate(
         round: reviews,
         ...(maintainerFeedback ? { maintainerFeedback } : {}),
       });
-      if (verdict.kind === "accepted")
-        return { progress: { ...progress, status: "accepted" }, task, report: verified.reportRef };
+      if (verdict.kind === "accepted") {
+        const finalized = await finalizeTask(verified);
+        return {
+          progress: { ...progress, status: "accepted" },
+          task: finalized,
+          report: verified.reportRef,
+        };
+      }
       if (verdict.kind === "rejected") return finish("rejected", verdict.reason);
       feedback = `${verdict.summary}\n\n${verdict.suggestions}`;
       lastSummary = `reviewer requested changes: ${feedback}`;

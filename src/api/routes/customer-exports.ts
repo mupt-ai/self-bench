@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { sameScope } from "../../contracts/evaluation-scope.js";
 import { customerPackage } from "../../customer-exports/package.js";
 import {
   type CustomerExport,
@@ -9,7 +10,6 @@ import {
 } from "../../customer-exports/types.js";
 import { GrantRefusal, type RegistryGrantStore } from "../../db/registry-grants.js";
 import type { User } from "../../db/users.js";
-import { sameScope } from "../../evaluation/scope.js";
 import { listEvaluations } from "../../evaluation/store.js";
 import type { EvaluationInput } from "../../evaluation/types.js";
 import { HttpError } from "../../lib/http-error.js";

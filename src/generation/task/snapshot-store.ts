@@ -80,3 +80,34 @@ export async function shareSnapshot(
   await store.delete(own);
   return { snapshot, freedBytes: existing ? found.sizeBytes : 0 };
 }
+
+/**
+ * Writes a `repo.json` pointer at `directory` to the shared copy of `source` (copying `source` to
+ * `snapshots/<sha256>.tar.gz` first if absent), so compile attempts that reused a cached snapshot
+ * still compact and rebuild cleanly without duplicating the snapshot tarball.
+ */
+export async function linkSharedSnapshot(
+  store: ArtifactStore,
+  source: { readonly uri: string; readonly sha256: string; readonly sizeBytes: number },
+  directory: string,
+): Promise<void> {
+  const pointerKey = `${directory}/${SNAPSHOT_POINTER_FILE}`;
+  if (await store.stat(pointerKey)) return;
+  const key = sharedSnapshotKey(source.sha256);
+  const existing = await store.stat(key);
+  if (existing && (existing.sha256 !== source.sha256 || existing.sizeBytes !== source.sizeBytes))
+    throw new Error(`shared snapshot ${key} differs from cached snapshot`);
+  if (!existing) {
+    const index = source.uri.indexOf("/runs/");
+    const sourceKey =
+      index >= 0
+        ? source.uri.slice(index + 1)
+        : source.uri.includes("/snapshots/")
+          ? source.uri.slice(source.uri.indexOf("/snapshots/") + 1)
+          : undefined;
+    if (!sourceKey) return;
+    await store.copy(sourceKey, key);
+  }
+  const snapshot: StoredSnapshot = { key, sha256: source.sha256, sizeBytes: source.sizeBytes };
+  await store.put(pointerKey, Buffer.from(`${JSON.stringify(snapshot)}\n`), "application/json");
+}
