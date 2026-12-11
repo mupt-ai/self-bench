@@ -4,6 +4,7 @@ import { normalizeE2BTemplateReference } from "../../sandbox/providers/e2b/templ
 import { e2bTimeoutCap } from "../../sandbox/providers/e2b/timeout-cap.js";
 import { vercelTimeoutCap } from "../../sandbox/providers/vercel/timeout-cap.js";
 import { sandboxDockerfileReference } from "../../sandbox/runtime-dockerfile.js";
+import { type ArtifactConfig, artifactConfig, artifactEnvironmentSchema } from "./artifacts.js";
 import {
   type DaytonaCredentials,
   daytonaCredentials,
@@ -29,59 +30,66 @@ import { defaultActivityConcurrency } from "./worker-capacity.js";
 
 const emptyStringAsUndefined = (value: unknown): unknown =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
-const environmentSchema = taskImageEnvironmentSchema.extend({
-  SELFBENCH_API_HOST: z.string().default("127.0.0.1"),
-  SELFBENCH_API_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
-  SELFBENCH_API_TOKEN: z.string().min(1).optional(),
-  // Signs the grants started sandbox jobs present to the callback API; API and worker share it.
-  SELFBENCH_SANDBOX_SECRET: z.preprocess(emptyStringAsUndefined, z.string().min(32).optional()),
-  // The API origin sandboxes call back to (the public URL; sandboxes run outside our network).
-  SELFBENCH_SANDBOX_CALLBACK_URL: z.preprocess(emptyStringAsUndefined, z.string().url().optional()),
-  SELFBENCH_ARTIFACT_BACKEND: z.enum(["local", "gcs"]).default("local"),
-  SELFBENCH_ARTIFACT_DIR: z.string().default(".selfbench/artifacts"),
-  SELFBENCH_GCS_BUCKET: z.string().optional(),
-  SELFBENCH_GCS_PREFIX: z.string().default("selfbench"),
-  SELFBENCH_EXECUTION_BACKEND: z.enum(EXECUTION_BACKENDS).default("docker"),
-  SELFBENCH_DOCKER_IMAGE: z.string().default("selfbench-sandbox:local"),
-  // Docker sandboxes join this network so they can reach the API by its compose service name.
-  SELFBENCH_DOCKER_NETWORK: z.preprocess(emptyStringAsUndefined, z.string().optional()),
-  SELFBENCH_HARBOR_ENVIRONMENT: z.preprocess(
-    emptyStringAsUndefined,
-    z.enum(HARBOR_ENVIRONMENTS).optional(),
-  ),
-  SELFBENCH_MODAL_APP: z.string().default("selfbench"),
-  SELFBENCH_MODAL_ENVIRONMENT: z.string().optional(),
-  SELFBENCH_VERCEL_IMAGE: z.preprocess(emptyStringAsUndefined, z.string().trim().min(1).optional()),
-  // Keep provider-specific validation in its provider branch so stale hosted
-  // provider variables cannot break an otherwise unrelated worker.
-  SELFBENCH_VERCEL_TIMEOUT_CAP: z.preprocess(emptyStringAsUndefined, z.string().optional()),
-  SELFBENCH_E2B_TEMPLATE: z.preprocess(emptyStringAsUndefined, z.string().trim().min(1).optional()),
-  SELFBENCH_E2B_TIMEOUT_CAP: z.preprocess(emptyStringAsUndefined, z.string().optional()),
-  SELFBENCH_BUILD_COMMIT: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z
-      .string()
-      .regex(/^[0-9a-f]{40}$/i)
-      .optional(),
-  ),
-  SELFBENCH_ACTIVITY_CONCURRENCY: z.preprocess(
-    emptyStringAsUndefined,
-    z.coerce.number().int().min(1).max(100).optional(),
-  ),
-  SELFBENCH_HARBOR_CONCURRENCY: z.preprocess(
-    emptyStringAsUndefined,
-    z.coerce.number().int().min(1).max(MAX_HARBOR_CONCURRENCY).optional(),
-  ),
-  SELFBENCH_TASK_QUEUE: z.string().default("selfbench-dev"),
-  SELFBENCH_TEMPORAL_ADDRESS: z.string().default("127.0.0.1:7233"),
-  SELFBENCH_TEMPORAL_NAMESPACE: z.string().default("default"),
-  SELFBENCH_TEMPORAL_API_KEY: z.string().optional(),
-  SELFBENCH_TEMPORAL_CONNECT: z.enum(["eager", "lazy"]).default("eager"),
-  SELFBENCH_TEMPORAL_TLS: z
-    .enum(["true", "false"])
-    .transform((value) => value === "true")
-    .default(false),
-});
+const environmentSchema = taskImageEnvironmentSchema
+  .extend(artifactEnvironmentSchema.shape)
+  .extend({
+    SELFBENCH_API_HOST: z.string().default("127.0.0.1"),
+    SELFBENCH_API_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+    SELFBENCH_API_TOKEN: z.string().min(1).optional(),
+    // Signs the grants started sandbox jobs present to the callback API; API and worker share it.
+    SELFBENCH_SANDBOX_SECRET: z.preprocess(emptyStringAsUndefined, z.string().min(32).optional()),
+    // The API origin sandboxes call back to (the public URL; sandboxes run outside our network).
+    SELFBENCH_SANDBOX_CALLBACK_URL: z.preprocess(
+      emptyStringAsUndefined,
+      z.string().url().optional(),
+    ),
+    SELFBENCH_EXECUTION_BACKEND: z.enum(EXECUTION_BACKENDS).default("docker"),
+    SELFBENCH_DOCKER_IMAGE: z.string().default("selfbench-sandbox:local"),
+    // Docker sandboxes join this network so they can reach the API by its compose service name.
+    SELFBENCH_DOCKER_NETWORK: z.preprocess(emptyStringAsUndefined, z.string().optional()),
+    SELFBENCH_HARBOR_ENVIRONMENT: z.preprocess(
+      emptyStringAsUndefined,
+      z.enum(HARBOR_ENVIRONMENTS).optional(),
+    ),
+    SELFBENCH_MODAL_APP: z.string().default("selfbench"),
+    SELFBENCH_MODAL_ENVIRONMENT: z.string().optional(),
+    SELFBENCH_VERCEL_IMAGE: z.preprocess(
+      emptyStringAsUndefined,
+      z.string().trim().min(1).optional(),
+    ),
+    // Keep provider-specific validation in its provider branch so stale hosted
+    // provider variables cannot break an otherwise unrelated worker.
+    SELFBENCH_VERCEL_TIMEOUT_CAP: z.preprocess(emptyStringAsUndefined, z.string().optional()),
+    SELFBENCH_E2B_TEMPLATE: z.preprocess(
+      emptyStringAsUndefined,
+      z.string().trim().min(1).optional(),
+    ),
+    SELFBENCH_E2B_TIMEOUT_CAP: z.preprocess(emptyStringAsUndefined, z.string().optional()),
+    SELFBENCH_BUILD_COMMIT: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z
+        .string()
+        .regex(/^[0-9a-f]{40}$/i)
+        .optional(),
+    ),
+    SELFBENCH_ACTIVITY_CONCURRENCY: z.preprocess(
+      emptyStringAsUndefined,
+      z.coerce.number().int().min(1).max(100).optional(),
+    ),
+    SELFBENCH_HARBOR_CONCURRENCY: z.preprocess(
+      emptyStringAsUndefined,
+      z.coerce.number().int().min(1).max(MAX_HARBOR_CONCURRENCY).optional(),
+    ),
+    SELFBENCH_TASK_QUEUE: z.string().default("selfbench-dev"),
+    SELFBENCH_TEMPORAL_ADDRESS: z.string().default("127.0.0.1:7233"),
+    SELFBENCH_TEMPORAL_NAMESPACE: z.string().default("default"),
+    SELFBENCH_TEMPORAL_API_KEY: z.string().optional(),
+    SELFBENCH_TEMPORAL_CONNECT: z.enum(["eager", "lazy"]).default("eager"),
+    SELFBENCH_TEMPORAL_TLS: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .default(false),
+  });
 
 export type { E2BCredentials, VercelCredentials } from "./credentials.js";
 
@@ -125,9 +133,7 @@ export interface SelfBenchConfig {
   readonly buildCommit?: string;
   readonly activityConcurrency: number;
   readonly harborConcurrency?: number; // Harbor slots; the worker sizes to memory when unset.
-  readonly artifact:
-    | { readonly kind: "local"; readonly directory: string }
-    | { readonly kind: "gcs"; readonly bucket: string; readonly prefix: string };
+  readonly artifact: ArtifactConfig;
   readonly execution: ExecutionConfig;
   readonly harborEnvironment: HarborEnvironment;
   readonly taskImages?: TaskImageConfig;
@@ -154,14 +160,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): SelfBe
   ) {
     throw new Error("SELFBENCH_API_TOKEN is required when the API listens beyond loopback");
   }
-  const artifact =
-    value.SELFBENCH_ARTIFACT_BACKEND === "gcs"
-      ? {
-          kind: "gcs" as const,
-          bucket: value.SELFBENCH_GCS_BUCKET ?? fail("SELFBENCH_GCS_BUCKET is required for GCS"),
-          prefix: value.SELFBENCH_GCS_PREFIX,
-        }
-      : { kind: "local" as const, directory: value.SELFBENCH_ARTIFACT_DIR };
+  const artifact = artifactConfig(value);
 
   const taskImages = taskImageConfig(value);
   const harborEnvironment =
