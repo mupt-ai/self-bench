@@ -54,21 +54,21 @@ async function seed(row: Partial<typeof tasks.$inferInsert> = {}) {
   return { db, store, task };
 }
 
+const localTaskImages = {
+  repository: "localhost:5000/tasks",
+  auth: { kind: "none" as const },
+};
+
 test("a worker that cannot rebuild never asks for a rebuild", async () => {
   const { db, store, task } = await seed();
-  const { taskImages, rebuilds } = taskImageWorkerActivities(
-    db,
-    store,
-    "localhost:5000/tasks",
-    undefined,
-  );
+  const { taskImages, rebuilds } = taskImageWorkerActivities(db, store, localTaskImages, undefined);
   expect(rebuilds).not.toHaveProperty("rebuildTaskImages");
   expect((await taskImages.reconcileTaskImages?.(task.id))?.status).not.toBe("unbuilt");
 });
 
 test("a worker that rebuilds registers the rebuild it asks for", async () => {
   const { db, store, task } = await seed();
-  const { taskImages, rebuilds } = taskImageWorkerActivities(db, store, "localhost:5000/tasks", {
+  const { taskImages, rebuilds } = taskImageWorkerActivities(db, store, localTaskImages, {
     vault: {} as Pick<Vault, "records" | "credentials">,
     builder: {} as TaskImageBuilder,
     serving: { env: {} },
@@ -84,7 +84,7 @@ test("a rejected task's local images leave its row without a call to Artifact Re
   };
   const { db, store, task } = await seed({ images: local, reviewDecision: "reject" });
   await store.put("runs/harbor-task.tar.gz", new Uint8Array([1]), "application/gzip");
-  const { taskImages } = taskImageWorkerActivities(db, store, "localhost:5000/tasks", undefined);
+  const { taskImages } = taskImageWorkerActivities(db, store, localTaskImages, undefined);
   expect(await taskImages.reconcileTaskImages?.(task.id)).toEqual({
     status: "removed",
     bundleKey: "runs/harbor-task.tar.gz",

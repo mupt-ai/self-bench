@@ -99,7 +99,7 @@ test("Cloud Build buildBase builds one shared base image with candidate, shared-
     results: { buildStepOutputs: ["", "", output(`${digest("9")}\n`)] },
   });
   const builder = taskImageBuilder(
-    { repository: REPOSITORY, builder: cloudConfig },
+    { repository: REPOSITORY, auth: { kind: "gcp" }, builder: cloudConfig },
     { cloud: api },
   );
   const result = await builder?.buildBase?.(store, build, new AbortController().signal);
@@ -135,7 +135,7 @@ test("Cloud Build bakeImages bakes agent and verifier FROM base without BuildKit
     results: { buildStepOutputs: ["", output(`${digest("a")}\n`), output(digest("b"))] },
   });
   const builder = taskImageBuilder(
-    { repository: REPOSITORY, builder: cloudConfig },
+    { repository: REPOSITORY, auth: { kind: "gcp" }, builder: cloudConfig },
     { cloud: api },
   );
   const baked = await builder?.bakeImages?.(
@@ -180,7 +180,7 @@ test("local Docker builder builds one base image and bakes final agent/verifier 
     };
   }) as unknown as typeof runCommand;
   const builder = taskImageBuilder(
-    { repository: "localhost:5000/tasks", builder: { kind: "docker" } },
+    { repository: "localhost:5000/tasks", auth: { kind: "none" }, builder: { kind: "docker" } },
     { command },
   );
   const base = await builder?.buildBase?.(store, build, new AbortController().signal);

@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isCustomerGrantPassword } from "../../db/registry-grants.js";
+import type { OciRegistryClient } from "../../registry/types.js";
+import { OCI_MANIFEST_ACCEPT } from "../../registry/v2-http.js";
 import { type RegistryGrant, readRegistryGrant } from "../../sandbox/registry-grant.js";
 
 // The OCI distribution grammar for repository names; never `..` or an empty segment.
@@ -9,46 +11,35 @@ const COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
 const ROUTE = new RegExp(
   `^/v2/(${COMPONENT}(?:/${COMPONENT})*)/(manifests|blobs)/(sha256:[0-9a-f]{64})$`,
 );
-const MANIFEST_TYPES = [
-  "application/vnd.oci.image.index.v1+json",
-  "application/vnd.oci.image.manifest.v1+json",
-  "application/vnd.docker.distribution.manifest.list.v2+json",
-  "application/vnd.docker.distribution.manifest.v2+json",
-].join(", ");
 const PASSED_HEADERS = ["content-type", "content-length", "docker-content-digest", "etag"];
 const CLOSURE_CACHE = 256;
 
-/** Artifact Registry repository the endpoint serves from, with the API's own credentials. */
+/** Upstream OCI repository the `/v2/` endpoint serves from, with the API's own credentials. */
 export interface TaskImageUpstream {
-  /** `<region>-docker.pkg.dev/<project>/<repository>` */
-  readonly repository: string;
-  readonly token: () => Promise<string>;
-  readonly fetch?: typeof fetch;
+  readonly client: Pick<OciRegistryClient, "apiHost" | "scheme" | "fetchV2">;
   /** A customer's grant (db/registry-grants.ts), looked up on every request so revoking is immediate. */
   readonly customerGrant?: (password: string) => Promise<RegistryGrant | undefined>;
 }
 
 /**
- * A read-only registry for task images, so a sandbox provider in a user's own account can pull a
- * task's verified image without holding a credential for the whole repository. The provider logs
- * in with a pull grant (see registry-grant.ts) and may fetch only the manifests and blobs of the
- * images it names, by digest. Blob requests are redirected to Artifact Registry's own one-blob
- * download URLs, so image layers never stream through the API.
+ * A read-only OCI Distribution v2 registry for task images, so a sandbox provider in a user's own
+ * account (or a customer export) can pull a task's verified image without holding credentials for
+ * the whole repository. Callers log in with a pull grant (see registry-grant.ts) and may fetch
+ * only the manifests and blobs of the images it names, by digest. Upstream blob redirects (e.g.
+ * Artifact Registry download URLs or AWS ECR presigned S3 URLs) are forwarded as 307s so layers
+ * never stream through the API; registries that serve blobs directly (e.g. `registry:2` or
+ * local-storage Harbor) stream through with 200.
  */
 export function taskImageRegistry(upstream: TaskImageUpstream) {
-  const call = upstream.fetch ?? fetch;
-  const [host, ...path] = upstream.repository.split("/");
-  const base = `https://${host}/v2/${path.join("/")}`;
+  const { client } = upstream;
   // Every digest an image's manifest names, so a grant reaches exactly that image's content.
   const closures = new Map<string, Promise<Set<string>>>();
 
   async function get(name: string, kind: string, digest: string, init: RequestInit = {}) {
-    const token = await upstream.token();
-    return await call(`${base}/${name}/${kind}/${digest}`, {
+    return await client.fetchV2(name, `${kind}/${digest}`, {
       ...init,
       headers: {
-        authorization: `Basic ${Buffer.from(`oauth2accesstoken:${token}`).toString("base64")}`,
-        ...(kind === "manifests" ? { accept: MANIFEST_TYPES } : {}),
+        ...(kind === "manifests" ? { accept: OCI_MANIFEST_ACCEPT } : {}),
         ...init.headers,
       },
     });
@@ -59,7 +50,10 @@ export function taskImageRegistry(upstream: TaskImageUpstream) {
     const pending = [digest];
     for (let next = pending.pop(); next; next = pending.pop()) {
       const response = await get(name, "manifests", next);
-      if (!response.ok) throw new Error(`manifest ${name}@${next}: HTTP ${response.status}`);
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`manifest ${name}@${next}: HTTP ${response.status}`);
+      }
       const manifest = (await response.json()) as {
         manifests?: { digest: string }[];
         config?: { digest: string };
@@ -142,13 +136,29 @@ export function taskImageRegistry(upstream: TaskImageUpstream) {
       redirect: "manual",
     });
     const location = upstreamResponse.headers.get("location");
-    if (kind === "blobs" && location && upstreamResponse.status >= 300) {
-      // Artifact Registry's download URL is a capability for this one blob.
-      const target = new URL(location, `https://${host}/`).href;
-      response.writeHead(307, { ...headers, location: target, "cache-control": "no-store" }).end();
+    if (
+      kind === "blobs" &&
+      location &&
+      upstreamResponse.status >= 300 &&
+      upstreamResponse.status < 400
+    ) {
+      await upstreamResponse.body?.cancel();
+      // Upstream download URLs (Artifact Registry, AWS ECR S3, Harbor S3) are one-blob capabilities.
+      const target = new URL(location, `${client.scheme}://${client.apiHost}/`);
+      if (
+        target.protocol === "https:" ||
+        (client.scheme === "http" && target.protocol === "http:")
+      ) {
+        response
+          .writeHead(307, { ...headers, location: target.href, "cache-control": "no-store" })
+          .end();
+        return true;
+      }
+      registryError(response, 502, "UNAVAILABLE", "unsafe upstream redirect", headers);
       return true;
     }
     if (!upstreamResponse.ok) {
+      await upstreamResponse.body?.cancel();
       registryError(
         response,
         502,

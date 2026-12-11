@@ -51,7 +51,7 @@ test("the local builder builds each context with its snapshot and pushes it by d
     };
   }) as unknown as typeof runCommand;
   const builder = taskImageBuilder(
-    { repository: REPOSITORY, builder: { kind: "docker" } },
+    { repository: REPOSITORY, auth: { kind: "none" }, builder: { kind: "docker" } },
     { command },
   );
   const result = await builder?.build(store, build, new AbortController().signal);
@@ -70,15 +70,70 @@ test("a failing Dockerfile step is the author's; a daemon failure retries", asyn
   const failing = (stderr: string) =>
     (async () => ({ exitCode: 1, stdout: "", stderr })) as unknown as typeof runCommand;
   const run = (command: typeof runCommand) =>
-    taskImageBuilder({ repository: REPOSITORY, builder: { kind: "docker" } }, { command })?.build(
-      store,
-      build,
-      new AbortController().signal,
-    );
+    taskImageBuilder(
+      { repository: REPOSITORY, auth: { kind: "none" }, builder: { kind: "docker" } },
+      { command },
+    )?.build(store, build, new AbortController().signal);
   expect(
     await run(failing('process "/bin/sh -c setup.sh" did not complete successfully: exit code: 1')),
   ).toEqual({ failure: expect.stringContaining("--- agent image build ---") });
   await expect(run(failing("Cannot connect to the Docker daemon"))).rejects.toThrow(
     "docker build of the agent image failed",
   );
+});
+
+test("authenticated Docker pushes ensure ECR repositories and pass a temporary DOCKER_CONFIG", async () => {
+  const { store, build } = await attempt();
+  const ecrRepo = "123456789012.dkr.ecr.us-east-1.amazonaws.com/selfbench-tasks";
+  const ensured: string[] = [];
+  const authConfigs: { dir: string; contents: Record<string, unknown> }[] = [];
+  const command = (async (
+    _name: string,
+    args: readonly string[],
+    options?: { env?: NodeJS.ProcessEnv },
+  ) => {
+    if (args[0] === "push") {
+      const dir = options?.env?.DOCKER_CONFIG;
+      expect(dir).toBeTruthy();
+      const contents = JSON.parse(await readFile(join(dir as string, "config.json"), "utf8"));
+      authConfigs.push({ dir: dir as string, contents });
+    }
+    const role = args[1]?.includes("/agent:") ? "a" : "b";
+    return {
+      exitCode: 0,
+      stdout: args[0] === "push" ? `latest: digest: sha256:${role.repeat(64)} size: 1` : "",
+      stderr: "",
+    };
+  }) as unknown as typeof runCommand;
+  const builder = taskImageBuilder(
+    {
+      repository: ecrRepo,
+      auth: { kind: "aws-ecr", accountId: "123456789012", region: "us-east-1" },
+      builder: { kind: "docker" },
+    },
+    {
+      command,
+      registry: {
+        host: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
+        dockerCredentials: async () => ({ username: "AWS", password: "ecr-password" }),
+        ensureRepository: async (name) => {
+          ensured.push(name);
+        },
+      },
+    },
+  );
+  await builder?.build(store, build, new AbortController().signal);
+  expect(ensured).toEqual(["run-1/cand/agent", "run-1/cand/verifier"]);
+  expect(authConfigs).toHaveLength(2);
+  for (const { dir, contents } of authConfigs) {
+    expect(contents).toEqual({
+      auths: {
+        "123456789012.dkr.ecr.us-east-1.amazonaws.com": {
+          auth: Buffer.from("AWS:ecr-password").toString("base64"),
+        },
+      },
+    });
+    // Temporary DOCKER_CONFIG is removed immediately after push.
+    await expect(readFile(join(dir, "config.json"), "utf8")).rejects.toThrow();
+  }
 });
