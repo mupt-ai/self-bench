@@ -10,7 +10,7 @@ import type { ManagedOffer } from "../../generation/billing/managed.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { type CatalogModel, evaluationCatalog } from "../catalog.js";
 import { conditionRefusal } from "../conditions.js";
-import { defaultThinking, thinkingOptions } from "../models.js";
+import { defaultThinking, routeSupportsHarness, thinkingOptions } from "../models.js";
 import { assertTasksFitSandbox } from "../resource-check.js";
 import { listRuns } from "../run-list.js";
 import { live } from "../store.js";
@@ -136,8 +136,16 @@ export async function saveRunBatch(
       throw new BadRequestError("Managed models are not available on this deployment.");
     if (!credential || !route)
       throw new BadRequestError("Select your matching provider credential");
+    const conditions = byRow.get(selected.harness) ?? [];
+    const contracts = new Map(
+      conditions.flatMap(({ condition }) =>
+        condition?.contract ? [[condition.contract.name, condition.contract] as const] : [],
+      ),
+    );
     if (
-      selected.harnesses.some((harness) => !route.harnesses.includes(harness)) ||
+      selected.harnesses.some(
+        (harness) => !routeSupportsHarness(route, harness, contracts.get(harness)),
+      ) ||
       new Set(selected.harnesses).size !== selected.harnesses.length
     )
       throw new BadRequestError("Unsupported or repeated harness");
@@ -158,7 +166,6 @@ export async function saveRunBatch(
     const router = routerId
       ? { id: routerId, name: saved.get(credential.id)?.name ?? routerId }
       : undefined;
-    const conditions = byRow.get(selected.harness) ?? [];
     for (const harness of selected.harnesses) {
       // The same model on a harness as it is and on a saved harness are two rows, not one twice.
       const pair = configurationIdentity(modelIdentity, thinking, harness, {

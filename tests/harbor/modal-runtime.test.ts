@@ -33,7 +33,7 @@ class ModalEnvironment:
 harbor_modal.ModalEnvironment = ModalEnvironment
 sys.modules.update({"modal": modal, "harbor.environments.modal": harbor_modal})
 sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent))
-spec = importlib.util.spec_from_file_location("selfbench_modal", sys.argv[1])
+spec = importlib.util.spec_from_file_location("selfbench_environments", sys.argv[1])
 module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
 async def check():
     built = module.SelfBenchModalEnvironment("/task/environment")
@@ -56,7 +56,7 @@ async def check():
 asyncio.run(check())
 `,
     fileURLToPath(
-      new URL("../../src/harnesses/harbor/runtime/selfbench_modal.py", import.meta.url),
+      new URL("../../src/harnesses/harbor/runtime/selfbench_environments.py", import.meta.url),
     ),
   ]);
   expect(result.exitCode).toBe(0);

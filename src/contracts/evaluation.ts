@@ -1,4 +1,5 @@
 import type { GatewayId } from "../model-gateways/index.js";
+import type { AgentContract } from "./agent-contract.js";
 import type { SubagentThinking } from "./conditions.js";
 import type { EvaluationScope } from "./evaluation-scope.js";
 import type { HarnessOptions } from "./harness-options.js";
@@ -49,13 +50,9 @@ export interface JudgeNeeds {
 }
 
 /**
- * A run condition: what a batch changes for every task it picks. Skills are installed into the
- * agent's skills directory and instructions appended to each task's instruction, both by Harbor
- * (`--skill`, `--extra-instruction`); harness options set the agent's own options
- * (`--agent-kwarg`), and run only on the harnesses they name; an environment runs each task as a
- * repository environment built it, from its variant's bundle; a subagent model runs the harness's
- * delegated agents on another model (subagents.ts). Results keep each condition apart from the
- * baseline, so the two can be compared on the same tasks.
+ * A run condition: what a batch changes for every task it picks (skills, extra instructions,
+ * built-in harness options, a declarative BYO-agent contract, a repository environment, or a
+ * subagent model). Results keep each condition apart from the baseline for side-by-side comparison.
  */
 export interface RunCondition {
   /** A digest of what it changes: two conditions that change the same things are one. */
@@ -68,6 +65,8 @@ export interface RunCondition {
   readonly environment?: { readonly id: number; readonly name: string };
   /** The one harness it changes, when it changes one: its options, skills, and subagents. */
   readonly harness?: Harness;
+  /** Declarative BYO-agent contract, frozen with its pinned SHA-256 digest when the batch starts. */
+  readonly contract?: AgentContract;
   /** That harness's Harbor agent options; a condition with any runs only on that harness. */
   readonly harnessOptions?: HarnessOptions;
   /**

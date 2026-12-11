@@ -108,7 +108,7 @@ test("Pi error/retry saves both returned prices in the completed evaluation", as
       env: { SELFBENCH_CUSTOM_MODEL_HOSTS: "routing.dari.dev" },
       command: async (_name, args) => {
         if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-        expect(args[args.indexOf("--agent") + 1]).toBe("harbor_dari:DariPi");
+        expect(args[args.indexOf("--agent") + 1]).toBe("harbor_agents:DariPi");
         const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver/task");
         await mkdir(join(trial, "agent"), { recursive: true });
         const result = await runCommand(

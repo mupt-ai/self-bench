@@ -216,7 +216,7 @@ harbor("Vercel allowlists a trial's hosts in a policy the installed SDK accepts"
   const script = `import sys
 sys.path.insert(0, sys.argv[1])
 from harbor.models.task.config import NetworkMode, NetworkPolicy
-from selfbench_vercel import SelfBenchVercelEnvironment as Vercel
+from selfbench_environments import SelfBenchVercelEnvironment as Vercel
 policy = Vercel._vercel_network_policy(NetworkPolicy(network_mode=NetworkMode.ALLOWLIST, allowed_hosts=["api.selfbench.test"]))
 assert dict(policy.allow) == {"api.selfbench.test": ()}, policy
 print("ok")

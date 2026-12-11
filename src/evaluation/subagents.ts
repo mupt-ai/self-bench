@@ -1,8 +1,8 @@
 import type { SubagentThinking } from "../contracts/conditions.js";
-import { subagentSupport } from "../contracts/harnesses.js";
+import { harnessLabel, isSubagentConfigurable, subagentSupport } from "../contracts/harnesses.js";
 import type { CredentialInfo } from "../db/credentials.js";
 import type { CatalogModel } from "./catalog.js";
-import { type Harness, harnessLabels, routeFor } from "./models.js";
+import { type Harness, routeFor } from "./models.js";
 
 export { subagentSupport };
 
@@ -72,9 +72,9 @@ export function subagentRefusal(
   provider: string,
   subagentProvider: string,
 ): string | undefined {
-  const unsupported = harnesses.find((harness) => !subagentSupport[harness].configurable);
+  const unsupported = harnesses.find((harness) => !isSubagentConfigurable(harness));
   if (unsupported)
-    return `${harnessLabels[unsupported]} takes no subagent model: only Claude Code and Codex do`;
+    return `${harnessLabel(unsupported)} takes no subagent model: only Claude Code and Codex do`;
   if (!providerTakesSubagent(provider))
     return "A subagent model needs the run's own model on a credential the gateway serves and prices by name, which a custom endpoint is not";
   if (!providerServesSubagent(subagentProvider))

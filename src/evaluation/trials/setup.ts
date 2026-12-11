@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { trialTimeouts } from "../../contracts/agent-limit.js";
@@ -135,9 +135,8 @@ export async function setUpTrial(
       model: gatewayModelId(input),
       ...(input.subagent ? { subagent: subagentKey(input.subagent) } : {}),
       ...(thinking ? { thinking } : {}),
-      // A custom endpoint is called in the harness's own protocol: Responses for Codex, as its
-      // direct route did, and Messages for Claude Code.
-      ...customEndpointApi(input, trial.harness),
+      // A custom endpoint is called in the harness's own protocol (or the BYO contract's).
+      ...customEndpointApi(input, trial.harness, run.condition?.contract),
       ...(endpointPicksEffort(input, trial.harness, execution.credential.endpoint)
         ? { endpointEffort: true as const }
         : {}),
@@ -160,7 +159,22 @@ export async function setUpTrial(
       })
     : undefined;
   if (judgeConnection) secrets.push(judgeConnection.key);
-  const gateway = gatewayTrial(input, trial.harness, execution.profile.model, child, connection);
+  const contract = run.condition?.contract;
+  const stagedContract = contract
+    ? await (async () => {
+        const path = join(trialRoot, "agent-contract.json");
+        await writeFile(path, JSON.stringify(contract), { mode: 0o600 });
+        return { spec: contract, path };
+      })()
+    : undefined;
+  const gateway = gatewayTrial(
+    input,
+    trial.harness,
+    execution.profile.model,
+    child,
+    connection,
+    stagedContract,
+  );
   const extraAllowedHosts = allowedHosts(gateway, judgeConnection);
   const prepared = await prepareHarborRun(
     taskPath,

@@ -94,7 +94,7 @@ test("the built-in Dari route uses the existing response-price adapter", () => {
   expect(run.modelLabel).toBe("Dari Router");
   expect(trial.model).toBe("openai/dari/routing");
   expect(trial.extraAllowedHosts).toEqual(["routing.dari.dev"]);
-  expect(trial.agent).toBe("harbor_dari:DariPi");
+  expect(trial.agent).toBe("harbor_agents:DariPi");
   expect(trial.agentArguments).toEqual(["--agent-kwarg", "model_api=openai-completions"]);
   expect(isDariRun(run)).toBe(true);
 });

@@ -31,7 +31,7 @@ for name, attr, value in [
  ('daytona_api_client_async.models.create_docker_registry','CreateDockerRegistry',Params),
  ('harbor.environments.daytona','DaytonaEnvironment',Base)]:
  module=types.ModuleType(name); setattr(module,attr,value); sys.modules[name]=module
-from selfbench_daytona import SelfBenchDaytonaEnvironment
+from selfbench_environments import SelfBenchDaytonaEnvironment
 async def check():
  client=types.SimpleNamespace(_api_client=object())
  for fail in [False, True]:
@@ -66,7 +66,7 @@ module.environment=types.SimpleNamespace()
 sys.modules['harbor']=types.ModuleType('harbor'); sys.modules['harbor.environments']=types.ModuleType('harbor.environments')
 sys.modules['harbor.environments.vercel']=module
 sys.modules['harbor.models.task.config']=types.SimpleNamespace(NetworkMode=None)
-from selfbench_vercel import PullAuthenticatedBuilder
+from selfbench_environments import PullAuthenticatedBuilder
 class Sandbox:
  destroyed=False
  fail=False
@@ -120,8 +120,8 @@ vercel_mod.VercelSandboxEnvironment=object
 vercel_mod.environment=types.SimpleNamespace(resolve_vcr_scope=resolve_scope, build_or_mirror_task_image=mirror, vercel_sandbox_module=object())
 sys.modules['harbor.environments.vercel']=vercel_mod
 sys.modules['harbor.models.task.config']=types.SimpleNamespace(NetworkMode=None)
-from selfbench_daytona import SelfBenchDaytonaEnvironment
-from selfbench_vercel import SelfBenchVercelEnvironment
+from selfbench_environments import SelfBenchDaytonaEnvironment
+from selfbench_environments import SelfBenchVercelEnvironment
 async def check():
  base='registry.test/run/cand/base@sha256:' + '9' * 64
  d1, d2 = SelfBenchDaytonaEnvironment(), SelfBenchDaytonaEnvironment()

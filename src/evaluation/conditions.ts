@@ -4,13 +4,13 @@ import {
   conditionHarness,
   conditionRunsOn,
   type conditionSchema,
-  SKILL_HARNESSES,
   type SubagentThinking,
 } from "../contracts/conditions.js";
 import type { RunCondition } from "../contracts/evaluation.js";
 import { canonicalOptions, harnessOptionArguments } from "../contracts/harness-options.js";
-import { type Harness, harnessLabels } from "./models.js";
-import { subagentSupport } from "./subagents.js";
+import { harnessLabel, isSubagentConfigurable, supportsSkills } from "../contracts/harnesses.js";
+import { pinAgentContract } from "./agent-contract.js";
+import type { Harness } from "./models.js";
 
 export type { RunCondition };
 
@@ -26,6 +26,7 @@ export function runCondition(
   // A set of skills, in one order, so the same set is the same condition however it was listed.
   const skills = [...new Set(given.skills)].sort();
   const instructions = given.instructions || undefined;
+  const contract = given.contract ? pinAgentContract(given.contract) : undefined;
   const harnessOptions = Object.keys(given.harnessOptions ?? {}).length
     ? canonicalOptions(given.harnessOptions ?? {})
     : undefined;
@@ -38,7 +39,7 @@ export function runCondition(
       }
     : undefined;
   // Named only when no options carry it, so a condition's id is the same whichever way it names it.
-  const harness = conditionHarness(given);
+  const harness = conditionHarness({ ...given, ...(contract ? { contract } : {}) });
   const named = harness && !harnessOptions ? harness : undefined;
   const id = createHash("sha256")
     .update(
@@ -49,6 +50,7 @@ export function runCondition(
         ...(given.environment !== undefined ? { environment: given.environment } : {}),
         ...(harnessOptions ? { harnessOptions } : {}),
         ...(named ? { harness: named } : {}),
+        ...(contract ? { contractDigest: contract.digest } : {}),
         ...(subagent ? { subagent } : {}),
       }),
     )
@@ -60,6 +62,7 @@ export function runCondition(
     skills,
     ...(instructions ? { instructions } : {}),
     ...(harness ? { harness } : {}),
+    ...(contract ? { contract } : {}),
     ...(harnessOptions ? { harnessOptions } : {}),
     ...(given.environment !== undefined
       ? { environment: { id: given.environment, name: environmentName ?? given.name } }
@@ -70,7 +73,7 @@ export function runCondition(
 
 /** Why `condition` cannot run on `harness`, if it cannot. */
 export function conditionRefusal(condition: RunCondition, harness: Harness): string | undefined {
-  if (condition.skills.length && !SKILL_HARNESSES.includes(harness))
+  if (condition.skills.length && !supportsSkills(harness))
     return `${condition.name} adds skills, which only Claude Code, Codex, and Pi load`;
   return undefined;
 }
@@ -83,9 +86,9 @@ export function conditionUnmatched(
   if (harnesses.some((harness) => conditionRunsOn(condition, harness))) return undefined;
   const only = conditionHarness(condition);
   // A subagent model is what rules the harnesses out when none of them takes one.
-  if (condition.subagent && harnesses.every((harness) => !subagentSupport[harness].configurable))
+  if (condition.subagent && harnesses.every((harness) => !isSubagentConfigurable(harness)))
     return `${condition.name} sets a subagent model, which only Claude Code and Codex take, and no picked model runs either`;
-  const named = only ? harnessLabels[only] : "a harness";
+  const named = only ? harnessLabel(only, condition.contract) : "a harness";
   return `${condition.name} is for ${named}, which no picked model runs`;
 }
 

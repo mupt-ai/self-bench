@@ -1,11 +1,8 @@
-import {
-  conditionHarness,
-  conditionRunsOn,
-  SKILL_HARNESSES,
-} from "../../../../src/contracts/conditions";
+import { conditionHarness, conditionRunsOn } from "../../../../src/contracts/conditions";
+import { supportsSkills } from "../../../../src/contracts/harnesses";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { type Harness, harnessLabels } from "../../../../src/evaluation/models";
+import { type Harness, harnessLabel } from "../../../../src/evaluation/models";
 import { subagentCredentials } from "../../../../src/evaluation/subagents";
 import type { EnvironmentItem } from "../environments/environment-api";
 import type { SavedHarness } from "../harnesses/harness-api";
@@ -40,7 +37,7 @@ export function savedHarnessAgent(
 ): Harness | undefined {
   const agent = conditionHarness(changes(saved)) ?? current;
   if (!agent || !conditionRunsOn(changes(saved), agent)) return undefined;
-  if (saved.skills.length && !SKILL_HARNESSES.includes(agent)) return undefined;
+  if (saved.skills.length && !supportsSkills(agent)) return undefined;
   return agent;
 }
 
@@ -73,9 +70,9 @@ function rowProblem(row: Row, choices: HarnessChoices): string | undefined {
     return `${name} sets a subagent model, which only Claude Code and Codex take.`;
   const own = conditionHarness(changes(saved));
   if (own && own !== agent)
-    return `${name} is for ${harnessLabels[own]}, not ${harnessLabels[agent]}.`;
-  if (saved.skills.length && !SKILL_HARNESSES.includes(agent))
-    return `${name} adds skills, which ${harnessLabels[agent]} can't load. Skills run on Claude Code, Codex, and Pi.`;
+    return `${name} is for ${harnessLabel(own, saved.contract)}, not ${harnessLabel(agent)}.`;
+  if (saved.skills.length && !supportsSkills(agent))
+    return `${name} adds skills, which ${harnessLabel(agent)} can't load. Skills run on Claude Code, Codex, and Pi.`;
   if (!subagent) return undefined;
   if (subagent.catalogId === row.catalogId)
     return `${name} runs subagents on this row's own model. Pick another harness or model.`;

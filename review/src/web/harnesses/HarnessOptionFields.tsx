@@ -7,7 +7,7 @@ import {
   MAX_OPTION_TEXT,
   UNOFFERED_OPTIONS,
 } from "../../../../src/contracts/harness-options";
-import type { Harness } from "../../../../src/evaluation/models";
+import { type Harness, isBuiltinHarness } from "../../../../src/contracts/harnesses";
 import { cn } from "../primitives/cn";
 import { InfoTooltip } from "../primitives/tooltip";
 import { controlStyles, fieldStyles, Input, Select } from "../primitives/ui";
@@ -56,7 +56,10 @@ export function HarnessOptionFields({
           (option) =>
             !isSystemPromptOption(harness, option.name) || options[option.name] !== undefined,
         )
-        .filter((option) => !UNOFFERED_OPTIONS[harness]?.includes(option.name))
+        .filter(
+          (option) =>
+            !isBuiltinHarness(harness) || !UNOFFERED_OPTIONS[harness]?.includes(option.name),
+        )
         .map((option) => (
           <OptionField
             key={option.name}

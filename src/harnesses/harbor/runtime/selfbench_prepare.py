@@ -77,7 +77,7 @@ async def _modal(context: Path, docker_image: str | None) -> str:
 
 
 async def _e2b(task: Task, context: Path, config, scratch: Path) -> str:
-    from selfbench_e2b import SelfBenchE2BEnvironment
+    from selfbench_environments import SelfBenchE2BEnvironment
 
     environment = SelfBenchE2BEnvironment(
         environment_dir=context,

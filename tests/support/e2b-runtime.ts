@@ -1,9 +1,9 @@
 import { fileURLToPath } from "node:url";
 
 export const ENVIRONMENT = fileURLToPath(
-  new URL("../../src/harnesses/harbor/runtime/selfbench_e2b.py", import.meta.url),
+  new URL("../../src/harnesses/harbor/runtime/selfbench_environments.py", import.meta.url),
 );
-/** Empty stand-ins for the modules selfbench_e2b.py imports; each test fills in what it uses. */
+/** Empty stand-ins for the modules selfbench_environments.py imports for E2B; each test fills in what it uses. */
 export const STUBS = `import sys, types
 for name in ["e2b", "httpx", "dockerfile_parse", "harbor", "harbor.environments", "harbor.environments.e2b"]:
     sys.modules[name] = types.ModuleType(name)
@@ -22,7 +22,7 @@ e2b.SandboxException, e2b.RateLimitException = SandboxException, RateLimitExcept
 def load():
     import importlib.util, pathlib
     sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent))
-    spec = importlib.util.spec_from_file_location("selfbench_e2b", sys.argv[1])
+    spec = importlib.util.spec_from_file_location("selfbench_environments", sys.argv[1])
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     return module
 `;

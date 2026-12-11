@@ -1,89 +1,63 @@
-import { type Harness, harnessIds, harnessLabels } from "../contracts/harnesses.js";
+import type { AgentContract, AgentProtocol } from "../contracts/agent-contract.js";
+import {
+  type BuiltinHarness,
+  builtinHarnesses,
+  type Harness,
+  harnessIds,
+  harnessLabel,
+  harnessLabels,
+  isBuiltinHarness,
+} from "../contracts/harnesses.js";
 import type { ThinkingLevel } from "../contracts/models.js";
 import { type GatewayId, gatewayIds, gatewayModelId, isGateway } from "../model-gateways/index.js";
 import { type CatalogModel, withReferencePricing } from "./catalog.js";
 
-export { type Harness, harnessIds, harnessLabels };
+export { type BuiltinHarness, type Harness, harnessIds, harnessLabel, harnessLabels };
 
-/** Every level but the provider default, as most Harbor adapters spell them ("none" for off). */
-const reasoningEfforts = {
-  off: "none",
-  minimal: "minimal",
-  low: "low",
-  medium: "medium",
-  high: "high",
-  xhigh: "xhigh",
-  max: "max",
-} as const satisfies Partial<Record<ThinkingLevel, string>>;
-
-interface HarnessSpec {
-  /** The Harbor agent argument a thinking level travels as. */
-  thinkingArgument: string;
-  /** The levels its Harbor adapter accepts, as that adapter spells them. */
-  thinking: Partial<Record<ThinkingLevel, string>>;
-  /** The one provider it speaks to, for a vendor's own CLI that no gateway can serve. */
-  provider?: CatalogModel["provider"];
-}
-
-const harnessSpecs: Record<Harness, HarnessSpec> = {
-  codex: { thinkingArgument: "reasoning_effort", thinking: reasoningEfforts },
-  "claude-code": {
-    thinkingArgument: "reasoning_effort",
-    thinking: { low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
-  },
-  pi: {
-    thinkingArgument: "thinking",
-    thinking: {
-      off: "off",
-      minimal: "minimal",
-      low: "low",
-      medium: "medium",
-      high: "high",
-      xhigh: "xhigh",
-    },
-  },
-  "mini-swe-agent": {
-    thinkingArgument: "reasoning_effort",
-    thinking: reasoningEfforts,
-  },
-  "terminus-2": {
-    thinkingArgument: "reasoning_effort",
-    thinking: reasoningEfforts,
-  },
-  "muse-code": {
-    thinkingArgument: "reasoning_effort",
-    thinking: reasoningEfforts,
-    provider: "meta",
-  },
-};
 export const harnessOptions = harnessIds.map((id) => ({ id, label: harnessLabels[id] }));
+
 /** Harnesses any OpenAI- or Anthropic-compatible endpoint can drive, gateways included. */
-export const openHarnesses = harnessIds.filter((harness) => !harnessSpecs[harness].provider);
+export const openHarnesses: BuiltinHarness[] = harnessIds.filter(
+  (id) => !builtinHarnesses[id].exclusiveProvider,
+);
 
 export function evaluationTaskKey(runId: string, taskId: string): string {
   return JSON.stringify([runId, taskId]);
 }
 
 /**
- * Harnesses a direct provider key can drive: those that speak its API. OpenAI serves no
- * Anthropic Messages for Claude Code, and Anthropic no Responses for Codex; Meta serves both, so a
- * Meta key drives every harness through the gateway. Muse Code speaks only Meta's API. Dari's
- * router serves every protocol through the gateway's Chat Completions. A custom endpoint is called
- * in its harness's own protocol (customEndpointApi), so it runs whichever of them it serves.
+ * Whether a provider credential can drive a harness speaking `protocol` (built-in or BYO contract).
+ * OpenAI serves no Anthropic Messages, Anthropic serves no Responses, Meta and gateways serve all
+ * open protocols, and Muse Code's `meta` protocol runs only on Meta (or Dari Link).
  */
-const providerHarnesses: Partial<Record<CatalogModel["provider"], Harness[]>> = {
-  dari: ["pi", "codex", "claude-code"],
-  custom: ["codex", "claude-code", "pi", "mini-swe-agent", "terminus-2"],
-  openai: ["codex", "pi", "mini-swe-agent", "terminus-2"],
-  anthropic: ["claude-code", "pi", "mini-swe-agent", "terminus-2"],
-  meta: ["muse-code", ...openHarnesses],
-};
+export function protocolSupportedByProvider(
+  protocol: AgentProtocol | "meta",
+  provider: CatalogModel["provider"],
+): boolean {
+  if (protocol === "meta") return provider === "meta";
+  if (provider === "openai") return protocol !== "anthropic-messages";
+  if (provider === "anthropic") return protocol !== "openai-responses";
+  if (provider === "dari") return true;
+  if (provider === "custom" || provider === "meta" || isGateway(provider)) return true;
+  return false;
+}
+
+/** Built-in harnesses a direct provider key can drive (vendor-exclusive harness first). */
+function nativeProviderHarnesses(provider: CatalogModel["provider"]): BuiltinHarness[] {
+  // Dari's router serves Pi, Codex, and Claude Code directly/through the gateway.
+  if (provider === "dari") return ["pi", "codex", "claude-code"];
+  const exclusive = harnessIds.filter((id) => builtinHarnesses[id].exclusiveProvider === provider);
+  const open = openHarnesses.filter((id) =>
+    protocolSupportedByProvider(builtinHarnesses[id].protocol, provider),
+  );
+  return [...exclusive, ...open];
+}
 
 /** Every credential route for a model: its native provider (if any) and each gateway serving it. */
 export function modelRoutes(model: CatalogModel): CatalogModel[] {
   // A model only a Dari connection lists (linkedCatalogModels) has that one route.
   if (model.provider === "dari-link") return [model];
-  const native = providerHarnesses[model.provider] ?? providerHarnesses.openai ?? [];
+  const native = nativeProviderHarnesses(model.provider);
   const { pricing: _pricing, ...gatewayModel } = model;
   return [
     ...(!isGateway(model.provider)
@@ -95,7 +69,7 @@ export function modelRoutes(model: CatalogModel): CatalogModel[] {
             ...gatewayModel,
             provider: "openai" as const,
             // An OpenAI key serves no Messages, so the custom model there keeps OpenAI's harnesses.
-            harnesses: [...(providerHarnesses.openai ?? [])],
+            harnesses: [...nativeProviderHarnesses("openai")],
           },
         ]
       : []),
@@ -129,20 +103,36 @@ export function routeFor(model: CatalogModel, provider: string) {
   return modelRoutes(model).find((route) => route.provider === provider);
 }
 
-/** The harnesses some credential runs the model on, for a row whose credential is unchosen. */
-export function modelHarnesses(model: CatalogModel): Harness[] {
+/** The built-in harnesses some credential runs the model on, for a row whose credential is unchosen. */
+export function modelHarnesses(model: CatalogModel): BuiltinHarness[] {
   const routed = new Set(modelRoutes(model).flatMap((route) => route.harnesses));
   return harnessIds.filter((harness) => routed.has(harness));
 }
 
+/** Whether `route` can run `harness` (either a built-in harness or a declarative BYO contract). */
+export function routeSupportsHarness(
+  route: Pick<CatalogModel, "provider" | "harnesses">,
+  harness: Harness,
+  contract?: Pick<AgentContract, "name" | "protocol">,
+): boolean {
+  if (contract && harness === contract.name) {
+    return route.provider === "dari-link"
+      ? true
+      : protocolSupportedByProvider(contract.protocol, route.provider);
+  }
+  return route.harnesses.includes(harness);
+}
+
 /**
  * The levels a route offers its harnesses: the model's own that every harness accepts, or the
- * model's own until a credential is chosen.
+ * model's own until a credential is chosen. BYO contracts accept any thinking level (pinned in
+ * the gateway and optionally forwarded via `thinking_env`).
  */
 export function thinkingOptions(model: CatalogModel, harnesses: Harness[]): ThinkingLevel[] {
-  // Custom endpoints are typed in by the user; the catalog only describes its own models.
   const levels = (model.provider === "custom" ? undefined : model.thinking)?.filter((level) =>
-    harnesses.every((harness) => level in harnessSpecs[harness].thinking),
+    harnesses.every(
+      (harness) => !isBuiltinHarness(harness) || level in builtinHarnesses[harness].thinking,
+    ),
   );
   return levels?.length ? levels : ["default"];
 }
@@ -153,7 +143,8 @@ export function defaultThinking(levels: readonly ThinkingLevel[]): ThinkingLevel
 }
 
 export function thinkingArguments(harness: Harness, level?: ThinkingLevel): string[] {
-  const { thinkingArgument, thinking } = harnessSpecs[harness];
+  if (!isBuiltinHarness(harness)) return [];
+  const { thinkingArgument, thinking } = builtinHarnesses[harness];
   const value = level && thinking[level];
   return value ? ["--agent-kwarg", `${thinkingArgument}=${value}`] : [];
 }

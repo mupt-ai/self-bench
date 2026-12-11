@@ -41,7 +41,7 @@ test("a workspace saves, replaces, and deletes its harnesses, which another work
   });
   expect(await save({ name: "Nothing" })).toMatchObject({
     status: 400,
-    error: "harness: a harness adds a skill, instructions, options, or a subagent model",
+    error: "harness: a harness adds a contract, skill, instructions, options, or a subagent model",
   });
   expect(
     await save({

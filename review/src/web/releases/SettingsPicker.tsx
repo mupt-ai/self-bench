@@ -1,7 +1,7 @@
 import { Check, Minus } from "lucide-react";
 import React from "react";
 import type { ThinkingLevel } from "../../../../src/contracts/models";
-import { type Harness, harnessLabels } from "../../../../src/evaluation/models";
+import { type Harness, harnessLabel } from "../../../../src/evaluation/models";
 import { thinkingLabel } from "../evaluation/run-presentation";
 import { checkboxStyles, SearchInput } from "../primitives/ui";
 import { matchesQuery } from "../primitives/word-search";
@@ -98,7 +98,7 @@ export function SettingsPicker({
   const idBase = React.useId();
   const visible = settings.filter((setting) =>
     matchesQuery(
-      [setting.label, harnessLabels[setting.harness], thinkingLabel(setting.reasoningLevel)].join(
+      [setting.label, harnessLabel(setting.harness), thinkingLabel(setting.reasoningLevel)].join(
         " ",
       ),
       query,
@@ -139,7 +139,7 @@ export function SettingsPicker({
             <span className="min-w-0 break-words font-medium text-foreground">{setting.label}</span>
           )}
         </span>
-        <span className="min-w-0 break-words">{harnessLabels[setting.harness]}</span>
+        <span className="min-w-0 break-words">{harnessLabel(setting.harness)}</span>
         <span className="min-w-0 break-words">{thinkingLabel(setting.reasoningLevel)}</span>
         <span className="text-right">
           {setting.covered} / {tasks}

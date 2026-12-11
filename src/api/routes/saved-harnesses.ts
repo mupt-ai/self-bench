@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { savedHarnessSchema } from "../../contracts/saved-harnesses.js";
 import { HarnessNameTaken } from "../../db/saved-harnesses.js";
 import type { User } from "../../db/users.js";
+import { pinAgentContract } from "../../evaluation/agent-contract.js";
 import { type CatalogModel, evaluationCatalog } from "../../evaluation/catalog.js";
 import { modelHarnesses, modelRoutes } from "../../evaluation/models.js";
 import {
@@ -107,7 +108,15 @@ export async function savedHarnessRoutes(
     sendJson(response, 400, { error: "Send the harness as JSON." });
     return true;
   }
-  const parsed = savedHarnessSchema.safeParse(body);
+  let parsed: ReturnType<typeof savedHarnessSchema.safeParse>;
+  try {
+    parsed = savedHarnessSchema.safeParse(body);
+  } catch (error) {
+    sendJson(response, 400, {
+      error: `contract: ${error instanceof Error ? error.message : "Invalid agent contract"}`,
+    });
+    return true;
+  }
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     sendJson(response, 400, {
@@ -115,7 +124,18 @@ export async function savedHarnessRoutes(
     });
     return true;
   }
-  const { subagent } = parsed.data;
+  let draft = parsed.data;
+  if (draft.contract) {
+    try {
+      draft = { ...draft, contract: pinAgentContract(draft.contract) };
+    } catch (error) {
+      sendJson(response, 400, {
+        error: error instanceof Error ? error.message : "Invalid agent contract digest",
+      });
+      return true;
+    }
+  }
+  const { subagent } = draft;
   const model = subagent && subagentModels().find((entry) => entry.id === subagent.catalogId);
   if (subagent && !model) {
     sendJson(response, 400, {
@@ -152,8 +172,8 @@ export async function savedHarnessRoutes(
   try {
     const harness =
       id === undefined
-        ? await store.create(org.id, parsed.data, user.id)
-        : await store.update(org.id, id, parsed.data);
+        ? await store.create(org.id, draft, user.id)
+        : await store.update(org.id, id, draft);
     if (harness) sendJson(response, id === undefined ? 201 : 200, { [one]: harness });
     else missing();
   } catch (error) {

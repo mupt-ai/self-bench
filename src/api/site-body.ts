@@ -1,5 +1,5 @@
 import { knownCostLabel } from "../evaluation/cost/total.js";
-import { harnessLabels } from "../evaluation/models.js";
+import { harnessLabel } from "../evaluation/models.js";
 import { gateways, isGateway } from "../model-gateways/index.js";
 import { directoryOf } from "../public/directory.js";
 import { resultsName } from "../public/paths.js";
@@ -114,7 +114,7 @@ const access = (setting: ReleaseSetting) =>
 /** The settings table's columns, as the page's own table names them, plus the frontier it marks. */
 const COLUMNS: readonly [string, (setting: ReleaseSetting) => string][] = [
   ["Model", (setting) => setting.model.label],
-  ["Harness", (setting) => harnessLabels[setting.harness] ?? setting.harness],
+  ["Harness", (setting) => harnessLabel(setting.harness)],
   ["Reasoning", reasoning],
   ["Access", access],
   ["Accuracy", (setting) => percent(setting.accuracy)],
@@ -159,11 +159,9 @@ function summariesText(release: PublishedResults): string[] {
   const sections = ranked(release.settings).flatMap((setting) => {
     const text = summaries.settings[setting.id];
     if (!text) return [];
-    const name = [
-      setting.model.label,
-      harnessLabels[setting.harness] ?? setting.harness,
-      reasoning(setting),
-    ].join(" · ");
+    const name = [setting.model.label, harnessLabel(setting.harness), reasoning(setting)].join(
+      " · ",
+    );
     return [`<h3>${escapeText(name)}</h3>`, `<p>${escapeText(text)}</p>`];
   });
   return [
