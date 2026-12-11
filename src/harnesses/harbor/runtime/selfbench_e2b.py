@@ -49,6 +49,7 @@ than failing the trial (see `SelfBenchE2BEnvironment.exec`).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import random
 import re
@@ -133,6 +134,14 @@ T = TypeVar("T")
 class SelfBenchE2BEnvironment(E2BEnvironment):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        image = getattr(getattr(self, "task_env_config", None), "docker_image", None)
+        name = getattr(self, "environment_name", None)
+        if image and name:
+            # A prebuilt image's template depends only on the image itself (not scripts in
+            # environment_dir), so agent and verifier sharing a base image — and later turns that
+            # only change tests or patches — reuse one E2B template.
+            env_hash = hashlib.sha256(image.encode("utf-8")).hexdigest()[:12]
+            self._template_name = f"{name}__{env_hash}".replace("/", "__").replace(".", "-")
         self._template_name += TEMPLATE_SUFFIX
 
     def _registry_grant(self) -> tuple[str, str] | None:

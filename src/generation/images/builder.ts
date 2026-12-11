@@ -19,6 +19,8 @@ export interface ImageBuild {
    * Dockerfile is its task's plus its own steps, reads its task's, so only those steps build.
    */
   readonly cacheFrom?: string;
+  /** Tenant-scoped shared repository cache key so candidates in the same repo reuse base layers. */
+  readonly sharedCacheKey?: string;
   /** The compiled task without its repository snapshot (gate-task.tar.gz). */
   readonly gate: ArtifactRef;
   /** The snapshot both contexts copy as repo.tar.gz. */
@@ -27,24 +29,83 @@ export interface ImageBuild {
   readonly prefix: string;
 }
 
+/** Baking the final `agent` and `verifier` pair directly on top of a verified base image. */
+interface ImageBake {
+  readonly runId: string;
+  readonly candidateId: string;
+  /** Digest-pinned base image built by `buildBase`. */
+  readonly baseImage: string;
+  /** The compiled gate task holding smoke.sh, services.sh, run-tests.sh, and held-out tests. */
+  readonly gate: ArtifactRef;
+  /** Artifact folder for storing the small bake context archive. */
+  readonly prefix: string;
+}
+
 /** The images by digest, or why the task's own Dockerfile steps failed (the author's to fix). */
 type ImageBuildResult = { readonly images: TaskImages } | { readonly failure: string };
 
+/** One shared verification base image by digest, or why the author's Dockerfile failed. */
+type BaseImageBuildResult = { readonly image: string } | { readonly failure: string };
+
 /**
- * Builds a task's agent and verifier images into the task image repository before its checks.
- * Infrastructure trouble throws, so Temporal retries the check instead of charging the author.
+ * Builds task images into the task image repository:
+ * - `build`: builds both `agent` and `verifier` images directly (used by task image rebuilds).
+ * - `buildBase`: builds one shared verification base image from `Dockerfile.base` + snapshot.
+ * - `bakeImages`: bakes final `agent` and `verifier` images `FROM` a verified base image.
+ * Infrastructure trouble throws, so Temporal retries instead of charging the author.
  */
 export interface TaskImageBuilder {
   build(store: ArtifactStore, build: ImageBuild, signal: AbortSignal): Promise<ImageBuildResult>;
+  buildBase?(
+    store: ArtifactStore,
+    build: ImageBuild,
+    signal: AbortSignal,
+  ): Promise<BaseImageBuildResult>;
+  bakeImages?(store: ArtifactStore, bake: ImageBake, signal: AbortSignal): Promise<TaskImages>;
 }
 
-/** What a builder does with an attempt's unpacked task, under a folder of its own. */
-export type BuildFromTask = (
-  task: { readonly directory: string; readonly root: string },
+/** Unpacked task folder handed to a backend builder implementation. */
+interface UnpackedTask {
+  readonly directory: string;
+  readonly root: string;
+}
+
+/** Backend implementation of all three image build modes over an unpacked gate task. */
+export interface TaskImageBackend {
+  build(
+    task: UnpackedTask,
+    store: ArtifactStore,
+    build: ImageBuild,
+    signal: AbortSignal,
+  ): Promise<ImageBuildResult>;
+  buildBase(
+    task: UnpackedTask,
+    store: ArtifactStore,
+    build: ImageBuild,
+    signal: AbortSignal,
+  ): Promise<BaseImageBuildResult>;
+  bakeImages(
+    task: UnpackedTask,
+    store: ArtifactStore,
+    bake: ImageBake,
+    signal: AbortSignal,
+  ): Promise<TaskImages>;
+}
+
+async function withUnpackedGate<T>(
   store: ArtifactStore,
-  build: ImageBuild,
+  gate: ArtifactRef,
   signal: AbortSignal,
-) => Promise<ImageBuildResult>;
+  action: (task: UnpackedTask) => Promise<T>,
+): Promise<T> {
+  const root = await mkdtemp(join(tmpdir(), "selfbench-images-"));
+  try {
+    const directory = await unpackTask(store, gate, root, signal);
+    return await action({ directory, root });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
 
 /** The deployment's builder; none when it builds no task images (Harbor builds Dockerfiles). */
 export function taskImageBuilder(
@@ -54,19 +115,22 @@ export function taskImageBuilder(
 ): TaskImageBuilder | undefined {
   const builder = config?.builder;
   if (!config || !builder) return undefined;
-  const run =
+  const backend =
     builder.kind === "cloud-build"
       ? cloudBuild(config.repository, builder, using.cloud)
       : dockerBuild(config.repository, using.command);
   return {
-    async build(store, build, signal) {
-      const root = await mkdtemp(join(tmpdir(), "selfbench-images-"));
-      try {
-        const directory = await unpackTask(store, build.gate, root, signal);
-        return await run({ directory, root }, store, build, signal);
-      } finally {
-        await rm(root, { recursive: true, force: true });
-      }
-    },
+    build: (store, build, signal) =>
+      withUnpackedGate(store, build.gate, signal, (task) =>
+        backend.build(task, store, build, signal),
+      ),
+    buildBase: (store, build, signal) =>
+      withUnpackedGate(store, build.gate, signal, (task) =>
+        backend.buildBase(task, store, build, signal),
+      ),
+    bakeImages: (store, bake, signal) =>
+      withUnpackedGate(store, bake.gate, signal, (task) =>
+        backend.bakeImages(task, store, bake, signal),
+      ),
   };
 }

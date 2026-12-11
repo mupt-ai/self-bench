@@ -266,3 +266,27 @@ asyncio.run(check())
   expect(result.stderr).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("prebuilt images key their E2B template name by docker_image so agent and verifier share one base template", async () => {
+  const result = await runCommand("python3", [
+    "-c",
+    `${STUBS}class E2BEnvironment:
+    def __init__(self, image, env_hash):
+        self.environment_name = "selfbench/task-1"
+        self.task_env_config = types.SimpleNamespace(docker_image=image)
+        self._template_name = f"selfbench__task-1__{env_hash}"
+harbor_e2b.E2BEnvironment = E2BEnvironment
+module = load()
+base = "app.selfbench.test/run/cand/base@sha256:" + "9" * 64
+agent_env = module.SelfBenchE2BEnvironment(base, "dir-hash-env")
+verifier_env = module.SelfBenchE2BEnvironment(base, "dir-hash-tests")
+assert agent_env._template_name == verifier_env._template_name, (agent_env._template_name, verifier_env._template_name)
+assert agent_env._template_name.endswith("__env")
+other = module.SelfBenchE2BEnvironment("app.selfbench.test/run/cand/base@sha256:" + "8" * 64, "dir-hash-env")
+assert other._template_name != agent_env._template_name
+`,
+    ENVIRONMENT,
+  ]);
+  expect(result.stderr).toBe("");
+  expect(result.exitCode).toBe(0);
+});

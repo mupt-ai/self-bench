@@ -50,7 +50,7 @@ export default function authoringExtension(pi: ExtensionAPI): void {
     name: "verify",
     label: "Verify SelfBench task",
     description:
-      "Takes no arguments. Static-checks the deliverable in /work/task (instruction.md, Dockerfile, smoke.sh, run-tests.sh, test.patch, gold.patch, services.sh if the tests need services, and a scenario's workspace/), then hands it to the worker, which compiles it and runs the real image build, smoke, nop, and oracle. This ends your turn: the report arrives as your next message, in a fresh sandbox with /work/task restored. Limited calls per round.",
+      "Takes no arguments. Static-checks the deliverable in /work/task (instruction.md, Dockerfile, smoke.sh, run-tests.sh, test.patch, gold.patch, services.sh if the tests need services, and a scenario's workspace/), then hands it to the worker, which compiles it and runs the real image build, smoke, nop, and oracle. This ends your turn: if green, your task is submitted for review automatically; otherwise the report arrives as your next message, in a fresh sandbox with /work/task restored. Limited calls per round.",
     parameters: noArguments,
     executionMode: "sequential",
     async execute() {

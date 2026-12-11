@@ -156,3 +156,91 @@ test("an oracle that started and failed is still the author's oracle gate", asyn
   expect(gates.oracle).toMatchObject({ ran: true, ok: false });
   expect(gates).not.toHaveProperty("images");
 });
+
+test("sharedBase mode builds one base image, injects smoke dir, and skips cached build/nop/oracle", async () => {
+  const { root, store, build, task } = await attempt();
+  const baseImage = `localhost:5000/tasks/run/cand/base@sha256:${"9".repeat(64)}`;
+  let baseBuilds = 0;
+  const builder: TaskImageBuilder = {
+    build: async () => {
+      throw new Error("full build should not run in sharedBase mode");
+    },
+    buildBase: async () => {
+      baseBuilds += 1;
+      return { image: baseImage };
+    },
+  };
+  // Turn 1: builds one base image and runs both nop and oracle against it.
+  const first = await run(root, () =>
+    runHarborGates(store, task, "docker", "verify/t1", new AbortController().signal, {
+      builder,
+      build,
+      serving: { env: {} },
+      sharedBase: true,
+    }),
+  );
+  expect(baseBuilds).toBe(1);
+  expect(first).toMatchObject({
+    build: { ok: true },
+    smoke: { ok: true },
+    nop: { ok: true },
+    oracle: { ok: true },
+    baseImage,
+  });
+  expect(first).not.toHaveProperty("images");
+  const firstRuns = (await readFile(join(root, "runs.log"), "utf8"))
+    .split("---")
+    .filter((r) => r.trim());
+  expect(firstRuns).toHaveLength(2);
+  for (const recorded of firstRuns) {
+    // sharedBase sets [environment].docker_image and leaves [verifier.environment].docker_image
+    // unset (with tests/Dockerfile removed) so Harbor reuses the base image and uploads /tests.
+    expect(recorded).toContain(`[environment]\ndocker_image = "${baseImage}"`);
+    expect(recorded.match(/docker_image =/g)).toHaveLength(1);
+  }
+
+  // Turn 2 (gold.patch-only edit): reuses baseImage and cached nop, running ONLY oracle.
+  const second = await run(root, () =>
+    runHarborGates(
+      store,
+      task,
+      "docker",
+      "verify/t2",
+      new AbortController().signal,
+      { builder, build, serving: { env: {} }, sharedBase: true, cachedBaseImage: baseImage },
+      { nop: { build: first.build, smoke: first.smoke, nop: first.nop } },
+    ),
+  );
+  expect(baseBuilds).toBe(1);
+  expect(second).toMatchObject({ nop: { ok: true }, oracle: { ok: true }, baseImage });
+  const afterSecond = (await readFile(join(root, "runs.log"), "utf8"))
+    .split("---")
+    .filter((r) => r.trim());
+  expect(afterSecond).toHaveLength(3);
+  expect(afterSecond[2]?.trim()).toStartWith("oracle\n");
+
+  // Round 2 (instruction.md-only edit): reuses baseImage, nop, and oracle — zero Harbor runs!
+  const third = await run(root, () =>
+    runHarborGates(
+      store,
+      task,
+      "docker",
+      "verify/r2",
+      new AbortController().signal,
+      { builder, build, serving: { env: {} }, sharedBase: true, cachedBaseImage: baseImage },
+      { nop: { build: first.build, smoke: first.smoke, nop: first.nop }, oracle: first.oracle },
+    ),
+  );
+  expect(baseBuilds).toBe(1);
+  expect(third).toMatchObject({
+    build: { ok: true },
+    smoke: { ok: true },
+    nop: { ok: true },
+    oracle: { ok: true },
+    baseImage,
+  });
+  const afterThird = (await readFile(join(root, "runs.log"), "utf8"))
+    .split("---")
+    .filter((r) => r.trim());
+  expect(afterThird).toHaveLength(3);
+});

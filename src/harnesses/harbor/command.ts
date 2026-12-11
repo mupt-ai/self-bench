@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
+import { runCommand } from "../../lib/process.js";
 import { projectRoot } from "../../lib/project-paths.js";
 
 /** Process policy for generation gates, not provider lifetimes; solver trials use trialTimeouts. */
@@ -88,6 +89,36 @@ export function assertHarborVersion(actual: string): void {
       `Harbor version ${actual.trim() || "unknown"} does not match supported ${HARBOR_VERSION}`,
     );
   }
+}
+
+const verifiedHarborBinaries = new Set<string>();
+
+/**
+ * Checks `harbor --version` once per `(executable path, mtime, size)` in this process, avoiding
+ * repeated ~1-15s Python cold imports of Harbor before every gate run while still re-checking if
+ * a test or environment swaps the binary on PATH.
+ */
+export async function verifyHarborVersion(
+  env: NodeJS.ProcessEnv,
+  signal?: AbortSignal,
+): Promise<void> {
+  let fingerprint: string | undefined;
+  for (const directory of (env.PATH ?? "").split(delimiter).filter(Boolean)) {
+    const candidate = join(directory, "harbor");
+    const info = await stat(candidate).catch(() => undefined);
+    if (info?.isFile()) {
+      fingerprint = `${candidate}:${info.mtimeMs}:${info.size}`;
+      break;
+    }
+  }
+  if (fingerprint && verifiedHarborBinaries.has(fingerprint)) return;
+  const version = await runCommand("harbor", ["--version"], {
+    env,
+    timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
+    ...(signal ? { signal } : {}),
+  });
+  assertHarborVersion(version.stdout);
+  if (fingerprint) verifiedHarborBinaries.add(fingerprint);
 }
 
 export function harborProcessEnvironment(resolved: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

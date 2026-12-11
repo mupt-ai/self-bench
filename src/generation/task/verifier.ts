@@ -4,6 +4,14 @@ import { shellQuote } from "../../lib/util.js";
 export function solutionScript(): string {
   return `#!/bin/bash
 set -euo pipefail
+# During generation checks on a shared base image, initialize the post-setup baseline commit
+# before applying gold.patch (a baked agent image already has /opt/selfbench/base.git).
+if [ ! -d /opt/selfbench/base.git ]; then
+  git -C /app add -A
+  git -C /app -c core.hooksPath=/dev/null commit -qm selfbench-setup --allow-empty --no-verify
+  mkdir -p /opt/selfbench
+  cp -a /app/.git /opt/selfbench/base.git
+fi
 git -C /app apply --binary --whitespace=nowarn /solution/gold.patch
 `;
 }
@@ -27,6 +35,20 @@ export function testScript(testPatch: string): string {
   return `#!/bin/bash
 set -uo pipefail
 mkdir -p /logs/verifier
+# During generation checks on a shared base image, create the verifier user and stage runtime
+# scripts from Harbor's uploaded /tests directory (a baked verifier image already has them).
+if [ ! -d /opt/selfbench-runtime ] && [ -d /tests/runtime ]; then
+  id -u verifier >/dev/null 2>&1 || useradd --create-home --shell /bin/bash verifier
+  export HOME=/home/verifier
+  mkdir -p /opt/selfbench /opt/selfbench-runtime
+  chmod 700 /opt/selfbench
+  cp -a /tests/runtime/. /tests/run-tests.sh /tests/services.sh /opt/selfbench-runtime/
+  chown -R root:root /opt/selfbench-runtime
+  chmod 755 /opt/selfbench-runtime
+  chmod 644 /opt/selfbench-runtime/*
+  chmod 700 /tests
+  chmod 600 /tests/test.patch
+fi
 source /opt/selfbench-runtime/command.sh
 # Root steps after our Dockerfile can leave root-owned files in the verifier's caches.
 chown -R verifier:verifier /home/verifier 2>/dev/null || true
