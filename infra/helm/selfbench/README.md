@@ -55,6 +55,5 @@ For full RDS certificate verification, mount the AWS RDS CA bundle in a Secret a
 
 - **MinIO / Ceph RGW**: Set `artifacts.s3.endpoint="https://minio.internal:9000"` and `artifacts.s3.forcePathStyle=true`.
 - **Air-gapped catalog**: Set `offlineCatalog=true` (`SELFBENCH_OFFLINE_CATALOG=true`) so pods never call public OpenRouter or Vercel AI Gateway catalogs on startup.
-- **Internal package mirrors**: Set `extraPackageHosts="artifactory.internal,pypi.internal"` (`SELFBENCH_EXTRA_PACKAGE_HOSTS`) to allow greenfield tasks to fetch dependencies from internal registries.
 - **Temporal mTLS**: Store `ca.crt`, `tls.crt`, and `tls.key` in a Kubernetes Secret and configure `temporal.tls.existingSecret`, `temporal.tls.caKey`, `temporal.tls.certKey`, and `temporal.tls.keyKey`.
 - **Amazon Bedrock AssumeRole**: Put `DARI_AWS_ASSUME_ROLE_ACCESS_KEY_ID` and `DARI_AWS_ASSUME_ROLE_SECRET_ACCESS_KEY` in `secrets.existingSecret` (or `secrets.shared.*`) and optionally set `bedrock.region`.

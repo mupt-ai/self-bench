@@ -77,9 +77,8 @@ export async function prepareHarborRun(
  * Refuses a task that would pull host environment into the sandbox, and rewrites task.toml from
  * the parsed value so Harbor reads exactly what was checked. Agent time and network access are
  * run policy, not task content: this also backfills older bundles with baked-in provider hosts.
- * Harbor merges the trial's --allow-agent-host entries into the agent allowlist, which is empty
- * except for a greenfield task's package registries. Setup and the separate verifier keep their
- * task-defined network policies.
+ * Harbor merges the trial's --allow-agent-host entries into the agent allowlist, which is
+ * otherwise empty. Setup and the separate verifier keep their task-defined network policies.
  */
 export async function assertHostSafeTask(
   taskDirectory: string,
@@ -88,15 +87,11 @@ export async function assertHostSafeTask(
 ): Promise<void> {
   const config = await readTaskConfig(taskDirectory);
   rejectHostKeys(config, "");
-  const extraHostsEnv =
-    harborEnv.SELFBENCH_EXTRA_PACKAGE_HOSTS !== undefined ? harborEnv : process.env;
   config.agent = {
     ...(isRecord(config.agent) ? config.agent : {}),
     timeout_sec: agentSeconds,
     network_mode: "allowlist",
-    allowed_hosts: greenfieldTask(config)
-      ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraPackageRegistryHosts(extraHostsEnv)])]
-      : [],
+    allowed_hosts: [],
   };
   await writeFile(join(taskDirectory, "task.toml"), stringify(config));
   await assertHostSafeCompose(taskDirectory, harborEnv);
@@ -122,65 +117,6 @@ export async function assertHostSafePublishedTask(
 }
 
 /**
- * What a greenfield agent may install its stack from, by ecosystem: the registries of the runtimes
- * the task image carries (Node, Python, Go, a JDK) and the hosts their installs download from (toolchains, native prebuilds, module archives). Package and
- * download hosts only, so the agent still can't browse the web or look up an answer. A stack that
- * needs another host fails for the agent while the verifier's public network would let it pass;
- * add the host here.
- */
-const PACKAGE_REGISTRY_HOSTS = [
-  // Node: npm, Yarn, pnpm and Bun installs; node-gyp headers; Prisma engines; JSR.
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-  "nodejs.org",
-  "binaries.prisma.sh",
-  "jsr.io",
-  // Python: pip and uv.
-  "pypi.org",
-  "files.pythonhosted.org",
-  // Go: module zips are served from Google Cloud Storage.
-  "proxy.golang.org",
-  "sum.golang.org",
-  "storage.googleapis.com",
-  "go.dev",
-  "dl.google.com",
-  // JVM: Maven Central and Gradle.
-  "repo.maven.apache.org",
-  "repo1.maven.org",
-  "plugins.gradle.org",
-  "services.gradle.org",
-  "downloads.gradle.org",
-  // Release assets, source archives and git dependencies: native prebuilds, uv's Pythons.
-  "github.com",
-  "api.github.com",
-  "codeload.github.com",
-  "objects.githubusercontent.com",
-  "release-assets.githubusercontent.com",
-] as const;
-
-const HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
-
-/**
- * Additional package registry hostnames an operator allows greenfield agents to reach
- * (`SELFBENCH_EXTRA_PACKAGE_HOSTS`, comma-separated), e.g. internal Artifactory or CodeArtifact
- * mirrors on private networks.
- */
-function extraPackageRegistryHosts(env: NodeJS.ProcessEnv): string[] {
-  const raw = env.SELFBENCH_EXTRA_PACKAGE_HOSTS?.trim();
-  if (!raw) return [];
-  const hosts: string[] = [];
-  for (const part of raw.split(",")) {
-    const host = part.trim().toLowerCase();
-    if (!host) continue;
-    if (!HOSTNAME_PATTERN.test(host)) {
-      throw new Error(`invalid hostname in SELFBENCH_EXTRA_PACKAGE_HOSTS: ${host}`);
-    }
-    hosts.push(host);
-  }
-  return hosts;
-}
-
-/**
  * Whether Harbor gives a published task's agent the public network: its `[agent]` mode when it
  * sets one, else its environment's, which defaults to public (and the deprecated
  * `allow_internet = false` makes no-network). SelfBench's own tasks are always an allowlist
@@ -192,11 +128,6 @@ export function publicAgentNetwork(config: Record<string, unknown>): boolean {
   if (typeof agent.network_mode === "string") return agent.network_mode === "public";
   if (typeof environment.network_mode === "string") return environment.network_mode === "public";
   return environment.allow_internet !== false;
-}
-
-/** SelfBench's compiler marks a greenfield task in its metadata (render.ts); authors can't. */
-function greenfieldTask(config: Record<string, unknown>): boolean {
-  return isRecord(config.metadata) && config.metadata.greenfield === true;
 }
 
 export async function readTaskConfig(taskDirectory: string): Promise<Record<string, unknown>> {

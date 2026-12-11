@@ -17,7 +17,6 @@ const FLAGS = {
   difficulty: { type: "string" },
   attach: { type: "string", multiple: true },
   commit: { type: "string" },
-  greenfield: { type: "boolean" },
 } as const;
 
 const USAGE =
@@ -25,9 +24,8 @@ const USAGE =
 
 /**
  * `task create`: one task, from a merged pull request (`--pr`, Repo Benchmarks only) or written
- * from a description (`--title` with `--description`), which is a custom task. A custom task in a
- * repository starts from it at `--commit` (the default branch without one); in a Custom Benchmark,
- * the author writes the starting files, or with `--greenfield` the agent builds an app from nothing.
+ * from a description (`--title` with `--description`), which is a custom task. A custom task
+ * starts from the repository at `--commit` (the default branch without one).
  */
 export async function createTask(args: string[], prPositional = false): Promise<void> {
   const { values, positionals } = parse(args, FLAGS);
@@ -65,13 +63,11 @@ async function customTask(values: Values): Promise<Record<string, unknown>> {
     })),
   );
   const difficulty = flag(values, "difficulty");
-  const commit = flag(values, "commit");
   return {
     title,
     scenario,
     ...(difficulty ? { difficulty } : {}),
-    ...(commit ? { commit } : {}),
-    ...(values.greenfield === true ? { greenfield: true } : {}),
+    commit: flag(values, "commit") ?? "HEAD",
     attachments,
   };
 }

@@ -95,8 +95,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     fetchConnectedRepos(org.login).then(
       (found) => {
         if (cancelled) return;
-        // Evals have their own page.
-        setRepos({ status: "ok", repos: found.filter((repo) => repo.kind !== "eval") });
+        setRepos({ status: "ok", repos: found });
         fetchTaskCounts(org.login).then(
           (counts) =>
             !cancelled &&

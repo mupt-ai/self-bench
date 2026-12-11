@@ -20,7 +20,7 @@ export type TaskIdentity = {
     }
   | {
       readonly scenario: { readonly title: string } & (
-        | { readonly workspaceCommit: string; readonly greenfield?: true }
+        | { readonly workspaceCommit: string }
         | { readonly baseCommit: string }
       );
     }
@@ -37,19 +37,12 @@ function scenarioMetadata(scenario: Extract<TaskIdentity, { scenario: unknown }>
         source: "scenario",
         scenario_title: scenario.title,
         workspace_commit: scenario.workspaceCommit,
-        ...(scenario.greenfield ? { greenfield: true } : {}),
       }
     : {
         source: "repository_scenario",
         scenario_title: scenario.title,
         base_commit: scenario.baseCommit,
       };
-}
-
-function greenfield(task: TaskIdentity): boolean {
-  return (
-    "scenario" in task && "workspaceCommit" in task.scenario && task.scenario.greenfield === true
-  );
 }
 
 /** Every task's limits; an author fits its Dockerfile and tests to them. */
@@ -84,17 +77,13 @@ function sourceMetadata(task: TaskIdentity) {
 }
 
 function taskDescription(task: TaskIdentity): string {
-  if ("scenario" in task)
-    return greenfield(task)
-      ? `Build the app: ${task.scenario.title}`
-      : `Handle the scenario: ${task.scenario.title}`;
+  if ("scenario" in task) return `Handle the scenario: ${task.scenario.title}`;
   if ("feature" in task) return `Build the feature: ${task.feature.title}`;
   return `Reproduce ${task.taskId} from its authentic engineer request.`;
 }
 
 function taskKeywords(task: TaskIdentity): string[] {
-  if ("scenario" in task)
-    return greenfield(task) ? ["greenfield", "selfbench"] : ["scenario", "selfbench"];
+  if ("scenario" in task) return ["scenario", "selfbench"];
   if ("feature" in task) return ["software-engineering", "feature", "private-swe", "selfbench"];
   return ["software-engineering", "private-swe", "selfbench"];
 }
@@ -130,8 +119,7 @@ export function taskToml(task: TaskIdentity): string {
     "[agent]",
     'user = "root"',
     'network_mode = "allowlist"',
-    // The evaluation supplies its selected provider hosts through --allow-agent-host, and a
-    // greenfield task's package registries come from run policy too (task-safety.ts).
+    // The evaluation supplies its selected provider hosts through --allow-agent-host.
     "allowed_hosts = []",
     "",
     "[verifier]",

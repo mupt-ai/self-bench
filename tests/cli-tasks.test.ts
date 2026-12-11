@@ -50,13 +50,7 @@ test("the CLI creates a custom task, pulls its draft, and revises it from an edi
   const files = await directory();
   await writeFile(join(files, "scenario.md"), "An email traded me to team 3.");
   await writeFile(join(files, "schedule.csv"), "team,date\n6,Mon\n");
-  // A custom task without a repository belongs to a custom benchmark, named by --custom.
-  await fixture.site.request("/api/orgs/mupt-ai/evals", {
-    method: "POST",
-    headers: fixture.headers,
-    body: JSON.stringify({ name: "Data Import Bugs" }),
-  });
-  const repo = ["--custom", "Data Import Bugs", "--org", "mupt-ai"];
+  const repo = ["--repo", "Mupt-AI/self-bench", "--org", "mupt-ai"];
 
   const created = await cli([
     "task",
@@ -73,6 +67,8 @@ test("the CLI creates a custom task, pulls its draft, and revises it from an edi
   expect(task.title).toBe("Traded");
   const candidate = fixture.started[0]?.input.candidate as ScenarioCandidate;
   expect(candidate.request).toBe("An email traded me to team 3.");
+  // Without --commit, the task starts from the default branch's latest commit.
+  expect(candidate.baseCommit).toBe("c".repeat(40));
   if (!candidate.attachments) throw new Error("no attachments");
   expect(await tarEntries(Buffer.from(await fixture.artifacts.get(candidate.attachments)))).toEqual(
     [expect.objectContaining({ path: "schedule.csv", text: "team,date\n6,Mon\n" })],

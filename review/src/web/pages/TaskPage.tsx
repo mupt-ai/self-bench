@@ -1,9 +1,8 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import React from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import { isEvalName } from "../../../../src/contracts/evals";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fetchTask, type TaskItem } from "../api";
-import { repoPagePath, useRepoParams } from "../paths";
+import { repoPagePath } from "../paths";
 import { GitHubMark } from "../primitives/GitHubMark";
 import { pageGutter } from "../primitives/layout";
 import { Breadcrumbs, Button, Notice, PageFrame } from "../primitives/ui";
@@ -40,13 +39,13 @@ function isGitHub(url: string): boolean {
 /** Keyed by the route, so a new task never inherits the previous task's state or controls. */
 export function TaskPage() {
   const { org } = useOrg();
-  const { owner = "", name = "", runId = "", taskId = "" } = useRepoParams();
+  const { owner = "", name = "", runId = "", taskId = "" } = useParams();
   return <TaskPageContent key={JSON.stringify([org.login, owner, name, runId, taskId])} />;
 }
 
 function TaskPageContent() {
   const { org } = useOrg();
-  const { owner = "", name = "", runId = "", taskId = "" } = useRepoParams();
+  const { owner = "", name = "", runId = "", taskId = "" } = useParams();
   const fullName = `${owner}/${name}`;
   const [task, setTask] = React.useState<TaskItem | null | undefined>(undefined);
   const [revisions, setRevisions] = React.useState<TaskItem[]>([]);
@@ -142,9 +141,7 @@ function TaskPageContent() {
         <div className="min-w-0">
           <Breadcrumbs
             items={[
-              isEvalName(fullName)
-                ? { label: "Custom Benchmarks", to: "/custom" }
-                : { label: "Repo Benchmarks", to: "/repos" },
+              { label: "Repo Benchmarks", to: "/repos" },
               {
                 label: fullName,
                 to: queue?.backLabel === "Dataset" ? queue.back : repoPagePath(fullName),

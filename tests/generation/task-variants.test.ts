@@ -6,7 +6,7 @@ import { createTaskStore } from "../../src/db/tasks.js";
 import { repositoryDataset } from "../../src/evaluation/dataset.js";
 import { createTaskActivities } from "../../src/generation/tasks/activities.js";
 import { mint } from "../support/api-keys.js";
-import { prFixture } from "../support/pr-fixture.js";
+import { prFixture, REPO } from "../support/pr-fixture.js";
 import type { AuthServer } from "../support/site-fixture.js";
 import { gzippedTar, tarEntries } from "../support/tar.js";
 
@@ -16,31 +16,28 @@ afterEach(async () => {
   server = undefined;
 });
 
-const EVAL = "/api/orgs/mupt-ai/repos/evals/data-import-bugs";
 const DOCKERFILE = "FROM node:22-bookworm\nADD repo.tar.gz /app/\nRUN cd /app && npm ci\n";
 const FILES = {
   "instruction.md": "Fix the CSV import so every row imports.",
   Dockerfile: DOCKERFILE,
   "test.patch": "diff --git a/tests/import.test.ts b/tests/import.test.ts\n",
   "gold.patch": "diff --git a/src/import.ts b/src/import.ts\n",
-  "workspace/package.json": "{}",
 };
 
-/** A workspace scenario task in an eval with a submitted draft, approved unless `approved` is false. */
-async function evalWithTask(approved = true) {
+/** A scenario task in a repository with a submitted draft, approved unless `approved` is false. */
+async function repoWithTask(approved = true) {
   const fixture = await prFixture({});
   server = fixture.site;
   const { secret } = await mint(fixture.site, fixture.headers, { name: "CLI" });
   const key = { authorization: `Bearer ${secret}` };
-  await fixture.site.request("/api/orgs/mupt-ai/evals", {
-    method: "POST",
-    headers: fixture.headers,
-    body: JSON.stringify({ name: "Data Import Bugs" }),
-  });
-  const created = await fixture.site.request(`${EVAL}/tasks/from-scenario`, {
+  const created = await fixture.site.request(`${REPO}/tasks/from-scenario`, {
     method: "POST",
     headers: key,
-    body: JSON.stringify({ title: "CSV Import", scenario: "Rows with quoted commas are lost." }),
+    body: JSON.stringify({
+      title: "CSV Import",
+      scenario: "Rows with quoted commas are lost.",
+      commit: "HEAD",
+    }),
   });
   const task = (await created.json()).task as { runId: string; taskId: string };
   const candidate = fixture.started[0]?.input.candidate as ScenarioCandidate;
@@ -66,14 +63,14 @@ async function evalWithTask(approved = true) {
     bundleKey: `runs/${task.runId}/harbor-task.tar.gz`,
   });
   if (approved)
-    await fixture.site.request(`${EVAL}/tasks/${task.runId}/${task.taskId}/review`, {
+    await fixture.site.request(`${REPO}/tasks/${task.runId}/${task.taskId}/review`, {
       method: "PUT",
       headers: key,
       body: JSON.stringify({ decision: "approve" }),
     });
   const [row] = await store.listForRun(task.runId);
   const environments = (body: object, path = "") =>
-    fixture.site.request(`${EVAL}/environments${path}`, {
+    fixture.site.request(`${REPO}/environments${path}`, {
       method: "POST",
       headers: key,
       body: JSON.stringify(body),
@@ -91,7 +88,7 @@ EOF
 const ENVIRONMENT = { name: "Next.js PR Build, No AGENTS.md", script: SCRIPT };
 
 test("an environment builds every approved task with only its Dockerfile changed", async () => {
-  const { environments, started, artifacts, task } = await evalWithTask();
+  const { environments, started, artifacts, task } = await repoWithTask();
   // A script pasted with Windows line endings runs as the same commands.
   const response = await environments({
     environment: { ...ENVIRONMENT, script: SCRIPT.replaceAll("\n", "\r\n") },
@@ -125,18 +122,18 @@ test("an environment builds every approved task with only its Dockerfile changed
 });
 
 test("an environment needs an approved task and a script", async () => {
-  const unapproved = await evalWithTask(false);
+  const unapproved = await repoWithTask(false);
   expect((await unapproved.environments({ environment: ENVIRONMENT })).status).toBe(409);
   await server?.stop();
 
-  const { environments, started, key } = await evalWithTask();
+  const { environments, started, key } = await repoWithTask();
   const before = started.length;
   const refused = [
     { name: "Blank", script: " \n" },
     { name: "Too Long", script: `# ${"x".repeat(64 * 1024)}` },
   ];
   for (const environment of refused) expect((await environments({ environment })).status).toBe(400);
-  const malformed = await server?.request(`${EVAL}/environments`, {
+  const malformed = await server?.request(`${REPO}/environments`, {
     method: "POST",
     headers: key,
     body: "{not json",
@@ -147,7 +144,7 @@ test("an environment needs an approved task and a script", async () => {
 
 test("an environment is never a task, and a condition runs its tasks as their own", async () => {
   const { environments, task, key, site, started, artifacts, store, repoId, cancelled } =
-    await evalWithTask();
+    await repoWithTask();
   const created = (await (await environments({ environment: ENVIRONMENT })).json()).environment as {
     id: number;
   };
@@ -155,13 +152,13 @@ test("an environment is never a task, and a condition runs its tasks as their ow
   const variantRun = variant?.run.runId ?? "";
   const candidateId = variant?.candidate.candidateId ?? "";
   const list = async () =>
-    (await (await site.request(`${EVAL}/environments`, { headers: key })).json()).environments as {
+    (await (await site.request(`${REPO}/environments`, { headers: key })).json()).environments as {
       id: number;
       tasks: { ready: number; checking: number };
     }[];
 
   // Its variants are not tasks: the task list and counts still hold the one task.
-  const tasks = (await (await site.request(`${EVAL}/tasks`, { headers: key })).json()).tasks as {
+  const tasks = (await (await site.request(`${REPO}/tasks`, { headers: key })).json()).tasks as {
     runId: string;
   }[];
   expect(tasks.map((row) => row.runId)).toEqual([task.runId]);
@@ -199,7 +196,7 @@ test("an environment is never a task, and a condition runs its tasks as their ow
     ],
   });
   const detail = await (
-    await site.request(`${EVAL}/environments/${created.id}`, { headers: key })
+    await site.request(`${REPO}/environments/${created.id}`, { headers: key })
   ).json();
   expect(detail.tasks).toEqual([
     { task: { runId: task.runId, taskId: task.taskId }, runId: variantRun, state: "accepted" },
@@ -208,7 +205,7 @@ test("an environment is never a task, and a condition runs its tasks as their ow
   // Building again starts nothing while every task is ready; deleting removes it.
   expect(cancelled).toEqual([]);
   expect((await environments({}, `/${created.id}/build`)).status).toBe(409);
-  const deleted = await site.request(`${EVAL}/environments/${created.id}`, {
+  const deleted = await site.request(`${REPO}/environments/${created.id}`, {
     method: "DELETE",
     headers: key,
   });
@@ -219,7 +216,7 @@ test("an environment is never a task, and a condition runs its tasks as their ow
 
 test("deleting an environment or a task stops its checks, and says when one did not", async () => {
   const { environments, task, key, site, started, cancelled, stuck, store, repoId } =
-    await evalWithTask();
+    await repoWithTask();
   const first = (await (await environments({ environment: ENVIRONMENT })).json()).environment as {
     id: number;
   };
@@ -227,7 +224,7 @@ test("deleting an environment or a task stops its checks, and says when one did 
   // A check that will not stop is reported, and deleting again retries it.
   stuck.add(firstCheck);
   const remove = () =>
-    site.request(`${EVAL}/environments/${first.id}`, { method: "DELETE", headers: key });
+    site.request(`${REPO}/environments/${first.id}`, { method: "DELETE", headers: key });
   const failed = await remove();
   expect(failed.status).toBe(502);
   expect((await failed.json()).error).toBe(
@@ -251,7 +248,7 @@ test("deleting an environment or a task stops its checks, and says when one did 
 
   await environments({ environment: { ...ENVIRONMENT, name: "Again" } });
   const secondCheck = started.at(-1)?.workflowId ?? "";
-  await site.request(`${EVAL}/tasks/${task.runId}/${task.taskId}`, {
+  await site.request(`${REPO}/tasks/${task.runId}/${task.taskId}`, {
     method: "DELETE",
     headers: key,
   });
@@ -260,7 +257,7 @@ test("deleting an environment or a task stops its checks, and says when one did 
 });
 
 test("deleting a task deletes its variants, so no environment runs it", async () => {
-  const { environments, task, key, site, started, store, repoId } = await evalWithTask();
+  const { environments, task, key, site, started, store, repoId } = await repoWithTask();
   const created = (await (await environments({ environment: ENVIRONMENT })).json()).environment as {
     id: number;
   };
@@ -270,10 +267,10 @@ test("deleting a task deletes its variants, so no environment runs it", async ()
     stage: "accepted",
     bundleKey: "runs/variant/harbor-task.tar.gz",
   });
-  const path = `${EVAL}/tasks/${task.runId}/${task.taskId}`;
+  const path = `${REPO}/tasks/${task.runId}/${task.taskId}`;
   expect((await site.request(path, { method: "DELETE", headers: key })).status).toBe(200);
   expect(await store.variants.listForRepo(repoId)).toEqual([]);
-  const listed = (await (await site.request(`${EVAL}/environments`, { headers: key })).json())
+  const listed = (await (await site.request(`${REPO}/environments`, { headers: key })).json())
     .environments as { id: number; tasks: { total: number } }[];
   expect(listed.map((environment) => [environment.id, environment.tasks.total])).toEqual([
     [created.id, 0],
@@ -281,7 +278,7 @@ test("deleting a task deletes its variants, so no environment runs it", async ()
 });
 
 test("a build that cannot start is settled as failed and reported, so it can be built again", async () => {
-  const { environments, task, store, repoId, artifacts, started } = await evalWithTask();
+  const { environments, task, store, repoId, artifacts, started } = await repoWithTask();
   const candidateId = started[0]?.input.candidate.candidateId ?? "";
   const source = await artifacts.stat(
     `runs/${task.runId}/authoring/${candidateId}/round-1/source-task.tar.gz`,

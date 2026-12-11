@@ -78,22 +78,6 @@ export const BENCHMARKS: Group = {
       ],
     },
     {
-      name: "custom",
-      summary: "Custom Benchmarks: tasks written from your descriptions",
-      long: "Custom Benchmarks hold tasks written from your descriptions, with no repository behind\nthem. Add tasks with `task create --custom NAME --title TEXT --description TEXT`.",
-      verbs: [
-        { name: "list", summary: "List custom benchmarks" },
-        { name: "create", args: "NAME", summary: "Create one; then pass --custom NAME" },
-        { name: "show", args: "NAME", summary: "Show one" },
-        {
-          name: "update",
-          args: "NAME --agent-minutes N",
-          summary: "Set how long an agent gets per task",
-        },
-        { name: "delete", args: "NAME", summary: "Delete one" },
-      ],
-    },
-    {
       name: "public",
       summary: "Public Benchmarks: Harbor registry datasets such as Terminal-Bench",
       verbs: [

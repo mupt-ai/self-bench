@@ -1,6 +1,6 @@
 /** Help for the Tasks and Evaluate commands. */
 
-import { B, type Group, S, WAIT, WRITER_FLAGS } from "./help-spec.js";
+import { type Group, R, S, WAIT, WRITER_FLAGS } from "./help-spec.js";
 
 export const TASKS: Group = {
   title: "Tasks",
@@ -12,20 +12,19 @@ export const TASKS: Group = {
       verbs: [
         {
           name: "list",
-          args: B,
+          args: R,
           summary: "List tasks",
           flags: [["--state STATE", "needs_review, accepted, rejected, in_progress, or failed"]],
         },
         {
           name: "create",
-          args: `${B} (--pr NUMBER|URL | --title TEXT --description TEXT)`,
+          args: `${R} (--pr NUMBER|URL | --title TEXT --description TEXT)`,
           summary: "Write a task from a merged PR or from your description",
           flags: [
             ["--pr NUMBER|URL", "a merged pull request (Repo Benchmarks)"],
             ["--title TEXT", "a custom task's title"],
             ["--description TEXT", "what it should test (or --description-file FILE)"],
-            ["--commit SHA|BRANCH", "the commit a custom task starts from"],
-            ["--greenfield", "the agent builds an app from nothing (Custom Benchmarks)"],
+            ["--commit SHA|BRANCH", "the commit a custom task starts from (default HEAD)"],
             ["--difficulty LEVEL", "easy, medium, or hard"],
             ["--attach FILE", "a file for the writer to use (repeatable)"],
             ...WRITER_FLAGS,
@@ -44,41 +43,41 @@ export const TASKS: Group = {
         },
         {
           name: "show",
-          args: `TASK ${B}`,
+          args: `TASK ${R}`,
           summary: "Show the task, its review, cost, and revisions",
         },
-        { name: "pull", args: `TASK [DIR] ${B}`, summary: "Download its files" },
+        { name: "pull", args: `TASK [DIR] ${R}`, summary: "Download its files" },
         {
           name: "revise",
-          args: `TASK ${B} (--feedback TEXT | --feedback-file FILE)`,
+          args: `TASK ${R} (--feedback TEXT | --feedback-file FILE)`,
           summary: "Rewrite a finished task from feedback",
           flags: [["--draft DIR", "your own edits to start from"], ...WRITER_FLAGS],
         },
         {
           name: "steer",
-          args: `TASK ${B} (--feedback TEXT | --feedback-file FILE)`,
+          args: `TASK ${R} (--feedback TEXT | --feedback-file FILE)`,
           summary: "Leave a note its writer reads at its next turn",
         },
         {
           name: "steering",
-          args: `TASK ${B}`,
+          args: `TASK ${R}`,
           summary: "List notes sent and the turn that read each",
         },
         {
           name: "approve",
-          args: `TASK ${B}`,
+          args: `TASK ${R}`,
           summary: "Approve a task",
           flags: [["--note TEXT", "why"]],
         },
         {
           name: "reject",
-          args: `TASK ${B}`,
+          args: `TASK ${R}`,
           summary: "Reject a task",
           flags: [["--note TEXT", "why"]],
         },
-        { name: "unreview", args: `TASK ${B}`, summary: "Clear its review" },
-        { name: "cancel", args: `TASK ${B}`, summary: "Stop generating it" },
-        { name: "delete", args: `TASK ${B}`, summary: "Delete it" },
+        { name: "unreview", args: `TASK ${R}`, summary: "Clear its review" },
+        { name: "cancel", args: `TASK ${R}`, summary: "Stop generating it" },
+        { name: "delete", args: `TASK ${R}`, summary: "Delete it" },
         {
           name: "results",
           args: `TASK ${S}`,

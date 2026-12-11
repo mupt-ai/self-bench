@@ -1,5 +1,3 @@
-import { EVAL_OWNER } from "../contracts/evals.js";
-
 /**
  * The one definition of which selfbench.dev paths name a repository. Page status and the
  * public API both read it, so anything else is refused before any lookup. Names follow
@@ -14,10 +12,10 @@ const valid = (name: string, longest: number) =>
 
 /**
  * Where public benchmarks' pages live: `/evals/org/name`, the benchmark's registry name after the
- * app's reserved `evals` owner. No connected repository can have that owner (EVAL_OWNER), so no
- * repository's page is ever at one of these addresses.
+ * app's reserved `evals` owner. No connected repository can have that owner (routes/repos.ts), so
+ * no repository's page is ever at one of these addresses.
  */
-export const BENCHMARKS = EVAL_OWNER;
+export const BENCHMARKS = "evals";
 
 /**
  * A results page, `/owner/name`, or one publisher's line of it, `/owner/name/publisher`: a

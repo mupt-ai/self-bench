@@ -74,10 +74,6 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
       if (!connected) return true;
       const { tenant, repo } = connected;
       const runId = match[4];
-      if (!runId && request.method === "POST" && repo.kind === "eval") {
-        sendJson(response, 409, { error: "An eval has no pull requests to batch." });
-        return true;
-      }
       if (!runId && request.method === "POST") {
         const raw = (await readBody(request, 16 * 1024)).toString("utf8");
         let body: unknown;

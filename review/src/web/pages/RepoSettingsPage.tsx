@@ -1,7 +1,7 @@
 import React from "react";
+import { useParams } from "react-router";
 import { AGENT_MINUTES } from "../../../../src/contracts/agent-limit";
 import { requestJson } from "../api";
-import { useRepoParams } from "../paths";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, Input, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
@@ -11,7 +11,7 @@ type Result = { tone: "success" | "error"; text: string; retry?: boolean };
 
 export function RepoSettingsPage() {
   const { org } = useOrg();
-  const { owner = "", name = "" } = useRepoParams();
+  const { owner = "", name = "" } = useParams();
   useDocumentTitle(`Settings · ${owner}/${name} · SelfBench`);
   const path = `/api/orgs/${encodeURIComponent(org.login)}/repos/${owner}/${name}`;
   return <AgentLimit key={path} path={path} />;

@@ -36,9 +36,8 @@ export const taskPage = (
 /** A public benchmark's pages: its tasks come from a registry, so feedback cannot revise them. */
 const isPublicPages = (pages: string) => pages.startsWith("/public/");
 
-/** Pages whose tasks have their own page to give feedback on: a repository's or a custom benchmark's. */
-export const isRevisablePages = (pages: string) =>
-  pages.startsWith("/repos/") || pages.startsWith("/custom/");
+/** Pages whose tasks have their own page to give feedback on: a repository's. */
+export const isRevisablePages = (pages: string) => pages.startsWith("/repos/");
 
 /** The model's catalog name, or a custom endpoint's typed name, as the table names it. */
 function modelName(run: EvaluationRun): string {

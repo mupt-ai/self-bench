@@ -1,26 +1,23 @@
 ---
 title: "CLI: Build Tasks"
 sidebarTitle: "Build Tasks"
-description: "Connect repositories, create custom benchmarks, and build tasks from merged PRs or descriptions."
+description: "Connect repositories and build tasks from merged PRs or descriptions."
 icon: "hammer"
 ---
 
-A task is built into a [benchmark](/cli/overview#benchmarks): a **repo benchmark** (`--repo OWNER/NAME`) or a **custom benchmark** (`--custom NAME`). Public benchmarks come with their tasks; see [Public Benchmarks and Groups](/cli/benchmarks-and-groups). `R` is `--repo OWNER/NAME`; `B` is `--repo OWNER/NAME` or `--custom NAME`.
+A task is built into a [repo benchmark](/cli/overview#benchmarks) (`--repo OWNER/NAME`). Public benchmarks come with their tasks; see [Public Benchmarks and Groups](/cli/benchmarks-and-groups). `R` is `--repo OWNER/NAME`.
 
 | Command | Does |
 | --- | --- |
 | `repo list` | Connected repositories |
 | `repo connect\|show\|disconnect OWNER/NAME` | Connect a GitHub repository, read its settings, or disconnect it |
 | `repo update OWNER/NAME --agent-minutes N` | How long an agent may work on each task |
-| `custom list` | The workspace's custom benchmarks |
-| `custom create NAME` | A new custom benchmark |
-| `custom show\|delete NAME` · `custom update NAME --agent-minutes N` | Read, delete, or set its agent time |
 | `repo pr list R [--page N]` | Merged pull requests a batch can draw on |
 | `repo batch create R --easy N --medium N --hard N [--focus TEXT]` | Pick merged PRs and write a task from each |
 | `repo batch create R --features --hard N [--focus FEATURE]` | Find features built over several merged PRs, or the one `--focus` describes, and write an end-to-end task from each |
 | `repo batch list R` · `repo batch show\|cancel BATCH R` | Follow or stop batches |
 | `task create R --pr NUMBER\|URL` | A task from one merged PR |
-| `task create B --title TEXT --description TEXT` | A custom task, written from your description |
+| `task create R --title TEXT --description TEXT` | A custom task, written from your description |
 
 ## Repo Benchmarks
 
@@ -29,15 +26,6 @@ A task is built into a [benchmark](/cli/overview#benchmarks): a **repo benchmark
 ```bash
 sbench repo connect acme/app
 sbench repo update acme/app --agent-minutes 45
-```
-
-## Custom Benchmarks
-
-A custom benchmark is a collection of custom tasks with no repository behind it. Its author writes each task's starting files, and its tests read only what the agent leaves in `/app`. Custom benchmarks are never released.
-
-```bash
-sbench custom create "Data Import Bugs"
-# Created data-import-bugs; pass it as --custom data-import-bugs.
 ```
 
 ## `repo batch create`
@@ -61,27 +49,21 @@ Its tasks appear in `task list` as they finish, in `needs_review`. See [How It W
 
 ## `task create`
 
-Creates one task and starts writing it. Pass `--pr` for a task from one merged PR (repo benchmarks only), or `--title` and `--description` for a custom task.
+Creates one task and starts writing it. Pass `--pr` for a task from one merged PR, or `--title` and `--description` for a custom task.
 
 | Flag | Does |
 | --- | --- |
 | `--pr NUMBER\|URL` | The merged PR to build from |
 | `--title TEXT` | The custom task's name, at most 120 characters |
 | `--description TEXT` · `--description-file FILE` | What happened: the mistake the agent made and what a careful person would do, at most 20,000 characters |
-| `--commit SHA\|BRANCH` | Repo benchmarks only: the commit the agent starts from, pinned when the task is created. Default: the default branch's latest commit |
-| `--greenfield` | Custom benchmarks only: the agent builds an app from an empty workspace, in the stack its harness names. See [Greenfield Tasks](/concepts/how-it-works#greenfield-tasks) |
+| `--commit SHA\|BRANCH` | The commit the agent starts from, pinned when the task is created. Default: the default branch's latest commit |
 | `--difficulty easy\|medium\|hard` | The tier it is written for. Default: `medium` |
 | `--attach FILE` (repeatable) | Real files from the situation, such as a log or the emails: up to 20 files and 20 MB. Details the task doesn't depend on are replaced with fictional ones |
 
 ```bash
-sbench task create --custom data-import-bugs --title "Rows Lost on Re-Import" \
+sbench task create --repo acme/app --title "Rows Lost on Re-Import" \
   --description-file rows-lost.md --attach import.log --difficulty medium
-# Started scn-evals-data-import-bugs-3f9a1c2b7d4e/scenario-rows-lost-on-re-import (in_progress).
-```
-
-```bash
-sbench task create --custom stacks --greenfield --title "Team Todo App" \
-  --description "A todo app with sign-up, login, and per-user lists that survive a restart."
+# Started scn-acme-app-3f9a1c2b7d4e/scenario-rows-lost-on-re-import (in_progress).
 ```
 
 Follow it with `task list`, or send it notes while it is written with [`task feedback`](/cli/review#feedback).

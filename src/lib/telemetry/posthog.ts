@@ -14,7 +14,6 @@ interface Actor {
 type ServerEvent =
   | "user signed in"
   | "repo connected"
-  | "eval created"
   | "environment created"
   | "environment rebuilt"
   | "batch started"

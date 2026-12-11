@@ -1,8 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import React from "react";
-import { useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { formatAgo, plural } from "../api";
-import { useRepoParams } from "../paths";
 import { ConfirmDialog } from "../primitives/ConfirmDialog";
 import { GhostRelease } from "../primitives/ghosts";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
@@ -48,7 +47,7 @@ export interface ReleaseTarget {
 /** The repository the route names, as a Releases tab releases it. */
 function useRepositoryTarget(): ReleaseTarget {
   const { org } = useOrg();
-  const { owner = "", name = "" } = useRepoParams();
+  const { owner = "", name = "" } = useParams();
   const repo = `${owner}/${name}`;
   return {
     url: releasesUrl(org.login, repo),

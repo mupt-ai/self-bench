@@ -5,7 +5,6 @@ import { GroupCardList, RepositoryList } from "./RepositoryList";
 import { ReposPage } from "./ReposPage";
 
 const repo = {
-  kind: "github" as const,
   fullName: "example/repo",
   defaultBranch: "main",
   private: false,

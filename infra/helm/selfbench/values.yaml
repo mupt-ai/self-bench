@@ -28,8 +28,6 @@ environment: "production"
 managedOffering: false
 # Set true for air-gapped or private-VPC clusters so boot skips public OpenRouter/Vercel catalog fetches.
 offlineCatalog: false
-# Optional comma-separated extra hostnames greenfield agents may install packages from (e.g. Artifactory/CodeArtifact).
-extraPackageHosts: ""
 # Optional comma-separated hostnames allowed for Custom Endpoint credentials.
 customModelHosts: ""
 

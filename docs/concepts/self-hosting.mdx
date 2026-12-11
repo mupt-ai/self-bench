@@ -13,7 +13,7 @@ Use the portable Helm chart in [`infra/helm/selfbench`](https://github.com/mupt-
 1. Provision a PostgreSQL instance (for example AWS RDS or in-cluster PostgreSQL) and an S3-compatible bucket (AWS S3 with IRSA/Pod Identity, or on-prem MinIO/Ceph).
 2. Create Kubernetes Secrets (directly or via External Secrets Operator / AWS Secrets Manager / Vault) for `SELFBENCH_DATABASE_URL`, `SELFBENCH_EVAL_CREDENTIAL_KEY`, `SELFBENCH_SANDBOX_SECRET`, and API auth secrets.
 3. Install the chart with either `temporal.bundled.enabled=true` (in-cluster OSS Temporal backed by PostgreSQL) or your own Temporal cluster (`temporal.address`, with optional private CA / mTLS via `temporal.tls`).
-4. For private-VPC or air-gapped networks, set `offlineCatalog=true` (`SELFBENCH_OFFLINE_CATALOG=true`) to skip public gateway catalog fetches on startup, and optionally list internal package mirrors in `extraPackageHosts` (`SELFBENCH_EXTRA_PACKAGE_HOSTS`).
+4. For private-VPC or air-gapped networks, set `offlineCatalog=true` (`SELFBENCH_OFFLINE_CATALOG=true`) to skip public gateway catalog fetches on startup.
 
 Full values and examples are in the [Helm chart guide](https://github.com/mupt-ai/self-bench/blob/main/infra/helm/selfbench/README.md).
 

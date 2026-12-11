@@ -19,7 +19,6 @@ import { GroupSettingsPage } from "./groups/GroupSettingsPage";
 import { HarnessesPage } from "./harnesses/HarnessesPage";
 import { AddPrPage } from "./pages/AddPrPage";
 import { AddScenarioPage } from "./pages/AddScenarioPage";
-import { EvalsPage } from "./pages/EvalsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RepoPage } from "./pages/RepoPage";
 import { RepoSettingsPage } from "./pages/RepoSettingsPage";
@@ -104,12 +103,6 @@ export function WebApp() {
                   {session.status === "signed-in" && session.managedOffering && (
                     <Route path="settings/billing" element={<BillingPage />} />
                   )}
-                  <Route path="custom" element={<EvalsPage />} />
-                  <Route path="evals" element={<Navigate to="/custom" replace />} />
-                  <Route
-                    path="repos/evals/:name/*"
-                    element={<MovedTo prefix="/custom" from={3} />}
-                  />
                   <Route path="benchmarks/*" element={<MovedTo prefix="/public" from={2} />} />
                   <Route path="groups" element={<ReposPage view="groups" />} />
                   <Route path="groups/:slug" element={<GroupLayout />}>
@@ -129,11 +122,7 @@ export function WebApp() {
                   <Route path="repos/:owner/:name" element={<RepoLayout />}>
                     {repoRoutes()}
                   </Route>
-                  <Route path="custom/:name" element={<RepoLayout />}>
-                    {repoRoutes()}
-                  </Route>
                   <Route path="repos/:owner/:name/tasks/:runId/:taskId" element={<TaskPage />} />
-                  <Route path="custom/:name/tasks/:runId/:taskId" element={<TaskPage />} />
                   <Route path="public/:owner/:name/tasks/*" element={<BenchmarkTaskPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Route>
@@ -154,7 +143,7 @@ function RequireUser() {
   );
 }
 
-/** A repository's or custom benchmark's pages, the same under `/repos/:owner/:name` and `/custom/:name`. */
+/** A repository's pages, under `/repos/:owner/:name`. */
 function repoRoutes() {
   return (
     <>
@@ -180,7 +169,7 @@ function repoRoutes() {
   );
 }
 
-/** An old address (`/benchmarks/...`, `/repos/evals/...`): the same page at its new one. */
+/** An old address (`/benchmarks/...`): the same page at its new one. */
 function MovedTo({ prefix, from }: { prefix: string; from: number }) {
   const { pathname, search, hash } = useLocation();
   const rest = pathname.split("/").slice(from).join("/");

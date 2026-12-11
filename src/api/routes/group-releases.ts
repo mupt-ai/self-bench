@@ -2,7 +2,7 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import type { Database } from "../../db/client.js";
 import type { GroupStore, RepositoryGroup } from "../../db/groups.js";
 import type { ReleaseStore } from "../../db/releases.js";
-import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
+import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { track } from "../../lib/telemetry/posthog.js";
@@ -39,7 +39,7 @@ export interface GroupReleaseRoutesOptions extends LineRoutesOptions {
 /** A group with its connected members and which member (GitHub id) each task belongs to. */
 interface Subject {
   group: RepositoryGroup;
-  members: GitHubRepo[];
+  members: ConnectedRepo[];
   owner: Map<string, number>;
   tasks: ReleaseTask[];
 }
@@ -55,7 +55,7 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
 
   /** Each member as GitHub reports it now, or why the group cannot be released. */
   const publicMembers = async (
-    members: readonly GitHubRepo[],
+    members: readonly ConnectedRepo[],
     token: string,
   ): Promise<{ repositories: GroupMember["repository"][] } | { reply: Reply }> => {
     const repositories: GroupMember["repository"][] = [];
@@ -92,7 +92,7 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
     async find(tenant, slug) {
       const group = await options.groups.find(tenant.id, slug);
       if (!group) return undefined;
-      const connected = (await options.repos.list(tenant.id)).filter(isGitHubRepo);
+      const connected = await options.repos.list(tenant.id);
       const members = group.repositoryIds.flatMap(
         (id) => connected.find((repo) => repo.githubId === id) ?? [],
       );

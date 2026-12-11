@@ -28,8 +28,7 @@ export interface Group {
   nouns: Noun[];
 }
 
-export const S = "--repo OWNER/NAME | --custom NAME | --public ORG/NAME | --group SLUG";
-export const B = "--repo OWNER/NAME | --custom NAME";
+export const S = "--repo OWNER/NAME | --public ORG/NAME | --group SLUG";
 export const R = "--repo OWNER/NAME";
 
 export const WRITER_FLAGS: Flag[] = [

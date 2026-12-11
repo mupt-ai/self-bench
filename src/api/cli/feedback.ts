@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { EVAL_OWNER } from "../../contracts/evals.js";
 import { apiOrigin, requestJson } from "./api-client.js";
 import {
   flag,
@@ -24,17 +23,14 @@ interface Task {
 }
 
 interface Target {
-  /** The benchmark's stored `owner/name`: a repository, or `evals/<name>` for a custom one. */
+  /** The repository's `owner/name`. */
   repo: string;
   runId: string;
   taskId: string;
   rest: string[];
 }
 
-/**
- * A task page's address, as the app shows it: `/repos/OWNER/NAME/tasks/RUN/TASK`,
- * `/custom/NAME/tasks/RUN/TASK`, or the older `/repos/evals/NAME/tasks/RUN/TASK`.
- */
+/** A task page's address, as the app shows it: `/repos/OWNER/NAME/tasks/RUN/TASK`. */
 function taskFromUrl(address: string): Omit<Target, "rest"> | undefined {
   let path: string;
   try {
@@ -48,19 +44,16 @@ function taskFromUrl(address: string): Omit<Target, "rest"> | undefined {
   const [runId, taskId] = parts.slice(at + 1);
   if (at < 0 || !runId || !taskId) return undefined;
   if (kind === "repos" && name.length === 2) return { repo: name.join("/"), runId, taskId };
-  if (kind === "custom" && name.length === 1)
-    return { repo: `${EVAL_OWNER}/${name[0]}`, runId, taskId };
   return undefined;
 }
 
-/** The task: a URL, `--repo`/`--custom` with `RUN_ID/TASK_ID`, or `OWNER/NAME RUN_ID TASK_ID`. */
+/** The task: a URL, `--repo` with `RUN_ID/TASK_ID`, or `OWNER/NAME RUN_ID TASK_ID`. */
 function target(values: Values, positionals: string[]): Target {
   const [first = "", ...rest] = positionals;
   const fromUrl = /^https?:\/\//.test(first) ? taskFromUrl(first) : undefined;
   if (fromUrl) return { ...fromUrl, rest };
   if (/^https?:\/\//.test(first)) throw new Error(`not a task page: ${first}`);
-  if (flag(values, "repo") || flag(values, "custom"))
-    return { repo: "", ...taskArguments(positionals) };
+  if (flag(values, "repo")) return { repo: "", ...taskArguments(positionals) };
   if (!first.includes("/")) throw new Error(USAGE);
   return { repo: first, ...taskArguments(rest) };
 }
@@ -74,10 +67,8 @@ async function feedbackText(values: Values, words: string[]): Promise<string | u
 /** The app's page for a task, from its repository path (`/api/orgs/<org>/repos/<owner>/<name>`). */
 export function taskPageUrl(repository: string, runId: string, taskId: string): string {
   const [owner = "", name = ""] = repository.split("/repos/")[1]?.split("/") ?? [];
-  const page =
-    decodeURIComponent(owner) === EVAL_OWNER ? `/custom/${name}` : `/repos/${owner}/${name}`;
   return new URL(
-    `${page}/tasks/${encodeURIComponent(runId)}/${encodeURIComponent(taskId)}`,
+    `/repos/${owner}/${name}/tasks/${encodeURIComponent(runId)}/${encodeURIComponent(taskId)}`,
     apiOrigin(),
   ).toString();
 }
@@ -95,7 +86,7 @@ export async function feedbackCommand(args: string[]): Promise<void> {
     "from-audit": { type: "boolean", default: false },
   });
   const { repo, runId, taskId, rest } = target(values, positionals);
-  const repository = repositoryPath(repo ? { ...values, repo, custom: undefined } : values);
+  const repository = repositoryPath(repo ? { ...values, repo } : values);
   const task = taskPath(repository, runId, taskId);
   const written = await feedbackText(values, rest);
   const audit = values["from-audit"] === true ? await auditText(repository, runId, taskId) : "";

@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { EVAL_OWNER } from "../../contracts/evals.js";
 import type { User } from "../../db/users.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import {
@@ -23,13 +22,10 @@ const route =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/tasks\/from-scenario$/;
 
 /**
- * POST …/tasks/from-scenario {title, scenario, difficulty?, attachments?, commit?, generation}: a
+ * POST …/tasks/from-scenario {title, scenario, difficulty?, attachments?, commit, generation}: a
  * person's description of a change or situation an agent should handle becomes one task, built by
- * its own workflow as a PR from Add PRs is. With `commit`, the agent starts from the repository at
- * that commit (resolved with the person's GitHub token, which the run keeps to clone it); a
- * GitHub repository's scenario needs one. An eval's scenario has none: the author writes the
- * workspace and nothing is read from GitHub. With `greenfield`, an eval's agent builds an app from
- * an empty workspace instead.
+ * its own workflow as a PR from Add PRs is. The agent starts from the repository at `commit`
+ * (resolved with the person's GitHub token, which the run keeps to clone it).
  */
 export async function scenarioRoute(
   options: PullRequestRoutesOptions,
@@ -65,22 +61,8 @@ export async function scenarioRoute(
     return true;
   }
   const body = parsed.data;
-  // A GitHub repository's scenario starts from the repository at a commit; a scenario with no
-  // repository behind it is a workspace scenario, which belongs to an eval.
-  if (repo.kind === "eval" && body.commit) {
-    sendJson(response, 400, { error: "An eval has no repository; leave out commit." });
-    return true;
-  }
-  if (body.greenfield && repo.kind !== "eval") {
-    sendJson(response, 400, {
-      error: `A greenfield task builds an app from nothing, so it belongs to an eval (${EVAL_OWNER}/<name>).`,
-    });
-    return true;
-  }
-  if (repo.kind === "github" && !body.commit) {
-    sendJson(response, 400, {
-      error: `Name the commit the agent starts from. A custom task with no repository behind it belongs to an eval (${EVAL_OWNER}/<name>).`,
-    });
+  if (!body.commit) {
+    sendJson(response, 400, { error: "Name the commit the agent starts from." });
     return true;
   }
   const requested = await requestedGeneration(
@@ -93,24 +75,21 @@ export async function scenarioRoute(
     return true;
   }
   const { generation } = requested;
-  let token: string | undefined;
-  let baseCommit: string | undefined;
-  if (body.commit) {
-    token = await options.users.gitHubToken(user.githubId);
-    if (!token) throw new GitHubOAuthError("no GitHub token stored for this user", 401);
-    try {
-      baseCommit = await resolveCommit(
-        options.auth,
-        token,
-        repo.fullName,
-        body.commit,
-        options.fetchImpl,
-      );
-    } catch (error) {
-      if (!(error instanceof CommitNotFoundError)) throw error;
-      sendJson(response, error.status, { error: error.message });
-      return true;
-    }
+  const token = await options.users.gitHubToken(user.githubId);
+  if (!token) throw new GitHubOAuthError("no GitHub token stored for this user", 401);
+  let baseCommit: string;
+  try {
+    baseCommit = await resolveCommit(
+      options.auth,
+      token,
+      repo.fullName,
+      body.commit,
+      options.fetchImpl,
+    );
+  } catch (error) {
+    if (!(error instanceof CommitNotFoundError)) throw error;
+    sendJson(response, error.status, { error: error.message });
+    return true;
   }
   const candidateId = scenarioCandidateId(body.title);
   const row = await tasks.reserveStarted({
@@ -120,7 +99,7 @@ export async function scenarioRoute(
     taskId: candidateId,
     title: body.title,
     difficulty: body.difficulty,
-    ...(baseCommit ? { baseCommit } : {}),
+    baseCommit,
     stage: "authoring",
     startedBy: user.id,
   });
@@ -132,8 +111,7 @@ export async function scenarioRoute(
     scenario: body.scenario,
     difficulty: body.difficulty,
     attachments: body.attachments,
-    ...(baseCommit ? { baseCommit } : {}),
-    ...(body.greenfield ? { greenfield: true } : {}),
+    baseCommit,
   });
   if (generation && options.vault)
     await saveGenerationRecords(options.vault.records, row.runId, generation, token);
@@ -150,7 +128,7 @@ export async function scenarioRoute(
     "scenario task started",
     {
       ...(generation ? generationProperties(generation.settings) : {}),
-      start: baseCommit ? "repository" : body.greenfield ? "greenfield" : "workspace",
+      start: "repository",
     },
     tenant,
   );

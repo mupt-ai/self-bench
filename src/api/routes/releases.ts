@@ -2,7 +2,7 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { Database } from "../../db/client.js";
 import type { ReleaseLine, ReleaseStore } from "../../db/releases.js";
-import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
+import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
 import { catalogVersion } from "../../evaluation/catalog.js";
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { track } from "../../lib/telemetry/posthog.js";
@@ -53,18 +53,14 @@ export interface PublicChange {
  */
 export function createReleaseRoutes(options: ReleaseRoutesOptions) {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const line = (repo: GitHubRepo): ReleaseLine => ({
+  const line = (repo: ConnectedRepo): ReleaseLine => ({
     orgId: repo.orgId,
     githubRepoId: repo.githubId,
   });
-  const kind: LineKind<GitHubRepo> = {
+  const kind: LineKind<ConnectedRepo> = {
     route,
     notFound: "Repository is not connected here",
-    // An eval has no repository on GitHub, so it is never released to selbench.dev.
-    find: async (tenant, fullName) => {
-      const repo = await options.repos.find(tenant.id, fullName);
-      return repo && isGitHubRepo(repo) ? repo : undefined;
-    },
+    find: (tenant, fullName) => options.repos.find(tenant.id, fullName),
     lineOf: (_tenant, repo) => line(repo),
     async gather(tenant, repo, rows) {
       const [inputs, { report }] = await Promise.all([

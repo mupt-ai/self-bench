@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parse } from "smol-toml";
 import { loadConfig } from "../src/contracts/config/index.js";
-import { assertHostSafeTask } from "../src/harnesses/harbor/task-safety.js";
 import { keepGatewaysFresh } from "../src/model-gateways/catalog.js";
 import { temporalTlsConfig } from "../src/temporal/connection.js";
 
@@ -88,60 +86,5 @@ describe("offline gateway catalog mode", () => {
     expect(() => keepGatewaysFresh({ SELFBENCH_OFFLINE_CATALOG: "yes" })).toThrow(
       'SELFBENCH_OFFLINE_CATALOG must be "true" or "false"',
     );
-  });
-});
-
-describe("extra greenfield package registry hosts", () => {
-  test("appends operator mirrors only to greenfield tasks and rejects invalid hosts", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "selfbench-hosts-"));
-    roots.push(dir);
-    const taskToml = join(dir, "task.toml");
-    await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
-
-    await assertHostSafeTask(
-      dir,
-      { SELFBENCH_EXTRA_PACKAGE_HOSTS: " Artifactory.Internal , pypi.internal , pypi.internal " },
-      600,
-    );
-    const greenfield = parse(await readFile(taskToml, "utf8")) as {
-      agent?: { allowed_hosts?: string[] };
-    };
-    expect(greenfield.agent?.allowed_hosts).toContain("artifactory.internal");
-    expect(greenfield.agent?.allowed_hosts).toContain("pypi.internal");
-    expect(
-      greenfield.agent?.allowed_hosts?.filter((host) => host === "pypi.internal"),
-    ).toHaveLength(1);
-
-    // Non-greenfield tasks keep an empty allowlist regardless of SELFBENCH_EXTRA_PACKAGE_HOSTS.
-    await writeFile(taskToml, "[metadata]\ngreenfield = false\n");
-    await assertHostSafeTask(dir, { SELFBENCH_EXTRA_PACKAGE_HOSTS: "artifactory.internal" }, 600);
-    const regular = parse(await readFile(taskToml, "utf8")) as {
-      agent?: { allowed_hosts?: string[] };
-    };
-    expect(regular.agent?.allowed_hosts).toEqual([]);
-
-    // Worker process.env applies even when credentialExecution strips harborEnv to minimal keys.
-    const previousExtra = process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS;
-    process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS = "codeartifact.internal";
-    try {
-      await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
-      await assertHostSafeTask(dir, { PATH: "/usr/bin", HOME: "/tmp" }, 600);
-      const fromWorkerEnv = parse(await readFile(taskToml, "utf8")) as {
-        agent?: { allowed_hosts?: string[] };
-      };
-      expect(fromWorkerEnv.agent?.allowed_hosts).toContain("codeartifact.internal");
-    } finally {
-      if (previousExtra === undefined) delete process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS;
-      else process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS = previousExtra;
-    }
-
-    await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
-    await expect(
-      assertHostSafeTask(
-        dir,
-        { SELFBENCH_EXTRA_PACKAGE_HOSTS: "https://artifactory.internal/npm" },
-        600,
-      ),
-    ).rejects.toThrow("invalid hostname in SELFBENCH_EXTRA_PACKAGE_HOSTS");
   });
 });

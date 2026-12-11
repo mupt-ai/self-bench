@@ -1,19 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { type ParseArgsConfig, parseArgs } from "node:util";
-import { EVAL_OWNER, evalSlug, isEvalName } from "../../contracts/evals.js";
 import { readConfig } from "./config.js";
 
 export type Values = Record<string, string | boolean | string[] | undefined>;
 type Options = NonNullable<ParseArgsConfig["options"]>;
 
 /**
- * Which benchmark a command acts on: a Repo Benchmark (`--repo`), a Custom Benchmark (`--custom`),
- * a Public Benchmark (`--public`, or its older name `--benchmark`), or a repo group (`--group`), in
- * the workspace `--org` names. `--json` prints the API's reply.
+ * Which benchmark a command acts on: a Repo Benchmark (`--repo`), a Public Benchmark (`--public`,
+ * or its older name `--benchmark`), or a repo group (`--group`), in the workspace `--org` names. `--json` prints the API's reply.
  */
 const COMMON = {
   repo: { type: "string" },
-  custom: { type: "string" },
   public: { type: "string" },
   benchmark: { type: "string" },
   group: { type: "string" },
@@ -65,43 +62,25 @@ export function org(values: Values, owner?: string): string {
   return named;
 }
 
-/** A Custom Benchmark's repository name, `evals/<slug>`, from its name or its slug. */
-function customName(name: string): string {
-  const slug = evalSlug(isEvalName(name) ? name.slice(EVAL_OWNER.length + 1) : name);
-  if (!slug) throw new Error(`--custom ${name}: name a custom benchmark`);
-  return `${EVAL_OWNER}/${slug}`;
-}
-
-/**
- * `/api/orgs/<org>/repos/<owner>/<name>`: a Repo Benchmark from `--repo OWNER/NAME`, or a Custom
- * Benchmark from `--custom NAME` (stored as the repository `evals/NAME`, which `--repo` also takes).
- */
+/** `/api/orgs/<org>/repos/<owner>/<name>`: a Repo Benchmark from `--repo OWNER/NAME`. */
 export function repositoryPath(values: Values): string {
   const repo = flag(values, "repo");
-  const custom = flag(values, "custom");
-  if (repo && custom) throw new Error("name one of --repo or --custom");
-  if (!repo && !custom) throw new Error("--repo OWNER/NAME or --custom NAME is required");
-  const [owner, name] = custom ? pair(customName(custom), "--custom") : pair(repo ?? "", "--repo");
-  // A custom benchmark's owner is no workspace, so it never stands in for --org.
-  const workspace = org(values, custom || isEvalName(`${owner}/${name}`) ? undefined : owner);
-  return `/api/orgs/${encode(workspace)}/repos/${encode(owner, name)}`;
+  if (!repo) throw new Error("--repo OWNER/NAME is required");
+  const [owner, name] = pair(repo, "--repo");
+  return `/api/orgs/${encode(org(values, owner))}/repos/${encode(owner, name)}`;
 }
 
 /** The benchmark or group whose evaluations a command reads or starts. */
 export function scopePath(values: Values): string {
   const benchmark = flag(values, "public") ?? flag(values, "benchmark");
   const group = flag(values, "group");
-  const named = [flag(values, "repo"), flag(values, "custom"), benchmark, group].filter(
-    Boolean,
-  ).length;
-  if (named > 1) throw new Error("name one of --repo, --custom, --public, or --group");
+  const named = [flag(values, "repo"), benchmark, group].filter(Boolean).length;
+  if (named > 1) throw new Error("name one of --repo, --public, or --group");
   if (benchmark)
     return `/api/orgs/${encode(org(values))}/benchmarks/${encode(...pair(benchmark, "--public"))}`;
   if (group) return `/api/orgs/${encode(org(values))}/groups/${encode(group)}`;
   if (named === 0)
-    throw new Error(
-      "--repo OWNER/NAME, --custom NAME, --public ORG/NAME, or --group SLUG is required",
-    );
+    throw new Error("--repo OWNER/NAME, --public ORG/NAME, or --group SLUG is required");
   return repositoryPath(values);
 }
 

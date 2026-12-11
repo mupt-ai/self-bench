@@ -1,10 +1,9 @@
 import { GitBranch, LockKeyhole, NotebookPen, Plus } from "lucide-react";
 import React from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
-import { isEvalName } from "../../../../src/contracts/evals";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { type ConnectedRepo, fetchConnectedRepos, fetchTasks, type TaskItem } from "../api";
 import { useBatches } from "../batches/BatchProvider";
-import { repoPagePath, useRepoParams } from "../paths";
+import { repoPagePath } from "../paths";
 import {
   Button,
   buttonStyles,
@@ -22,17 +21,15 @@ import { taskKey } from "../task/task-deletion";
 
 export function RepoPage() {
   const { org } = useOrg();
-  const { owner = "", name = "" } = useRepoParams();
+  const { owner = "", name = "" } = useParams();
   return <RepoTasksPage key={`${org.login}/${owner}/${name}`} />;
 }
 
 function RepoTasksPage() {
   const batches = useBatches();
   const { org } = useOrg();
-  const { owner = "", name = "" } = useRepoParams();
+  const { owner = "", name = "" } = useParams();
   const fullName = `${owner}/${name}`;
-  // An eval has no GitHub repository: its tasks are workspace scenarios.
-  const evalScope = isEvalName(fullName);
   useDocumentTitle(`Dataset · ${fullName} · SelfBench`);
   const [repo, setRepo] = React.useState<ConnectedRepo | null | undefined>(undefined);
   const [tasks, setTasks] = React.useState<TaskItem[] | null>(null);
@@ -142,15 +139,7 @@ function RepoTasksPage() {
     return (
       <PageContent>
         <p className="mb-4 text-base text-destructive">
-          {evalScope ? (
-            <>
-              {fullName} is not an eval in {org.login}. <Link to="/custom">Back to Evals</Link>
-            </>
-          ) : (
-            <>
-              {fullName} is not connected in {org.login}. <Link to="/">Back to Repositories</Link>
-            </>
-          )}
+          {fullName} is not connected in {org.login}. <Link to="/">Back to Repositories</Link>
         </p>
       </PageContent>
     );
@@ -162,8 +151,7 @@ function RepoTasksPage() {
         title="Dataset"
         className="max-sm:flex-col max-sm:items-start"
         description={
-          repo &&
-          !evalScope && (
+          repo && (
             <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
               <span className="inline-flex items-center gap-1.5">
                 <GitBranch className="size-3.5" aria-hidden="true" />
@@ -180,44 +168,28 @@ function RepoTasksPage() {
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          {evalScope ? (
-            <Link
-              className={buttonStyles.primary}
-              to={`${repoPagePath(fullName)}/add-task`}
-              onClick={(event) => {
-                if (deleting) event.preventDefault();
-              }}
-              aria-disabled={deleting}
-            >
-              <Plus aria-hidden="true" />
-              Add Custom Task
-            </Link>
-          ) : (
-            <>
-              <Link
-                className={buttonStyles.primary}
-                to={`${repoPagePath(fullName)}/add-prs`}
-                onClick={(event) => {
-                  if (deleting) event.preventDefault();
-                }}
-                aria-disabled={deleting}
-              >
-                <Plus aria-hidden="true" />
-                Add PRs
-              </Link>
-              <Link
-                className={buttonStyles.secondary}
-                to={`${repoPagePath(fullName)}/add-task`}
-                onClick={(event) => {
-                  if (deleting) event.preventDefault();
-                }}
-                aria-disabled={deleting}
-              >
-                <NotebookPen aria-hidden="true" />
-                Add Custom Task
-              </Link>
-            </>
-          )}
+          <Link
+            className={buttonStyles.primary}
+            to={`${repoPagePath(fullName)}/add-prs`}
+            onClick={(event) => {
+              if (deleting) event.preventDefault();
+            }}
+            aria-disabled={deleting}
+          >
+            <Plus aria-hidden="true" />
+            Add PRs
+          </Link>
+          <Link
+            className={buttonStyles.secondary}
+            to={`${repoPagePath(fullName)}/add-task`}
+            onClick={(event) => {
+              if (deleting) event.preventDefault();
+            }}
+            aria-disabled={deleting}
+          >
+            <NotebookPen aria-hidden="true" />
+            Add Custom Task
+          </Link>
         </div>
       </PageHeader>
       {error && tasks !== null && <Notice className="mb-4">{error}</Notice>}

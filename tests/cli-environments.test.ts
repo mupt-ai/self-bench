@@ -38,12 +38,7 @@ test("the CLI creates, shows, and deletes an environment of every approved task"
   const { secret } = await mint(fixture.site, fixture.headers, { name: "CLI" });
   process.env.SELFBENCH_API_URL = fixture.site.origin;
   process.env.SELFBENCH_API_KEY = secret;
-  await fixture.site.request("/api/orgs/mupt-ai/evals", {
-    method: "POST",
-    headers: fixture.headers,
-    body: JSON.stringify({ name: "Data Import Bugs" }),
-  });
-  const repo = ["--repo", "evals/data-import-bugs", "--org", "mupt-ai"];
+  const repo = ["--repo", "Mupt-AI/self-bench", "--org", "mupt-ai"];
   const created = await cli([
     "task",
     "create",

@@ -1,12 +1,12 @@
-import { useNavigate } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { AddPrSheet } from "../generation/AddPrSheet";
-import { repoPagePath, useRepoParams } from "../paths";
+import { repoPagePath } from "../paths";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { RepoPage } from "./RepoPage";
 
 export function AddPrPage() {
-  const { owner, name } = useRepoParams();
+  const { owner, name } = useParams();
   const { org } = useOrg();
   const navigate = useNavigate();
   const fullName = `${owner}/${name}`;

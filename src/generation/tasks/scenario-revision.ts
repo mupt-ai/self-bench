@@ -16,8 +16,7 @@ import type { WorkflowStarter } from "./start.js";
 
 /**
  * A scenario task's revision: a new run of the same scenario that keeps the original's candidate,
- * title, tier, attachments, and for a repository scenario its commit (a greenfield one stays
- * greenfield), and starts from `stage`'s
+ * title, tier, attachments, and for a repository scenario its commit, and starts from `stage`'s
  * draft with the person's feedback. `reserve` records it before its workflow starts: as a task
  * row for a revision, or as a variant (variant.ts), whose draft is only checked (`verifyOnly`).
  */
@@ -41,7 +40,7 @@ export async function reviseScenario<Row extends { readonly runId: string }>(opt
 }): Promise<Row> {
   const { artifacts, task, repository } = options;
   const title = task.title ?? task.taskId;
-  const { scenario, greenfield } = await originalScenario(artifacts, task);
+  const scenario = await originalScenario(artifacts, task);
   const baseCommit = task.baseCommit;
   const row = await options.reserve({
     repoId: repository.id,
@@ -64,7 +63,6 @@ export async function reviseScenario<Row extends { readonly runId: string }>(opt
     difficulty: task.difficulty,
     attachments: attachments ? { ...attachments, contentType: "application/gzip" } : undefined,
     ...(baseCommit ? { baseCommit } : {}),
-    ...(greenfield ? { greenfield } : {}),
   });
   if (options.generation && options.vault)
     await saveGenerationRecords(
@@ -89,16 +87,15 @@ export async function reviseScenario<Row extends { readonly runId: string }>(opt
 async function originalScenario(
   artifacts: ArtifactStore,
   task: Pick<TaskRecord, "runId" | "candidateId" | "taskId">,
-): Promise<{ scenario: string; greenfield: boolean }> {
+): Promise<string> {
   const bytes = await artifacts.getByKey(scenarioKeys(task.runId, task.candidateId).candidate);
   const recorded = bytes
     ? (JSON.parse(Buffer.from(bytes).toString("utf8")) as {
-        source?: { greenfield?: unknown };
         messages?: { content?: unknown }[];
       })
     : undefined;
   const content = recorded?.messages?.[0]?.content;
   if (typeof content !== "string" || !content.trim())
     throw new Error(`scenario task ${task.taskId} has no recorded scenario`);
-  return { scenario: content, greenfield: recorded?.source?.greenfield === true };
+  return content;
 }

@@ -12,9 +12,6 @@ data:
   SELFBENCH_SANDBOX_CALLBACK_URL: {{ default .Values.publicUrl .Values.sandboxCallbackUrl | quote }}
   SELFBENCH_MANAGED_OFFERING: {{ ternary "true" "false" .Values.managedOffering | quote }}
   SELFBENCH_OFFLINE_CATALOG: {{ ternary "true" "false" .Values.offlineCatalog | quote }}
-  {{- if .Values.extraPackageHosts }}
-  SELFBENCH_EXTRA_PACKAGE_HOSTS: {{ .Values.extraPackageHosts | quote }}
-  {{- end }}
   {{- if .Values.customModelHosts }}
   SELFBENCH_CUSTOM_MODEL_HOSTS: {{ .Values.customModelHosts | quote }}
   {{- end }}

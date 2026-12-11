@@ -43,7 +43,7 @@ export type CompileCandidate =
   | (Pick<PullRequestCandidate, "sourcePr" | "baseCommit" | "difficulty"> & {
       readonly kind?: "pull_request";
     })
-  | Pick<ScenarioCandidate, "kind" | "title" | "difficulty" | "baseCommit" | "greenfield">
+  | Pick<ScenarioCandidate, "kind" | "title" | "difficulty" | "baseCommit">
   | (Pick<FeatureCandidate, "kind" | "title" | "difficulty" | "baseCommit"> & {
       readonly sourcePrs: readonly number[];
     });
@@ -111,11 +111,7 @@ export async function compileSubmission(
           taskId: input.taskId,
           difficulty: check.difficulty,
           repo,
-          scenario: {
-            title: candidate.title,
-            workspaceCommit,
-            ...(candidate.greenfield ? { greenfield: true } : {}),
-          },
+          scenario: { title: candidate.title, workspaceCommit },
         };
       } else {
         commit = baseCommit;

@@ -1,17 +1,16 @@
 ---
 title: "API: Build Tasks"
 sidebarTitle: "Build Tasks"
-description: "Connect repositories, create custom benchmarks, and build tasks from merged PRs or descriptions."
+description: "Connect repositories and build tasks from merged PRs or descriptions."
 icon: "hammer"
 ---
 
-`{repo}` is `/api/orgs/{org}/repos/{owner}/{name}`: a repo benchmark, or a custom benchmark at `evals/{name}`. See [Conventions](/api/overview#conventions). CLI: [Build Tasks](/cli/build).
+`{repo}` is `/api/orgs/{org}/repos/{owner}/{name}`, a repo benchmark. See [Conventions](/api/overview#conventions). CLI: [Build Tasks](/cli/build).
 
 | Method | Route | Does |
 | --- | --- | --- |
-| `GET`, `POST` | `/api/orgs/{org}/repos` | List repositories and custom benchmarks (`kind`: `github` or `eval`), or connect a repository |
+| `GET`, `POST` | `/api/orgs/{org}/repos` | List connected repositories, or connect one |
 | `GET`, `PATCH`, `DELETE` | `{repo}` | Read, set `agentMinutes`, or disconnect |
-| `POST` | `/api/orgs/{org}/evals` | Create a custom benchmark, `{repo}` at `evals/{slug}` |
 | `GET` | `{repo}/pull-requests?page=N` | Merged pull requests |
 | `GET` | `{repo}/generation-options` | Models, sandboxes, and credentials for generation |
 | `GET`, `POST` | `{repo}/batches` | List or start batches |
@@ -26,7 +25,6 @@ icon: "hammer"
 | --- | --- |
 | `POST /api/orgs/{org}/repos` | `{ fullName: "owner/name" }` |
 | `PATCH {repo}` | `{ agentMinutes }` |
-| `POST /api/orgs/{org}/evals` | `{ name }` |
 | `POST {repo}/batches` | `{ candidateCounts: { easy, medium, hard } (1–300 total), focus?, unit?: pull_request\|feature, generation }`. With `unit: "feature"`, each task is a feature built over several merged PRs, and `focus` describes the feature to find |
 | `POST {repo}/tasks/from-pr` | `{ pr: number or URL, generation }` |
-| `POST {repo}/tasks/from-scenario` | `{ title (≤120), scenario (the description, ≤20,000 chars), commit? (repo benchmarks only: SHA, branch, or HEAD), greenfield? (custom benchmarks only: the agent builds an app from nothing), difficulty?: easy\|medium\|hard, attachments?: [{ name, content: base64 }] (≤20 files, 20 MB), generation }` |
+| `POST {repo}/tasks/from-scenario` | `{ title (≤120), scenario (the description, ≤20,000 chars), commit (SHA, branch, or HEAD), difficulty?: easy\|medium\|hard, attachments?: [{ name, content: base64 }] (≤20 files, 20 MB), generation }` |

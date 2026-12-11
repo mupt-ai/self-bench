@@ -1,4 +1,4 @@
-import { customCommand, evalCommand, publicCommand } from "./benchmarks.js";
+import { publicCommand } from "./benchmarks.js";
 import { readConfig } from "./config.js";
 import { credentialCommand } from "./credentials.js";
 import { environmentCommand } from "./environments.js";
@@ -39,7 +39,6 @@ const COMMANDS: Record<string, Command> = {
   pr: prCommand,
   batch: batchCommand,
   group: groupCommand,
-  custom: customCommand,
   public: publicCommand,
   feedback: feedbackCommand,
   task: taskCommand,
@@ -77,8 +76,7 @@ const ALIASES: Record<string, Command> = {
   harnesses: verb(savedHarnessCommand, "list"),
   evaluations: verb(evaluationCommand, "list"),
   releases: verb(releaseCommand, "list"),
-  // Renamed with Repo, Custom, and Public Benchmarks.
-  eval: evalCommand,
+  // Renamed with Repo and Public Benchmarks.
   scenario: scenarioCommand,
   generate: verb(batchCommand, "create"),
   benchmarks: verb(publicCommand, "list"),

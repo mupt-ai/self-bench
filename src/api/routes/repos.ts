@@ -1,10 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
-import { EVAL_OWNER, evalSlug, isEvalName, MAX_EVAL_NAME_LENGTH } from "../../contracts/evals.js";
 import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
 import { track } from "../../lib/telemetry/posthog.js";
+import { BENCHMARKS } from "../../public/paths.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
 import { tenantFor } from "../auth/tenant.js";
@@ -14,8 +14,6 @@ import { lookupRepo } from "./github-repos.js";
 const ORG = "([A-Za-z0-9_.-]+)";
 const REPO = "([A-Za-z0-9_.-]+)";
 const listRoute = new RegExp(`^/api/orgs/${ORG}/repos$`);
-const evalsRoute = new RegExp(`^/api/orgs/${ORG}/evals$`);
-const evalSchema = z.strictObject({ name: z.string().trim().min(1).max(MAX_EVAL_NAME_LENGTH) });
 const itemRoute = new RegExp(`^/api/orgs/${ORG}/repos/${REPO}/${REPO}$`);
 const settingsSchema = z
   .strictObject({
@@ -51,8 +49,7 @@ export function createConnectedRepoRoutes(
     async handle(request, url, response, user) {
       const list = listRoute.exec(url.pathname);
       const item = itemRoute.exec(url.pathname);
-      const evals = evalsRoute.exec(url.pathname);
-      const orgLogin = list?.[1] ?? item?.[1] ?? evals?.[1];
+      const orgLogin = list?.[1] ?? item?.[1];
       if (!orgLogin) return false;
       const tenant = await tenantFor(users, user, orgLogin);
       if (!tenant) {
@@ -61,26 +58,6 @@ export function createConnectedRepoRoutes(
       }
       if (list && request.method === "GET") {
         sendJson(response, 200, { repos: (await repos.list(tenant.id)).map(publicRepo) });
-        return true;
-      }
-      if (evals && request.method === "POST") {
-        const body = evalSchema.safeParse(
-          JSON.parse((await readBody(request, 64 * 1024)).toString("utf8") || "{}"),
-        );
-        const slug = body.success ? evalSlug(body.data.name) : "";
-        if (!slug) {
-          sendJson(response, 400, {
-            error: `Name the eval: up to ${MAX_EVAL_NAME_LENGTH} characters, with a letter or digit.`,
-          });
-          return true;
-        }
-        const repo = await repos.createEval({ orgId: tenant.id, slug, createdBy: user.id });
-        if (!repo) {
-          sendJson(response, 409, { error: `This workspace already has an eval named ${slug}.` });
-          return true;
-        }
-        track(user, "eval created", {}, tenant);
-        sendJson(response, 201, { repo: publicRepo(repo) });
         return true;
       }
       if (list && request.method === "POST") {
@@ -92,8 +69,8 @@ export function createConnectedRepoRoutes(
           sendJson(response, 400, { error: "fullName must be owner/name" });
           return true;
         }
-        if (isEvalName(fullName)) {
-          sendJson(response, 400, { error: `${EVAL_OWNER} is reserved for evals` });
+        if (reservedOwner(fullName)) {
+          sendJson(response, 400, { error: `${BENCHMARKS} is a reserved owner` });
           return true;
         }
         const token = await users.gitHubToken(user.githubId);
@@ -104,8 +81,8 @@ export function createConnectedRepoRoutes(
           return true;
         }
         // GitHub's own name decides, since the request may differ in case or follow a rename.
-        if (isEvalName(found.fullName)) {
-          sendJson(response, 400, { error: `${EVAL_OWNER} is reserved for evals` });
+        if (reservedOwner(found.fullName)) {
+          sendJson(response, 400, { error: `${BENCHMARKS} is a reserved owner` });
           return true;
         }
         // A shared workspace may connect anything public, but only private repositories owned
@@ -184,9 +161,18 @@ export function createConnectedRepoRoutes(
   };
 }
 
+/**
+ * Public benchmarks' pages live under `/evals/<org>/<name>` (BENCHMARKS), so no connected
+ * repository may have that owner, or its pages would collide with theirs.
+ */
+function reservedOwner(fullName: string): boolean {
+  return fullName.toLowerCase().startsWith(`${BENCHMARKS}/`);
+}
+
 /** The browser-facing shape of a connected repo. */
 function publicRepo(repo: ConnectedRepo): {
-  kind: ConnectedRepo["kind"];
+  /** Always "github"; older CLIs list only the repos marked so. */
+  kind: "github";
   fullName: string;
   defaultBranch: string;
   private: boolean;
@@ -196,7 +182,7 @@ function publicRepo(repo: ConnectedRepo): {
   connectedAt: string;
 } {
   return {
-    kind: repo.kind,
+    kind: "github",
     fullName: repo.fullName,
     defaultBranch: repo.defaultBranch,
     private: repo.private,

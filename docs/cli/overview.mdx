@@ -19,12 +19,11 @@ Every command is `sbench NOUN VERB [ARGS] [FLAGS]`: `repo connect`, `task create
 
 ## Benchmarks
 
-SelfBench has three kinds of benchmark, plus repo groups. A command that reads or runs tasks names one with a flag. The command tables write it as `S` (any of them), `B` (a repo or custom benchmark, the two that hold tasks you build), or `R` (a repo benchmark only).
+SelfBench has two kinds of benchmark, plus repo groups. A command that reads or runs tasks names one with a flag. The command tables write it as `S` (any of them) or `R` (a repo benchmark only, the kind that holds tasks you build).
 
 | Kind | Flag | Holds |
 | --- | --- | --- |
 | Repo Benchmark | `--repo OWNER/NAME` | Tasks mined from a connected GitHub repository's merged pull requests, and custom tasks pinned to one of its commits |
-| Custom Benchmark | `--custom NAME` | Custom tasks you describe, with no repository behind them. `NAME` is its name or slug: `--custom "Data Import Bugs"` is `--custom data-import-bugs` |
 | Public Benchmark | `--public ORG/NAME` | A Harbor registry dataset such as `terminal-bench/terminal-bench`, added to the workspace |
 | Repo Group | `--group SLUG` | Repo benchmarks evaluated and released together |
 
@@ -42,7 +41,7 @@ SelfBench has three kinds of benchmark, plus repo groups. A command that reads o
 | Page | Commands |
 | --- | --- |
 | [Account and Credentials](/cli/account) | `login`, `logout`, `whoami`, `org`, `workspace`, `workspace member`, `workspace credential` |
-| [Build Tasks](/cli/build) | `repo`, `custom`, `repo pr list`, `repo batch`, `task create` |
+| [Build Tasks](/cli/build) | `repo`, `repo pr list`, `repo batch`, `task create` |
 | [Review Tasks](/cli/review) | **`task feedback`**, `task list\|show\|pull\|revise\|steer\|approve\|reject` |
 | [Repo Ablations](/cli/environments) | `repo environment` |
 | [Harnesses](/cli/harnesses) | `harness` |
@@ -54,13 +53,12 @@ SelfBench has three kinds of benchmark, plus repo groups. A command that reads o
 
 ## Older Names
 
-Commands renamed when benchmarks got their three kinds still work, so existing scripts keep running. Help lists only the new names.
+Commands renamed when benchmarks got their kinds still work, so existing scripts keep running. Help lists only the new names.
 
 | Older | Now |
 | --- | --- |
-| `repos` (repositories and evals together) | `repo list` (repositories) and `custom list` (custom benchmarks) |
+| `repos` | `repo list` |
 | `repo set` | `repo update` |
-| `eval create NAME` · `--repo evals/NAME` | `custom create NAME` · `--custom NAME` |
 | `benchmarks` · `benchmark add\|show\|tasks\|remove` · `--benchmark` | `public list` · `public add\|show\|tasks\|remove` · `--public` |
 | `member` · `credential` | `workspace member` · `workspace credential` |
 | `pr` · `batch` · `environment` | `repo pr` · `repo batch` · `repo environment` |

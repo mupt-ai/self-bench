@@ -1,7 +1,7 @@
 import React from "react";
-import { isEvalName } from "../../../../src/contracts/evals";
+import { useParams } from "react-router";
 import { groupsUrl } from "../groups/api";
-import { publicPagePath, repoPagePath, useRepoParams } from "../paths";
+import { publicPagePath, repoPagePath } from "../paths";
 import { useOrg } from "../shell/SiteLayout";
 import { benchmarkUrl, evaluationUrl } from "./api";
 
@@ -39,7 +39,7 @@ export function GroupScope({ children }: { children: React.ReactNode }) {
 
 export function useEvaluationScope(): EvaluationScope {
   const { org } = useOrg();
-  const { owner = "", name = "", slug = "" } = useRepoParams();
+  const { owner = "", name = "", slug = "" } = useParams();
   const benchmark = React.useContext(BenchmarkContext);
   const group = React.useContext(GroupContext);
   const full = `${owner}/${name}`;
@@ -65,9 +65,6 @@ export function useEvaluationScope(): EvaluationScope {
         url: evaluationUrl(org.login, full),
         pages: repoPagePath(full),
         label: full,
-        // An eval's pages are a repository's, but it is listed under Custom Benchmarks.
-        parent: isEvalName(full)
-          ? { label: "Custom Benchmarks", to: "/custom" }
-          : { label: "Repo Benchmarks", to: "/repos" },
+        parent: { label: "Repo Benchmarks", to: "/repos" },
       };
 }

@@ -99,13 +99,6 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
       );
       if (!connected) return true;
       const { tenant, repo } = connected;
-      // An eval has no GitHub repository, so no pull requests; it still has generation options.
-      if (!configuring && repo.kind === "eval") {
-        sendJson(response, 409, {
-          error: "An eval has no pull requests; add workspace custom tasks.",
-        });
-        return true;
-      }
       if (listing) {
         const rawPage = url.searchParams.get("page") ?? "1";
         const page = Number(rawPage);

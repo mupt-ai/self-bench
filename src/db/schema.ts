@@ -88,11 +88,7 @@ export const orgs = pgTable(
   (table) => [uniqueIndex("orgs_login").on(sql`lower(${table.login})`)],
 );
 
-/**
- * A repository connected to a tenant; tasks accumulate under it as pull requests merge. An eval
- * (`kind` "eval") is an org's own collection of workspace scenarios with no GitHub repository
- * behind it: it has no GitHub id, and its full name is `evals/<slug>` (EVAL_OWNER).
- */
+/** A repository connected to a tenant; tasks accumulate under it as pull requests merge. */
 export const repos = pgTable(
   "repos",
   {
@@ -100,10 +96,7 @@ export const repos = pgTable(
     orgId: bigint("org_id", { mode: "number" })
       .notNull()
       .references(() => orgs.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["github", "eval"] })
-      .notNull()
-      .default("github"),
-    githubId: bigint("github_id", { mode: "number" }),
+    githubId: bigint("github_id", { mode: "number" }).notNull(),
     fullName: text("full_name").notNull(),
     defaultBranch: text("default_branch").notNull(),
     private: boolean("private").notNull().default(false),
@@ -119,13 +112,6 @@ export const repos = pgTable(
   (table) => [
     index("repos_org_id").on(table.orgId),
     uniqueIndex("repos_org_github_id").on(table.orgId, table.githubId),
-    uniqueIndex("repos_org_eval_name")
-      .on(table.orgId, sql`lower(${table.fullName})`)
-      .where(sql`${table.kind} = 'eval'`),
-    check(
-      "repos_kind_identity",
-      sql`(${table.kind} = 'github' and ${table.githubId} is not null) or (${table.kind} = 'eval' and ${table.githubId} is null)`,
-    ),
   ],
 );
 

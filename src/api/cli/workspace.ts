@@ -13,7 +13,7 @@ async function workspace(values: Values): Promise<string> {
   return orgs.find((entry) => entry.kind === "user")?.login ?? (me.user as { login: string }).login;
 }
 
-export const orgPath = async (values: Values) =>
+const orgPath = async (values: Values) =>
   `/api/orgs/${encodeURIComponent(await workspace(values))}`;
 
 /** `whoami`: the key's owner, its workspaces and roles, and the key's scope. */
@@ -33,21 +33,20 @@ export async function whoamiCommand(args: string[]): Promise<void> {
   );
 }
 
-export interface Repo {
-  kind: "github" | "eval";
+interface Repo {
   fullName: string;
   private: boolean;
   agentMinutes: number;
 }
 
-/** The workspace's connected repositories and custom benchmarks, of one kind. */
-export async function listRepos(values: Values, kind: Repo["kind"]): Promise<Repo[]> {
+/** The workspace's connected repositories. */
+async function listRepos(values: Values): Promise<Repo[]> {
   const reply = await requestJson(`${await orgPath(values)}/repos`);
-  return (reply.repos as Repo[]).filter((repo) => repo.kind === kind);
+  return reply.repos as Repo[];
 }
 
-/** `repo show|update|disconnect` on `path`, which a repository or custom benchmark names. */
-export async function repoAction(
+/** `repo show|update|disconnect` on `path`, which names a repository. */
+async function repoAction(
   action: string | undefined,
   values: Values,
   path: string,
@@ -71,7 +70,7 @@ export async function repoCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   const { values, positionals } = parse(rest, { "agent-minutes": { type: "string" } });
   if (action === "list") {
-    const repos = await listRepos(values, "github");
+    const repos = await listRepos(values);
     return print(values, { repos }, () =>
       table(repos, [
         ["REPOSITORY", (repo) => repo.fullName],

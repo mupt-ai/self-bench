@@ -29,11 +29,11 @@ function renderSidebar(
 test("sidebar exposes labeled navigation and credentials", () => {
   const html = renderSidebar("/");
   const links = html.match(/<a[^>]*data-slot="sidebar-menu-button"[^>]*>/g) ?? [];
-  expect(links).toHaveLength(9);
+  expect(links).toHaveLength(8);
   expect(html).toContain('aria-label="Members"');
   expect(html).toContain('aria-label="Workspace Navigation"');
   expect(html).toContain('aria-label="Repo Benchmarks"');
-  expect(html).toContain('aria-label="Custom Benchmarks"');
+  expect(html).not.toContain("Custom Benchmarks");
   expect(html).toContain('aria-label="Public Benchmarks"');
   expect(html).toContain(">Public Benchmarks</span>");
   expect(html).toContain('aria-label="Credentials"');
@@ -52,7 +52,7 @@ test("sidebar exposes labeled navigation and credentials", () => {
 
 test("sidebar sorts its pages into named sections, in order", () => {
   const html = renderSidebar("/");
-  const order = ["Benchmarks", "Repo Benchmarks", "Public Benchmarks", "Custom Benchmarks"]
+  const order = ["Benchmarks", "Repo Benchmarks", "Public Benchmarks"]
     .concat(["Agents", "Harnesses", "Credentials"])
     .concat(["Workspace", "Members", "API Keys", "Billing"])
     .map((label) => html.indexOf(`>${label}</`));
@@ -65,7 +65,7 @@ test("sidebar sorts its pages into named sections, in order", () => {
 
 test("sidebar leaves out Billing without the managed offering", () => {
   const html = renderSidebar("/", "org", false);
-  expect(html.match(/<a[^>]*data-slot="sidebar-menu-button"[^>]*>/g) ?? []).toHaveLength(8);
+  expect(html.match(/<a[^>]*data-slot="sidebar-menu-button"[^>]*>/g) ?? []).toHaveLength(7);
   expect(html).not.toContain("Billing");
 });
 
@@ -102,8 +102,6 @@ test("sidebar preserves active navigation across repository and settings routes"
     ["/repos", "/repos"],
     ["/repos/example-account/example-repo", "/repos"],
     ["/public/terminal-bench/terminal-bench-2", "/public"],
-    ["/custom", "/custom"],
-    ["/custom/data-import-bugs/run", "/custom"],
     ["/settings/credentials", "/settings/credentials"],
     ["/settings/api-keys", "/settings/api-keys"],
     ["/settings/members", "/settings/members"],

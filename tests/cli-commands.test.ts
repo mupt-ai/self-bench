@@ -10,15 +10,13 @@ afterEach(() => {
 
 const org = "/api/orgs/acme";
 const repo = `${org}/repos/acme/app`;
-const custom = `${org}/repos/evals/data-import-bugs`;
 const replies = {
   [`GET ${org}/repos`]: {
     repos: [
       { kind: "github", fullName: "acme/app", private: true, agentMinutes: 30 },
-      { kind: "eval", fullName: "evals/data-import-bugs", private: true, agentMinutes: 30 },
+      { fullName: "acme/lib", private: false, agentMinutes: 30 },
     ],
   },
-  [`POST ${org}/evals`]: { repo: { kind: "eval", fullName: "evals/bugs" } },
   [`GET ${repo}/generation-options`]: { available: false },
   [`POST ${repo}/batches`]: { runId: "b-1" },
   [`POST ${repo}/tasks/from-pr`]: { task: { runId: "r", taskId: "t", state: "in_progress" } },
@@ -43,10 +41,6 @@ async function requests(args: string[]): Promise<Sent[]> {
 test("each command's older name sends what its new name sends", async () => {
   const pairs: [string[], string[]][] = [
     [["repos"], ["repo", "list"]],
-    [
-      ["eval", "create", "Bugs"],
-      ["custom", "create", "Bugs"],
-    ],
     [
       ["generate", "--repo", "acme/app", "--easy", "1"],
       ["batch", "create", "--repo", "acme/app", "--easy", "1"],
@@ -79,20 +73,19 @@ test("each command's older name sends what its new name sends", async () => {
   }
 });
 
-test("repo list shows repositories and custom list shows custom benchmarks", async () => {
+test("repo list shows every connected repository", async () => {
   const names = async (args: string[]) =>
     ((await cli([...args, "--org", "acme"], replies)).printed.repos as { fullName: string }[]).map(
       (entry) => entry.fullName,
     );
-  expect(await names(["repo", "list"])).toEqual(["acme/app"]);
-  expect(await names(["custom", "list"])).toEqual(["evals/data-import-bugs"]);
+  expect(await names(["repo", "list"])).toEqual(["acme/app", "acme/lib"]);
 });
 
 test("feedback steers a task still generating, named by its page in the app", async () => {
-  const task = `${custom}/tasks/r-1/t-1`;
+  const task = `${repo}/tasks/r-1/t-1`;
   for (const page of [
-    "https://app.selfbench.dev/custom/data-import-bugs/tasks/r-1/t-1",
-    "https://app.selfbench.dev/repos/evals/data-import-bugs/tasks/r-1/t-1?tab=files",
+    "https://app.selfbench.dev/repos/acme/app/tasks/r-1/t-1",
+    "https://app.selfbench.dev/repos/acme/app/tasks/r-1/t-1?tab=files",
   ]) {
     const { sent } = await cli(["feedback", page, "Keep", "the", "header.", "--org", "acme"], {
       [`GET ${task}`]: { task: { runId: "r-1", taskId: "t-1", pipelineStatus: "in_progress" } },

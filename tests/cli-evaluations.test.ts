@@ -13,13 +13,8 @@ afterEach(() => {
 
 const repo = "/api/orgs/acme/repos/acme/app";
 
-test("commands act on a repo, custom, or public benchmark, or a group, in the named workspace", () => {
+test("commands act on a repo or public benchmark, or a group, in the named workspace", () => {
   expect(scopePath({ repo: "acme/app" })).toBe(repo);
-  // A custom benchmark is the repository evals/<slug>, named by its name or its slug.
-  const custom = "/api/orgs/acme/repos/evals/data-import-bugs";
-  expect(scopePath({ custom: "Data Import Bugs", org: "acme" })).toBe(custom);
-  expect(scopePath({ custom: "data-import-bugs", org: "acme" })).toBe(custom);
-  expect(scopePath({ repo: "evals/data-import-bugs", org: "acme" })).toBe(custom);
   expect(scopePath({ public: "harbor/swe", org: "acme" })).toBe(
     "/api/orgs/acme/benchmarks/harbor/swe",
   );
@@ -28,7 +23,7 @@ test("commands act on a repo, custom, or public benchmark, or a group, in the na
   );
   expect(scopePath({ group: "web", org: "acme" })).toBe("/api/orgs/acme/groups/web");
   expect(() => scopePath({ repo: "acme/app", group: "web" })).toThrow("name one of");
-  expect(() => scopePath({ custom: "bugs", public: "harbor/swe" })).toThrow("name one of");
+  expect(() => scopePath({ repo: "acme/app", public: "harbor/swe" })).toThrow("name one of");
   expect(() => scopePath({})).toThrow("--repo");
 });
 
