@@ -95,10 +95,10 @@ export function harborRegradeArguments(input: HarborRegradeCommand): string[] {
 }
 
 const SELFBENCH_ENVIRONMENTS: Partial<Record<HarborEnvironment, string>> = {
-  modal: "selfbench_modal:SelfBenchModalEnvironment",
-  e2b: "selfbench_e2b:SelfBenchE2BEnvironment",
-  daytona: "selfbench_daytona:SelfBenchDaytonaEnvironment",
-  vercel: "selfbench_vercel:SelfBenchVercelEnvironment",
+  modal: "selfbench_environments:SelfBenchModalEnvironment",
+  e2b: "selfbench_environments:SelfBenchE2BEnvironment",
+  daytona: "selfbench_environments:SelfBenchDaytonaEnvironment",
+  vercel: "selfbench_environments:SelfBenchVercelEnvironment",
 };
 
 /**

@@ -195,7 +195,7 @@ export async function collectOutput(root: string): Promise<Map<string, string>> 
         await walk(path, `${name}/`, depth + 1);
       } else if (
         entry.isFile() &&
-        /^(result\.json|trajectory\.json|pi\.txt|codex\.txt|claude-code\.txt|trial\.log|job\.log|test-stdout\.txt|test-stderr\.txt|reward\.txt|reward\.json|rubric\.json)$/.test(
+        /^(result\.json|trajectory\.json|agent\.txt|pi\.txt|codex\.txt|claude-code\.txt|trial\.log|job\.log|test-stdout\.txt|test-stderr\.txt|reward\.txt|reward\.json|rubric\.json)$/.test(
           entry.name,
         )
       ) {

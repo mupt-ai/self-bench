@@ -1,5 +1,5 @@
 import { conditionHarness } from "../../../../src/contracts/conditions";
-import { harnessLabels } from "../../../../src/evaluation/models";
+import { harnessLabel } from "../../../../src/evaluation/models";
 import type { SavedHarness } from "./harness-api";
 
 /**
@@ -7,7 +7,10 @@ import type { SavedHarness } from "./harness-api";
  * Haiku 5.5", with the thinking level picked for them ("at low"), if one was.
  */
 export function harnessSummary(
-  harness: Pick<SavedHarness, "agent" | "skills" | "instructions" | "harnessOptions" | "subagent">,
+  harness: Pick<
+    SavedHarness,
+    "agent" | "contract" | "skills" | "instructions" | "harnessOptions" | "subagent"
+  >,
   models: readonly { id: string; label: string }[] = [],
 ): string[] {
   const options = Object.values(harness.harnessOptions ?? {}).flatMap((set) =>
@@ -20,7 +23,7 @@ export function harnessSummary(
     harnessOptions: harness.harnessOptions,
   });
   return [
-    ...(agent ? [harnessLabels[agent]] : []),
+    ...(agent ? [harnessLabel(agent, harness.contract)] : []),
     ...(harness.skills.length ? [count(harness.skills.length, "skill")] : []),
     ...(harness.instructions ? ["extra instructions"] : []),
     ...(options ? [count(options, "option")] : []),

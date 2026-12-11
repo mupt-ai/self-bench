@@ -1,6 +1,6 @@
 import { dariRouterId } from "../../../../src/db/credential-endpoints";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import { evaluationTaskKey, harnessLabels } from "../../../../src/evaluation/models";
+import { evaluationTaskKey, harnessLabel } from "../../../../src/evaluation/models";
 import type { EvaluationRun, Harness } from "./api";
 import { thinkingLabel } from "./run-presentation";
 import { conditionFields, type RetrySelection } from "./run-retry";
@@ -101,7 +101,7 @@ export function missingWork(
         harness,
         label: [
           router ? `${run.modelLabel} (${router.name})` : run.modelLabel,
-          harnessLabels[harness] ?? harness,
+          harnessLabel(harness),
           ...(run.thinking ? [thinkingLabel(run.thinking)] : []),
         ].join(" · "),
         done: new Set<string>(),

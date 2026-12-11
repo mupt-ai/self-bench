@@ -92,28 +92,31 @@ asyncio.run(check())
   expect(result.exitCode).toBe(0);
 });
 
-test("an E2B plan too small for Harbor's 24-hour sandboxes is named as the cause", async () => {
+test("an E2B plan too small for Harbor's 24-hour sandboxes is named as the cause without monkeypatching AsyncSandbox", async () => {
   const result = await runCommand("python3", [
     "-c",
     `${STUBS}import asyncio
 plan = {"hours": 24, "error": None, "status": 400}
 calls = []
-class AsyncSandbox:
-    @classmethod
-    async def create(cls, **options):
-        calls.append(options)
+sentinel = object()
+e2b.AsyncSandbox = harbor_e2b.AsyncSandbox = sentinel
+class E2BEnvironment:
+    def __init__(self):
+        self._template_name = "task__hash"
+    async def _create_sandbox(self):
+        calls.append(86_400)
         if plan["error"]: raise SandboxException(*plan["error"])
-        if options["timeout"] > plan["hours"] * 3600:
-            # E2B's answer, as a Hobby key gives it, to a lifetime beyond the plan.
+        if 86_400 > plan["hours"] * 3600:
             raise SandboxException(f"400: Timeout cannot be greater than {plan['hours']} hours", plan["status"])
-        return cls()
-e2b.AsyncSandbox = harbor_e2b.AsyncSandbox = AsyncSandbox
-harbor_e2b.E2BEnvironment = type("E2BEnvironment", (), {})
+        return "sandbox"
+harbor_e2b.E2BEnvironment = E2BEnvironment
 module = load()
+env = module.SelfBenchE2BEnvironment()
+# Harbor's AsyncSandbox is never monkeypatched at import time.
+assert harbor_e2b.AsyncSandbox is sentinel
 async def start(hours, status=400, error=None):
     plan.update(hours=hours, status=status, error=error); calls.clear()
-    # Harbor's own E2BEnvironment._create_sandbox, through its module's AsyncSandbox.
-    return await harbor_e2b.AsyncSandbox.create(template="task__hash", timeout=86_400, network="allowlist")
+    return await env._create_sandbox()
 async def refusal(*args):
     try:
         await start(*args)
@@ -121,20 +124,18 @@ async def refusal(*args):
         return str(error)
     raise AssertionError("the sandbox must not start")
 async def check():
-    # A plan that allows a day gets exactly what Harbor asked for.
-    assert isinstance(await start(24), AsyncSandbox)
-    assert calls == [{"template": "task__hash", "timeout": 86_400, "network": "allowlist"}], calls
-    # A Hobby key is told its plan is the cause, with or without the status older e2b leaves off.
+    assert await start(24) == "sandbox"
+    assert calls == [86_400], calls
     for status in [400, None]:
         message = await refusal(1, status)
         assert message.startswith("This E2B key's plan allows sandboxes of at most 1 hour,"), message
-        assert "such as Pro" in message and calls == [calls[0]] and calls[0]["timeout"] == 86_400, calls
-    # Any other E2B error is E2B's own.
-    assert await refusal(24, 400, ("429: Rate limit exceeded", 429)) == "429: Rate limit exceeded"
+        assert "such as Pro" in message and calls == [86_400], calls
+    assert await refusal(24, 400, ("500: Internal error", 500)) == "500: Internal error"
 asyncio.run(check())
 `,
     ENVIRONMENT,
   ]);
+  expect(result.stderr).toBe("");
   expect(result.exitCode).toBe(0);
 });
 

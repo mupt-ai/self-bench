@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { MAX_CONDITIONS, MAX_PICKED, runBatchConditionSchema } from "../../contracts/conditions.js";
 import { LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
+import { harnessIdSchema } from "../../contracts/harnesses.js";
 import { modelIdPattern, thinkingLevels } from "../../contracts/models.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
@@ -12,7 +13,6 @@ import { mergeJudgeNeeds } from "../../harnesses/harbor/host-variables.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { hostedSandboxes } from "../catalog.js";
 import type { EvaluationDataset } from "../dataset.js";
-import { harnessIds } from "../models.js";
 import { getEvaluation } from "../store.js";
 import { judgeCredentialRefusal } from "../trials/judge.js";
 import type { EvaluationInput } from "../types.js";
@@ -41,7 +41,7 @@ const selectionFields = {
             })
             .strict()
             .optional(),
-          harnesses: z.array(z.enum(harnessIds)).min(1).max(harnessIds.length),
+          harnesses: z.array(harnessIdSchema).min(1).max(16),
           /**
            * One of the workspace's saved harnesses, by id, which this row runs in place of its
            * harness as it is: on the tasks as they are (unless `baseline` is false) and in each

@@ -2,7 +2,7 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import { type EvaluationScope, scopeOf, scopePath } from "../../contracts/evaluation-scope.js";
 import { trialPassed, trialScore } from "../../contracts/scoring.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
-import { harnessLabels } from "../models.js";
+import { harnessLabel } from "../models.js";
 import { listRuns } from "../run-list.js";
 import { evaluationPrefix, getEvaluation, live } from "../store.js";
 import { redactOutput } from "../trials/output.js";
@@ -220,7 +220,7 @@ async function taskFiles(
 }
 
 const configurationOf = ({ run, trial }: TaskAttempt) =>
-  [run.modelLabel, run.thinking ?? "default", harnessLabels[trial.harness]].join(" · ");
+  [run.modelLabel, run.thinking ?? "default", harnessLabel(trial.harness)].join(" · ");
 
 /** The task once, every attempt's outcome, then the newest failures' evidence, each part capped. */
 async function auditMaterial(

@@ -97,8 +97,8 @@ class Environment:
     async def _does_template_exist(self): return False
     async def _create_template(self):
         if failure: raise BuildException(failure)
-adapter = types.ModuleType("selfbench_e2b"); adapter.SelfBenchE2BEnvironment = Environment
-stubs = {"e2b": e2b, "selfbench_e2b": adapter}
+adapter = types.ModuleType("selfbench_environments"); adapter.SelfBenchE2BEnvironment = Environment
+stubs = {"e2b": e2b, "selfbench_environments": adapter}
 for name in ["harbor", "harbor.models", "harbor.models.task", "harbor.models.task.task", "harbor.models.trial", "harbor.models.trial.paths"]:
     stubs[name] = types.ModuleType(name)
 stubs["harbor.models.task.task"].Task = object

@@ -16,7 +16,7 @@ afterEach(async () => {
 /** The runtime modules as Harbor's PYTHONPATH sees them, with the capture the build copies in. */
 async function packedRuntime(): Promise<string> {
   directory = await mkdtemp(join(tmpdir(), "selfbench-harbor-agents-"));
-  for (const name of ["harbor_agents.py", "harbor_dari.py", "harbor_gateway.py"])
+  for (const name of ["harbor_agents.py", "harbor_gateway.py"])
     await copyFile(join(runtime, name), join(directory, name));
   await writeFile(join(directory, "dari_capture.cjs"), "module.exports = {};\n");
   return directory;
@@ -65,8 +65,8 @@ async function python(script: string) {
 
 test("Pi reads an instruction written as a list as its prompt, not as an option", async () => {
   await python(`
-import harbor_dari
-agent = harbor_dari.DariPi()
+import harbor_agents
+agent = harbor_agents.DariPi()
 asyncio.run(agent.run(INSTRUCTION, None, None))
 capture, start = agent.commands
 assert capture.startswith("mkdir -p /logs/agent && printf %s "), capture
@@ -103,15 +103,15 @@ except ValueError:
 
 test("an agent install that fails is tried again, up to three times", async () => {
   await python(`
-import harbor_agents, harbor_dari
+import harbor_agents
 waits = []
 async def wait(seconds):
     waits.append(seconds)
 harbor_agents.asyncio = types.SimpleNamespace(sleep=wait)
-agent = harbor_dari.DariPi(failures=2)
+agent = harbor_agents.DariPi(failures=2)
 asyncio.run(agent.install(None))
 assert agent.installs == 3 and waits == [10, 20], (agent.installs, waits)
-agent = harbor_dari.DariPi(failures=3)
+agent = harbor_agents.DariPi(failures=3)
 try:
     asyncio.run(agent.install(None))
     raise SystemExit("installed after three failures")

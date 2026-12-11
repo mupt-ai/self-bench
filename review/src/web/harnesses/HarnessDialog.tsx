@@ -1,13 +1,13 @@
 import React from "react";
-import { DEFAULT_SUBAGENT_PROMPT, SKILL_HARNESSES } from "../../../../src/contracts/conditions";
+import { DEFAULT_SUBAGENT_PROMPT } from "../../../../src/contracts/conditions";
 import {
   type HarnessOptionValue,
   harnessOptionsFor,
 } from "../../../../src/contracts/harness-options";
+import { isSubagentConfigurable, supportsSkills } from "../../../../src/contracts/harnesses";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { type Harness, harnessIds, harnessLabels } from "../../../../src/evaluation/models";
-import { subagentSupport } from "../../../../src/evaluation/subagents";
+import { harnessIds, harnessLabel, harnessLabels } from "../../../../src/evaluation/models";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, Input, Notice, Select } from "../primitives/ui";
@@ -60,8 +60,8 @@ export function HarnessDialog({
       : undefined);
   const update = (patch: Partial<HarnessDraft>) => setDraft({ ...draft, ...patch });
   const harness = draft.agent;
-  const skillsOn = !!harness && SKILL_HARNESSES.includes(harness);
-  const subagentOn = !!harness && subagentSupport[harness].configurable;
+  const skillsOn = !!harness && supportsSkills(harness);
+  const subagentOn = !!harness && isSubagentConfigurable(harness);
   const optionsOn = !!harness && harnessOptionsFor(harness).length > 0;
   // A harness's options are kept as typed, so a value set under one harness stays put when another is picked.
   const setOption = (name: string, value: string | undefined) => {
@@ -139,7 +139,7 @@ export function HarnessDialog({
                   }}
                 >
                   <option value="">Choose an Agent</option>
-                  {harnessIds.map((entry: Harness) => (
+                  {harnessIds.map((entry) => (
                     <option key={entry} value={entry}>
                       {harnessLabels[entry]}
                     </option>
@@ -160,7 +160,7 @@ export function HarnessDialog({
             ) : (
               <p className="text-sm text-muted-foreground">
                 {harness
-                  ? `${harnessLabels[harness]} has no options to set.`
+                  ? `${harnessLabel(harness)} has no options to set.`
                   : "Pick an agent to set its options."}
               </p>
             ))}

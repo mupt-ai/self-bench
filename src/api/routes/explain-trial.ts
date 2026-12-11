@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
+import { harnessIdSchema } from "../../contracts/harnesses.js";
 import type { User } from "../../db/users.js";
-import { harnessIds } from "../../evaluation/models.js";
 import { getEvaluation } from "../../evaluation/store.js";
 import {
   explanationModel,
@@ -21,7 +21,7 @@ import { frozenTrialBundle } from "./trial-task.js";
 const RETRY_AFTER_MS = 10 * 60_000;
 
 const trialSchema = z
-  .object({ runId: z.string().min(1), taskId: z.string().min(1), harness: z.enum(harnessIds) })
+  .object({ runId: z.string().min(1), taskId: z.string().min(1), harness: harnessIdSchema })
   .strict();
 
 type Options = Pick<EvaluationRoutesOptions, "artifacts" | "vault" | "publicUrl" | "explain">;

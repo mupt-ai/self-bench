@@ -13,14 +13,9 @@ await mkdir(join(outputDirectory, "harnesses/harbor/runtime"), { recursive: true
 for (const asset of [
   "harbor_agents.py",
   "harbor_gateway.py",
-  "harbor_dari.py",
   "harbor_muse.py",
   "harbor_smoke.py",
-  "registry_auth.py",
-  "selfbench_daytona.py",
-  "selfbench_vercel.py",
-  "selfbench_e2b.py",
-  "selfbench_modal.py",
+  "selfbench_environments.py",
   "selfbench_prepare.py",
 ]) {
   await copyFile(

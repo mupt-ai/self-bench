@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { harborAgentOptions } from "./harbor-agent-options.js";
-import { type Harness, harnessIds, harnessLabels } from "./harnesses.js";
+import {
+  type BuiltinHarness,
+  type Harness,
+  harnessIds,
+  harnessLabel,
+  isBuiltinHarness,
+} from "./harnesses.js";
 
 /**
  * Harness options: what a run condition sets on each harness's Harbor agent, beside its skills and
@@ -24,11 +30,13 @@ export interface HarborAgentOption {
   readonly description: string;
 }
 
-export type HarborAgentOptions = Record<Harness, readonly HarborAgentOption[]>;
+export type HarborAgentOptions = Record<BuiltinHarness, readonly HarborAgentOption[]>;
 
 export type HarnessOptionValue = string | number | boolean | { readonly [key: string]: unknown };
-/** A condition's options, by harness and then by Harbor's option name. */
-export type HarnessOptions = Partial<Record<Harness, Readonly<Record<string, HarnessOptionValue>>>>;
+/** A condition's options, by built-in harness and then by Harbor's option name. */
+export type HarnessOptions = Partial<
+  Record<BuiltinHarness, Readonly<Record<string, HarnessOptionValue>>>
+>;
 
 /** The longest text option, such as an appended system prompt. */
 export const MAX_OPTION_TEXT = 4_000;
@@ -37,9 +45,9 @@ export const MAX_NATIVE_CONFIG = 20_000;
 /** An agent CLI version: Harbor writes it into the install command, so only a version's own characters. */
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
 
-/** The options a condition may set on `harness`. */
+/** The options a condition may set on `harness` (empty for declarative BYO contracts). */
 export function harnessOptionsFor(harness: Harness): readonly HarborAgentOption[] {
-  return harborAgentOptions[harness];
+  return isBuiltinHarness(harness) ? harborAgentOptions[harness] : [];
 }
 
 /**
@@ -47,12 +55,12 @@ export function harnessOptionsFor(harness: Harness): readonly HarborAgentOption[
  * permission prompt would stall a headless trial, and that is why no tool list is set, since an
  * allowed-tools list only pre-approves tools that bypass mode already lets run.
  */
-const FIXED_OPTIONS: Partial<Record<Harness, Readonly<Record<string, string>>>> = {
+const FIXED_OPTIONS: Partial<Record<BuiltinHarness, Readonly<Record<string, string>>>> = {
   "claude-code": { permission_mode: "bypassPermissions" },
 };
 
 /** Options the editor doesn't offer: fixed ones, and tool lists, which bypass mode makes moot. */
-export const UNOFFERED_OPTIONS: Partial<Record<Harness, readonly string[]>> = {
+export const UNOFFERED_OPTIONS: Partial<Record<BuiltinHarness, readonly string[]>> = {
   "claude-code": ["permission_mode", "allowed_tools", "disallowed_tools"],
 };
 
@@ -67,12 +75,16 @@ const ROUTING_KEY =
 const ROUTING_ENV =
   /^(ANTHROPIC_|OPENAI_|CLAUDE_CODE_USE_|CLAUDE_CODE_SUBAGENT_MODEL|AWS_|VERTEX_|CLOUD_ML_|GOOGLE_|META_|MUSE_)/;
 /** Settings each agent reads as its model or its key, besides the ones ROUTING_KEY names. */
-const ROUTING_SETTINGS: Partial<Record<Harness, readonly string[]>> = {
+const ROUTING_SETTINGS: Partial<Record<BuiltinHarness, readonly string[]>> = {
   "claude-code": ["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginMethod"],
   codex: ["model_reasoning_effort", "review_model", "oss_provider"],
 };
 
-function routingKey(harness: Harness, value: unknown, path: string[] = []): string | undefined {
+function routingKey(
+  harness: BuiltinHarness,
+  value: unknown,
+  path: string[] = [],
+): string | undefined {
   if (Array.isArray(value)) {
     for (const item of value) {
       const found = routingKey(harness, item, path);
@@ -101,7 +113,8 @@ export function harnessOptionProblem(
   name: string,
   value: unknown,
 ): string | undefined {
-  const label = harnessLabels[harness];
+  const label = harnessLabel(harness);
+  if (!isBuiltinHarness(harness)) return `${name} is not a ${label} option`;
   const option = harnessOptionsFor(harness).find((entry) => entry.name === name);
   if (!option) return `${name} is not a ${label} option`;
   const named = `${label} ${option.label}`;
@@ -158,6 +171,7 @@ export const harnessOptionsSchema = z
 
 /** The `harbor run` arguments that set `harness`'s options; each value is JSON, as Harbor parses it. */
 export function harnessOptionArguments(options: HarnessOptions | undefined, harness: Harness) {
+  if (!isBuiltinHarness(harness)) return [];
   return Object.entries(options?.[harness] ?? {}).flatMap(([name, value]) => [
     "--agent-kwarg",
     `${name}=${JSON.stringify(value)}`,

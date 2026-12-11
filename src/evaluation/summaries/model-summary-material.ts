@@ -4,7 +4,7 @@ import { trialPassed } from "../../contracts/scoring.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
 import type { Setting, SettingResults } from "../../public/release-results.js";
 import { evaluationCatalog } from "../catalog.js";
-import { evaluationTaskKey, harnessLabels } from "../models.js";
+import { evaluationTaskKey, harnessLabel } from "../models.js";
 import { evaluationPrefix } from "../store.js";
 import type { EvaluationTrial } from "../types.js";
 import { excerpt, VERIFIER_FILE } from "./failure-material.js";
@@ -42,7 +42,7 @@ export const configurationName = (setting: Setting) =>
   [
     modelName(setting.label),
     `${setting.reasoningLevel} reasoning`,
-    harnessLabels[setting.harness],
+    harnessLabel(setting.harness),
     ...(setting.condition ? [setting.condition.name] : []),
   ].join(" · ");
 

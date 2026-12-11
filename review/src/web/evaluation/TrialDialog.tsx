@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findModel } from "../../../../src/contracts/models";
-import { harnessLabels } from "../../../../src/evaluation/models";
+import { harnessLabel } from "../../../../src/evaluation/models";
 import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 import { Dialog, DialogHeader } from "../primitives/Dialog";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
@@ -157,7 +157,7 @@ function TrialDialogContent({
         description={[
           modelName(known),
           thinkingLabel(known.thinking),
-          harnessLabels[trial.harness],
+          harnessLabel(trial.harness),
           routeLabel(known),
         ].join(" · ")}
         onClose={onClose}

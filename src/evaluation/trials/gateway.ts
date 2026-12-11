@@ -1,3 +1,5 @@
+import type { AgentContract, AgentProtocol } from "../../contracts/agent-contract.js";
+import { builtinHarnesses, harnessProtocol, isBuiltinHarness } from "../../contracts/harnesses.js";
 import type { ThinkingLevel } from "../../contracts/models.js";
 import type { GatewayConnection } from "../../gateway/connection.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
@@ -8,16 +10,12 @@ import { gateways } from "../../model-gateways/index.js";
 import { isDariRun } from "../cost/dari/cost.js";
 import { thinkingArguments } from "../models.js";
 import type { EvaluationInput, EvaluationRun, Harness } from "../types.js";
-import { linkedMuseTrial } from "./muse.js";
 import { refuseTrial } from "./refusal.js";
 
 /**
- * How a trial's agent reaches its model. Every API key goes through SelfBench's gateway, which pins
- * the model, holds the key, and records each call's cost.
- * Routes that stay direct: Dari's router on Pi (the gateway reads a reported cost only from
- * OpenRouter and Vercel, so dari/cost.ts prices it by its own response), and Muse Code on a Meta
- * key (its CLI reads its model list from
- * its endpoint's origin and takes the endpoint only from its own settings).
+ * How a trial's agent reaches its model. Every API key — and every declarative BYO contract —
+ * goes through SelfBench's gateway, which pins the model, holds the key, and records cost.
+ * Direct exceptions: Dari's router on Pi, and Muse Code on a Meta key.
  */
 export type TrialRoute = "gateway" | "direct";
 
@@ -40,26 +38,23 @@ export function gatewayModelId(input: Pick<EvaluationInput, "credentials" | "mod
 }
 
 /**
- * The API a custom endpoint is called with for the harness: its own protocol, so the endpoint sees
- * the calls the harness would make of it directly. Others take Chat Completions, and a trial on
- * any other credential names none (a key's `api` marks a custom endpoint's, as mount.ts reads it).
+ * The API a custom endpoint is called with for the harness or BYO contract, derived from its
+ * declared wire protocol (`openai-responses`, `anthropic-messages`, or default Chat Completions).
  */
 export function customEndpointApi(
   input: Pick<EvaluationInput, "credentials">,
   harness: Harness,
+  contract?: Pick<AgentContract, "protocol">,
 ): { api?: CustomEndpointApi } {
   if (input.credentials?.provider !== "custom") return {};
-  if (harness === "codex") return { api: "openai-responses" };
-  return harness === "claude-code" ? { api: "anthropic-messages" } : {};
+  const protocol = harnessProtocol(harness, contract);
+  if (protocol === "openai-responses") return { api: "openai-responses" };
+  return protocol === "anthropic-messages" ? { api: "anthropic-messages" } : {};
 }
 
 /**
  * Whether the trial's endpoint picks each call's reasoning effort, so the gateway sends none
- * (TrialKey.endpointEffort): Dari's router always, and a custom endpoint driven by Codex, which
- * asks a model it has no metadata for for effort "none". A custom endpoint takes no chosen level.
- * On one whose model Pi's registry knows (Fire Pass, Baseten), every call is served at the
- * model's own default (platform.ts), so no harness's effort is sent: Claude Code's may be one the
- * model does not list (GLM 5.3 has no `medium`).
+ * (TrialKey.endpointEffort).
  */
 export function endpointPicksEffort(
   input: Pick<EvaluationInput, "credentials" | "modelName">,
@@ -78,23 +73,19 @@ export function gatewayRequestModel(input: Pick<EvaluationInput, "credentials" |
 }
 
 /**
- * The thinking level the gateway pins a trial to. It is pinned for every harness but Claude Code,
- * which sends its own effort on each call: the gateway drops Codex's effort (it routes it itself),
- * and Pi, Mini-SWE-Agent and Terminus 2 send none. Claude Code's side calls disable thinking,
- * which a pinned level would refuse. At the provider default nothing is pinned.
+ * The thinking level the gateway pins a trial to. Pinned for every harness except Claude Code
+ * (whose side calls disable thinking); always pinned for BYO contracts.
  */
 export function pinnedThinking(
   harness: Harness,
   level?: ThinkingLevel,
 ): PinnedThinking | undefined {
-  return harness === "claude-code" || !level || level === "default" ? undefined : level;
+  if (!level || level === "default") return undefined;
+  const pin = isBuiltinHarness(harness) ? builtinHarnesses[harness].pinThinkingInGateway : true;
+  return pin ? level : undefined;
 }
 
-/**
- * A run's subagent model as its trial key names it: the gateway's model id, the credential that
- * serves it, and the level it is pinned to. Unlike the run's own model, it is pinned on every
- * harness, Claude Code too: the gateway drops whatever level a call for it asks for (mount.ts).
- */
+/** A run's subagent model as its trial key names it. */
 export function subagentKey(
   subagent: NonNullable<EvaluationInput["subagent"]>,
 ): NonNullable<TrialKey["subagent"]> {
@@ -106,18 +97,16 @@ export function subagentKey(
   };
 }
 
-/**
- * Whether the trial's agent may use web tools, as Harbor decides for the harness's own: when its
- * network is public (a published task that leaves it so, publicAgentNetwork), or when the run's
- * condition turns them on (`disable_web_search: false`). The gateway then serves the provider's
- * own search too (TrialKey.webTools); otherwise it takes it out of every call.
- */
+/** Whether the trial's agent may use web tools. */
 export function webToolsAllowed(
   condition: EvaluationRun["condition"],
   harness: Harness,
   publicNetwork: boolean,
 ): boolean {
-  return publicNetwork || condition?.harnessOptions?.[harness]?.disable_web_search === false;
+  if (publicNetwork) return true;
+  return (
+    isBuiltinHarness(harness) && condition?.harnessOptions?.[harness]?.disable_web_search === false
+  );
 }
 
 /** Variables any model key or endpoint could travel under; a gateway trial's agent gets none. */
@@ -142,11 +131,30 @@ export interface SolverTrial {
   extraAllowedHosts: string[];
 }
 
+/** Wires gateway credentials & base URL into `child` according to the harness wire protocol. */
+function wireProtocolEnv(
+  child: NodeJS.ProcessEnv,
+  protocol: AgentProtocol,
+  connection: GatewayConnection,
+): void {
+  if (protocol === "anthropic-messages") {
+    Object.assign(child, {
+      ANTHROPIC_API_KEY: connection.key,
+      ANTHROPIC_BASE_URL: connection.anthropicBase,
+    });
+    return;
+  }
+  Object.assign(child, {
+    OPENAI_API_KEY: connection.key,
+    OPENAI_BASE_URL: connection.openAiBase,
+    OPENAI_API_BASE: connection.openAiBase,
+  });
+}
+
 /**
- * Adapts a trial's connection to its harness. Through the gateway (`connection`), every harness
- * gets the gateway's address and the trial key under the variables its protocol reads, and asks
- * for the one model the key serves (Muse Code its trial token, on a Dari connection). Direct, Muse
- * Code keeps its Meta key, and Pi Dari's router endpoint.
+ * Adapts a trial's connection to its harness (built-in or declarative BYO contract).
+ * When `contract` is provided, `contractPath` points to the staged frozen JSON file read by
+ * `harbor_agents:ContractAgent`.
  */
 export function gatewayTrial(
   input: EvaluationInput,
@@ -154,17 +162,17 @@ export function gatewayTrial(
   model: string,
   env: NodeJS.ProcessEnv,
   connection?: GatewayConnection,
+  contract?: { readonly spec: AgentContract; readonly path: string },
 ): SolverTrial {
   if (trialRoute(input, harness) === "gateway") {
     if (!connection) throw refuseTrial("Model gateway connection is missing");
-    return gatewayRouted(input, harness, env, connection);
+    return gatewayRouted(input, harness, env, connection, contract);
   }
   const muse = harness === "muse-code";
   const host = (url: string | undefined) => (url ? [new URL(url).hostname] : []);
   return {
     model: input.credentials?.provider === "dari" ? "openai/dari/routing" : model,
-    agent: muse ? "harbor_muse:SelfBenchMuseCode" : "harbor_dari:DariPi",
-    // Harbor needs an explicit API style for Dari's Chat Completions endpoint.
+    agent: muse ? "harbor_muse:SelfBenchMuseCode" : "harbor_agents:DariPi",
     agentArguments: [
       ...thinkingArguments(harness, input.thinking),
       ...(muse ? [] : ["--agent-kwarg", "model_api=openai-completions"]),
@@ -174,10 +182,7 @@ export function gatewayTrial(
   };
 }
 
-/**
- * The hosts a trial's sandbox may reach: its model's, and the gateway's when a judge calls it, which
- * runs in the sandbox or its verifier on any route.
- */
+/** The hosts a trial's sandbox may reach: its model's, any contract hosts, and the judge's. */
 export function allowedHosts(
   solver: Pick<SolverTrial, "extraAllowedHosts">,
   judge?: Pick<GatewayConnection, "host">,
@@ -185,11 +190,6 @@ export function allowedHosts(
   return [...new Set([...solver.extraAllowedHosts, ...(judge ? [judge.host] : [])])];
 }
 
-/**
- * The `--agent-kwarg`s that name a run's subagent model to its harness's adapter
- * (harbor_gateway.py), and its delegation prompt when its condition gave one: as JSON, which
- * Harbor parses, so an empty prompt stays empty rather than unset.
- */
 function subagentArguments({ subagent }: Pick<EvaluationInput, "subagent">): string[] {
   if (!subagent) return [];
   return [
@@ -206,83 +206,78 @@ function gatewayRouted(
   harness: Harness,
   env: NodeJS.ProcessEnv,
   connection: GatewayConnection,
+  contract?: { readonly spec: AgentContract; readonly path: string },
 ): SolverTrial {
   const child = { ...env };
   for (const name of MODEL_VARIABLES) delete child[name];
-  const { key } = connection;
   const requestModel = gatewayRequestModel(input);
   const extraAllowedHosts = [connection.host];
-  if (harness === "claude-code") {
-    // With a base URL, Harbor sends the model name as given and pins every Claude tier to it.
-    Object.assign(child, { ANTHROPIC_API_KEY: key, ANTHROPIC_BASE_URL: connection.anthropicBase });
+
+  if (contract) {
+    wireProtocolEnv(child, contract.spec.protocol, connection);
+    if (input.thinking && input.thinking !== "default") {
+      child.SELFBENCH_THINKING = input.thinking;
+    }
     return {
       model: requestModel,
-      agent: "harbor_gateway:SelfBenchClaudeCode",
-      // Its subagents ask the gateway for the subagent model (SelfBenchClaudeCode).
-      agentArguments: [...thinkingArguments(harness, input.thinking), ...subagentArguments(input)],
+      agent: "harbor_agents:ContractAgent",
+      agentArguments: ["--agent-kwarg", `contract_path=${JSON.stringify(contract.path)}`],
       child,
-      extraAllowedHosts,
-    };
-  }
-  if (harness === "muse-code") return linkedMuseTrial(input, connection, child, requestModel);
-  Object.assign(child, {
-    OPENAI_API_KEY: key,
-    OPENAI_BASE_URL: connection.openAiBase,
-    OPENAI_API_BASE: connection.openAiBase,
-  });
-  // Harbor reads `openai/` as the provider and sends the rest, the gateway's model id, as given.
-  const model = `openai/${requestModel}`;
-  if (harness === "pi") {
-    // Pi reaches the gateway as Harbor's custom endpoint, whose models.json entry GatewayPi
-    // completes with the model's details.
-    return {
-      model,
-      agent: "harbor_gateway:GatewayPi",
-      agentArguments: [
-        "--agent-kwarg",
-        "model_api=openai-completions",
-        "--agent-kwarg",
-        `model_details=${JSON.stringify(piModelDetails(input))}`,
+      extraAllowedHosts: [
+        ...new Set([...extraAllowedHosts, ...(contract.spec.allowed_hosts ?? [])]),
       ],
-      child,
-      extraAllowedHosts,
     };
   }
-  if (harness === "codex") {
+
+  const agent = isBuiltinHarness(harness) ? builtinHarnesses[harness].gatewayAgent : harness;
+  if (harness === "muse-code") {
+    const base = connection.openAiBase;
     return {
-      model,
-      agent: "harbor_gateway:GatewayCodex",
+      model: `meta/${requestModel}`,
+      agent,
       agentArguments: [
-        ...thinkingArguments(harness, input.thinking),
-        // An endpoint without an image model refuses a conversation holding a viewed image.
-        ...(acceptsImages(input) ? [] : ["--agent-kwarg", "view_image=false"]),
-        // Its subagents ask the gateway for the subagent model (GatewayCodex).
-        ...subagentArguments(input),
+        ...thinkingArguments("muse-code", input.thinking),
+        "--agent-kwarg",
+        `base_url=${base}`,
+        "--agent-kwarg",
+        `bearer_base_url=${base}`,
       ],
-      child,
+      child: { ...child, META_API_KEY: connection.key },
       extraAllowedHosts,
     };
   }
-  return { model, agent: harness, agentArguments: [], child, extraAllowedHosts };
+  const protocol = harnessProtocol(harness);
+  if (protocol !== "meta") wireProtocolEnv(child, protocol, connection);
+  const model = harness === "claude-code" ? requestModel : `openai/${requestModel}`;
+  const agentArguments =
+    harness === "claude-code"
+      ? [...thinkingArguments(harness, input.thinking), ...subagentArguments(input)]
+      : harness === "pi"
+        ? [
+            "--agent-kwarg",
+            "model_api=openai-completions",
+            "--agent-kwarg",
+            `model_details=${JSON.stringify(piModelDetails(input))}`,
+          ]
+        : harness === "codex"
+          ? [
+              ...thinkingArguments(harness, input.thinking),
+              ...(acceptsImages(input) ? [] : ["--agent-kwarg", "view_image=false"]),
+              ...subagentArguments(input),
+            ]
+          : [];
+  return { model, agent, agentArguments, child, extraAllowedHosts };
 }
 
-/**
- * Whether the trial's model reads images, as the model catalog lists it. A custom endpoint's
- * models are unknown, so it is taken not to: a router may have no model that does.
- */
+/** Whether the trial's model (and subagent model) reads images, as the model catalog lists it. */
 export function acceptsImages(
   input: Pick<EvaluationInput, "credentials" | "modelName" | "subagent">,
 ) {
-  // A harness's subagents share its tools, so both of a run's models must read images.
   const ids = [gatewayModelId(input), ...(input.subagent ? [input.subagent.model] : [])];
   return ids.every((id) => catalogEntry(id)?.input_modalities.includes("image") === true);
 }
 
-/**
- * What Pi's models.json says of a gateway trial's model beyond its id, from the model catalog's
- * entry for it: Pi sends no thinking level (the gateway pins it), but takes its context window and
- * output limit from here, so it compacts and caps replies as it would directly.
- */
+/** Model metadata for Pi's custom endpoint entry in models.json. */
 export function piModelDetails(input: Pick<EvaluationInput, "credentials" | "modelName">): object {
   const known = catalogEntry(gatewayModelId(input));
   if (!known) return {};

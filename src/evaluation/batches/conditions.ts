@@ -96,6 +96,7 @@ export async function runBatchConditions(
       written = {
         name: saved?.name ?? "",
         harness: saved?.agent,
+        contract: saved?.contract,
         skills: saved?.skills ?? [],
         instructions: saved?.instructions,
         harnessOptions: saved?.harnessOptions,

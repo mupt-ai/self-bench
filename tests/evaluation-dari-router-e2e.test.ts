@@ -86,7 +86,7 @@ test("a Dari credential's router reaches the request and its returned price", as
       env: { ...process.env },
       command: async (_name, args, options) => {
         if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-        expect(args[args.indexOf("--agent") + 1]).toBe("harbor_dari:DariPi");
+        expect(args[args.indexOf("--agent") + 1]).toBe("harbor_agents:DariPi");
         // The trial's own environment carries the router, which Pi's model config reads.
         expect(options?.env?.OPENAI_BASE_URL).toBe(ROUTER);
         await writeFile(

@@ -1,5 +1,5 @@
 import { knownCostLabel } from "../evaluation/cost/total.js";
-import { harnessLabels } from "../evaluation/models.js";
+import { harnessLabel as harnessDisplayLabel } from "../evaluation/models.js";
 import { gateways, isGateway } from "../model-gateways/index.js";
 import type { ReleaseSetting } from "./release-types.js";
 
@@ -25,7 +25,7 @@ export function minutesTick(minutes: number): string {
 }
 
 export function harnessLabel(setting: Pick<ReleaseSetting, "harness">): string {
-  return harnessLabels[setting.harness] ?? setting.harness;
+  return harnessDisplayLabel(setting.harness);
 }
 
 export function reasoningLabel(setting: Pick<ReleaseSetting, "reasoningLevel">): string {

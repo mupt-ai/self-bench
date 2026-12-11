@@ -19,10 +19,10 @@ test("all Harbor providers share invocation policy without acquiring solver retr
       // Modal and E2B run through SelfBench's subclasses of Harbor's environments.
       expect(args[args.indexOf("--env") + 1]).toBe(
         {
-          modal: "selfbench_modal:SelfBenchModalEnvironment",
-          e2b: "selfbench_e2b:SelfBenchE2BEnvironment",
-          daytona: "selfbench_daytona:SelfBenchDaytonaEnvironment",
-          vercel: "selfbench_vercel:SelfBenchVercelEnvironment",
+          modal: "selfbench_environments:SelfBenchModalEnvironment",
+          e2b: "selfbench_environments:SelfBenchE2BEnvironment",
+          daytona: "selfbench_environments:SelfBenchDaytonaEnvironment",
+          vercel: "selfbench_environments:SelfBenchVercelEnvironment",
         }[environment as string] ?? environment,
       );
       expect(args[args.indexOf("--path") + 1]).toBe("/task with spaces");

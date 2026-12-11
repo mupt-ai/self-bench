@@ -1,6 +1,14 @@
 import { z } from "zod";
+import { type AgentContract, agentContractInputSchema } from "./agent-contract.js";
 import { harnessOptionsSchema } from "./harness-options.js";
-import { type Harness, harnessIds, harnessLabels, subagentSupport } from "./harnesses.js";
+import {
+  type Harness,
+  harnessIdSchema,
+  harnessLabel,
+  isBuiltinHarness,
+  isSubagentConfigurable,
+  supportsSkills,
+} from "./harnesses.js";
 import { thinkingLevels } from "./models.js";
 
 /**
@@ -8,16 +16,20 @@ import { thinkingLevels } from "./models.js";
  * so nothing here may need Node.
  */
 
-/** The harnesses whose Harbor agents install skills: Claude Code, Codex, and Pi. */
-export const SKILL_HARNESSES: readonly Harness[] = ["claude-code", "codex", "pi"];
-
 /**
- * The one harness a condition changes: the one it names, or else the one its options are set for.
- * None when it changes no harness, which runs on every harness the run picks.
+ * The one harness a condition changes: its BYO contract name, the harness it names, or else the
+ * one its options are set for. None when it changes no harness, which runs on every harness picked.
  */
 export function conditionHarness(
-  condition: { harness?: Harness | undefined; harnessOptions?: object | undefined } | undefined,
+  condition:
+    | {
+        harness?: Harness | undefined;
+        harnessOptions?: object | undefined;
+        contract?: Pick<AgentContract, "name"> | undefined;
+      }
+    | undefined,
 ): Harness | undefined {
+  if (condition?.contract) return condition.contract.name;
   if (condition?.harness) return condition.harness;
   return Object.keys(condition?.harnessOptions ?? {})[0] as Harness | undefined;
 }
@@ -33,11 +45,14 @@ export function conditionRunsOn(
         harness?: Harness | undefined;
         harnessOptions?: object | undefined;
         subagent?: object | undefined;
+        contract?: Pick<AgentContract, "name"> | undefined;
       }
     | undefined,
   harness: Harness,
 ): boolean {
-  if (condition?.subagent && !subagentSupport[harness].configurable) return false;
+  // A BYO agent can only run under a condition carrying its frozen declarative contract.
+  if (!isBuiltinHarness(harness)) return condition?.contract?.name === harness;
+  if (condition?.subagent && !isSubagentConfigurable(harness)) return false;
   const only = conditionHarness(condition);
   return !only || only === harness;
 }
@@ -103,8 +118,10 @@ export type SubagentThinking = NonNullable<z.infer<typeof subagentSchema>["think
 /** What a condition changes about the harness: the same for every repository and benchmark. */
 export const harnessChanges = {
   name: z.string().trim().min(1).max(60),
-  /** The harness it changes: its options, skills, and subagent model all belong to it. */
-  harness: z.enum(harnessIds).optional(),
+  /** The harness it changes: a built-in agent, or the BYO contract's name. */
+  harness: harnessIdSchema.optional(),
+  /** Declarative BYO-agent contract (`agent.yaml` / `contract.yaml`), pinned by digest on save. */
+  contract: agentContractInputSchema.optional(),
   skills: z
     .array(
       z
@@ -116,7 +133,7 @@ export const harnessChanges = {
     .max(MAX_SKILLS)
     .default([]),
   instructions: z.string().trim().max(MAX_INSTRUCTIONS).optional(),
-  /** Options for each harness's Harbor agent (harness-options.ts), by harness. */
+  /** Options for each built-in harness's Harbor agent (harness-options.ts), by harness. */
   harnessOptions: harnessOptionsSchema.optional(),
 };
 
@@ -126,11 +143,13 @@ export const changesSomething = (condition: {
   environment?: number | undefined;
   harnessOptions?: object | undefined;
   subagent?: object | undefined;
+  contract?: object | undefined;
 }) =>
   condition.skills.length > 0 ||
   !!condition.instructions ||
   condition.environment !== undefined ||
   condition.subagent !== undefined ||
+  condition.contract !== undefined ||
   Object.keys(condition.harnessOptions ?? {}).length > 0;
 
 /**
@@ -144,28 +163,46 @@ export function harnessFits(
     skills: readonly string[];
     harnessOptions?: object | undefined;
     subagent?: object | undefined;
+    contract?: Pick<AgentContract, "name" | "label"> | undefined;
   },
   context: z.RefinementCtx,
 ) {
   const named = Object.keys(condition.harnessOptions ?? {});
+  if (condition.contract) {
+    if (condition.harness && condition.harness !== condition.contract.name)
+      context.addIssue({
+        code: "custom",
+        message: `agent must match contract name ${condition.contract.name}`,
+      });
+    if (named.length > 0)
+      context.addIssue({
+        code: "custom",
+        message: "a custom agent contract cannot set built-in Harbor agent options",
+      });
+  } else if (condition.harness && !isBuiltinHarness(condition.harness)) {
+    context.addIssue({
+      code: "custom",
+      message: `${condition.harness} is not a built-in agent; attach a declarative contract`,
+    });
+  }
   if (named.length > 1)
     context.addIssue({ code: "custom", message: "it changes one agent: pick one" });
   if (condition.harness && named.some((harness) => harness !== condition.harness))
     context.addIssue({
       code: "custom",
-      message: `its options are for ${harnessLabels[named[0] as Harness]}, not ${harnessLabels[condition.harness]}`,
+      message: `its options are for ${harnessLabel(named[0] as Harness)}, not ${harnessLabel(condition.harness, condition.contract)}`,
     });
   const harness = conditionHarness(condition);
   if (!harness) return;
-  if (condition.skills.length > 0 && !SKILL_HARNESSES.includes(harness))
+  if (condition.skills.length > 0 && !supportsSkills(harness))
     context.addIssue({
       code: "custom",
-      message: `${harnessLabels[harness]} can't load skills. Skills run on Claude Code, Codex, and Pi`,
+      message: `${harnessLabel(harness, condition.contract)} can't load skills. Skills run on Claude Code, Codex, and Pi`,
     });
-  if (condition.subagent && !subagentSupport[harness].configurable)
+  if (condition.subagent && !isSubagentConfigurable(harness))
     context.addIssue({
       code: "custom",
-      message: `${harnessLabels[harness]} takes no subagent model: only Claude Code and Codex do`,
+      message: `${harnessLabel(harness, condition.contract)} takes no subagent model: only Claude Code and Codex do`,
     });
 }
 

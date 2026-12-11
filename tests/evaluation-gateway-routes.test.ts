@@ -78,7 +78,7 @@ test("every API key and ChatGPT or Claude sign-in takes the gateway; Dari's rout
   const dari = input("custom", "openai/dari/routing");
   const endpoint = { OPENAI_API_KEY: "key", OPENAI_BASE_URL: "https://models.example/v1" };
   expect(gatewayTrial(dari, "pi", dari.modelName, endpoint)).toMatchObject({
-    agent: "harbor_dari:DariPi",
+    agent: "harbor_agents:DariPi",
     agentArguments: ["--agent-kwarg", "model_api=openai-completions"],
     extraAllowedHosts: ["models.example"],
   });

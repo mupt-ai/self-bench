@@ -1,7 +1,6 @@
 import {
   conditionHarness,
   MAX_SKILLS,
-  SKILL_HARNESSES,
   type SubagentThinking,
   skillSource,
 } from "../../../../src/contracts/conditions";
@@ -12,9 +11,9 @@ import {
   harnessOptionProblem,
   harnessOptionsFor,
 } from "../../../../src/contracts/harness-options";
+import { isSubagentConfigurable, supportsSkills } from "../../../../src/contracts/harnesses";
 import type { SavedHarnessDraft } from "../../../../src/contracts/saved-harnesses";
-import { type Harness, harnessLabels } from "../../../../src/evaluation/models";
-import { subagentSupport } from "../../../../src/evaluation/subagents";
+import { type Harness, harnessLabel } from "../../../../src/evaluation/models";
 import type { SavedHarness } from "./harness-api";
 
 /** Harness options as their fields hold them: every value typed text until the harness is saved. */
@@ -157,15 +156,13 @@ export function draftOf(saved: SavedHarness): HarnessDraft {
  * it cannot take, are dropped. Its options are kept, since they are kept by agent.
  */
 export function withAgent(draft: HarnessDraft, harness: Harness): HarnessDraft {
-  const skills = SKILL_HARNESSES.includes(harness) ? draft.skills : [];
+  const skills = supportsSkills(harness) ? draft.skills : [];
   const { subagent: _, ...rest } = draft;
   return {
     ...rest,
     agent: harness,
     skills,
-    ...(subagentSupport[harness].configurable && draft.subagent
-      ? { subagent: draft.subagent }
-      : {}),
+    ...(isSubagentConfigurable(harness) && draft.subagent ? { subagent: draft.subagent } : {}),
   };
 }
 
@@ -196,7 +193,7 @@ function optionValue(
   given: HarnessOptionValue,
 ): { value: unknown } | { problem: string } {
   const text = optionText(option, given).trim();
-  const named = `${harnessLabels[harness]} ${option.label}`;
+  const named = `${harnessLabel(harness)} ${option.label}`;
   let value: unknown = text;
   if (option.kind === "boolean") value = text === "true";
   else if (option.kind === "integer" || option.kind === "number")
@@ -252,10 +249,10 @@ export function harnessProblem(draft: HarnessDraft): string | undefined {
     !Object.keys(typed.options).length
   )
     return "Add a skill, instructions, an option, or a subagent model.";
-  if (draft.agent && skills.length && !SKILL_HARNESSES.includes(draft.agent))
-    return `${harnessLabels[draft.agent]} can't load skills. Skills run on Claude Code, Codex, and Pi.`;
-  if (draft.subagent && draft.agent && !subagentSupport[draft.agent].configurable)
-    return `${harnessLabels[draft.agent]} takes no subagent model.`;
+  if (draft.agent && skills.length && !supportsSkills(draft.agent))
+    return `${harnessLabel(draft.agent)} can't load skills. Skills run on Claude Code, Codex, and Pi.`;
+  if (draft.subagent && draft.agent && !isSubagentConfigurable(draft.agent))
+    return `${harnessLabel(draft.agent)} takes no subagent model.`;
   if (skills.length > MAX_SKILLS) return `A harness can add at most ${MAX_SKILLS} skills.`;
   if (skills.some((skill) => !skillSource(skill)))
     return "Write each skill as a GitHub org/repo, org/repo@ref, or URL.";
