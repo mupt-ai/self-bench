@@ -2,6 +2,7 @@ import { z } from "zod";
 import { validateEndpoint } from "../../db/credential-endpoints.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import { generationModel, piModelsFiles } from "../../generation/settings/models.js";
+import { BadRequestError } from "../../lib/http-error.js";
 import { defaultThinking, routeFor, thinkingOptions } from "../models.js";
 
 export const explanationSelectionSchema = z.strictObject({
@@ -25,7 +26,8 @@ export function explanationModel(
   env: NodeJS.ProcessEnv,
   headers?: Record<string, string>,
 ) {
-  if (credential.auth !== "api-key") throw new Error("Choose a model API key, not a sign-in.");
+  if (credential.auth !== "api-key")
+    throw new BadRequestError("Choose a model API key, not a sign-in.");
   if (credential.kind === "custom") {
     const sent = Object.entries(headers ?? {});
     return {
@@ -56,7 +58,7 @@ export function explanationModel(
   const catalog = generationModel(id);
   const route = catalog && routeFor(catalog, credential.kind);
   if (!route?.harnesses.includes("pi"))
-    throw new Error("This model cannot run on the selected API key.");
+    throw new BadRequestError("This model cannot run on the selected API key.");
   const files = piModelsFiles(route.provider, route.model);
   return {
     provider: route.provider,

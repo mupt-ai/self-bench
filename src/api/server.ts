@@ -18,6 +18,7 @@ import {
   bearerMatches,
   isReviewAssetPath,
   isSitePage,
+  requireTrustedMutation,
   sendApiError,
   sendJson,
   sendReviewAsset,
@@ -131,13 +132,15 @@ export async function startApi(
         sendJson(response, 401, { error: "unauthorized" });
         return;
       }
+      // The operator holds the API token; a deployment without one is local and open.
+      const operator =
+        config.apiToken !== undefined ? bearerMatches(request, config.apiToken) : !site;
       if (
         registryGrants &&
         (await handleRegistryGrantRoute(request, url, response, {
           store: registryGrants,
           origin: config.sandboxCallback?.url ?? `http://${request.headers.host ?? "localhost"}`,
-          // The operator holds the API token; a deployment without one is local and open.
-          operator: config.apiToken !== undefined ? bearerMatches(request, config.apiToken) : !site,
+          operator,
         }))
       )
         return;
@@ -146,7 +149,9 @@ export async function startApi(
         sendJson(response, 403, { error: denied });
         return;
       }
-      if (site && user && url.pathname.startsWith("/api/")) {
+      if (site && options.auth && user && url.pathname.startsWith("/api/")) {
+        response.setHeader("cache-control", "no-store");
+        if (!requireTrustedMutation(request, response, options.auth.publicUrl, user)) return;
         if (await site.apiKeys.handle(request, url, response, user)) return;
         if (await site.billing?.handle(request, url, response, user)) return;
         if (await site.github.handle(request, url, response, user)) return;
@@ -158,14 +163,17 @@ export async function startApi(
         if (await site.benchmarkReleases.handle(request, url, response, user)) return;
         if (await site.batches.handle(request, url, response, user)) return;
         if (await site.tasks.handle(request, url, response, user)) return;
+        if (await site.runArtifacts.handle(request, url, response, user)) return;
       }
-      if (await handleRunArtifactRoute(request, url, response, artifacts)) return;
+      if (await handleRunArtifactRoute(request, url, response, { store: artifacts, operator }))
+        return;
       if (
         await handleRunRoute(request, url, response, {
           client,
           artifacts,
           batches,
           statusFor: runStatus,
+          operator,
         })
       )
         return;

@@ -12,6 +12,7 @@ import { materialKey } from "../../evaluation/summaries/failure-material.js";
 import { explainable } from "../../evaluation/summaries/failure-summary.js";
 import type { FailedTrial } from "../../evaluation/types.js";
 import { managedOffer } from "../../generation/billing/managed.js";
+import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { frozenTrialBundle } from "./trial-task.js";
@@ -50,19 +51,23 @@ export async function explainTrial(
     sendJson(response, 403, { error: "Same-origin JSON request required" });
     return;
   }
+  const raw = request.method === "POST" ? (await readBody(request, 4_096)).toString() : undefined;
   let identity: z.infer<typeof trialSchema>;
   let selection: z.infer<typeof explanationSelectionSchema> | undefined;
   try {
-    if (request.method === "POST") {
+    if (raw !== undefined) {
       const { explanation, ...trial } = trialSchema
         .extend({ explanation: explanationSelectionSchema.optional() })
-        .parse(JSON.parse((await readBody(request, 4_096)).toString()));
+        .parse(JSON.parse(raw));
       identity = trial;
       selection = explanation;
     } else identity = trialSchema.parse(Object.fromEntries(url.searchParams));
-  } catch {
-    sendJson(response, 400, { error: "Name the trial by its runId, taskId and harness." });
-    return;
+  } catch (error) {
+    if (error instanceof z.ZodError || error instanceof SyntaxError) {
+      sendJson(response, 400, { error: "Name the trial by its runId, taskId and harness." });
+      return;
+    }
+    throw error;
   }
   const found = await explainableTrial(options, context, identity);
   if ("status" in found) {
@@ -95,13 +100,14 @@ export async function explainTrial(
         selection.credentialId,
       );
       try {
-        if (!credential) throw new Error("The selected model API key is unavailable.");
+        if (!credential) throw new BadRequestError("The selected model API key is unavailable.");
         explanationModel(credential, selection.model, context.env);
       } catch (error) {
-        sendJson(response, 400, {
-          error: error instanceof Error ? error.message : "Invalid explanation model.",
-        });
-        return;
+        if (error instanceof HttpError) {
+          sendJson(response, error.status, { error: error.message });
+          return;
+        }
+        throw error;
       }
       trial.explanation = { ...selection, orgId: context.orgId };
     } else if (!managedOffer(context.env).models) {

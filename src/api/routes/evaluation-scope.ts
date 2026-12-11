@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { harborAgentOptions } from "../../contracts/harbor-agent-options.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
@@ -27,6 +28,7 @@ import { sameScope } from "../../evaluation/scope.js";
 import { runScope, scopedRun, scopedRuns } from "../../evaluation/scoped-runs.js";
 import { evaluationPrefix, getEvaluation, live } from "../../evaluation/store.js";
 import { managedHarborEnvironment, managedOffer } from "../../generation/billing/managed.js";
+import { HttpError } from "../../lib/http-error.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { auditTaskRoute } from "./audit-task.js";
@@ -202,15 +204,10 @@ export async function handleScopedEvaluations(
         } else sendJson(response, 405, { error: "Method not allowed" });
       }
     } catch (error) {
-      if (error instanceof RecordStoreError)
-        sendJson(response, error.status, { error: error.message });
-      else
-        sendJson(response, 400, {
-          error:
-            error instanceof Error && error.name !== "ZodError"
-              ? error.message
-              : "Invalid selection or credential fields",
-        });
+      if (error instanceof HttpError) sendJson(response, error.status, { error: error.message });
+      else if (error instanceof z.ZodError || error instanceof SyntaxError)
+        sendJson(response, 400, { error: "Invalid selection or credential fields" });
+      else throw error;
     }
     request.resume();
     return;

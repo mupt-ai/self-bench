@@ -15,9 +15,12 @@ const status = (overrides: Partial<BatchStatus> = {}): BatchStatus => ({
   ...overrides,
 });
 
+const repoId = { org: "mupt-ai", fullName: "mupt-ai/self-bench" };
+
 test("shows a Discovery section above an empty task list while shards are running", () => {
   const html = renderToStaticMarkup(
     <Discovery
+      repoId={repoId}
       status={status({
         discovery: {
           wave: 0,
@@ -45,10 +48,14 @@ test("shows a Discovery section above an empty task list while shards are runnin
 });
 
 test("hides Discovery after generation when no shards ran", () => {
-  expect(renderToStaticMarkup(<Discovery status={status({ phase: "authoring" })} />)).toBe("");
+  expect(
+    renderToStaticMarkup(<Discovery repoId={repoId} status={status({ phase: "authoring" })} />),
+  ).toBe("");
 });
 
 test("a preparing batch says it is collecting merged PRs before any shard exists", () => {
-  const html = renderToStaticMarkup(<Discovery status={status({ phase: "preparing" })} />);
+  const html = renderToStaticMarkup(
+    <Discovery repoId={repoId} status={status({ phase: "preparing" })} />,
+  );
   expect(html).toContain("Collecting Merged PRs");
 });

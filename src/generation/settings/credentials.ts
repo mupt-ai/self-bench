@@ -8,6 +8,7 @@ import {
 import type { CredentialStore } from "../../db/credentials.js";
 import { type EncryptedRecordStore, orgRecords } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
+import { BadRequestError } from "../../lib/http-error.js";
 import { gateways, modelApiKeyVariable } from "../../model-gateways/index.js";
 import {
   providerCredentialEnvironment,
@@ -132,7 +133,8 @@ export async function checkGenerationCredentials(
   offer: ManagedOffer,
 ) {
   if (settings.modelAccess === "managed") {
-    if (!offer.models) throw new Error("Managed models are not available on this deployment.");
+    if (!offer.models)
+      throw new BadRequestError("Managed models are not available on this deployment.");
   } else {
     const model = await credentials.find(orgId, settings.modelCredentialId ?? "");
     const usable =
@@ -141,16 +143,16 @@ export async function checkGenerationCredentials(
         ? !["custom", "meta"].includes(model.kind)
         : model.auth === "dari-link" && model.kind === "dari-link");
     if (!usable)
-      throw new Error(
+      throw new BadRequestError(
         "Choose a model credential that can run both the author and verifier models.",
       );
   }
   if (settings.sandbox === "managed" && !offer.sandbox)
-    throw new Error("Managed sandboxes are not available on this deployment.");
+    throw new BadRequestError("Managed sandboxes are not available on this deployment.");
   for (const { id, kind } of sandboxCredentials(settings)) {
     const sandbox = await credentials.find(orgId, id ?? "");
     if (sandbox?.kind !== kind || sandbox.auth !== "api-key")
-      throw new Error(`Choose a ${credentialLabels[kind]} credential from your account.`);
+      throw new BadRequestError(`Choose a ${credentialLabels[kind]} credential from your account.`);
   }
 }
 
@@ -168,14 +170,14 @@ export async function generationRoutes(
       ? undefined
       : await credentials.find(orgId, settings.modelCredentialId ?? "");
   if (settings.modelAccess !== "managed" && !credential)
-    throw new Error("Model credential is unavailable.");
+    throw new BadRequestError("Model credential is unavailable.");
   const route = (id: string): GenerationRoute => {
     const model = generationModel(id, credential);
-    if (!model) throw new Error(`${id} is not an available model.`);
+    if (!model) throw new BadRequestError(`${id} is not an available model.`);
     if (!credential && !managedRuns(model))
-      throw new Error(`${model.label} is not available with managed models.`);
+      throw new BadRequestError(`${model.label} is not available with managed models.`);
     if (credential && !generationCredentialRuns(model, credential))
-      throw new Error(
+      throw new BadRequestError(
         "Choose a model credential that can run both the author and verifier models.",
       );
     const route = generationModelRoute(id, credential);

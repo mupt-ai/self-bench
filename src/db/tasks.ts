@@ -81,6 +81,8 @@ export interface TaskStore extends ReturnType<typeof taskLifecycle> {
   listWithDeleted(repoId: number): Promise<(TaskRecord & { readonly deleted: boolean })[]>;
   /** By the agent's task id or the candidate id, within one run. */
   find(repoId: number, runId: string, taskOrCandidateId: string): Promise<TaskRecord | undefined>;
+  /** Whether this repository has any visible task from the given run. */
+  hasRun(repoId: number, runId: string): Promise<boolean>;
   /** The visible tasks feedback revised this one into, oldest first. */
   revisionsOf(taskRowId: number): Promise<TaskRecord[]>;
   /** Atomically tombstones a terminal task. Repeating a deletion succeeds. */
@@ -193,6 +195,14 @@ export function createTaskStore(db: Database, options: { now?: () => Date } = {}
         .orderBy(desc(sql`(${tasks.taskId} = ${taskOrCandidateId})`))
         .limit(1);
       return rows[0] ? taskFrom(rows[0]) : undefined;
+    },
+    async hasRun(repoId, runId) {
+      const [row] = await db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(eq(tasks.repoId, repoId), eq(tasks.runId, runId), isNull(tasks.deletedAt)))
+        .limit(1);
+      return row !== undefined;
     },
     async revisionsOf(taskRowId) {
       const rows = await select()

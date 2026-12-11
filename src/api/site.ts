@@ -57,6 +57,7 @@ import { createPublicReleaseRoutes, type PublicReleaseRoutes } from "./routes/pu
 import { createPullRequestRoutes, type PullRequestRoutes } from "./routes/pull-requests.js";
 import type { ReleaseRoutes } from "./routes/releases.js";
 import { type ConnectedRepoRoutes, createConnectedRepoRoutes } from "./routes/repos.js";
+import { createRepoRunArtifactRoutes, type RepoRunArtifactRoutes } from "./routes/run-artifacts.js";
 import { createTaskRoutes, type TaskRoutes } from "./routes/tasks.js";
 
 interface Site {
@@ -66,6 +67,7 @@ interface Site {
   readonly github: GitHubRepoRoutes;
   readonly repos: ConnectedRepoRoutes;
   readonly tasks: TaskRoutes;
+  readonly runArtifacts: RepoRunArtifactRoutes;
   readonly batches: BatchRoutes;
   readonly pullRequests: PullRequestRoutes;
   readonly evaluations: ReturnType<typeof createEvaluationRoutes>;
@@ -215,6 +217,7 @@ export async function openSite(
         }
       : {}),
     repos: createConnectedRepoRoutes({ config: auth, users, repos }),
+    runArtifacts: createRepoRunArtifactRoutes({ users, repos, runs, tasks, artifacts }),
     batches: createBatchRoutes({
       config,
       ...(generationVault ? { vault: generationVault } : {}),

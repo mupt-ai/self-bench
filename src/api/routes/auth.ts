@@ -17,7 +17,7 @@ import type { AuthConfig } from "../auth/config.js";
 import { clearCookie, parseCookies, sendRedirect, setCookie } from "../auth/cookies.js";
 import { constantTimeEqual, randomToken } from "../auth/crypto.js";
 import { createSessionSigner, SESSION_COOKIE, SESSION_TTL_SECONDS } from "../auth/session.js";
-import { bearerMatches, sendJson } from "../http.js";
+import { bearerMatches, requireTrustedMutation, sendJson } from "../http.js";
 
 export const OAUTH_STATE_COOKIE = "selfbench_oauth_state";
 /** Where a sign-in started from a page that needs one returns: only the CLI's approval page. */
@@ -192,11 +192,14 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
       }
       if (await cliLogin.handle(request, url, response)) return true;
       if (method === "POST" && url.pathname === "/auth/logout") {
+        response.setHeader("cache-control", "no-store");
+        if (!requireTrustedMutation(request, response, config.publicUrl, {})) return true;
         clearCookie(response, SESSION_COOKIE, { secure });
         sendJson(response, 200, { ok: true });
         return true;
       }
       if (method === "GET" && url.pathname === "/api/me") {
+        response.setHeader("cache-control", "no-store");
         const user = await authenticate(request);
         if (!user) {
           sendJson(response, 401, { error: "sign in required" });

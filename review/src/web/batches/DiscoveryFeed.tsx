@@ -4,14 +4,17 @@ import { type AgentFeedEvent, agentFeedEvents } from "../../../../src/harnesses/
 import { AgentTraceEvent } from "../../components/AgentTraceEvent";
 import { formatClockTime } from "../../lib/format";
 import { createApiClient } from "../../sources/types";
+import type { BatchRepoId } from "./batch-api";
 
 const api = createApiClient("");
 
 export function DiscoveryFeed({
+  repoId,
   runId,
   shard,
   active,
 }: {
+  repoId: BatchRepoId;
   runId: string;
   shard: DiscoveryShardProgress;
   active: boolean;
@@ -27,7 +30,7 @@ export function DiscoveryFeed({
     const refresh = async () => {
       try {
         const text = await api.text(
-          `/v1/runs/${encodeURIComponent(runId)}/artifacts?key=${encodeURIComponent(key)}`,
+          `/api/orgs/${encodeURIComponent(repoId.org)}/repos/${repoId.fullName}/runs/${encodeURIComponent(runId)}/artifacts?key=${encodeURIComponent(key)}`,
         );
         if (stopped) return;
         if (shard.liveKey && key === shard.liveKey) {
@@ -48,7 +51,7 @@ export function DiscoveryFeed({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [runId, key, shard.liveKey, active]);
+  }, [repoId.org, repoId.fullName, runId, key, shard.liveKey, active]);
   if (!key && !shard.error) {
     return (
       <p className="px-4 py-3 text-xs text-muted-foreground">

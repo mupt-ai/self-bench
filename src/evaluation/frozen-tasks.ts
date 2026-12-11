@@ -10,6 +10,7 @@ import { TASK_LIMITS } from "../generation/task/render.js";
 import { assertHarborVersion, HARBOR_PROCESS_TIMEOUT_MS } from "../harnesses/harbor/command.js";
 import { checkRegistryTask, downloadRegistryTasks } from "../harnesses/harbor/registry-tasks.js";
 import { extractRegularArchive } from "../lib/archive.js";
+import { BadRequestError } from "../lib/http-error.js";
 import { runCommand } from "../lib/process.js";
 import { evaluationTaskKey } from "./models.js";
 import { assertEvaluationBundleSize } from "./task-bundle.js";
@@ -34,7 +35,7 @@ export async function repositoryTasks(
     new Set(selected.map((task) => evaluationTaskKey(task.runId, task.taskId))).size !==
     selected.length
   )
-    throw new Error("Duplicate task selection");
+    throw new BadRequestError("Duplicate task selection");
   // A retry may have been opened before deletion, or come from an older run's trials.
   const deleted = new Set(
     (await tasks.listWithDeleted(repoId))
@@ -44,14 +45,15 @@ export async function repositoryTasks(
   const remaining = selected.filter(
     (task) => !deleted.has(evaluationTaskKey(task.runId, task.taskId)),
   );
-  if (remaining.length === 0) throw new Error("No selected tasks remain in this repository");
+  if (remaining.length === 0)
+    throw new BadRequestError("No selected tasks remain in this repository");
   const bundles = await Promise.all(
     remaining.map((task) => tasks.find(repoId, task.runId, task.taskId)),
   );
   if (bundles.some((task) => !task || !runnable(task)))
-    throw new Error("Every task must be human-approved in this repository");
+    throw new BadRequestError("Every task must be human-approved in this repository");
   return bundles.map((task) => {
-    if (!task?.bundleKey) throw new Error("Task bundle unavailable");
+    if (!task?.bundleKey) throw new BadRequestError("Task bundle unavailable");
     const { runId, taskId, bundleKey, images } = task;
     return {
       runId,
@@ -98,7 +100,7 @@ export async function freezeRegistryTasks(
         const key = evaluationTaskKey(runId, task.name);
         if (packed.has(key)) continue;
         if (packed.size >= MAX_REGISTRY_TASKS)
-          throw new Error(`Select at most ${MAX_REGISTRY_TASKS} registry tasks`);
+          throw new BadRequestError(`Select at most ${MAX_REGISTRY_TASKS} registry tasks`);
         let checked: Awaited<ReturnType<typeof checkRegistryTask>>;
         try {
           checked = await checkRegistryTask(task.directory, env);

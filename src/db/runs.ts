@@ -16,6 +16,8 @@ export interface RunStore {
   detachRun(repoId: number, runId: string): Promise<boolean>;
   /** The repository a run is attached to; undefined for a run outside any (the CLI's). */
   repoOf(runId: string): Promise<number | undefined>;
+  /** Whether a run is attached to this repository. */
+  hasRun(repoId: number, runId: string): Promise<boolean>;
 }
 
 export function createRunStore(db: Database, options: { now?: () => Date } = {}): RunStore {
@@ -58,6 +60,14 @@ export function createRunStore(db: Database, options: { now?: () => Date } = {})
         .orderBy(repoRuns.attachedAt)
         .limit(1);
       return row?.repoId;
+    },
+    async hasRun(repoId, runId) {
+      const [row] = await db
+        .select({ runId: repoRuns.runId })
+        .from(repoRuns)
+        .where(and(eq(repoRuns.repoId, repoId), eq(repoRuns.runId, runId)))
+        .limit(1);
+      return row !== undefined;
     },
   };
 }

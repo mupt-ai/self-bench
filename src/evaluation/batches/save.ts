@@ -6,6 +6,7 @@ import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { Vault } from "../../db/vault.js";
 import { type ManagedOffer, managedHarborEnvironment } from "../../generation/billing/managed.js";
+import { BadRequestError } from "../../lib/http-error.js";
 import { type CatalogModel, evaluationCatalog } from "../catalog.js";
 import { conditionRefusal } from "../conditions.js";
 import { defaultThinking, thinkingOptions } from "../models.js";
@@ -73,7 +74,7 @@ export async function saveRunBatch(
       !sameScope(record.scope, owner.scope) ||
       record.signature !== signature
     )
-      throw new Error("Batch ID belongs to a different selection");
+      throw new BadRequestError("Batch ID belongs to a different selection");
     return record;
   };
   const previous = await batches.find(selection.id);
@@ -90,13 +91,13 @@ export async function saveRunBatch(
       )
     : new Set<string>();
   if ((await batches.countForOrg(owner.orgId)) >= 500)
-    throw new Error("Batch retention limit reached; contact an operator");
+    throw new BadRequestError("Batch retention limit reached; contact an operator");
   const saved = new Map(
     (await credentials.list(owner.orgId)).map((credential) => [credential.id, credential]),
   );
   const managedSandbox = selection.sandbox === "managed";
   if (managedSandbox && managedHarborEnvironment(environment) !== "modal")
-    throw new Error("Managed evaluation requires platform Modal credentials.");
+    throw new BadRequestError("Managed evaluation requires platform Modal credentials.");
   const sandbox = managedSandbox
     ? { id: "managed-sandbox", kind: "modal" }
     : saved.get(selection.sandboxCredentialId);
@@ -106,7 +107,7 @@ export async function saveRunBatch(
       ? selection.sandboxCredentialId !== "managed-sandbox"
       : sandbox.kind !== selection.sandbox)
   )
-    throw new Error("Select your matching sandbox credential");
+    throw new BadRequestError("Select your matching sandbox credential");
   if (
     selection.baseline === false &&
     !selection.conditions?.length &&
@@ -114,7 +115,7 @@ export async function saveRunBatch(
     !selection.environments?.length &&
     selection.models.every((model) => model.harness === undefined)
   )
-    throw new Error(NOTHING_TO_RUN);
+    throw new BadRequestError(NOTHING_TO_RUN);
   const frozen = await freeze();
   const byRow = await rowConditions(selection, frozen, known);
   const resourceWarnings = assertTasksFitSandbox(frozen, sandbox);
@@ -136,20 +137,21 @@ export async function saveRunBatch(
         : (catalogModels.find((entry) => entry.id === selected.catalogId) ??
           linkedOnly(selected.catalogId, saved.get(selected.credentialId)));
     if (!model || (selected.catalogId !== "custom" && selected.customModel))
-      throw new Error("Unknown model");
+      throw new BadRequestError("Unknown model");
     const managedModel = selected.credentialId === "managed-model";
     const credential = managedModel
       ? { id: "managed-model", kind: "openrouter" as const, auth: "api-key" as const }
       : saved.get(selected.credentialId);
     const route = credential ? credentialRoute(model, credential) : undefined;
     if (managedModel && !managed.models)
-      throw new Error("Managed models are not available on this deployment.");
-    if (!credential || !route) throw new Error("Select your matching provider credential");
+      throw new BadRequestError("Managed models are not available on this deployment.");
+    if (!credential || !route)
+      throw new BadRequestError("Select your matching provider credential");
     if (
       selected.harnesses.some((harness) => !route.harnesses.includes(harness)) ||
       new Set(selected.harnesses).size !== selected.harnesses.length
     )
-      throw new Error("Unsupported or repeated harness");
+      throw new BadRequestError("Unsupported or repeated harness");
     const serving = { catalogModels, saved, managed: managed.models };
     const subagent = selected.subagent
       ? selectedSubagent(selected.subagent, selected.harnesses, model, route.provider, serving)
@@ -157,7 +159,7 @@ export async function saveRunBatch(
     const levels = thinkingOptions(route, selected.harnesses);
     const thinking = selected.thinking ?? defaultThinking(levels);
     if (!levels.includes(thinking))
-      throw new Error("Unsupported thinking level for this model and harness");
+      throw new BadRequestError("Unsupported thinking level for this model and harness");
     const modelIdentity = selected.catalogId === "custom" ? route.model : model.id;
     // Each Dari router is a setting of its own, named for the credential that names it.
     const routerId =
@@ -176,12 +178,12 @@ export async function saveRunBatch(
         ...(selected.harness !== undefined ? { condition: `saved:${selected.harness}` } : {}),
       });
       if (seen.has(pair))
-        throw new Error("Select each model, harness, and thinking configuration once");
+        throw new BadRequestError("Select each model, harness, and thinking configuration once");
       seen.add(pair);
       for (const { condition } of conditions) {
         if (!conditionRunsOn(condition, harness)) continue;
         const refusal = condition && conditionRefusal(condition, harness);
-        if (refusal) throw new Error(refusal);
+        if (refusal) throw new BadRequestError(refusal);
       }
     }
     const modelName = `${route.provider === "custom" ? "openai" : route.provider}/${route.model}`;
@@ -212,7 +214,7 @@ export async function saveRunBatch(
             trialRoute({ modelName, credentials: runCredentials }, harness) !== "gateway",
         )
       )
-        throw new Error(SUBAGENT_NEEDS_GATEWAY);
+        throw new BadRequestError(SUBAGENT_NEEDS_GATEWAY);
       return selection.skipCompleted
         ? harnesses.map((harness) => ({
             condition,
@@ -269,7 +271,9 @@ export async function saveRunBatch(
   });
   const inputs = (await Promise.all(selections)).flat();
   if (inputs.length === 0)
-    throw new Error("Every selected configuration and task already has a completed result.");
+    throw new BadRequestError(
+      "Every selected configuration and task already has a completed result.",
+    );
   splitCredentialLimits(inputs, (id) => saved.get(id)?.maxSandboxes);
   return owned(
     await batches.insert({

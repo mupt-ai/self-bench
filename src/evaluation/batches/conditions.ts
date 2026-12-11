@@ -1,5 +1,6 @@
 import { conditionRunsOn, MAX_PAIRS, type RunBatchCondition } from "../../contracts/conditions.js";
 import type { SavedHarness } from "../../db/saved-harnesses.js";
+import { BadRequestError } from "../../lib/http-error.js";
 import { conditionUnmatched, type RunCondition, runCondition } from "../conditions.js";
 import type { EvaluationDataset } from "../dataset.js";
 import type { Harness } from "../models.js";
@@ -78,7 +79,7 @@ export async function runBatchConditions(
           ...(selection.environments ?? []).map((environment) => ({ saved: row, environment })),
         ];
   if (picks.length > MAX_PAIRS)
-    throw new Error(
+    throw new BadRequestError(
       `That is ${picks.length} harness and environment pairs; pick at most ${MAX_PAIRS}`,
     );
   for (const picked of picks) {
@@ -90,7 +91,7 @@ export async function runBatchConditions(
     } else {
       const saved = picked.saved === undefined ? undefined : await known.saved?.(picked.saved);
       if (picked.saved !== undefined && !saved)
-        throw new Error(`No saved harness ${picked.saved} in this workspace`);
+        throw new BadRequestError(`No saved harness ${picked.saved} in this workspace`);
       // Named for its environment too once that is found, so results tell the two apart.
       written = {
         name: saved?.name ?? "",
@@ -114,9 +115,9 @@ export async function runBatchConditions(
     if (written.environment !== undefined) {
       const built = await known.environments?.(written.environment, frozen);
       const named = written.name || `Environment ${written.environment}`;
-      if (!built) throw new Error(`${named}: no such environment in this repository`);
+      if (!built) throw new BadRequestError(`${named}: no such environment in this repository`);
       if (built.tasks.length === 0)
-        throw new Error(`${named}: no picked task is ready in ${built.name} yet`);
+        throw new BadRequestError(`${named}: no picked task is ready in ${built.name} yet`);
       ({ tasks, name: environment } = built);
       if (!("name" in picked))
         written = {
@@ -130,9 +131,10 @@ export async function runBatchConditions(
       ...(subagentCredentialId ? { subagentCredentialId } : {}),
     });
   }
-  if (runs.length === 0) throw new Error(NOTHING_TO_RUN);
+  if (runs.length === 0) throw new BadRequestError(NOTHING_TO_RUN);
   const ids = runs.flatMap(({ condition }) => (condition ? [condition.id] : []));
-  if (new Set(ids).size !== ids.length) throw new Error("Pick each harness and environment once");
+  if (new Set(ids).size !== ids.length)
+    throw new BadRequestError("Pick each harness and environment once");
   return runs;
 }
 
@@ -160,7 +162,7 @@ export async function rowConditions(
     const picked = rows.flatMap((model) => model.harnesses);
     for (const { condition } of conditions) {
       const unmatched = condition && conditionUnmatched(condition, picked);
-      if (unmatched) throw new Error(unmatched);
+      if (unmatched) throw new BadRequestError(unmatched);
       // A row on the subagent model itself has nothing to delegate to, and is left out.
       const alone = rows.every(
         (model) =>
@@ -168,7 +170,7 @@ export async function rowConditions(
           !model.harnesses.some((harness) => conditionRunsOn(condition, harness)),
       );
       if (condition?.subagent && alone)
-        throw new Error(
+        throw new BadRequestError(
           `${condition.name} runs subagents on ${condition.subagent.catalogId}: pick another model for it to work beside`,
         );
     }

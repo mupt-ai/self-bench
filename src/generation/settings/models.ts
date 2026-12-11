@@ -3,6 +3,7 @@ import { type CatalogModel, evaluationCatalog } from "../../evaluation/catalog.j
 import { modelRoutes, routeFor } from "../../evaluation/models.js";
 import { credentialRoute, linkedOnly } from "../../evaluation/trials/link-routes.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
+import { BadRequestError } from "../../lib/http-error.js";
 import {
   type GatewayId,
   gatewayIds,
@@ -77,7 +78,7 @@ export function generationModelRoute(
   credential: GenerationCredential | undefined,
 ): { provider: "openai" | "anthropic" | "dari-link" | GatewayId; model: string } {
   const model = generationModel(id, credential);
-  if (!model) throw new Error(`Unknown generation model ${id}`);
+  if (!model) throw new BadRequestError(`Unknown generation model ${id}`);
   const runs = credential ? generationCredentialRuns(model, credential) : managedRuns(model);
   const route = runs ? credentialRoute(model, credential ?? { kind: "openrouter" }) : undefined;
   // Catalog models never route to a custom endpoint, nor run Pi on Meta's own key
@@ -88,7 +89,7 @@ export function generationModelRoute(
     route.provider === "meta" ||
     route.provider === "dari"
   )
-    throw new Error(`${model.label} cannot run on this credential`);
+    throw new BadRequestError(`${model.label} cannot run on this credential`);
   // A Dari connection's model is named as its gateway serves it (dari/model/<id>).
   return route.provider === "dari-link"
     ? { provider: "dari-link", model: dariRequestName(route.model) }

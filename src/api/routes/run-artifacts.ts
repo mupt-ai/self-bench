@@ -1,65 +1,143 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import type { RepoStore } from "../../db/repos.js";
+import type { RunStore } from "../../db/runs.js";
+import type { TaskStore } from "../../db/tasks.js";
+import type { User, UserStore } from "../../db/users.js";
 import { artifactContentType, isRunArtifactKey } from "../../generation/runs/artifacts.js";
 import { BundleNotFoundError, expandBundle } from "../../generation/runs/bundle.js";
 import { sendJson } from "../http.js";
+import { connectedRepo } from "./connected-repo.js";
 
+const ORG = "([A-Za-z0-9_.-]+)";
+const REPO = "([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)";
 const RUN_ID = "([a-z0-9][a-z0-9-]{2,62})";
-const artifactRoute = new RegExp(`^/v1/runs/${RUN_ID}/artifacts$`);
-const bundleRoute = new RegExp(`^/v1/runs/${RUN_ID}/bundle$`);
+const operatorRoute = new RegExp(`^/v1/runs/${RUN_ID}/(artifacts|bundle)$`);
+const repoRunRoute = new RegExp(
+  `^/api/orgs/${ORG}/repos/${REPO}/runs/${RUN_ID}/(artifacts|bundle)$`,
+);
 
-/** Run artifacts and expanded task bundles, read by the web app's task pages. */
+export interface RepoRunArtifactRoutesOptions {
+  readonly users: UserStore;
+  readonly repos: RepoStore;
+  readonly runs: Pick<RunStore, "hasRun">;
+  readonly tasks: Pick<TaskStore, "hasRun">;
+  readonly artifacts: ArtifactStore;
+}
+
+export interface RepoRunArtifactRoutes {
+  handle(
+    request: IncomingMessage,
+    url: URL,
+    response: ServerResponse,
+    user: User,
+  ): Promise<boolean>;
+}
+
+/**
+ * Org- and repo-scoped run artifacts and expanded task bundles for the web app. Verifies that the
+ * caller belongs to the org, the repository is connected to it, and the run belongs to that repo.
+ */
+export function createRepoRunArtifactRoutes(
+  options: RepoRunArtifactRoutesOptions,
+): RepoRunArtifactRoutes {
+  const { users, repos, runs, tasks, artifacts } = options;
+  return {
+    async handle(request, url, response, user) {
+      if (request.method !== "GET") return false;
+      const match = repoRunRoute.exec(url.pathname);
+      if (!match?.[1] || !match[2] || !match[3] || !match[4] || !match[5]) return false;
+      const connected = await connectedRepo(
+        { users, repos },
+        user,
+        match[1],
+        `${match[2]}/${match[3]}`,
+        response,
+      );
+      if (!connected) return true;
+      const runId = match[4];
+      const kind = match[5] as "artifacts" | "bundle";
+      const owned =
+        (await runs.hasRun(connected.repo.id, runId)) ||
+        (await tasks.hasRun(connected.repo.id, runId));
+      if (!owned) {
+        sendJson(response, 404, { error: "run not found in this repository" });
+        return true;
+      }
+      await serveRunArtifact(url, response, artifacts, runId, kind);
+      return true;
+    },
+  };
+}
+
+/** Operator-only `/v1/runs/:runId/{artifacts,bundle}` route. */
 export async function handleRunArtifactRoute(
   request: IncomingMessage,
   url: URL,
   response: ServerResponse,
-  store: ArtifactStore,
+  context: { readonly store: ArtifactStore; readonly operator: boolean },
 ): Promise<boolean> {
   if (request.method !== "GET") return false;
-  const bundle = bundleRoute.exec(url.pathname);
-  if (bundle?.[1]) {
-    const key = url.searchParams.get("key") ?? "";
-    if (!isRunArtifactKey(bundle[1], key) || !key.endsWith(".tar.gz")) {
+  const match = operatorRoute.exec(url.pathname);
+  if (!match?.[1] || !match[2]) return false;
+  if (!context.operator) {
+    sendJson(response, 403, { error: "run routes need the API token" });
+    return true;
+  }
+  await serveRunArtifact(
+    url,
+    response,
+    context.store,
+    match[1],
+    match[2] as "artifacts" | "bundle",
+  );
+  return true;
+}
+
+async function serveRunArtifact(
+  url: URL,
+  response: ServerResponse,
+  store: ArtifactStore,
+  runId: string,
+  kind: "artifacts" | "bundle",
+): Promise<void> {
+  const key = url.searchParams.get("key") ?? "";
+  if (kind === "bundle") {
+    if (!isRunArtifactKey(runId, key) || !key.endsWith(".tar.gz")) {
       sendJson(response, 400, { error: "invalid bundle key" });
-      return true;
+      return;
     }
     try {
       sendJson(response, 200, await expandBundle(store, key));
     } catch (error) {
       if (error instanceof BundleNotFoundError) {
         sendJson(response, 404, { error: error.message });
-        return true;
+        return;
       }
       throw error;
     }
-    return true;
+    return;
   }
-  const artifact = artifactRoute.exec(url.pathname);
-  if (artifact?.[1]) {
-    const key = url.searchParams.get("key") ?? "";
-    if (!isRunArtifactKey(artifact[1], key)) {
-      sendJson(response, 400, { error: "invalid artifact key" });
-      return true;
-    }
-    const startText = url.searchParams.get("start");
-    const start = startText === null ? 0 : Number(startText);
-    if (!Number.isInteger(start) || start < 0) {
-      sendJson(response, 400, { error: "invalid start offset" });
-      return true;
-    }
-    const body = await store.openReadByKey(key, start > 0 ? { start } : {});
-    if (!body) {
-      sendJson(response, 404, { error: "artifact not found" });
-      return true;
-    }
-    response.writeHead(start > 0 ? 206 : 200, {
-      "content-type": artifactContentType(key),
-      "x-content-type-options": "nosniff",
-      "cache-control": "private, max-age=300",
-    });
-    await pipeline(body, response);
-    return true;
+  if (!isRunArtifactKey(runId, key)) {
+    sendJson(response, 400, { error: "invalid artifact key" });
+    return;
   }
-  return false;
+  const startText = url.searchParams.get("start");
+  const start = startText === null ? 0 : Number(startText);
+  if (!Number.isInteger(start) || start < 0) {
+    sendJson(response, 400, { error: "invalid start offset" });
+    return;
+  }
+  const body = await store.openReadByKey(key, start > 0 ? { start } : {});
+  if (!body) {
+    sendJson(response, 404, { error: "artifact not found" });
+    return;
+  }
+  response.writeHead(start > 0 ? 206 : 200, {
+    "content-type": artifactContentType(key),
+    "x-content-type-options": "nosniff",
+    "cache-control": "no-store",
+  });
+  await pipeline(body, response);
 }

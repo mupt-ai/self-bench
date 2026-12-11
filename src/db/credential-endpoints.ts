@@ -1,7 +1,16 @@
+import { BadRequestError } from "../lib/http-error.js";
 import type { CredentialDraft } from "./credentials.js";
 
 /** Dari's routing host; a credential may name one of its routers instead of the default. */
 const DARI_HOST = "https://routing.dari.dev";
+
+function parseEndpointUrl(endpoint: string): URL {
+  try {
+    return new URL(endpoint);
+  } catch {
+    throw new BadRequestError("Invalid endpoint URL");
+  }
+}
 
 /**
  * The Dari base URL a credential runs against: its default router (`/v1`) when the credential
@@ -11,7 +20,7 @@ const DARI_HOST = "https://routing.dari.dev";
 export function dariEndpoint(endpoint?: string): string {
   const base = `${DARI_HOST}/v1`;
   if (!endpoint) return base;
-  const url = new URL(endpoint);
+  const url = parseEndpointUrl(endpoint);
   const path = url.pathname
     .replace(/\/(chat\/completions|completions|responses)$/, "")
     .replace(/\/+$/, "");
@@ -22,11 +31,11 @@ export function dariEndpoint(endpoint?: string): string {
     url.search ||
     url.hash
   )
-    throw new Error("A Dari router URL must be on routing.dari.dev");
+    throw new BadRequestError("A Dari router URL must be on routing.dari.dev");
   if (path === "" || path === "/v1") return base;
   const router = path.slice(1);
   if (router.includes("/") || !/^[A-Za-z0-9_-]+$/.test(router))
-    throw new Error("Use routing.dari.dev/<router_id>, without an API method");
+    throw new BadRequestError("Use routing.dari.dev/<router_id>, without an API method");
   return `${DARI_HOST}/${router}`;
 }
 
@@ -48,7 +57,7 @@ function customModelHosts(env: NodeJS.ProcessEnv): string[] {
 }
 
 export function validateEndpoint(endpoint: string, env: NodeJS.ProcessEnv): string {
-  const url = new URL(endpoint);
+  const url = parseEndpointUrl(endpoint);
   // `host` carries the port unless it is HTTPS's own, so each allowed entry admits one port.
   if (
     url.protocol !== "https:" ||
@@ -58,7 +67,7 @@ export function validateEndpoint(endpoint: string, env: NodeJS.ProcessEnv): stri
     url.hash ||
     !customModelHosts(env).includes(url.host)
   )
-    throw new Error("Custom endpoint must use HTTPS on an operator-approved hostname");
+    throw new BadRequestError("Custom endpoint must use HTTPS on an operator-approved hostname");
   return url.toString().replace(/\/$/, "");
 }
 

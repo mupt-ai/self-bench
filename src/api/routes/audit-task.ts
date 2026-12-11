@@ -13,6 +13,7 @@ import {
   readTaskAudit,
   taskAttempts,
 } from "../../evaluation/summaries/task-audit.js";
+import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { trialTaskFiles } from "./trial-task.js";
@@ -45,21 +46,25 @@ export async function auditTaskRoute(
     sendJson(response, 403, { error: "Same-origin JSON request required" });
     return;
   }
+  const raw = request.method === "POST" ? (await readBody(request, 4_096)).toString() : undefined;
   let task: z.infer<typeof taskSchema>;
   let selection: z.infer<typeof explanationSelectionSchema> | undefined;
   try {
-    if (request.method === "POST") {
+    if (raw !== undefined) {
       const { audit, ...named } = taskSchema
         .extend({ audit: explanationSelectionSchema })
-        .parse(JSON.parse((await readBody(request, 4_096)).toString()));
+        .parse(JSON.parse(raw));
       task = named;
       selection = audit;
     } else task = taskSchema.parse(Object.fromEntries(url.searchParams));
-  } catch {
-    sendJson(response, 400, {
-      error: "Name the task by its runId and taskId, and choose a model.",
-    });
-    return;
+  } catch (error) {
+    if (error instanceof z.ZodError || error instanceof SyntaxError) {
+      sendJson(response, 400, {
+        error: "Name the task by its runId and taskId, and choose a model.",
+      });
+      return;
+    }
+    throw error;
   }
   const ref = { ...scope, ...task };
   if (request.method === "GET") {
@@ -110,13 +115,14 @@ export async function auditTaskRoute(
   }
   const credential = await options.vault?.credentials.find(orgId, selection.credentialId);
   try {
-    if (!credential) throw new Error("The selected model API key is unavailable.");
+    if (!credential) throw new BadRequestError("The selected model API key is unavailable.");
     explanationModel(credential, selection.model, env);
   } catch (error) {
-    sendJson(response, 400, {
-      error: error instanceof Error ? error.message : "Invalid audit model.",
-    });
-    return;
+    if (error instanceof HttpError) {
+      sendJson(response, error.status, { error: error.message });
+      return;
+    }
+    throw error;
   }
   await options.audit.start({ ...ref, ...files, audit: { ...selection, orgId } });
   sendJson(response, 202, {});
