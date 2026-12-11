@@ -53,8 +53,8 @@ test("sidebar exposes labeled navigation and credentials", () => {
 test("sidebar sorts its pages into named sections, in order", () => {
   const html = renderSidebar("/");
   const order = ["Benchmarks", "Repo Benchmarks", "Public Benchmarks", "Custom Benchmarks"]
-    .concat(["Agents", "Harnesses"])
-    .concat(["Workspace", "Members", "Credentials", "API Keys", "Billing"])
+    .concat(["Agents", "Harnesses", "Credentials"])
+    .concat(["Workspace", "Members", "API Keys", "Billing"])
     .map((label) => html.indexOf(`>${label}</`));
   expect(order.every((at) => at >= 0)).toBe(true);
   expect(order).toEqual([...order].sort((left, right) => left - right));

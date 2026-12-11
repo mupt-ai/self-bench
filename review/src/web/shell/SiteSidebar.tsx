@@ -57,7 +57,7 @@ interface NavItem {
 /** SelfBench's documentation, a separate Mintlify site (docs/). */
 const DOCS_URL = "https://docs.selfbench.dev";
 
-/** The sidebar's sections, in order: benchmarks, the agents run on them, the workspace, and help. */
+/** The sidebar's sections, in order: benchmarks, agents and what they run with, the workspace, help. */
 function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
   return [
     {
@@ -94,6 +94,13 @@ function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
           icon: SlidersHorizontal,
           active: (path) => path.startsWith("/harnesses"),
         },
+        {
+          // The model keys, subscriptions, sandboxes, and endpoints agents run on.
+          label: "Credentials",
+          to: "/settings/credentials",
+          icon: LockKeyhole,
+          active: (path) => path.startsWith("/settings/credentials"),
+        },
       ],
     },
     {
@@ -104,12 +111,6 @@ function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
           to: "/settings/members",
           icon: Users,
           active: (path) => path.startsWith("/settings/members"),
-        },
-        {
-          label: "Credentials",
-          to: "/settings/credentials",
-          icon: LockKeyhole,
-          active: (path) => path.startsWith("/settings/credentials"),
         },
         {
           label: "API Keys",
