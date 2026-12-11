@@ -10,6 +10,7 @@ import { createPublicReleaseRoutes } from "../../src/api/routes/public-releases.
 import { createReleaseRoutes, type PublicChange } from "../../src/api/routes/releases.js";
 import { LocalArtifactStore } from "../../src/artifacts/index.js";
 import { createApiKeyStore } from "../../src/db/api-keys.js";
+import { withEvaluationStore } from "../../src/db/evaluations.js";
 import { createReleaseStore } from "../../src/db/releases.js";
 import { createRepoStore } from "../../src/db/repos.js";
 import { credentials } from "../../src/db/schema.js";
@@ -46,11 +47,11 @@ export async function releaseServer(
   resultsSiteUrl: string | null = "https://selfbench.example",
 ) {
   const directory = await mkdtemp(join(tmpdir(), "release-routes-"));
-  const artifacts = new LocalArtifactStore(directory);
   const database = shared ?? (await testDatabase());
+  const artifacts = withEvaluationStore(new LocalArtifactStore(directory), database.db);
   if (shared)
     await shared.db.execute(
-      sql`truncate table releases, tasks, credentials, api_keys, repos, org_members, orgs, users restart identity cascade`,
+      sql`truncate table evaluations, releases, tasks, credentials, api_keys, repos, org_members, orgs, users restart identity cascade`,
     );
   const users = createUserStore(database.db, { secret: testAuthConfig.sessionSecret });
   const member = (githubId: number, login: string, orgs: string[]) =>

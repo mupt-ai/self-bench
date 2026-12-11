@@ -1,7 +1,7 @@
-import { and, asc, count, eq, getTableColumns, lt, or } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, isNull, lt, or } from "drizzle-orm";
 import type { EvaluationTask } from "../contracts/evaluation.js";
 import type { Database } from "./client.js";
-import { benchmarkSummaries, benchmarks } from "./schema.js";
+import { benchmarks, evaluations } from "./schema.js";
 
 /** A task frozen from the registry (freezeRegistryTasks): its digest, name, and bundle. */
 export type FrozenTask = EvaluationTask;
@@ -37,9 +37,12 @@ export function createBenchmarkStore(db: Database) {
     /** The org's benchmarks in the order they were added, with how many runs each has. */
     async list(orgId: number): Promise<(Benchmark & { runs: number })[]> {
       const rows = await db
-        .select({ benchmark: columns, runs: count(benchmarkSummaries.id) })
+        .select({ benchmark: columns, runs: count(evaluations.id) })
         .from(benchmarks)
-        .leftJoin(benchmarkSummaries, eq(benchmarkSummaries.benchmarkId, benchmarks.id))
+        .leftJoin(
+          evaluations,
+          and(eq(evaluations.benchmarkId, benchmarks.id), isNull(evaluations.deletedAt)),
+        )
         .where(eq(benchmarks.orgId, orgId))
         .groupBy(benchmarks.id)
         .orderBy(asc(benchmarks.addedAt), asc(benchmarks.id));

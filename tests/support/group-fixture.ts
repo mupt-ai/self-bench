@@ -9,8 +9,9 @@ import { createSiteAuth } from "../../src/api/routes/auth.js";
 import { createEvaluationRoutes } from "../../src/api/routes/evaluations.js";
 import { createGroupReleaseRoutes } from "../../src/api/routes/group-releases.js";
 import { createPublicReleaseRoutes } from "../../src/api/routes/public-releases.js";
-import { LocalArtifactStore } from "../../src/artifacts/index.js";
+import { type ArtifactStore, LocalArtifactStore } from "../../src/artifacts/index.js";
 import { createApiKeyStore } from "../../src/db/api-keys.js";
+import { withEvaluationStore } from "../../src/db/evaluations.js";
 import { createGroupStore } from "../../src/db/groups.js";
 import { createReleaseStore } from "../../src/db/releases.js";
 import { createRepoStore } from "../../src/db/repos.js";
@@ -26,7 +27,7 @@ import { seedTasks } from "./task-rows.js";
 /** What a test reads of the suite: set before its first test runs. */
 export const fixture = {
   database: undefined as unknown as TestDatabase,
-  artifacts: undefined as unknown as LocalArtifactStore,
+  artifacts: undefined as unknown as ArtifactStore,
   orgId: 0,
 };
 let server: Server;
@@ -43,7 +44,10 @@ export const REPOS = [
 export function groupSuite() {
   beforeAll(async () => {
     fixture.database = await testDatabase();
-    fixture.artifacts = new LocalArtifactStore(await mkdtemp(join(tmpdir(), "group-routes-")));
+    fixture.artifacts = withEvaluationStore(
+      new LocalArtifactStore(await mkdtemp(join(tmpdir(), "group-routes-"))),
+      fixture.database.db,
+    );
     const users = createUserStore(fixture.database.db, { secret: testAuthConfig.sessionSecret });
     const priya = await users.upsert({
       githubId: 1,
@@ -177,7 +181,9 @@ export function groupSuite() {
   });
 
   beforeEach(async () => {
-    await fixture.database.db.execute(sql`truncate table repository_groups, releases cascade`);
+    await fixture.database.db.execute(
+      sql`truncate table evaluations, repository_groups, releases cascade`,
+    );
     for (const repo of REPOS) isPrivate[repo.githubId] = false;
   });
 }
