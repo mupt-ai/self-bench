@@ -20,8 +20,9 @@ import { type TrialRoute, trialRoute } from "./trials/gateway.js";
 import { judgeCredentialRefusal } from "./trials/judge.js";
 import { refuseTrial } from "./trials/refusal.js";
 import type { EvaluationInput, Harness } from "./types.js";
+
 /** The organization whose credentials an evaluation uses. */
-export function evaluationCredentialOrg(
+function evaluationCredentialOrg(
   input: Pick<EvaluationInput, "credentialOrgId" | "credentialOwnerId">,
 ): number | undefined {
   return input.credentialOrgId ?? input.credentialOwnerId;

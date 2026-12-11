@@ -165,11 +165,12 @@ export interface EvaluationInput extends EvaluationScope {
    * bounds each `harbor run` instead of agentMinutes (trialTimeouts).
    */
   taskMinutes?: number;
-  /**
-   * At most this many of the evaluation's trials run at once: its share of the sandbox and model
-   * credentials' limits (maxSandboxes) when it started. A trial holds one sandbox at a time.
-   */
+  /** Max concurrent trials, split from the credentials' `maxSandboxes` limits at start. */
   maxTrials?: number;
+  /** Optional hard USD spend cap per trial enforced by the model gateway. */
+  maxTrialCostUsd?: number;
+  /** Optional hard USD spend cap across the entire run enforced by the model gateway. */
+  maxRunCostUsd?: number;
   /** Requests close to the sandbox credential's limits, or that its provider rounds. */
   resourceWarnings?: string[];
   pricing?: ModelPricing;

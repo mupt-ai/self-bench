@@ -43,7 +43,7 @@ export function verifierRewards(result: unknown): Record<string, number> {
   );
 }
 /** Whether Harbor's trial result says it stopped the agent at its time limit. */
-export function agentTimedOut(result: unknown): boolean {
+function agentTimedOut(result: unknown): boolean {
   return record(record(result).exception_info).exception_type === "AgentTimeoutError";
 }
 /**
@@ -141,7 +141,7 @@ export function piFailure(text: string): string | undefined {
     : `Model request ${reason}`;
 }
 /** Prefixed to a log collectOutput cut to its last megabyte. */
-export const TRUNCATED_OUTPUT = "[Earlier output truncated]\n";
+const TRUNCATED_OUTPUT = "[Earlier output truncated]\n";
 
 export async function collectOutput(root: string): Promise<Map<string, string>> {
   const found = new Map<string, string>();

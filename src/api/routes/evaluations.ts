@@ -19,7 +19,7 @@ import type { inferResourceLimits } from "../../sandbox/resource-inference.js";
 import { tenantFor } from "../auth/tenant.js";
 import { sendJson } from "../http.js";
 import { benchmarkRoutes } from "./benchmarks.js";
-import { credentialRoutes, dariLinkCallbackRoute } from "./credentials.js";
+import { credentialRoutes, dariLinkCallbackRoute, orgSpendCapRoute } from "./credentials.js";
 import { type CustomerExportRegistry, customerExportRoute } from "./customer-exports.js";
 import { EVALUATIONS_PATH, handleScopedEvaluations } from "./evaluation-scope.js";
 import { groupRoutes } from "./groups.js";
@@ -105,6 +105,7 @@ export function createEvaluationRoutes(options: EvaluationRoutesOptions) {
       user: User,
     ): Promise<boolean> {
       if (await credentialRoutes(options, request, url, response, user)) return true;
+      if (await orgSpendCapRoute(options, request, url, response, user)) return true;
       if (dariLinkCallbackRoute(request, url, response)) return true;
       if (await savedHarnessRoutes(options, request, url, response, user)) return true;
       if (await memberRoutes(options, request, url, response, user)) return true;

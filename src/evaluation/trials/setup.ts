@@ -6,9 +6,9 @@ import { type GatewayConnection, gatewayConnection } from "../../gateway/connect
 import { DARI_LINK_JUDGE } from "../../gateway/dari-link/judge.js";
 import { dariLinkConnection, dariRefusal } from "../../gateway/dari-link/link.js";
 import {
-  assertHarborVersion,
-  HARBOR_PROCESS_TIMEOUT_MS,
+  HarborVersionError,
   harborProcessEnvironment,
+  verifyHarborVersion,
 } from "../../harnesses/harbor/command.js";
 import { hostVariables } from "../../harnesses/harbor/host-variables.js";
 import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
@@ -71,15 +71,11 @@ export async function setUpTrial(
   );
   secrets.push(...execution.secrets);
   const child = harborProcessEnvironment(execution.child);
-  const version = await options.command("harbor", ["--version"], {
-    env: child,
-    timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
-    ...(options.setupSignal ? { signal: options.setupSignal } : {}),
-  });
   try {
-    assertHarborVersion(version.stdout);
+    await verifyHarborVersion(child, options.setupSignal, options.command);
   } catch (error) {
-    throw refuseTrial(error instanceof Error ? error.message : "Unsupported Harbor");
+    if (error instanceof HarborVersionError) throw refuseTrial(error.message);
+    throw error;
   }
   options.setupSignal?.throwIfAborted();
   const task = input.tasks.find(
@@ -129,6 +125,13 @@ export async function setUpTrial(
   } else if (gatewayed) {
     const at = gatewayAt();
     const thinking = pinnedThinking(trial.harness, input.thinking);
+    const spendCap =
+      input.maxTrialCostUsd !== undefined || input.maxRunCostUsd !== undefined
+        ? {
+            ...(input.maxTrialCostUsd !== undefined ? { trialUsd: input.maxTrialCostUsd } : {}),
+            ...(input.maxRunCostUsd !== undefined ? { runUsd: input.maxRunCostUsd } : {}),
+          }
+        : undefined;
     connection = gatewayConnection(at.api.url, at.api.secret, {
       orgId: execution.credential.orgId,
       credentialId: execution.credential.id,
@@ -148,6 +151,7 @@ export async function setUpTrial(
       )
         ? { webTools: true as const }
         : {}),
+      ...(spendCap ? { spendCap } : {}),
       tags,
     });
     secrets.push(connection.key);

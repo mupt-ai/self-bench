@@ -82,26 +82,62 @@ function harborEnvironmentArgument(environment: HarborEnvironment): string {
   return SELFBENCH_ENVIRONMENTS[environment] ?? environment;
 }
 
-/** Callers must first resolve their distinct generation/solver credential boundaries. */
-export function assertHarborVersion(actual: string): void {
-  if (actual.trim() !== HARBOR_VERSION) {
-    throw new Error(
+/** Thrown when the installed Harbor binary does not match HARBOR_VERSION. */
+export class HarborVersionError extends Error {
+  constructor(actual: string) {
+    super(
       `Harbor version ${actual.trim() || "unknown"} does not match supported ${HARBOR_VERSION}`,
     );
+    this.name = "HarborVersionError";
   }
 }
 
-const verifiedHarborBinaries = new Set<string>();
+/** Callers must first resolve their distinct generation/solver credential boundaries. */
+export function assertHarborVersion(actual: string): void {
+  if (actual.trim() !== HARBOR_VERSION) throw new HarborVersionError(actual);
+}
+
+const verifiedHarborBinaries = new Map<string, Promise<void>>();
+
+/** Resolves `work`, or rejects with `signal.reason` if `signal` aborts first. */
+function raceSignal<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
 
 /**
- * Checks `harbor --version` once per `(executable path, mtime, size)` in this process, avoiding
- * repeated ~1-15s Python cold imports of Harbor before every gate run while still re-checking if
- * a test or environment swaps the binary on PATH.
+ * Checks `harbor --version` once per `(executable path, mtime, size)` in this process, coalescing
+ * concurrent cold-start checks and avoiding repeated 15-60s Python imports while still re-checking
+ * if the binary on PATH changes. Custom command runners bypass the process cache.
  */
 export async function verifyHarborVersion(
   env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
+  command: typeof runCommand = runCommand,
 ): Promise<void> {
+  signal?.throwIfAborted();
+  if (command !== runCommand) {
+    const version = await command("harbor", ["--version"], {
+      env,
+      timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
+      ...(signal ? { signal } : {}),
+    });
+    assertHarborVersion(version.stdout);
+    return;
+  }
   let fingerprint: string | undefined;
   for (const directory of (env.PATH ?? "").split(delimiter).filter(Boolean)) {
     const candidate = join(directory, "harbor");
@@ -111,14 +147,30 @@ export async function verifyHarborVersion(
       break;
     }
   }
-  if (fingerprint && verifiedHarborBinaries.has(fingerprint)) return;
-  const version = await runCommand("harbor", ["--version"], {
-    env,
-    timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
-    ...(signal ? { signal } : {}),
-  });
-  assertHarborVersion(version.stdout);
-  if (fingerprint) verifiedHarborBinaries.add(fingerprint);
+  if (!fingerprint) {
+    const version = await runCommand("harbor", ["--version"], {
+      env,
+      timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
+      ...(signal ? { signal } : {}),
+    });
+    assertHarborVersion(version.stdout);
+    return;
+  }
+  let pending = verifiedHarborBinaries.get(fingerprint);
+  if (!pending) {
+    pending = runCommand("harbor", ["--version"], {
+      env,
+      timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
+    })
+      .then((version) => assertHarborVersion(version.stdout))
+      .catch((error) => {
+        if (verifiedHarborBinaries.get(fingerprint) === pending)
+          verifiedHarborBinaries.delete(fingerprint);
+        throw error;
+      });
+    verifiedHarborBinaries.set(fingerprint, pending);
+  }
+  await (signal ? raceSignal(pending, signal) : pending);
 }
 
 export function harborProcessEnvironment(resolved: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
