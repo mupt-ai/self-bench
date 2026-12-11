@@ -82,11 +82,13 @@ export class S3ArtifactStore implements ArtifactStore {
         IfNoneMatch: "*",
       });
       try {
-        await this.#client.send(command);
+        try {
+          await this.#client.send(command);
+        } finally {
+          body.destroy();
+        }
       } catch (error) {
         await this.#assertSameObject(object, error, digest);
-      } finally {
-        body.destroy();
       }
       return { uri: this.#uri(object), ...digest, contentType };
     } finally {

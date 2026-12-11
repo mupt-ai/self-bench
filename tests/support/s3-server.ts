@@ -75,7 +75,10 @@ async function handlePut(
   fullKey: string,
 ): Promise<void> {
   if (request.headers["if-none-match"] === "*" && objects.has(fullKey)) {
-    sendXmlError(response, 412, "PreconditionFailed", "At least one precondition failed.");
+    request.resume();
+    sendXmlError(response, 412, "PreconditionFailed", "At least one precondition failed.", {
+      connection: "close",
+    });
     return;
   }
   const copySource = request.headers["x-amz-copy-source"];
@@ -212,9 +215,15 @@ function sendList(
   response.writeHead(200, { "content-type": "application/xml" }).end(xml);
 }
 
-function sendXmlError(response: ServerResponse, status: number, code: string, message: string) {
+function sendXmlError(
+  response: ServerResponse,
+  status: number,
+  code: string,
+  message: string,
+  headers: Record<string, string> = {},
+) {
   const xml = `<?xml version="1.0" encoding="UTF-8"?><Error><Code>${xmlEscape(code)}</Code><Message>${xmlEscape(message)}</Message></Error>`;
-  response.writeHead(status, { "content-type": "application/xml" }).end(xml);
+  response.writeHead(status, { "content-type": "application/xml", ...headers }).end(xml);
 }
 
 function xmlEscape(value: string): string {
