@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { scoreCohort } from "../src/evaluation/scoring.js";
+import { bestAttempt, scoreCohort } from "../src/evaluation/scoring.js";
 import { buildRelease, previewRelease, ReleaseRefused } from "../src/public/release-build.js";
 import { membersOf } from "../src/public/release-groups.js";
 import { resultsBySetting } from "../src/public/release-results.js";
@@ -136,4 +136,35 @@ test("group member scoring pins each member's accuracy to the member's fixed coh
     tasks: 1,
     scores: { s1: { passed: 0, tasks: 1, accuracy: 0, costPerTaskUsd: 0, costedTasks: 0 } },
   });
+});
+
+test("queued or running retry supersedes an older failed attempt instead of counting as an error", () => {
+  const failed = run({
+    model: "m1",
+    createdAt: "2026-09-01T00:00:00Z",
+    results: {
+      t1: { status: "failed", error: "Sandbox crashed", finishedAt: "2026-09-01T00:05:00Z" },
+    },
+  });
+  const retrying = run({
+    model: "m1",
+    createdAt: "2026-09-02T00:00:00Z",
+    results: { t1: { status: "running" } },
+  });
+  delete retrying.trials[0]?.finishedAt;
+
+  // In either order, bestAttempt picks the in-progress retry over the older finished error.
+  const failedTrial = failed.trials[0];
+  const retryTrial = retrying.trials[0];
+  if (!failedTrial || !retryTrial) throw new Error("Missing trials");
+  const a = { run: failed, trial: failedTrial, index: 0 };
+  const b = { run: retrying, trial: retryTrial, index: 0 };
+  expect(bestAttempt([a, b])?.run.id).toBe(retrying.id);
+  expect(bestAttempt([b, a])?.run.id).toBe(retrying.id);
+
+  const bySetting = resultsBySetting([failed, retrying]);
+  const entry = bySetting.get(keyOf("m1"));
+  if (!entry) throw new Error("Missing setting");
+  const scored = scoreCohort([key("t1")], entry.results, entry.latest);
+  expect(scored).toMatchObject({ cohort: 1, attempted: 1, graded: 0, errors: 0, unpriced: 0 });
 });
