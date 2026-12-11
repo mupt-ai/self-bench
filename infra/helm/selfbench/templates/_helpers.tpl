@@ -89,3 +89,18 @@ app.kubernetes.io/instance: {{ .Release.Name }}
     secretName: {{ .Values.temporal.tls.existingSecret | quote }}
 {{- end -}}
 {{- end -}}
+
+{{- define "selfbench.localArtifactsVolumeMount" -}}
+{{- if eq .Values.artifacts.backend "local" -}}
+- name: artifacts
+  mountPath: {{ .Values.artifacts.local.directory | quote }}
+{{- end -}}
+{{- end -}}
+
+{{- define "selfbench.localArtifactsVolume" -}}
+{{- if eq .Values.artifacts.backend "local" -}}
+- name: artifacts
+  persistentVolumeClaim:
+    claimName: {{ required "artifacts.local.existingClaim (a ReadWriteMany PVC) is required when artifacts.backend is local" .Values.artifacts.local.existingClaim | quote }}
+{{- end -}}
+{{- end -}}

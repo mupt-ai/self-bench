@@ -88,12 +88,14 @@ export async function assertHostSafeTask(
 ): Promise<void> {
   const config = await readTaskConfig(taskDirectory);
   rejectHostKeys(config, "");
+  const extraHostsEnv =
+    harborEnv.SELFBENCH_EXTRA_PACKAGE_HOSTS !== undefined ? harborEnv : process.env;
   config.agent = {
     ...(isRecord(config.agent) ? config.agent : {}),
     timeout_sec: agentSeconds,
     network_mode: "allowlist",
     allowed_hosts: greenfieldTask(config)
-      ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraPackageRegistryHosts(harborEnv)])]
+      ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraPackageRegistryHosts(extraHostsEnv)])]
       : [],
   };
   await writeFile(join(taskDirectory, "task.toml"), stringify(config));

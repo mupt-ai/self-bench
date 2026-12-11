@@ -63,13 +63,15 @@ spec:
             periodSeconds: 20
           resources:
             {{- toYaml .Values.api.resources | nindent 12 }}
-          {{- if .Values.temporal.tls.existingSecret }}
+          {{- if or .Values.temporal.tls.existingSecret (eq .Values.artifacts.backend "local") }}
           volumeMounts:
             {{- include "selfbench.temporalTlsVolumeMount" . | nindent 12 }}
+            {{- include "selfbench.localArtifactsVolumeMount" . | nindent 12 }}
           {{- end }}
-      {{- if .Values.temporal.tls.existingSecret }}
+      {{- if or .Values.temporal.tls.existingSecret (eq .Values.artifacts.backend "local") }}
       volumes:
         {{- include "selfbench.temporalTlsVolume" . | nindent 8 }}
+        {{- include "selfbench.localArtifactsVolume" . | nindent 8 }}
       {{- end }}
       {{- with .Values.api.nodeSelector }}
       nodeSelector:

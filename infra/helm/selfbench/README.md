@@ -44,9 +44,12 @@ helm upgrade --install selfbench infra/helm/selfbench -n selfbench \
   --set temporal.bundled.enabled=true \
   --set temporal.bundled.dbHost="rds.internal" \
   --set temporal.bundled.existingPasswordSecret="temporal-db" \
+  --set temporal.bundled.tls.enabled=true \
   --set secrets.existingSecret="selfbench-shared" \
   --set secrets.existingApiSecret="selfbench-api"
 ```
+
+For full RDS certificate verification, mount the AWS RDS CA bundle in a Secret and pass `--set temporal.bundled.tls.existingCaSecret=rds-ca --set temporal.bundled.tls.verifyHost=true`.
 
 ## On-Prem / Air-Gapped Options
 

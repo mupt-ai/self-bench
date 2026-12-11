@@ -120,6 +120,21 @@ describe("extra greenfield package registry hosts", () => {
     };
     expect(regular.agent?.allowed_hosts).toEqual([]);
 
+    // Worker process.env applies even when credentialExecution strips harborEnv to minimal keys.
+    const previousExtra = process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS;
+    process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS = "codeartifact.internal";
+    try {
+      await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
+      await assertHostSafeTask(dir, { PATH: "/usr/bin", HOME: "/tmp" }, 600);
+      const fromWorkerEnv = parse(await readFile(taskToml, "utf8")) as {
+        agent?: { allowed_hosts?: string[] };
+      };
+      expect(fromWorkerEnv.agent?.allowed_hosts).toContain("codeartifact.internal");
+    } finally {
+      if (previousExtra === undefined) delete process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS;
+      else process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS = previousExtra;
+    }
+
     await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
     await expect(
       assertHostSafeTask(

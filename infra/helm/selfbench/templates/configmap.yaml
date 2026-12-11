@@ -46,13 +46,14 @@ data:
   SELFBENCH_GCS_BUCKET: {{ required "artifacts.gcs.bucket is required when artifacts.backend is gcs" .Values.artifacts.gcs.bucket | quote }}
   SELFBENCH_GCS_PREFIX: {{ .Values.artifacts.gcs.prefix | quote }}
   {{- else }}
+  {{- $claim := required "artifacts.local.existingClaim (a ReadWriteMany PVC) is required when artifacts.backend is local" .Values.artifacts.local.existingClaim }}
   SELFBENCH_ARTIFACT_DIR: {{ .Values.artifacts.local.directory | quote }}
   {{- end }}
   SELFBENCH_TEMPORAL_ADDRESS: {{ include "selfbench.temporalAddress" . | quote }}
   SELFBENCH_TEMPORAL_NAMESPACE: {{ .Values.temporal.namespace | quote }}
   SELFBENCH_TASK_QUEUE: {{ .Values.temporal.taskQueue | quote }}
-  SELFBENCH_GENERATION_TASK_QUEUE: {{ default .Values.temporal.taskQueue .Values.temporal.generationTaskQueue | quote }}
-  SELFBENCH_EVAL_TASK_QUEUE: {{ default .Values.temporal.taskQueue .Values.temporal.evalTaskQueue | quote }}
+  SELFBENCH_GENERATION_TASK_QUEUE: {{ .Values.temporal.taskQueue | quote }}
+  SELFBENCH_EVAL_TASK_QUEUE: {{ .Values.temporal.taskQueue | quote }}
   {{- if ne (empty .Values.temporal.tls.certKey) (empty .Values.temporal.tls.keyKey) }}
   {{- fail "temporal.tls.certKey and temporal.tls.keyKey must be set together" }}
   {{- end }}

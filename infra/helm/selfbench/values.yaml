@@ -63,14 +63,14 @@ artifacts:
     prefix: "selfbench"
   local:
     directory: "/var/lib/selfbench/artifacts"
+    # Required when artifacts.backend is "local": a ReadWriteMany PVC shared by API and workers.
+    existingClaim: ""
 
 temporal:
   # Leave empty when temporal.bundled.enabled is true to use the in-cluster OSS Temporal service.
   address: ""
   namespace: "default"
   taskQueue: "selfbench"
-  generationTaskQueue: ""
-  evalTaskQueue: ""
   tls:
     enabled: false
     serverName: ""
@@ -92,6 +92,13 @@ temporal:
     # Secret containing the Temporal Postgres password (required when bundled.enabled is true).
     existingPasswordSecret: ""
     existingPasswordKey: "TEMPORAL_DB_PASSWORD"
+    tls:
+      # Enable for RDS or any Postgres requiring TLS.
+      enabled: false
+      verifyHost: false
+      existingCaSecret: ""
+      caKey: "ca.crt"
+      serverName: ""
     resources:
       requests:
         cpu: "500m"
