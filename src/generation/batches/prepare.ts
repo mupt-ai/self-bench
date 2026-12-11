@@ -33,6 +33,7 @@ export async function prepareGenerationBatch(options: {
   artifacts: ArtifactStore;
   /** Artifacts are write-once, so each attempt (epoch ms) stages its own shard inputs. */
   attempt: number;
+  githubApiUrl?: string;
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<GenerationBatch["shards"]> {
   const { run } = options;
@@ -49,6 +50,7 @@ export async function prepareGenerationBatch(options: {
   const github = await fetchBatchPullRequests({
     repositoryUrl: run.repository.url,
     token: options.token,
+    ...(options.githubApiUrl ? { githubApiUrl: options.githubApiUrl } : {}),
     // Twice the focused windows, since drafts, bots, and tiny PRs drop out after the fetch.
     ...(run.focus
       ? {
@@ -88,6 +90,7 @@ async function prepareFeatureBatch(options: {
   token: string;
   artifacts: ArtifactStore;
   attempt: number;
+  githubApiUrl?: string;
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<GenerationBatch["shards"]> {
   const { run } = options;
@@ -97,6 +100,7 @@ async function prepareFeatureBatch(options: {
   const github = await fetchBatchPullRequests({
     repositoryUrl: run.repository.url,
     token: options.token,
+    ...(options.githubApiUrl ? { githubApiUrl: options.githubApiUrl } : {}),
     // Twice the windows, since drafts, bots, and tiny PRs drop out after the fetch.
     limit: Math.min(
       MAX_PR_FETCH_LIMIT,

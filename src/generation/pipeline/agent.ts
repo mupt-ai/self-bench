@@ -3,6 +3,7 @@ import type { ArtifactRef, RunRequest } from "../../contracts/index.js";
 import { loadPiModelAuth, piModelAuthSecrets } from "../../harnesses/pi/model-auth.js";
 import type { SandboxExecutor, SandboxFile } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
+import { githubAgentAuth } from "../../third_party/github/repository.js";
 import { githubToken } from "../../third_party/github/token.js";
 import {
   AGENT_RECORD_NAME,
@@ -84,7 +85,8 @@ const outputName = (path: string) => path.replace(/^\/work\//, "");
 export async function startAgent(request: AgentRequest): Promise<SandboxJobOutcome> {
   const { store, run, prefix } = request;
   const [auth, token] = await Promise.all([loadPiModelAuth(), githubToken()]);
-  const secrets = { ...piModelAuthSecrets(auth), ...(token ? { GH_TOKEN: token } : {}) };
+  const github = githubAgentAuth(run.repository.url, token);
+  const secrets = { ...piModelAuthSecrets(auth), ...github.secrets };
   await store.put(`${prefix}/prompt.md`, Buffer.from(request.prompt), "text/markdown");
   if (request.record) {
     await writeRecord(store, {
@@ -115,6 +117,7 @@ export async function startAgent(request: AgentRequest): Promise<SandboxJobOutco
         environment: {
           ...request.environment,
           SOURCE_REPO_URL: run.repository.url,
+          ...github.environment,
           ...(request.workspace.kind === "clone"
             ? { SOURCE_COMMIT: request.workspace.commit }
             : {}),
@@ -221,7 +224,15 @@ export function agentScript(
     request.workspace.kind === "clone"
       ? `if [ -n "\${GH_TOKEN:-}" ]; then
   git config --global credential.helper store
-  printf 'https://x-access-token:%s@github.com\\n' "$GH_TOKEN" > "$HOME/.git-credentials"
+  repo_scheme="\${SOURCE_REPO_URL%%://*}"
+  repo_rest="\${SOURCE_REPO_URL#*://}"
+  repo_authority="\${repo_rest%%/*}"
+  repo_host="\${repo_authority#*@}"
+  case "$repo_scheme" in
+    http|https) [ -n "$repo_host" ] && [ "$repo_scheme" != "$SOURCE_REPO_URL" ] || { repo_scheme=https; repo_host=github.com; } ;;
+    *) repo_scheme=https; repo_host=github.com ;;
+  esac
+  printf '%s://x-access-token:%s@%s\\n' "$repo_scheme" "$GH_TOKEN" "$repo_host" > "$HOME/.git-credentials"
   chmod 600 "$HOME/.git-credentials"
 fi
 git clone --no-checkout --filter=blob:none "$SOURCE_REPO_URL" /work/repo

@@ -3,7 +3,7 @@ import { sleep } from "../../lib/util.js";
 import { apiHeaders, GitHubOAuthError } from "./oauth.js";
 import type { ProvenanceMessage } from "./provenance.js";
 import { extractGitHubPullRequestProvenance } from "./provenance.js";
-import { githubRepository } from "./repository.js";
+import { githubGraphqlUrl, githubRepository } from "./repository.js";
 
 const query = `query BatchPullRequests($owner: String!, $name: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -60,6 +60,7 @@ const PAGE_ATTEMPTS = 3;
 export async function fetchBatchPullRequests(options: {
   repositoryUrl: string;
   token: string;
+  githubApiUrl?: string;
   limit?: number;
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<ProvenanceMessage[]> {
@@ -67,6 +68,7 @@ export async function fetchBatchPullRequests(options: {
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PR_FETCH_LIMIT)
     throw new Error("Invalid PR fetch limit");
   const [owner, name] = githubRepository(options.repositoryUrl).split("/");
+  const graphqlUrl = githubGraphqlUrl(options.githubApiUrl, options.repositoryUrl);
   const rows: unknown[] = [];
   const cursors = new Set<string>();
   let after: string | null = null;
@@ -79,7 +81,7 @@ export async function fetchBatchPullRequests(options: {
     let response: Response | undefined;
     for (let attempt = 1; !response; attempt += 1) {
       try {
-        const reply = await (options.fetchImpl ?? fetch)("https://api.github.com/graphql", {
+        const reply = await (options.fetchImpl ?? fetch)(graphqlUrl, {
           method: "POST",
           redirect: "error",
           headers: { ...apiHeaders(options.token), "content-type": "application/json" },

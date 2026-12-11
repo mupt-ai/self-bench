@@ -141,6 +141,7 @@ export async function scenarioRoute(
     config: options.config,
     start: options.start,
     repository: repo,
+    ...(options.auth.githubUrl ? { githubUrl: options.auth.githubUrl } : {}),
     runId: row.runId,
     ...staged,
     ...(generation ? { generation } : {}),

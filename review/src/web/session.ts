@@ -25,6 +25,8 @@ export type SessionState =
       orgs: SiteOrg[];
       /** The deployment offers managed models and sandboxes, billed on the Billing page. */
       managedOffering: boolean;
+      /** Base web URL of the configured GitHub / GHES instance (no trailing slash). */
+      githubUrl?: string;
     };
 
 export interface SessionContextValue {
@@ -41,6 +43,15 @@ export function useSession(): SessionContextValue {
   return React.useContext(SessionContext);
 }
 
+const DEFAULT_GITHUB_URL = "https://github.com";
+
+export function useGitHubUrl(): string {
+  const { session } = useSession();
+  return session.status === "signed-in" && session.githubUrl
+    ? session.githubUrl.replace(/\/+$/, "")
+    : DEFAULT_GITHUB_URL;
+}
+
 /** Asks the server who is signed in; a 401 means nobody, anything else unexpected is anonymous too. */
 export async function fetchSession(): Promise<SessionState> {
   try {
@@ -50,12 +61,16 @@ export async function fetchSession(): Promise<SessionState> {
       user: SiteUser;
       orgs?: SiteOrg[];
       managedOffering?: boolean;
+      githubUrl?: string;
     };
     return {
       status: "signed-in",
       user: body.user,
       orgs: body.orgs ?? [],
       managedOffering: body.managedOffering === true,
+      ...(typeof body.githubUrl === "string" && /^https?:\/\//i.test(body.githubUrl)
+        ? { githubUrl: body.githubUrl.replace(/\/+$/, "") }
+        : {}),
     };
   } catch {
     return { status: "anonymous" };

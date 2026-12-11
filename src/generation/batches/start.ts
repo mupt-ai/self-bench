@@ -11,6 +11,7 @@ import {
 } from "../../contracts/index.js";
 import type { ConnectedRepo } from "../../db/repos.js";
 import { apiHeaders, GitHubOAuthError } from "../../third_party/github/oauth.js";
+import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { buildRunRequest, configureGenerationRun } from "../settings/run.js";
 import { type GenerationReference, generationSettingsSchema } from "../settings/settings.js";
 
@@ -32,6 +33,7 @@ export async function prepareBatch(options: {
   repo: ConnectedRepo;
   token: string;
   githubApiUrl: string;
+  githubUrl?: string;
   candidateCounts: RunRequest["candidateCounts"];
   focus?: string;
   unit?: TaskUnit;
@@ -59,7 +61,7 @@ export async function prepareBatch(options: {
   );
   const run = buildRunRequest(config, {
     runId,
-    repository: { url: `https://github.com/${repo.fullName}`, commit },
+    repository: { url: githubRepositoryUrl(repo.fullName, options.githubUrl), commit },
     provenance,
     candidateCounts,
     selfbenchCommit: buildCommit,

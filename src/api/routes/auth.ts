@@ -211,6 +211,7 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
           orgs: orgs.map(publicOrg),
           auth: user.apiKey ? "api-key" : "session",
           managedOffering: options.managedOffering === true,
+          githubUrl: config.githubUrl,
           ...(user.apiKey ? { apiKey: { name: user.apiKey.name, scope: user.apiKey.scope } } : {}),
         });
         return true;

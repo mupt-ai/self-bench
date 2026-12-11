@@ -93,6 +93,20 @@ describe("add a PR", () => {
     expect(parsePullRequestRef("https://github.com/A/B/pull/46", "a/b")).toBe(46);
     expect(parsePullRequestRef("https://github.com/A/B/pull/46/files", "a/b")).toBe(46);
     expect(parsePullRequestRef("https://github.com/x/y/pull/46", "a/b")).toBeUndefined();
+    expect(
+      parsePullRequestRef(
+        "https://github.enterprise.example/A/B/pull/46/files",
+        "a/b",
+        "https://github.enterprise.example",
+      ),
+    ).toBe(46);
+    expect(
+      parsePullRequestRef(
+        "https://github.com/A/B/pull/46",
+        "a/b",
+        "https://github.enterprise.example",
+      ),
+    ).toBeUndefined();
     expect(parsePullRequestRef("nope", "a/b")).toBeUndefined();
     expect(difficultyFor(19, 1)).toBeUndefined();
     expect(difficultyFor(20, 1)).toBe("easy");
@@ -110,7 +124,7 @@ describe("add a PR", () => {
     const response = await site.request(`${REPO}/tasks/from-pr`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ pr: "https://github.com/Mupt-AI/self-bench/pull/46" }),
+      body: JSON.stringify({ pr: "https://github.example/Mupt-AI/self-bench/pull/46" }),
     });
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({
@@ -129,7 +143,7 @@ describe("add a PR", () => {
     const input = started[0]?.input;
     expect(input?.run).toMatchObject({
       runId: "pr-mupt-ai-self-bench-46",
-      repository: { url: "https://github.com/Mupt-AI/self-bench", commit: MERGE },
+      repository: { url: "https://github.example/Mupt-AI/self-bench", commit: MERGE },
       candidateCounts: { easy: 0, medium: 0, hard: 1 },
       authoring: { provider: "openai" },
     });

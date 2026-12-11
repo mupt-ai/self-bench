@@ -191,6 +191,7 @@ export async function startRevision<Row extends { readonly runId: string }>(
     const row = await revise({
       ...options,
       repository: repo,
+      ...(options.auth.githubUrl ? { githubUrl: options.auth.githubUrl } : {}),
       task,
       startedBy: user.id,
       feedback: start.feedback,
@@ -258,6 +259,7 @@ async function revisePullRequest<Row extends { readonly runId: string }>(
       await options.start(workflowId, input);
     },
     repository: repo,
+    ...(options.auth.githubUrl ? { githubUrl: options.auth.githubUrl } : {}),
     pullRequest: {
       ...pullRequest,
       candidate,

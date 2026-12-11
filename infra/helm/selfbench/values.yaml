@@ -42,7 +42,8 @@ execution:
 github:
   oauthClientId: ""
   url: "https://github.com"
-  apiUrl: "https://api.github.com"
+  # Leave empty to auto-derive: https://api.github.com for github.com, or <github.url>/api/v3 for GHES.
+  apiUrl: ""
   allowedOrgs: ""
 
 bedrock:

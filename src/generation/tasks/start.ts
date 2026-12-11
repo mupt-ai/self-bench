@@ -10,6 +10,7 @@ import {
 } from "../../contracts/index.js";
 import type { PullRequestCandidate } from "../../third_party/github/pr-candidate.js";
 import type { ProvenanceMessage } from "../../third_party/github/provenance.js";
+import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
 import type { GenerationReference } from "../settings/settings.js";
 
@@ -21,6 +22,7 @@ export interface TaskStartOptions {
   readonly artifacts: ArtifactStore;
   readonly start: WorkflowStarter;
   readonly repository: { readonly fullName: string; readonly defaultBranch: string };
+  readonly githubUrl?: string;
   readonly pullRequest: PullRequestCandidate;
   readonly attempt: number;
   readonly runId?: string;
@@ -72,7 +74,7 @@ export async function startTaskFromPullRequest(options: TaskStartOptions): Promi
   const run = buildRunRequest(config, {
     runId,
     repository: {
-      url: `https://github.com/${repository.fullName}`,
+      url: githubRepositoryUrl(repository.fullName, options.githubUrl),
       commit: pullRequest.candidate.completedCommit,
     },
     provenance: runProvenance,

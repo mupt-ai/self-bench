@@ -2,6 +2,7 @@ import { type ConnectedRepo, formatAgo } from "../api";
 import type { GroupView } from "../groups/api";
 import { GroupCard } from "../groups/GroupCard";
 import { repoPagePath } from "../paths";
+import { useGitHubUrl } from "../session";
 import { AddScopeButton, ScopeCard } from "../shell/ScopeCard";
 
 export interface RepoStats {
@@ -95,9 +96,10 @@ function RepositoryCard({
 }
 
 function OwnerAvatar({ owner }: { owner: string }) {
+  const githubUrl = useGitHubUrl();
   return (
     <img
-      src={`https://github.com/${encodeURIComponent(owner)}.png?size=48`}
+      src={`${githubUrl}/${encodeURIComponent(owner)}.png?size=48`}
       alt=""
       width={24}
       height={24}

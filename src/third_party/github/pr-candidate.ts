@@ -5,6 +5,7 @@ import type {
 import { redactSecrets } from "../../lib/redact.js";
 import { apiHeaders, GitHubOAuthError } from "./oauth.js";
 import type { ProvenanceMessage } from "./provenance.js";
+import { DEFAULT_GITHUB_URL, githubRepositoryUrl } from "./repository.js";
 
 const MAX_BODY_LENGTH = 12_000;
 
@@ -26,15 +27,33 @@ export class PullRequestError extends Error {
   }
 }
 
-/** Parses "123", "#123", or a github.com pull URL into a PR number for the given repository. */
-export function parsePullRequestRef(text: string, fullName: string): number | undefined {
+/** Parses "123", "#123", or a GitHub / GHES pull URL into a PR number for the given repository. */
+export function parsePullRequestRef(
+  text: string,
+  fullName: string,
+  githubUrl = DEFAULT_GITHUB_URL,
+): number | undefined {
   const trimmed = text.trim();
   const bare = /^#?(\d+)$/.exec(trimmed);
   if (bare?.[1]) return Number(bare[1]);
-  const url = /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(trimmed);
-  if (!url?.[3]) return undefined;
-  if (`${url[1]}/${url[2]}`.toLowerCase() !== fullName.toLowerCase()) return undefined;
-  return Number(url[3]);
+  let parsed: URL;
+  let expectedHost: string;
+  try {
+    parsed = new URL(trimmed);
+    expectedHost = new URL(githubUrl).host.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  if (
+    (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+    parsed.host.toLowerCase() !== expectedHost
+  ) {
+    return undefined;
+  }
+  const match = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/.*)?$/i.exec(parsed.pathname);
+  if (!match?.[1] || !match[2] || !match[3]) return undefined;
+  if (`${match[1]}/${match[2]}`.toLowerCase() !== fullName.toLowerCase()) return undefined;
+  return Number(match[3]);
 }
 
 /**
@@ -50,7 +69,7 @@ export function difficultyFor(changedLines: number, changedFiles: number): Diffi
 
 /** Reads one merged PR with the user's token and shapes it as a pipeline candidate. */
 export async function candidateFromPullRequest(
-  config: { readonly githubApiUrl: string },
+  config: { readonly githubApiUrl: string; readonly githubUrl?: string },
   token: string,
   fullName: string,
   number: number,
@@ -89,7 +108,9 @@ export async function candidateFromPullRequest(
   const body = typeof pr.body === "string" ? pr.body.trim() : "";
   if (!title) throw new PullRequestError("pull request has no title", 422);
   const sourceUrl =
-    typeof pr.html_url === "string" ? pr.html_url : `https://github.com/${fullName}/pull/${number}`;
+    typeof pr.html_url === "string"
+      ? pr.html_url
+      : `${githubRepositoryUrl(fullName, config.githubUrl)}/pull/${number}`;
   const content = redactSecrets(
     body && body.length <= MAX_BODY_LENGTH ? `${title}\n\n${body}` : title,
   );
