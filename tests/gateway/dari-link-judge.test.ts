@@ -20,7 +20,7 @@ describe("Dari Link judge", () => {
   let link: Awaited<ReturnType<typeof startDariLink>>;
   let credentialId = "";
   beforeAll(async () => {
-    link = await startDariLink();
+    link = await startDariLink({ linkPlans: ["openai_codex"] });
     const connected = await link.connect();
     expect(connected.status).toBe(201);
     credentialId = ((await connected.json()) as { id: string }).id;
@@ -44,11 +44,11 @@ describe("Dari Link judge", () => {
       // The judge holds only its SelfBench key; the grant stays with the gateway.
       expect(judge.OPENAI_API_KEY).toStartWith("sbk_");
       // A judge names its model as OpenAI's API would, or with its vendor, in either protocol.
-      for (const model of ["gpt-5.5", GPT]) {
+      for (const model of ["gpt-6.1-sol", GPT]) {
         const answer = await responses(judge, model);
         await answer.text();
         expect(answer.status).toBe(200);
-        expect(link.dari.calls.at(-1)).toMatchObject({ model: "gpt-5.5" });
+        expect(link.dari.calls.at(-1)).toMatchObject({ model: "gpt-6.1-sol" });
       }
       const chat = await fetch(`${judge.OPENAI_BASE_URL}/chat/completions`, {
         method: "POST",
@@ -56,7 +56,10 @@ describe("Dari Link judge", () => {
           authorization: `Bearer ${judge.OPENAI_API_KEY}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify({ model: "gpt-5.5", messages: [{ role: "user", content: "1+1?" }] }),
+        body: JSON.stringify({
+          model: "gpt-6.1-sol",
+          messages: [{ role: "user", content: "1+1?" }],
+        }),
       });
       await chat.text();
       expect(chat.status).toBe(200);
@@ -111,7 +114,7 @@ describe("Dari Link judge", () => {
       secret: SECRET,
       credentials: link.vault.credentials,
       endpoint: (endpoint) => endpoint,
-      dariLink: link.dari.app,
+      dariLink: link.grants,
       recordUsage: () => undefined,
       captureError: (error) => {
         throw error;
@@ -133,14 +136,14 @@ test("a judge's model name is Dari's id for a model the connection serves", () =
   const served = {
     models: [
       { id: "anthropic/claude-sonnet-5-5", only: "claude-code" as const },
-      { id: "openai/gpt-5.5" },
+      { id: "openai/gpt-6.1-sol" },
       { id: "opencode-go/claude-sonnet-5-5" },
     ],
     prefixes: ["openrouter/"],
   };
-  expect(dariJudgeModel("gpt-5.5", served)).toBe("openai/gpt-5.5");
-  expect(dariJudgeModel("openai/gpt-5.5", served)).toBe("openai/gpt-5.5");
-  expect(dariJudgeModel("dari/model/openai/gpt-5.5", served)).toBe("openai/gpt-5.5");
+  expect(dariJudgeModel("gpt-6.1-sol", served)).toBe("openai/gpt-6.1-sol");
+  expect(dariJudgeModel("openai/gpt-6.1-sol", served)).toBe("openai/gpt-6.1-sol");
+  expect(dariJudgeModel("dari/model/openai/gpt-6.1-sol", served)).toBe("openai/gpt-6.1-sol");
   // A model any app may call before one only Claude Code may.
   expect(dariJudgeModel("claude-sonnet-5-5", served)).toBe("opencode-go/claude-sonnet-5-5");
   // A vendor's model the connection does not list, on its gateway key.

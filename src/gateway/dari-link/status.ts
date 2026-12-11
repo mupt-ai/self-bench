@@ -14,6 +14,8 @@ export async function dariLinkStatus(
       manageUrl: now.manageUrl,
       plans: now.plans.map((reported) => {
         const { id, kind, title, plan, account_email, state, available_at, usage } = reported;
+        // Who keeps the plan's sign-in, and why it cannot serve: gateways before keep modes omit them.
+        const { kept_by, device, reason } = reported as Partial<typeof reported>;
         // Gateways after dari-mono #1368 add an API key's monthly limit; older ones leave it out.
         const { spent_usd, monthly_limit_usd, limit_resets_at } = reported as Partial<DariKeyLimit>;
         return {
@@ -25,6 +27,9 @@ export async function dariLinkStatus(
           state,
           available_at,
           usage,
+          ...(kept_by ? { kept_by } : {}),
+          ...(device ? { device } : {}),
+          ...(reason ? { reason } : {}),
           ...(spent_usd === undefined ? {} : { spent_usd }),
           ...(monthly_limit_usd === undefined ? {} : { monthly_limit_usd }),
           ...(limit_resets_at === undefined ? {} : { limit_resets_at }),

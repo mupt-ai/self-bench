@@ -9,7 +9,7 @@ import {
   listedModelConfig,
   servedModelCost,
 } from "../model-gateways/catalog.js";
-import { dariLinkApp } from "./dari-link/link.js";
+import { dariLinkApp, dariLinkGrants } from "./dari-link/link.js";
 import { gatewayRoute } from "./mount.js";
 import { withManagedModel } from "./platform.js";
 import { createGatewayUsageStore } from "./usage-store.js";
@@ -34,7 +34,7 @@ export function selfBenchGateway(
     modelPrice: gatewayModelPrice,
     servedModelCost,
     endpoint: (endpoint) => validateEndpoint(endpoint, env),
-    dariLink: dariLinkApp(env),
+    dariLink: dariLinkGrants(vault.credentials, dariLinkApp(env)),
     recordUsage: (entry) => {
       usage.record(entry).catch((error) => reportError(error, { tags: { route: "gateway" } }));
     },

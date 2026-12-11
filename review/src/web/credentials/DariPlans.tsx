@@ -74,18 +74,19 @@ export function DariPlans({ org, credential }: { org: string; credential: Creden
 function PlanRow({ plan }: { plan: Plan }) {
   const key = plan.kind === "api_key";
   const displayName = key ? plan.plan : (plan.account_email ?? plan.title);
-  const details = [key || displayName === plan.title ? null : plan.title].filter(Boolean);
+  const details = [key || displayName === plan.title ? null : plan.title, keptBy(plan)].filter(
+    Boolean,
+  );
+  const unavailable = unavailableLabel(plan);
   const limits = usageLimits(plan);
   return (
     <li className="px-4 py-3 transition-colors hover:bg-muted/30">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
-          {plan.state !== "ready" ? (
+          {unavailable ? (
             <span className="rounded-sm border border-border px-1.5 py-px text-xs text-faint">
-              {availableAt(plan)
-                ? `At Limit Until ${formatResetTime(availableAt(plan) ?? "")}`
-                : "At Limit"}
+              {unavailable}
             </span>
           ) : null}
         </div>
@@ -96,6 +97,25 @@ function PlanRow({ plan }: { plan: Plan }) {
       <UsageLimits limits={limits} />
     </li>
   );
+}
+
+/** Where the plan's sign-in lives, as Dari reports it; gateways before keep modes say nothing. */
+function keptBy(plan: Plan): string | null {
+  if (plan.kept_by === "app") return "Kept by SelfBench";
+  if (plan.kept_by === "dari") return "Kept by Dari";
+  if (plan.kept_by === "device") return plan.device ? `On ${plan.device.name}` : "On Your Computer";
+  return null;
+}
+
+/** Why a plan cannot serve now, or null when it can. */
+function unavailableLabel(plan: Plan): string | null {
+  if (plan.state === "ready") return null;
+  if (plan.reason === "plan_moved" || plan.reason === "credentials_missing")
+    return "Reconnect Needed";
+  if (plan.reason === "link_device_offline") return "Computer Offline";
+  if (plan.reason === "model_not_granted") return "Unavailable";
+  const until = availableAt(plan);
+  return until ? `At Limit Until ${formatResetTime(until)}` : "At Limit";
 }
 
 // A plan at its limit is back when Dari says; a key at its owner's limit, when that limit resets.
