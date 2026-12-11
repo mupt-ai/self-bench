@@ -64,12 +64,14 @@ export async function explainTrialFailure(
       throw new Error("Explanation repository or benchmark is unavailable in this organization.");
     const credential = await options.vault?.credentials.find(orgId, credentialId);
     if (!credential) throw new Error("Explanation API key is unavailable.");
-    selected = explanationModel(credential, model, environment);
-    key = (await options.vault?.credentials.secret(orgId, credentialId))?.value;
+    const secret = await options.vault?.credentials.secret(orgId, credentialId);
+    selected = explanationModel(credential, model, environment, secret?.headers);
+    key = secret?.value;
     if (!key) throw new Error("Explanation API key is unavailable.");
   } else key = platformModelKey(environment);
   if (!key) return;
-  const redact = (text: string) => options.redact(redactOutput(text, [key]));
+  const secrets = [key, ...Object.values(selected?.env ?? {})];
+  const redact = (text: string) => options.redact(redactOutput(text, secrets));
   const kept = await store.getByKey(materialKey(request));
   const material = kept
     ? Buffer.from(kept).toString("utf8")
@@ -169,6 +171,7 @@ export async function askModel(
           PATH: environment.PATH,
           HOME: home,
           LANG: "C.UTF-8",
+          ...selected?.env,
           [modelApiKeyVariable(selected?.provider ?? "openrouter")]: key,
         },
         timeoutMs: prompt.timeoutMs ?? TIMEOUT_MS,

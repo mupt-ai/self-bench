@@ -14,21 +14,39 @@ export const explanationSelectionSchema = z.strictObject({
     .regex(/^[A-Za-z0-9][A-Za-z0-9._:/+-]*$/),
 });
 
-/** Only API keys, never sandbox credentials or subscription sign-ins, fund an explanation. */
-export function explanationModel(credential: CredentialInfo, id: string, env: NodeJS.ProcessEnv) {
+/**
+ * Only API keys, never sandbox credentials or subscription sign-ins, fund an explanation. A custom
+ * endpoint's `headers` reach Pi as variables (`env`), never written into models.json: Pi runs a
+ * value starting with `!` as a command and expands `$NAME` in it.
+ */
+export function explanationModel(
+  credential: CredentialInfo,
+  id: string,
+  env: NodeJS.ProcessEnv,
+  headers?: Record<string, string>,
+) {
   if (credential.auth !== "api-key") throw new Error("Choose a model API key, not a sign-in.");
   if (credential.kind === "custom") {
+    const sent = Object.entries(headers ?? {});
     return {
       provider: "custom",
       model: id,
       summaryModel: id,
       thinking: "default",
+      env: Object.fromEntries(sent.map(([, value], index) => [`SELFBENCH_HEADER_${index}`, value])),
       models: JSON.stringify({
         providers: {
           custom: {
             api: "openai-completions",
             baseUrl: validateEndpoint(credential.endpoint ?? "", env),
             apiKey: "$OPENAI_API_KEY",
+            ...(sent.length
+              ? {
+                  headers: Object.fromEntries(
+                    sent.map(([name], index) => [name, `$SELFBENCH_HEADER_${index}`]),
+                  ),
+                }
+              : {}),
             models: [modelDefinition(id, id, false)],
           },
         },
@@ -45,6 +63,7 @@ export function explanationModel(credential: CredentialInfo, id: string, env: No
     model: route.model,
     summaryModel: id,
     thinking: defaultThinking(thinkingOptions(route, ["pi"])),
+    env: {} as Record<string, string>,
     models:
       files?.models ??
       JSON.stringify({

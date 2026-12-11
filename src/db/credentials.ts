@@ -16,7 +16,9 @@ import {
   connectableAuths,
   type credentialAuths,
   dariLinkGrant,
+  endpointHeadersSchema,
   isSandboxKind,
+  providerId,
   sandboxKinds,
   savedModelsSchema,
 } from "./credential-kinds.js";
@@ -34,12 +36,6 @@ const credentialKinds = [
   "custom",
   ...sandboxKinds,
 ] as const;
-const providerId = z
-  .string()
-  .trim()
-  .min(1)
-  .max(256)
-  .regex(/^[a-zA-Z0-9_-]+$/);
 /**
  * How many sandboxes use a credential at once. For a sandbox account, those it runs (its plan's
  * limit, or less to leave room for other work); for a model key or sign-in, those whose agent
@@ -54,8 +50,7 @@ export const credentialSchema = z
     auth: z.enum(connectableAuths).default("api-key"),
     value: z.string().min(1).max(24_000),
     tokenId: z.string().max(4096).optional(),
-    // Accepted and ignored: clients written before the gateway still send an OpenRouter management
-    // key, and rejecting it would fail them. Nothing reads it, and create() never stores it.
+    // Older clients still send an OpenRouter management key: accepted, never stored or read.
     managementKey: z.string().max(4096).optional(),
     teamId: providerId.optional(),
     projectId: providerId.optional(),
@@ -64,6 +59,7 @@ export const credentialSchema = z
     // Image builds a sandbox account runs at once; E2B counts them apart from its sandboxes.
     maxBuilds: maxSandboxesSchema.optional(),
     models: savedModelsSchema.optional(),
+    headers: endpointHeadersSchema.optional(),
     resourceLimits: resourceLimitsSchema.optional(),
   })
   .strict()
@@ -90,8 +86,8 @@ export const credentialSchema = z
     }
     if (value.kind !== "custom" && value.kind !== "dari" && value.endpoint)
       issue("Only custom and Dari providers accept an endpoint");
-    if (value.kind !== "custom" && value.models?.length)
-      issue("Only custom providers save model IDs");
+    if (value.kind !== "custom" && (value.models?.length || value.headers))
+      issue("Only custom providers save model IDs and headers");
     if (value.resourceLimits && !isSandboxKind(value.kind))
       issue("Only sandbox providers save resource limits");
   });
@@ -199,12 +195,13 @@ export function createCredentialStore(db: Database, key: string) {
         .from(credentials)
         .where(and(eq(credentials.orgId, orgId), isNull(credentials.deletedAt)));
       if ((total?.value ?? 0) >= CREDENTIAL_LIMIT) throw new Error("Credential limit reached");
-      const { value, tokenId, teamId, projectId } = parsed;
+      const { value, tokenId, teamId, projectId, headers } = parsed;
       const secret: CredentialSecret = {
         value,
         ...(tokenId ? { tokenId } : {}),
         ...(teamId ? { teamId } : {}),
         ...(projectId ? { projectId } : {}),
+        ...(headers ? { headers } : {}),
       };
       const [row] = await db
         .insert(credentials)

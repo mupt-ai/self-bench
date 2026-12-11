@@ -151,14 +151,16 @@ async function judge(
     throw new Error("Audit repository or benchmark is unavailable in this organization.");
   const credential = await options.vault?.credentials.find(orgId, credentialId);
   if (!credential) throw new Error("Audit API key is unavailable.");
-  const selected = explanationModel(credential, model, environment);
-  const key = (await options.vault?.credentials.secret(orgId, credentialId))?.value;
+  const secret = await options.vault?.credentials.secret(orgId, credentialId);
+  const selected = explanationModel(credential, model, environment, secret?.headers);
+  const key = secret?.value;
   if (!key) throw new Error("Audit API key is unavailable.");
 
   const attempts = taskAttempts(((await listRuns(store, scope)).runs ?? []).filter(live), request);
   const failures = attempts.filter(failedAttempt);
   if (!failures.length) return true;
-  const redact = (text: string) => options.redact(redactOutput(text, [key]));
+  const secrets = [key, ...Object.values(selected.env)];
+  const redact = (text: string) => options.redact(redactOutput(text, secrets));
   const material = redact(
     await auditMaterial(store, scope, await taskFiles(store, request), attempts),
   );

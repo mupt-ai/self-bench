@@ -74,7 +74,7 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
         if (existing.orgId !== orgId) throw new RecordStoreError(409, "Credential ID already used");
         return view(existing);
       }
-      const { value, tokenId, teamId, projectId } = parsed;
+      const { value, tokenId, teamId, projectId, headers } = parsed;
       rows.set(id, {
         id,
         orgId,
@@ -94,6 +94,7 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
           ...(tokenId ? { tokenId } : {}),
           ...(teamId ? { teamId } : {}),
           ...(projectId ? { projectId } : {}),
+          ...(headers ? { headers } : {}),
         },
       });
       return (await find(orgId, id)) as CredentialInfo;

@@ -151,6 +151,7 @@ export function CredentialEditor({
                     ...draft,
                     endpoint: value.endpoint,
                     ...(value.models.length ? { models: value.models } : { models: undefined }),
+                    headers: Object.keys(value.headers).length ? value.headers : undefined,
                   })
                 }
               />

@@ -36,17 +36,27 @@ export function dariRouterId(endpoint?: string | null): string | undefined {
   return path === "v1" ? undefined : path;
 }
 
+/**
+ * The hosts custom endpoints may use, from `SELFBENCH_CUSTOM_MODEL_HOSTS`: a bare hostname allows
+ * HTTPS on 443, and `host:port` that port alone (a LiteLLM proxy on `litellm.corp:4000`).
+ */
+function customModelHosts(env: NodeJS.ProcessEnv): string[] {
+  return (env.SELFBENCH_CUSTOM_MODEL_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase().replace(/:443$/, ""))
+    .filter(Boolean);
+}
+
 export function validateEndpoint(endpoint: string, env: NodeJS.ProcessEnv): string {
   const url = new URL(endpoint);
-  const allowed = (env.SELFBENCH_CUSTOM_MODEL_HOSTS ?? "").split(",").filter(Boolean);
+  // `host` carries the port unless it is HTTPS's own, so each allowed entry admits one port.
   if (
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
     url.search ||
     url.hash ||
-    !allowed.includes(url.hostname) ||
-    (url.port && url.port !== "443")
+    !customModelHosts(env).includes(url.host)
   )
     throw new Error("Custom endpoint must use HTTPS on an operator-approved hostname");
   return url.toString().replace(/\/$/, "");

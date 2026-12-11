@@ -22,6 +22,8 @@ interface Call {
   body: Record<string, unknown>;
 }
 const calls: Call[] = [];
+// The header the credential adds on every call, as a LiteLLM proxy takes its tags.
+const tags: (string | null)[] = [];
 const usage: GatewayUsage[] = [];
 const priced: { model: string; usage: TokenUsage }[] = [];
 const errors: string[] = [];
@@ -48,6 +50,7 @@ beforeAll(async () => {
       const path = new URL(request.url).pathname;
       const body = (await request.json()) as Record<string, unknown>;
       calls.push({ path, authorization: request.headers.get("authorization"), body });
+      tags.push(request.headers.get("x-litellm-tags"));
       if (path === "/v1/responses") {
         const response = {
           id: "resp_1",
@@ -123,7 +126,9 @@ beforeAll(async () => {
     credentials: {
       find: async (orgId, id) => (orgId === 7 && id === CREDENTIAL ? credential : undefined),
       secret: async (orgId, id) =>
-        orgId === 7 && id === CREDENTIAL ? { value: "router-key" } : undefined,
+        orgId === 7 && id === CREDENTIAL
+          ? { value: "router-key", headers: { "x-litellm-tags": "selfbench" } }
+          : undefined,
     },
     servedModelCost: (model, tokens) => {
       priced.push({ model, usage: tokens });
@@ -147,6 +152,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   calls.length = 0;
+  tags.length = 0;
   usage.length = 0;
   priced.length = 0;
 });
@@ -191,6 +197,7 @@ test("Codex reaches the router over Responses with no effort, priced as the mode
   await response.text();
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({ path: "/v1/responses", authorization: "Bearer router-key" });
+  expect(tags).toEqual(["selfbench"]);
   expect(calls[0]?.body.model).toBe("shift-1");
   expect(calls[0]?.body).not.toHaveProperty("reasoning");
   expect(await recorded()).toEqual([
@@ -227,6 +234,7 @@ test("Claude Code reaches the router over Messages with a bearer key and adaptiv
   expect(calls).toHaveLength(1);
   // The endpoint is saved as an OpenAI base URL; Anthropic's client appends /v1/messages itself.
   expect(calls[0]).toMatchObject({ path: "/v1/messages", authorization: "Bearer router-key" });
+  expect(tags).toEqual(["selfbench"]);
   expect(calls[0]?.body).toMatchObject({
     model: "shift-1",
     thinking: { type: "adaptive" },
