@@ -223,7 +223,13 @@ async function remove(
   { options, store, tenant, user }: Context,
   benchmark: Benchmark,
 ): Promise<Reply> {
-  const refused = await unfinishedRuns(options, { benchmarkId: benchmark.id }, "benchmark");
+  const checked = benchmark.ref === PRIVATE_IMPORT_REF ? new Set<string>() : undefined;
+  const refused = await unfinishedRuns(
+    options,
+    { benchmarkId: benchmark.id },
+    "benchmark",
+    checked,
+  );
   if (refused) return refused;
   const withdrawn = await options.publicLines?.store.withdrawLine(
     { orgId: tenant.id, benchmarkId: benchmark.id },
@@ -236,10 +242,11 @@ async function remove(
       `/${BENCHMARKS}/${benchmark.name}/${tenant.login}`,
     ]);
   const tasks = benchmark.ref === PRIVATE_IMPORT_REF ? await store.tasks(benchmark.id) : [];
-  if (await store.remove(tenant.id, benchmark.name, benchmark.id))
-    await discardBundles(
-      options.artifacts,
-      tasks.map((task) => task.bundleKey),
-    );
+  if (!(await store.remove(tenant.id, benchmark.id, checked)))
+    return [409, { error: "Benchmark changed during removal. Refresh and try again." }];
+  await discardBundles(
+    options.artifacts,
+    tasks.map((task) => task.bundleKey),
+  );
   return [200, { ok: true }];
 }
