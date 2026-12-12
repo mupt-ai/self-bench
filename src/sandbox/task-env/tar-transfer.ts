@@ -62,8 +62,25 @@ function safeTarget(root: string, name: string): string | undefined {
 // A burst of finished sandboxes must not expand every archive in memory at once. Hold the
 // permit through disk writes, not just decompression: tar entries still reference the buffer.
 const decompress = promisify(gunzip);
-let availableExtractions = 2;
-const waiting: Array<() => void> = [];
+function permits(available: number) {
+  const waiting: Array<() => void> = [];
+  return async (run: () => Promise<void>): Promise<void> => {
+    if (available > 0) available--;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      await run();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else available++;
+    }
+  };
+}
+
+// Providers return entire archives. Bound compressed buffers too, with room to overlap
+// network reads and extraction. Never hold a permit while the sandbox produces its archive.
+const withDownload = permits(4);
+const withExtraction = permits(2);
 
 /** Extracts a gzipped tar buffer into `localDir`, rejecting path traversal and symlinks. */
 export async function extractTarGz(
@@ -71,19 +88,13 @@ export async function extractTarGz(
   localDir: string,
   maxBytes = DEFAULT_MAX_BYTES,
 ): Promise<void> {
-  if (availableExtractions > 0) availableExtractions--;
-  else await new Promise<void>((resolve) => waiting.push(resolve));
-  try {
+  await withExtraction(async () => {
     const tar = await decompress(compressed, {
       chunkSize: 256 * 1024,
       maxOutputLength: maxBytes + 1024 * 1024,
     });
     await extractTar(tar, localDir, maxBytes);
-  } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else availableExtractions++;
-  }
+  });
 }
 
 async function extractTar(tar: Buffer, localDir: string, maxBytes: number): Promise<void> {
@@ -175,9 +186,10 @@ export async function downloadDirectoryViaTar(
     throw new Error(`Failed to archive ${remoteDir}: ${check.stderr || check.stdout}`);
   }
   try {
-    const bytes = await env.readFile(remoteTar);
-    if (!bytes) return;
-    await extractTarGz(bytes, localDir, maxBytes);
+    await withDownload(async () => {
+      const bytes = await env.readFile(remoteTar);
+      if (bytes) await extractTarGz(bytes, localDir, maxBytes);
+    });
   } finally {
     await env.exec(`rm -f ${shellQuote(remoteTar)}`, { user: "root" }).catch(() => undefined);
   }

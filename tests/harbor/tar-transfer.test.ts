@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { pack } from "tar-stream";
-import { extractTarGz } from "../../src/sandbox/task-env/tar-transfer.js";
+import { downloadDirectoryViaTar, extractTarGz } from "../../src/sandbox/task-env/tar-transfer.js";
 
 test("queued extractions still run after corrupt and oversized downloads", async () => {
   const root = await mkdtemp(join(tmpdir(), "sb-extract-"));
@@ -36,4 +36,27 @@ test("queued extractions still run after corrupt and oversized downloads", async
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("sandbox downloads limit buffered reads and return permits on failure", async () => {
+  let active = 0;
+  let peak = 0;
+  const env = {
+    async exec() {
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+    async readFile(): Promise<Buffer> {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      throw new Error("read failed");
+    },
+  };
+  const results = await Promise.allSettled(
+    Array.from({ length: 12 }, () => downloadDirectoryViaTar(env, "/logs/verifier", "unused")),
+  );
+  expect(peak).toBe(4);
+  expect(results.every((r) => r.status === "rejected" && r.reason.message === "read failed")).toBe(
+    true,
+  );
 });

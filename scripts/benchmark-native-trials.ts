@@ -43,21 +43,20 @@ const deadline = setTimeout(() => {
   console.error("Missing downloads; releasing barrier");
   release();
 }, 180000);
-// Hold every compressed verifier download until the slowest sandbox has finished reading it.
+// Synchronize verifier downloads before acquiring any worker transfer permits.
 const factory: TaskEnvFactory = () => ({
   async start(options) {
     const env = await defaultTaskEnvFactory("docker").start(options);
-    const read = env.readFile;
-    env.readFile = async (path) => {
-      const data = await read(path);
-      if (path.includes(".selfbench-down-") && data) {
+    const download = env.downloadDir;
+    env.downloadDir = async (remote, local, options) => {
+      if (remote === "/logs/verifier") {
         if (++ready === count) {
           releaseAt = performance.now();
           release();
         }
         await barrier;
       }
-      return data;
+      return download(remote, local, options);
     };
     return env;
   },
