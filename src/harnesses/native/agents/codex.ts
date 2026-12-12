@@ -91,18 +91,25 @@ export function buildCodexConfig(options: {
 
 /** Only a terminal Codex transport error is an auth failure, never quoted tool output. */
 function authFailure(stdout: string): boolean {
-  try {
-    const event: unknown = JSON.parse(stdout.trimEnd().split("\n").at(-1) ?? "");
+  // stderr is merged into the JSONL stream. Ignore trailing diagnostics, not the last turn.
+  for (const line of stdout.split("\n").reverse()) {
+    if (!line.includes("turn.")) continue;
+    let event: unknown;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isRecord(event)) continue;
+    if (event.type === "turn.completed" || event.type === "turn.started") return false;
+    if (event.type !== "turn.failed") continue;
     return (
-      isRecord(event) &&
-      event.type === "turn.failed" &&
       isRecord(event.error) &&
       typeof event.error.message === "string" &&
       /^unexpected status (401|403)\b/i.test(event.error.message)
     );
-  } catch {
-    return false;
   }
+  return false;
 }
 
 /** Runs Codex (`GatewayCodex`) inside the task environment. */

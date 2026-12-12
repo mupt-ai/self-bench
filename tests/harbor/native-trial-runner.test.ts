@@ -71,7 +71,7 @@ describe("native trial runner & verifier", () => {
             [
               "bash",
               "-c",
-              `codex() { echo '{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized"}}' ; return 1; }; ${script}`,
+              `codex() { echo '{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized"}}'; echo 'closing turn.failed stream' >&2; return 1; }; ${script}`,
             ],
             { cwd: root },
           );
