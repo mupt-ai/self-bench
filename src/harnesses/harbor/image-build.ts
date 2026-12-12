@@ -5,10 +5,11 @@ const BUILDER_COMMAND_FAILED = /Terminating task due to error: failed to run bui
 // The Dockerfile used an instruction Modal's builder does not support, such as ADD of a local
 // archive; the same Dockerfile fails on every retry.
 const UNSUPPORTED_INSTRUCTION = /Terminating task due to error: ADD only supports/;
-// Modal could not pull the FROM image, and the registry said it does not serve that reference.
+// Modal or Docker could not pull the FROM image, and the registry said it does not serve that ref.
 // A denied pull is left out: Docker Hub also answers it to throttled or blocked shared IPs.
-const BASE_IMAGE_PULL_FAILED = /Terminating task due to error: command skopeo copy /;
-const BASE_IMAGE_MISSING = /manifest unknown|name unknown|invalid reference format/i;
+const BASE_IMAGE_PULL_FAILED =
+  /Terminating task due to error: command skopeo copy |failed to resolve source metadata for |pulling from /i;
+const BASE_IMAGE_MISSING = /manifest unknown|name unknown|not found|invalid reference format/i;
 
 // Docker buildx/daemon ran a Dockerfile RUN step and it exited non-zero.
 const DOCKER_STEP_FAILED =

@@ -191,6 +191,37 @@ test("transient sandbox startup failure stays a retryable infrastructure error, 
     );
     expect(gates.build).toMatchObject({ ran: true, ok: false, infrastructure: false });
     expect(gates.build.logTail).toContain("container exit status: 127");
+
+    // An oracle that hits a sandbox infrastructure failure after starting still retries.
+    const oracleInfra = createFakeTaskEnv({
+      onExec(command) {
+        if (command.includes("/solution/solve.sh")) {
+          throw new Error("connection refused while contacting sandbox");
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    });
+    const oracleTask = join(root, "oracle-task");
+    await mkdir(join(oracleTask, "solution"), { recursive: true });
+    await mkdir(join(oracleTask, "tests"), { recursive: true });
+    await writeFile(join(oracleTask, "task.toml"), 'schema_version = "1.4"\n');
+    await writeFile(join(oracleTask, "instruction.md"), "Fix it.\n");
+    await writeFile(join(oracleTask, "solution", "solve.sh"), "#!/bin/sh\nexit 0\n");
+    await writeFile(join(oracleTask, "tests", "test.sh"), "#!/bin/sh\nexit 0\n");
+    await expect(
+      harborRun(
+        oracleTask,
+        root,
+        "task",
+        "oracle",
+        "modal",
+        new AbortController().signal,
+        undefined,
+        undefined,
+        undefined,
+        oracleInfra.factory,
+      ),
+    ).rejects.toThrow("Gate oracle infrastructure failure");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -24,6 +24,10 @@ test("a base image its registry does not serve is handed to the author", () => {
     pull("reading manifest sha256:aa4a in docker.io/library/node: manifest unknown"),
   );
   expect(log).toContain("manifest unknown");
+  const dockerLog = authoredImageBuildFailure(
+    "ERROR: failed to solve: node:99-missing: failed to resolve source metadata for docker.io/library/node:99-missing: manifest unknown",
+  );
+  expect(dockerLog).toContain("manifest unknown");
 });
 
 test("a base image pull the registry throttled or denied stays an infrastructure failure", () => {

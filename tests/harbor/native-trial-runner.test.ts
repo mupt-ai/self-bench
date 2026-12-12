@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { collectArtifacts } from "../../src/harnesses/native/regrade-prepare.js";
 import {
   resolveAgentNetwork,
   resolveVerifierEnv,
@@ -143,6 +144,27 @@ describe("native trial runner & verifier", () => {
       await expect(parseVerifierRewards(dir)).rejects.toThrow("Failed to parse reward");
       await Bun.write(join(dir, "reward.txt"), "0.75\n");
       expect(await parseVerifierRewards(dir)).toEqual({ reward: 0.75 });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("collectArtifacts refuses path-traversal artifact entries outside the trial directory", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sb-artifacts-"));
+    try {
+      const artifactsDir = join(dir, "artifacts");
+      await mkdir(artifactsDir, { recursive: true });
+      const fake = createFakeTaskEnv();
+      const env = await fake.factory("modal").start({
+        source: { contextDir: "/tmp", taskName: "t", resources: {}, buildTimeoutSec: 60 },
+        network: { mode: "public" },
+        env: {},
+      });
+      await env.writeFile("/../../escaped.txt", "pwned");
+      await env.writeFile("/opt/ok.txt", "safe");
+      await collectArtifacts(env, ["/../../escaped.txt", "/opt/ok.txt"], artifactsDir);
+      expect(await Bun.file(join(dir, "escaped.txt")).exists()).toBe(false);
+      expect(await readFile(join(artifactsDir, "opt", "ok.txt"), "utf8")).toBe("safe");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

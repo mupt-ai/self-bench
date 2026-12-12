@@ -73,17 +73,17 @@ export async function harborRun(
     .finally(() => feed?.close());
 
   const result = await readHarborJobResult(jobsDirectory, jobName).catch(refuseWithoutRetry);
-  const error = trialError(result.trial);
-  if (!error || smokeResult(result.trial).failed) return result;
-  if (run === "oracle" && agentStarted(result.trial)) return result;
-  if (pulling) {
-    const infrastructure = harborInfrastructureError(result.trial);
-    if (!infrastructure) return result;
+  const infrastructure = harborInfrastructureError(result.trial);
+  if (infrastructure) {
     const buildLog = authoredImageBuildFailure(infrastructure);
     if (buildLog) {
       return { ...result, trialLog: [result.trialLog, buildLog].filter(Boolean).join("\n\n") };
     }
     throw new Error(`Gate ${run} infrastructure failure for ${taskId}: ${infrastructure}`);
+  }
+  const error = trialError(result.trial);
+  if (!error || smokeResult(result.trial).failed || agentStarted(result.trial) || pulling) {
+    return result;
   }
   const buildLog = authoredImageBuildFailure(error);
   if (buildLog) {

@@ -1,5 +1,5 @@
 import { access, cp, mkdir, readdir, writeFile } from "node:fs/promises";
-import { join, posix } from "node:path";
+import { join, posix, resolve, sep } from "node:path";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import {
   defaultTaskEnvFactory,
@@ -202,19 +202,30 @@ export async function dispatchAgent(
   }
 }
 
+function safeArtifactRelPath(remotePath: string): string | undefined {
+  const normalized = remotePath.replace(/\\/g, "/");
+  if (normalized.includes("\0")) return undefined;
+  const segments = normalized.split("/").filter((s) => s.length > 0 && s !== ".");
+  if (segments.length === 0 || segments.some((s) => s === "..")) return undefined;
+  return segments.join("/");
+}
+
 export async function collectArtifacts(
   env: TaskEnvironment,
   artifactPaths: readonly string[],
   localArtifactsDir: string,
 ): Promise<void> {
+  const baseDir = resolve(localArtifactsDir);
   const manifest: Array<{ path: string; host_path: string }> = [];
   for (const remotePath of artifactPaths) {
     if (remotePath === "/logs/artifacts") {
-      await env.downloadDir("/logs/artifacts", localArtifactsDir).catch(() => undefined);
+      await env.downloadDir("/logs/artifacts", baseDir).catch(() => undefined);
       continue;
     }
-    const rel = remotePath.replace(/^\/+/, "");
-    const localTarget = join(localArtifactsDir, rel);
+    const rel = safeArtifactRelPath(remotePath);
+    if (!rel) continue;
+    const localTarget = resolve(baseDir, rel);
+    if (!localTarget.startsWith(`${baseDir}${sep}`)) continue;
     const bytes = await env.readFile(remotePath);
     if (bytes !== undefined) {
       await mkdir(join(localTarget, ".."), { recursive: true });
@@ -226,7 +237,7 @@ export async function collectArtifacts(
       if (children.length > 0) manifest.push({ path: remotePath, host_path: posix.normalize(rel) });
     }
   }
-  await writeFile(join(localArtifactsDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  await writeFile(join(baseDir, "manifest.json"), JSON.stringify(manifest, null, 2));
 }
 
 export function formatTrialException(error: unknown): {
