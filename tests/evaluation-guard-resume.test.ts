@@ -139,3 +139,54 @@ test("early resume signal delivered while setEvaluationBlocked is completing is 
   expect(ran).toEqual([0, 1]);
   expect(blockedEvents.map((b) => b?.category ?? null)).toEqual(["judge", null]);
 });
+
+test("pre-solver retry after pause still preserves a subsequent grading-only retry", async () => {
+  let trial0Runs = 0;
+  let trial0Grades = 0;
+  const blocks: (EvaluationBlocked | null)[] = [];
+  await runGuardedEvaluationTrials(
+    2,
+    2,
+    {
+      async runTrial(index) {
+        if (index === 0) {
+          trial0Runs += 1;
+          // Attempt 1 fails pre-solver (Docker Hub 429); post-resume attempt 2 solves, then judge 503s.
+          if (trial0Runs === 1) {
+            return {
+              outcome: "failed",
+              phase: "prepare",
+              error: "Docker Hub 429 Too Many Requests",
+              solverStarted: false,
+            };
+          }
+          return {
+            outcome: "failed",
+            phase: "grade",
+            error: "Judge HTTP 503 Service Unavailable",
+            solverStarted: true,
+            solverArchiveKey: "eval/0/solver.tar.gz",
+          };
+        }
+        return GRADED;
+      },
+      async gradeOnly(index) {
+        expect(index).toBe(0);
+        trial0Grades += 1;
+        return { ...GRADED, solverArchiveKey: "eval/0/solver.tar.gz" };
+      },
+      requeueUnsolved: async () => true,
+      setBlocked: async (blocked) => {
+        blocks.push(blocked);
+      },
+      sleep: async () => {},
+      waitForResume: async () => {},
+      now: () => "2026-04-01T00:00:00.000Z",
+    },
+    POLICY,
+  );
+  expect(trial0Runs).toBe(2);
+  expect(trial0Grades).toBe(1);
+  expect(blocks.filter(Boolean).map((b) => b?.category)).toEqual(["infra", "judge"]);
+  expect(blocks.filter(Boolean)[1]?.retryableGradingCount).toBe(1);
+});
