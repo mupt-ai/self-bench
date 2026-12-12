@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import { benchmarks } from "../src/db/evaluation-schema.js";
 import { addBenchmarkWith } from "../src/evaluation/benchmarks/add.js";
-import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
-import { fakeHarbor, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
+import { fakeHarborRegistry, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
 
 const hello = publishedTask("hello-world/hello-world", {}, "1".repeat(64));
 const unsafe = publishedTask(
@@ -17,8 +16,8 @@ test("a refused dataset fails its box with the reason, and adding it again tries
   const liveRegistry: Record<string, (typeof hello)[]> = {
     "attacker/dataset@latest": [hello, unsafe],
   };
-  const harbor = fakeHarbor(liveRegistry, runCommand);
-  const fixture = await evaluationServer(memoryVault(), { registryCommand: harbor.command });
+  const harbor = fakeHarborRegistry(liveRegistry);
+  const fixture = await evaluationServer(memoryVault(), { registryFetch: harbor.fetch });
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
   try {
     // Adding checks every task once on a worker: a dataset a batch would refuse fails its
@@ -78,8 +77,8 @@ test("a failed freeze settles the box with the dataset's own reason, not Tempora
 
 test("a box left adding with no worker running is added again once it is stale, not refused", async () => {
   const hello = publishedTask("hello-world/hello-world", {}, "1".repeat(64));
-  const harbor = fakeHarbor({ "stranded/dataset@latest": [hello] }, runCommand);
-  const fixture = await evaluationServer(memoryVault(), { registryCommand: harbor.command });
+  const harbor = fakeHarborRegistry({ "stranded/dataset@latest": [hello] });
+  const fixture = await evaluationServer(memoryVault(), { registryFetch: harbor.fetch });
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
   try {
     // A worker that died mid-add leaves its box `adding` with nothing to finish it.

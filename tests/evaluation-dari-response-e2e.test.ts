@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
 import { DARI_BILLING } from "../src/evaluation/cost/dari/billing.js";
@@ -9,13 +9,13 @@ import {
   initialEvaluation,
   saveEvaluation,
 } from "../src/evaluation/store.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import { runCommand } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 // Real Pi CLI, response capture extension and evaluation persistence; only the model server
-// and sandbox process boundary are test fixtures. No paid inference or sandbox calls.
+// and sandbox boundary are test fixtures. No paid inference or sandbox calls.
 test("Pi error/retry saves both returned prices in the completed evaluation", async () => {
   const { root, input, store, vault } = await runnerFixture();
   let requests = 0;
@@ -82,19 +82,6 @@ test("Pi error/retry saves both returned prices in the completed evaluation", as
   await saveEvaluation(store, initialEvaluation(input, "Dari Router"));
   const agent = join(root, "pi-agent");
   await mkdir(agent);
-  await writeFile(
-    join(agent, "models.json"),
-    JSON.stringify({
-      providers: {
-        "harbor-endpoint": {
-          baseUrl: "https://routing.dari.dev/v1",
-          apiKey: "local-test-key",
-          api: "openai-completions",
-          models: [{ id: "dari/routing" }],
-        },
-      },
-    }),
-  );
   await writeFile(join(agent, "settings.json"), JSON.stringify({ retry: { baseDelayMs: 1 } }));
   const transport = join(root, "transport.cjs");
   // Rewrite transport in tests only; production capture still validates the Dari HTTPS host.
@@ -102,15 +89,15 @@ test("Pi error/retry saves both returned prices in the completed evaluation", as
     transport,
     `module.exports=pi=>pi.on('session_start',()=>{const original=globalThis.fetch;globalThis.fetch=(input,init)=>{const u=new URL(typeof input==='string'||input instanceof URL?input:input.url);if(u.origin==='https://routing.dari.dev'){u.host='127.0.0.1:${server.port}';u.protocol='http:';return original(u,init)}return original(input,init)};});`,
   );
-  try {
-    await runEvaluation(store, input, {
-      vault,
-      env: { SELFBENCH_CUSTOM_MODEL_HOSTS: "routing.dari.dev" },
-      command: async (_name, args) => {
-        if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-        expect(args[args.indexOf("--agent") + 1]).toBe("harbor_agents:DariPi");
-        const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver/task");
-        await mkdir(join(trial, "agent"), { recursive: true });
+  const fake = createFakeTaskEnv({
+    async onExec(command, options, files) {
+      if (command.includes("pi --print")) {
+        expect(command).toContain("--extension '/logs/agent/dari_capture.cjs'");
+        expect(options?.env?.SELFBENCH_DARI_BILLING_PATH).toBe("/logs/agent/dari-billing.jsonl");
+        const modelsJson = files.get("/tmp/harbor-pi-agent/models.json");
+        expect(modelsJson).toBeDefined();
+        await writeFile(join(agent, "models.json"), modelsJson ?? "");
+        const billingPath = join(root, "dari-billing.jsonl");
         const result = await runCommand(
           "node",
           [
@@ -138,19 +125,28 @@ test("Pi error/retry saves both returned prices in the completed evaluation", as
             cwd: root,
             env: {
               ...process.env,
+              OPENAI_API_KEY: options?.env?.OPENAI_API_KEY ?? "local-test-key",
               PI_CODING_AGENT_DIR: agent,
-              SELFBENCH_DARI_BILLING_PATH: join(trial, "agent/dari-billing.jsonl"),
+              SELFBENCH_DARI_BILLING_PATH: billingPath,
             },
             timeoutMs: 30_000,
           },
         );
-        await writeFile(join(trial, "agent/pi.txt"), result.stdout);
-        await writeFile(
-          join(trial, "result.json"),
-          JSON.stringify({ verifier_result: { rewards: { reward: 1 } } }),
-        );
+        files.set("/logs/agent/pi.txt", Buffer.from(result.stdout));
+        files.set("/logs/agent/dari-billing.jsonl", await readFile(billingPath));
         return result;
-      },
+      }
+      if (command.includes("test.sh")) {
+        files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+      }
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+  });
+  try {
+    await runEvaluation(store, input, {
+      vault,
+      env: { SELFBENCH_CUSTOM_MODEL_HOSTS: "routing.dari.dev" },
+      taskEnvFactory: fake.factory,
     });
     const run = await getEvaluation(store, input, input.id);
     expect(requests).toBe(2);

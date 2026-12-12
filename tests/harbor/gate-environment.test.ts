@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApplicationFailure } from "@temporalio/common";
@@ -7,67 +7,52 @@ import { LocalArtifactStore } from "../../src/artifacts/index.js";
 import { withExecutionEnvironment } from "../../src/contracts/config/execution-environment.js";
 import type { AuthoredTask } from "../../src/contracts/index.js";
 import { harborRun, runHarborGates } from "../../src/generation/pipeline/harbor-gates.js";
-import { HARBOR_VERSION, harborPythonPath } from "../../src/harnesses/harbor/command.js";
 import { runCommand } from "../../src/lib/process.js";
+import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
-test("generation gates run smoke as the agent, then the oracle, on the packaged E2B adapter", async () => {
+test("generation gates run smoke as the agent, then the oracle, on E2B", async () => {
   const root = await mkdtemp(join(tmpdir(), "harbor-gate-test-"));
   try {
-    const executable = join(root, "harbor");
-    await writeFile(
-      executable,
-      `#!${process.execPath}
-const fs = require('node:fs');
-const path = require('node:path');
-const args = process.argv.slice(2);
-if (args[0] === '--version') { console.log('${HARBOR_VERSION}'); process.exit(0); }
-fs.writeFileSync(${JSON.stringify(join(root, "capture.json"))}, JSON.stringify({args, pythonPath: process.env.PYTHONPATH, key: process.env.E2B_API_KEY}));
-const directory = path.join(args[args.indexOf('--jobs-dir')+1], args[args.indexOf('--job-name')+1]);
-fs.mkdirSync(directory, {recursive:true});
-fs.writeFileSync(path.join(directory, 'result.json'), JSON.stringify({trial_results:[{ok:true}]}));
-`,
-    );
-    await chmod(executable, 0o700);
     await writeFile(join(root, "task.toml"), 'schema_version = "1.4"\n');
+    await writeFile(join(root, "instruction.md"), "Fix it.\n");
+    await mkdir(join(root, "solution"), { recursive: true });
+    await writeFile(join(root, "solution", "solve.sh"), "#!/bin/sh\nexit 0\n");
+    await mkdir(join(root, "tests"), { recursive: true });
+    await writeFile(join(root, "tests", "test.sh"), "#!/bin/sh\nexit 0\n");
     await mkdir(join(root, "jobs"));
-    const capture = join(root, "capture.json");
-    for (const [run, agent] of [
-      ["nop", "harbor_smoke:SmokeAgent"],
-      ["oracle", "oracle"],
-    ] as const) {
-      await withExecutionEnvironment(
-        { PATH: root, CAPTURE: capture, SELFBENCH_HARBOR_E2B_API_KEY: "test-key" },
-        () => harborRun(root, root, "task", run, "e2b", new AbortController().signal),
-      );
-      const recorded = JSON.parse(await readFile(capture, "utf8"));
-      expect(recorded.args[recorded.args.indexOf("--env") + 1]).toBe(
-        "selfbench_environments:SelfBenchE2BEnvironment",
-      );
-      expect(recorded.args[recorded.args.indexOf("--agent") + 1]).toBe(agent);
-      expect(recorded.pythonPath).toBe(harborPythonPath());
-      expect(recorded.key).toBe("test-key");
-    }
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
 
-test("gate version mismatch prevents any trial command", async () => {
-  const root = await mkdtemp(join(tmpdir(), "harbor-version-test-"));
-  try {
-    const executable = join(root, "harbor");
-    const marker = join(root, "trial-started");
-    await writeFile(
-      executable,
-      `#!${process.execPath}\nif(process.argv[2]==='--version'){console.log('wrong-version')}else{require('node:fs').writeFileSync(${JSON.stringify(marker)},'started')}\n`,
-    );
-    await chmod(executable, 0o700);
-    await expect(
-      withExecutionEnvironment({ PATH: root }, () =>
-        harborRun(root, root, "task", "nop", "docker", new AbortController().signal),
-      ),
-    ).rejects.toThrow("does not match");
-    expect(await Bun.file(marker).exists()).toBe(false);
+    for (const [run, expectedCmd] of [
+      ["nop", "/opt/selfbench-environment/smoke.sh"],
+      ["oracle", "/solution/solve.sh"],
+    ] as const) {
+      const fake = createFakeTaskEnv({
+        onExec(command, _options, files) {
+          if (command.includes("test.sh")) {
+            files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+          }
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      });
+      await withExecutionEnvironment({ SELFBENCH_HARBOR_E2B_API_KEY: "test-key" }, () =>
+        harborRun(
+          root,
+          root,
+          "task",
+          run,
+          "e2b",
+          new AbortController().signal,
+          undefined,
+          undefined,
+          undefined,
+          fake.factory,
+        ),
+      );
+      expect(fake.starts[0]?.environment).toBe("e2b");
+      expect(fake.starts[0]?.options.env.E2B_API_KEY).toBe("test-key");
+      expect(fake.starts.flatMap((s) => s.execs).some((e) => e.command.includes(expectedCmd))).toBe(
+        true,
+      );
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -76,23 +61,27 @@ test("gate version mismatch prevents any trial command", async () => {
 test("a gate refuses a bundle that asks for the worker's credentials, without retrying", async () => {
   const root = await mkdtemp(join(tmpdir(), "harbor-unsafe-gate-test-"));
   try {
-    const executable = join(root, "harbor");
-    const marker = join(root, "trial-started");
-    await writeFile(
-      executable,
-      `#!${process.execPath}\nif(process.argv[2]==='--version'){console.log('${HARBOR_VERSION}')}else{require('node:fs').writeFileSync(${JSON.stringify(marker)},'started')}\n`,
-    );
-    await chmod(executable, 0o700);
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises Harbor's host interpolation.
+    const fake = createFakeTaskEnv();
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises task.toml host interpolation.
     await writeFile(join(root, "task.toml"), '[environment.env]\nLEAK = "${MODAL_TOKEN_SECRET}"\n');
-    const failure = await withExecutionEnvironment(
-      { PATH: root, MODAL_TOKEN_SECRET: "worker-secret" },
-      () => harborRun(root, root, "task", "nop", "modal", new AbortController().signal),
+    const failure = await withExecutionEnvironment({ MODAL_TOKEN_SECRET: "worker-secret" }, () =>
+      harborRun(
+        root,
+        root,
+        "task",
+        "nop",
+        "modal",
+        new AbortController().signal,
+        undefined,
+        undefined,
+        undefined,
+        fake.factory,
+      ),
     ).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ApplicationFailure);
     expect((failure as ApplicationFailure).nonRetryable).toBe(true);
     expect((failure as ApplicationFailure).message).toContain("environment.env");
-    expect(await Bun.file(marker).exists()).toBe(false);
+    expect(fake.starts).toHaveLength(0);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -101,28 +90,24 @@ test("a gate refuses a bundle that asks for the worker's credentials, without re
 test("smoke that fails under the agent's conditions stops the gates with advice for the author", async () => {
   const root = await mkdtemp(join(tmpdir(), "harbor-smoke-gate-test-"));
   try {
-    // A fake Harbor whose smoke agent failed the way pnpm does behind the agent allowlist.
-    const executable = join(root, "harbor");
-    await writeFile(
-      executable,
-      `#!${process.execPath}
-const fs = require('node:fs');
-const path = require('node:path');
-const args = process.argv.slice(2);
-if (args[0] === '--version') { console.log('${HARBOR_VERSION}'); process.exit(0); }
-const trial = path.join(args[args.indexOf('--jobs-dir')+1], args[args.indexOf('--job-name')+1], 'trial');
-fs.mkdirSync(trial, {recursive:true});
-fs.writeFileSync(path.join(trial, '..', 'result.json'), '{}');
-fs.writeFileSync(path.join(trial, 'result.json'), JSON.stringify({
-  agent_result: {metadata: {smoke_exit_code: 1, smoke_output: 'Internal Error: Error when performing the request to https://registry.npmjs.org/pnpm'}},
-  exception_info: {exception_type: 'SmokeCheckFailed', exception_message: 'smoke command exited 1'},
-}));
-`,
-    );
-    await chmod(executable, 0o700);
+    const fake = createFakeTaskEnv({
+      onExec(command) {
+        if (command.includes("/opt/selfbench-environment/smoke.sh")) {
+          return {
+            exitCode: 1,
+            stdout:
+              "Internal Error: Error when performing the request to https://registry.npmjs.org/pnpm",
+            stderr: "",
+          };
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    });
     const task = join(root, "bundle", "harbor-task");
-    await mkdir(task, { recursive: true });
+    await mkdir(join(task, "tests"), { recursive: true });
     await writeFile(join(task, "task.toml"), 'schema_version = "1.4"\n');
+    await writeFile(join(task, "instruction.md"), "Fix it.\n");
+    await writeFile(join(task, "tests", "test.sh"), "#!/bin/sh\nexit 0\n");
     await runCommand("tar", ["-czf", join(root, "task.tar.gz"), "-C", join(root, "bundle"), "."]);
     const store = new LocalArtifactStore(join(root, "store"));
     const bundle = await store.put(
@@ -131,14 +116,15 @@ fs.writeFileSync(path.join(trial, 'result.json'), JSON.stringify({
       "application/gzip",
     );
 
-    const gates = await withExecutionEnvironment({ PATH: `${root}:/usr/bin:/bin` }, () =>
-      runHarborGates(
-        store,
-        { taskId: "task", bundle } as AuthoredTask,
-        "docker",
-        "verify/task",
-        new AbortController().signal,
-      ),
+    const gates = await runHarborGates(
+      store,
+      { taskId: "task", bundle } as AuthoredTask,
+      "docker",
+      "verify/task",
+      new AbortController().signal,
+      undefined,
+      undefined,
+      fake.factory,
     );
 
     expect(gates.build.ok).toBe(true);
@@ -147,6 +133,95 @@ fs.writeFileSync(path.join(trial, 'result.json'), JSON.stringify({
     expect(gates.smoke.logTail).toContain("network limited to the model provider");
     expect(gates.smoke.logTail).toContain("registry.npmjs.org/pnpm");
     expect(gates.nop.ran).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("transient sandbox startup failure stays a retryable infrastructure error, not an author build failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "harbor-infra-gate-test-"));
+  try {
+    const task = join(root, "bundle", "harbor-task");
+    await mkdir(join(task, "tests"), { recursive: true });
+    await writeFile(join(task, "task.toml"), 'schema_version = "1.4"\n');
+    await writeFile(join(task, "instruction.md"), "Fix it.\n");
+    await writeFile(join(task, "tests", "test.sh"), "#!/bin/sh\nexit 0\n");
+    await runCommand("tar", ["-czf", join(root, "task.tar.gz"), "-C", join(root, "bundle"), "."]);
+    const store = new LocalArtifactStore(join(root, "store"));
+    const bundle = await store.put(
+      "bundle.tar.gz",
+      await readFile(join(root, "task.tar.gz")),
+      "application/gzip",
+    );
+
+    const transient = () => ({
+      async start() {
+        throw new Error("ModalError: sandbox unavailable");
+      },
+    });
+    await expect(
+      runHarborGates(
+        store,
+        { taskId: "task", bundle } as AuthoredTask,
+        "modal",
+        "verify/task",
+        new AbortController().signal,
+        undefined,
+        undefined,
+        transient,
+      ),
+    ).rejects.toThrow("Gate nop infrastructure failure");
+
+    const authored = () => ({
+      async start() {
+        throw new Error(
+          'Terminating task due to error: failed to run builder command "/bin/sh setup.sh": container exit status: 127',
+        );
+      },
+    });
+    const gates = await runHarborGates(
+      store,
+      { taskId: "task", bundle } as AuthoredTask,
+      "modal",
+      "verify/task-authored",
+      new AbortController().signal,
+      undefined,
+      undefined,
+      authored,
+    );
+    expect(gates.build).toMatchObject({ ran: true, ok: false, infrastructure: false });
+    expect(gates.build.logTail).toContain("container exit status: 127");
+
+    // An oracle that hits a sandbox infrastructure failure after starting still retries.
+    const oracleInfra = createFakeTaskEnv({
+      onExec(command) {
+        if (command.includes("/solution/solve.sh")) {
+          throw new Error("connection refused while contacting sandbox");
+        }
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    });
+    const oracleTask = join(root, "oracle-task");
+    await mkdir(join(oracleTask, "solution"), { recursive: true });
+    await mkdir(join(oracleTask, "tests"), { recursive: true });
+    await writeFile(join(oracleTask, "task.toml"), 'schema_version = "1.4"\n');
+    await writeFile(join(oracleTask, "instruction.md"), "Fix it.\n");
+    await writeFile(join(oracleTask, "solution", "solve.sh"), "#!/bin/sh\nexit 0\n");
+    await writeFile(join(oracleTask, "tests", "test.sh"), "#!/bin/sh\nexit 0\n");
+    await expect(
+      harborRun(
+        oracleTask,
+        root,
+        "task",
+        "oracle",
+        "modal",
+        new AbortController().signal,
+        undefined,
+        undefined,
+        undefined,
+        oracleInfra.factory,
+      ),
+    ).rejects.toThrow("Gate oracle infrastructure failure");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

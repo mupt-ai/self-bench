@@ -14,7 +14,7 @@ import { BadRequestError } from "../../lib/http-error.js";
 import { hostedSandboxes } from "../catalog.js";
 import type { EvaluationDataset } from "../dataset.js";
 import { getEvaluation } from "../store.js";
-import { judgeCredentialRefusal } from "../trials/judge.js";
+import { judgeCompatibilityRefusal, judgeCredentialRefusal } from "../trials/judge.js";
 import type { EvaluationInput } from "../types.js";
 import { runBatchProgress } from "./progress.js";
 import { type RunBatchOwner, saveRunBatch } from "./save.js";
@@ -152,7 +152,9 @@ function judgeCredential(
   const credential = id ? saved.get(id) : undefined;
   if (!credential)
     throw new BadRequestError("These tasks grade with an LLM judge: select a judge credential");
-  const refusal = judgeCredentialRefusal(credential);
+  const refusal =
+    judgeCredentialRefusal(credential) ??
+    judgeCompatibilityRefusal(credential, { requiredVariables: needs.required });
   if (refusal) throw new BadRequestError(refusal);
   return credential.id;
 }

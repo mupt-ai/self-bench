@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
 import { DARI_BILLING } from "../src/evaluation/cost/dari/billing.js";
 import {
@@ -9,10 +7,9 @@ import {
   initialEvaluation,
   saveEvaluation,
 } from "../src/evaluation/store.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
-import type { runCommand } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 test("Dari runner persists response prices without transcript or telemetry lookup", async () => {
   const { store, input, vault } = await runnerFixture();
@@ -44,39 +41,41 @@ test("Dari runner persists response prices without transcript or telemetry looku
   });
   await saveEvaluation(store, initialEvaluation(input, "Dari Router"));
   const id = "35fcb4c6-5902-40a7-adfe-e9289cab6855";
-  const command: typeof runCommand = async (_name, args) => {
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver", "task__123");
-    await mkdir(join(trial, "agent"), { recursive: true });
-    const reply = JSON.stringify({
-      type: "message_end",
-      message: {
-        role: "assistant",
-        provider: "harbor-endpoint",
-        model: "dari/routing",
-        responseId: `chatcmpl-${id}`,
-        usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-        stopReason: "stop",
-        content: [{ type: "text", text: "x".repeat(1024 * 1024) }],
-      },
-    });
-    // Real Pi streams can exceed wholeTranscripts' 32 MiB ceiling, particularly when
-    // repeated tool output and streaming updates dwarf the accounting events.
-    const delta = JSON.stringify({
-      type: "message_update",
-      assistantMessageEvent: { delta: "x".repeat(33 * 1024 * 1024) },
-    });
-    await writeFile(join(trial, "agent", "pi.txt"), `${reply}\n${delta}\n`);
-    await writeFile(
-      join(trial, "agent", "dari-billing.jsonl"),
-      `${JSON.stringify({ type: "request", index: 1 })}\n${JSON.stringify({ type: "cost", index: 1, requestId: id, cost: 0.15 })}\n`,
-    );
-    await writeFile(
-      join(trial, "result.json"),
-      JSON.stringify({ verifier_result: { rewards: { reward: 1 } } }),
-    );
-    return { stdout: "", stderr: "", exitCode: 0 };
-  };
+  const fake = createFakeTaskEnv({
+    onExec(command, _options, files) {
+      if (command.includes("pi --print")) {
+        const reply = JSON.stringify({
+          type: "message_end",
+          message: {
+            role: "assistant",
+            provider: "harbor-endpoint",
+            model: "dari/routing",
+            responseId: `chatcmpl-${id}`,
+            usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+            stopReason: "stop",
+            content: [{ type: "text", text: "x".repeat(1024 * 1024) }],
+          },
+        });
+        // Real Pi streams can exceed wholeTranscripts' 32 MiB ceiling, particularly when
+        // repeated tool output and streaming updates dwarf the accounting events.
+        const delta = JSON.stringify({
+          type: "message_update",
+          assistantMessageEvent: { delta: "x".repeat(33 * 1024 * 1024) },
+        });
+        files.set("/logs/agent/pi.txt", Buffer.from(`${reply}\n${delta}\n`));
+        files.set(
+          "/logs/agent/dari-billing.jsonl",
+          Buffer.from(
+            `${JSON.stringify({ type: "request", index: 1 })}\n${JSON.stringify({ type: "cost", index: 1, requestId: id, cost: 0.15 })}\n`,
+          ),
+        );
+      }
+      if (command.includes("test.sh")) {
+        files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+      }
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+  });
   const original = globalThis.fetch;
   globalThis.fetch = (async () => {
     throw new Error("Response pricing must not query telemetry");
@@ -85,7 +84,7 @@ test("Dari runner persists response prices without transcript or telemetry looku
     await runEvaluation(store, input, {
       env: { SELFBENCH_CUSTOM_MODEL_HOSTS: "routing.dari.dev" },
       vault,
-      command,
+      taskEnvFactory: fake.factory,
     });
   } finally {
     globalThis.fetch = original;

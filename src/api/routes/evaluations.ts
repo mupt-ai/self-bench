@@ -15,6 +15,7 @@ import type {
   EvaluationRegrader,
   FailureExplainer,
   ModelSummarizer,
+  ResumeEvaluation,
   TaskAuditor,
 } from "../../evaluation/start.js";
 import type { EvaluationInput } from "../../evaluation/types.js";
@@ -44,6 +45,8 @@ export interface EvaluationRoutesOptions {
   publicUrl: string;
   start(input: EvaluationInput): Promise<void>;
   stop: StopEvaluation;
+  /** Signals a blocked evaluation workflow to resume scheduling; without it, resume is off. */
+  resume?: ResumeEvaluation;
   /** Re-grades trials from persisted solver artifacts on request; without it, re-grading is off. */
   regrade?: EvaluationRegrader;
   /** Explains failed trials on request (explainTrial); without it, none can be asked for. */

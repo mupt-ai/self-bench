@@ -35,8 +35,9 @@ export async function runnerFixture(
   const root = await mkdtemp(join(tmpdir(), "evaluation-test-"));
   directories.push(root);
   const task = join(root, "task", "harbor-task");
-  await mkdir(task, { recursive: true });
+  await mkdir(join(task, "tests"), { recursive: true });
   await writeFile(join(task, "task.toml"), toml);
+  await writeFile(join(task, "tests", "test.sh"), "#!/bin/sh\n");
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(task, path)), { recursive: true });
     await writeFile(join(task, path), text);

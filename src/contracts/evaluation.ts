@@ -1,6 +1,7 @@
 import type { GatewayId } from "../model-gateways/index.js";
 import type { AgentContract } from "./agent-contract.js";
 import type { SubagentThinking } from "./conditions.js";
+import type { EvaluationBlocked } from "./evaluation-guard.js";
 import type { EvaluationScope } from "./evaluation-scope.js";
 import type { HarnessOptions } from "./harness-options.js";
 import type { Harness } from "./harnesses.js";
@@ -286,15 +287,11 @@ export interface EvaluationRun extends Omit<EvaluationInput, "tasks"> {
   trials: EvaluationTrial[];
   finishedAt?: string;
   error?: string;
-  /**
-   * When someone deleted the run (deleteEvaluation): lists of runs, the chart and new releases
-   * leave it out, but its record stays, for releases that already show its trials.
-   */
+  /** Set while the evaluation workflow has paused scheduling new trials due to an outage or probe block. */
+  blocked?: EvaluationBlocked;
+  /** When deleted (`deleteEvaluation`), omitted from lists but kept for published releases. */
   deletedAt?: string;
-  /**
-   * Set only in a repository group's lists, on a run of one of its members rather than the
-   * group's own: the member's `owner/name`. Such a run is managed from its repository.
-   */
+  /** In a repository group's lists, the member's `owner/name` that owns this run. */
   sourceRepository?: string;
   deletedBy?: string;
 }

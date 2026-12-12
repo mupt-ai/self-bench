@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { fileURLToPath } from "node:url";
 import { harnessIds } from "../src/evaluation/models.js";
 import {
   acceptsImages,
@@ -8,26 +7,16 @@ import {
   pinnedThinking,
   trialRoute,
 } from "../src/evaluation/trials/gateway.js";
-import { solverArguments } from "../src/evaluation/trials/solver-arguments.js";
+import { solverTrialOptions } from "../src/evaluation/trials/solver-arguments.js";
 import type { EvaluationInput, Harness } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
 import { readTrialKey } from "../src/gateway/trial-key.js";
-import { runCommand } from "../src/lib/process.js";
+import { ensureSystemDeps } from "../src/harnesses/native/agent-setup.js";
+import { buildCodexConfig } from "../src/harnesses/native/agents/codex.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 const SECRET = "s".repeat(40);
 const CREDENTIAL = "8d6b2c4e-1f3a-4b5c-9d7e-0a1b2c3d4e5f";
-const ADAPTER = fileURLToPath(
-  new URL("../src/harnesses/harbor/runtime/harbor_gateway.py", import.meta.url),
-);
-
-/** Harbor's agent modules, stubbed so harbor_gateway.py loads without Harbor installed. */
-const HARBOR_STUBS = `import os, sys, types
-sys.path.insert(0, os.path.dirname(sys.argv[1]))  # its siblings, as on Harbor's PYTHONPATH
-pi = types.ModuleType("harbor.agents.installed.pi")
-pi.Pi = type("Pi", (), {})
-pi.PiOptions = type("PiOptions", (), {})
-sys.modules[pi.__name__] = pi
-`;
 
 function input(provider: string, modelName: string, thinking?: string): EvaluationInput {
   return {
@@ -48,63 +37,36 @@ function connect(trialInput: EvaluationInput, harness: Harness) {
   });
 }
 
-test("Codex speaks HTTPS to the gateway and sends only what it serves", async () => {
+test("Codex speaks HTTPS to the gateway and disables websockets/view_image when requested", () => {
   expect(
-    solverArguments(
+    solverTrialOptions(
       "task",
       "jobs",
       { agent: "harbor_gateway:GatewayCodex", model: "openai/gpt-6-sol", agentArguments: [] },
       "modal",
-    ),
-  ).toContain("harbor_gateway:GatewayCodex");
-  const result = await runCommand("python3", [
-    "-c",
-    `import asyncio, importlib.util, os, subprocess, sys, types
-${HARBOR_STUBS}
-module = types.ModuleType("harbor.agents.installed.codex")
-class Codex:
-    options = types.SimpleNamespace(subagent_model=None)
-    def _build_effective_config(self, openai_base_url=None):
-        return {"openai_base_url": openai_base_url} if openai_base_url else {}
-    async def exec_as_agent(self, environment, command, **kwargs):
-        return command, kwargs
-module.Codex, module.CodexOptions = Codex, object
-sys.modules[module.__name__] = module
-sys.modules["harbor.agents.installed.claude_code"] = types.SimpleNamespace(ClaudeCode=object, ClaudeCodeOptions=object)
-spec = importlib.util.spec_from_file_location("adapter", sys.argv[1])
-adapter = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(adapter)
-async def check():
-    command, options = await adapter.GatewayCodex().exec_as_agent(None, 'printf %s "$NVM_DIR"', timeout_sec=30)
-    output = subprocess.check_output(["bash", "-c", command], env={**os.environ, "HOME": "/root", "NVM_DIR": "/usr/local/share/nvm"}, text=True)
-    assert output == "/root/.nvm"
-    assert options == {"timeout_sec": 30}
-    gateway = adapter.GatewayCodex()
-    gateway.options = types.SimpleNamespace(view_image=True, subagent_model=None)
-    gateway.model_name = "openai/dari/model/openrouter/anthropic/claude-sonnet-5"
-    config = gateway._build_effective_config("https://gateway.example/v1")
-    assert "features" not in config
-    gateway.options.view_image = False  # a model that reads no images is not offered the tool
-    assert gateway._build_effective_config("https://gateway.example/v1")["features"] == {"view_image": False}
-    gateway.options.view_image = True
-    assert "openai_base_url" not in config
-    assert "model_reasoning_summary" not in config and config["web_search"] == "disabled"  # the gateway refuses web search off OpenAI's own models
-    for model, search in (("openai/gpt-6-sol", None), ("openrouter/openai/gpt-6-sol", "disabled"), ("meta/muse-spark-1.3", "disabled"), ("custom/acme", "disabled")):
-        gateway.model_name = f"openai/dari/model/{model}"; assert gateway._build_effective_config("https://gateway.example/v1").get("web_search") == search, model
-    assert config["model_providers"][config["model_provider"]] == {
-        "name": "Gateway", "base_url": "https://gateway.example/v1", "env_key": "OPENAI_API_KEY",
-        "wire_api": "responses", "supports_websockets": False}
-asyncio.run(check())
-`,
-    ADAPTER,
-  ]);
-  expect(result.stderr).toBe("");
-  expect(result.exitCode).toBe(0);
+    ).agent,
+  ).toBe("harbor_gateway:GatewayCodex");
+  const base = buildCodexConfig({ openAiBaseUrl: "https://gateway.example/v1" });
+  expect(base.features).toBeUndefined();
+  expect(base.web_search).toBe("disabled");
+  expect(base.model_providers).toEqual({
+    selfbench_gateway: {
+      name: "SelfBench Gateway",
+      base_url: "https://gateway.example/v1",
+      wire_api: "responses",
+      supports_websockets: false,
+    },
+  });
+  const noVision = buildCodexConfig({
+    openAiBaseUrl: "https://gateway.example/v1",
+    viewImage: false,
+  });
+  expect(noVision.features).toEqual({ view_image: false });
 });
 
-test("Codex and Claude Code install without system Node on non-Alpine images", async () => {
+test("Codex and Claude Code install without system Node packages", async () => {
   expect(
-    solverArguments(
+    solverTrialOptions(
       "task",
       "jobs",
       {
@@ -113,56 +75,22 @@ test("Codex and Claude Code install without system Node on non-Alpine images", a
         agentArguments: [],
       },
       "modal",
-    ),
-  ).toContain("harbor_gateway:SelfBenchClaudeCode");
-  const result = await runCommand("python3", [
-    "-c",
-    `import asyncio, importlib.util, sys, types
-${HARBOR_STUBS}
-module = types.ModuleType("harbor.agents.installed.claude_code")
-class ClaudeCode:
-    def __init__(self, manager):
-        self.manager, self.root, self.installed, self.ensured = manager, [], False, None
-    async def exec_as_root(self, environment, command):
-        self.root.append(command)
-    async def _get_system_package_manager(self, environment):
-        return self.manager
-    async def install(self, environment):
-        self.installed = True
-    async def ensure_system_dependencies(self, environment, dependencies):
-        self.ensured = dependencies
-module.ClaudeCode, module.ClaudeCodeOptions = ClaudeCode, object
-sys.modules[module.__name__] = module
-sys.modules["harbor.agents.installed.codex"] = types.SimpleNamespace(Codex=ClaudeCode, CodexOptions=object)
-spec = importlib.util.spec_from_file_location("adapter", sys.argv[1])
-adapter = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(adapter)
-DEPENDENCIES = ("curl", "bash", "nodejs", "npm", "procps")
-async def check():
-    agent = adapter.SelfBenchClaudeCode("apt-get")
-    await agent.install(types.SimpleNamespace(default_user="agent"))
-    assert agent.installed
-    assert agent.root == ['home="$(getent passwd agent | cut -d: -f6)"; if [ -n "$home" ]; then mkdir -p "$home/.cache" && chown agent "$home/.cache"; fi']
-    await agent.ensure_system_dependencies(None, DEPENDENCIES)
-    assert agent.ensured == ("curl", "bash", "procps")
-    for user in ("root", 0, None):
-        agent = adapter.SelfBenchClaudeCode("apk")
-        await agent.install(types.SimpleNamespace(default_user=user))
-        assert agent.installed and agent.root == []
-    await agent.ensure_system_dependencies(None, DEPENDENCIES)
-    assert agent.ensured == DEPENDENCIES
-    # Debian's npm conflicts with an image's NodeSource Node, so Codex installs only what it runs.
-    codex = adapter.GatewayCodex("apt-get")
-    await codex.ensure_system_dependencies(None, ("curl", "bash", "nodejs", "npm", "ripgrep"))
-    assert codex.ensured == ("curl", "bash", "ripgrep"), codex.ensured
-    # The gateway takes the key as x-api-key: no bearer-token rewrite is left to apply.
-    assert "_resolve_auth_env" not in adapter.SelfBenchClaudeCode.__dict__
-asyncio.run(check())
-`,
-    ADAPTER,
-  ]);
-  expect(result.stderr).toBe("");
-  expect(result.exitCode).toBe(0);
+    ).agent,
+  ).toBe("harbor_gateway:SelfBenchClaudeCode");
+  const fake = createFakeTaskEnv({
+    onExec: (cmd) =>
+      cmd.startsWith("command -v") ? { stdout: "", stderr: "", exitCode: 1 } : undefined,
+  });
+  const env = await fake.factory("modal").start({
+    source: { contextDir: "/tmp", taskName: "t", resources: {}, buildTimeoutSec: 60 },
+    network: { mode: "public" },
+    env: {},
+  });
+  await ensureSystemDeps(env, ["curl", "bash", "nodejs", "npm", "procps"]);
+  const install = fake.starts[0]?.execs.find((e) => e.command.includes("apt-get install"));
+  expect(install?.command).toContain("curl bash procps");
+  expect(install?.command).not.toContain("nodejs");
+  expect(install?.command).not.toContain("npm");
 });
 
 const gatewayKinds = [
@@ -247,11 +175,9 @@ for (const [provider, modelName] of gatewayKinds) {
           OPENAI_API_BASE: "https://api.selfbench.test/gateway/v1",
         });
       }
-      const args = solverArguments("task", "jobs", trial, "modal", trial.extraAllowedHosts);
-      expect(
-        args.flatMap((arg, index) => (arg === "--allow-agent-host" ? [args[index + 1]] : [])),
-      ).toEqual(["api.selfbench.test"]);
-      expect(args[args.indexOf("--model") + 1]).toBe(trial.model);
+      const options = solverTrialOptions("task", "jobs", trial, "modal", trial.extraAllowedHosts);
+      expect(options.extraAllowedHosts).toEqual(["api.selfbench.test"]);
+      expect(options.model).toBe(trial.model);
     }
     expect(env).toEqual(original);
     // A gateway route never runs without its connection.

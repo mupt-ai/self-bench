@@ -3,11 +3,10 @@ import type { ArtifactStore } from "../../src/artifacts/index.js";
 import type { BenchmarkStore } from "../../src/db/benchmarks.js";
 import { addBenchmarkWith, type BenchmarkAddInput } from "../../src/evaluation/benchmarks/add.js";
 import { createBenchmarkAddActivities } from "../../src/evaluation/benchmarks/add-activities.js";
-import type { runCommand } from "../../src/lib/process.js";
 
-/** The fixture's route options, and a stand-in for Harbor when a dataset is added. */
+/** The fixture's route options, and a stand-in HTTP fetch for Harbor's public registry. */
 export type FixtureRoutes = Partial<EvaluationRoutesOptions> & {
-  registryCommand?: typeof runCommand;
+  registryFetch?: typeof fetch;
 };
 
 /**
@@ -18,13 +17,13 @@ export function inlineBenchmarkAdder(options: {
   artifacts: ArtifactStore;
   benchmarks: BenchmarkStore;
   env: NodeJS.ProcessEnv;
-  registryCommand?: typeof runCommand | undefined;
+  registryFetch?: typeof fetch | undefined;
 }) {
   const activities = createBenchmarkAddActivities({
     artifacts: options.artifacts,
     store: options.benchmarks,
     env: options.env,
-    ...(options.registryCommand ? { command: options.registryCommand } : {}),
+    ...(options.registryFetch ? { fetch: options.registryFetch } : {}),
   });
   return (input: BenchmarkAddInput) => addBenchmarkWith(activities, input);
 }

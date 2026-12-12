@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
-import { fakeHarbor, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
+import { fakeHarborRegistry, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
 import { testKey } from "./support/test-key.js";
 
 /** A task graded by an LLM judge, as harveyai/lab's are: its verifier reads an Anthropic key. */
@@ -18,8 +17,8 @@ const judged = publishedTask(
 );
 
 test("a benchmark graded by an LLM judge runs with the judge credential the user picks", async () => {
-  const harbor = fakeHarbor({ "law/lab@latest": [judged] }, runCommand);
-  const fixture = await evaluationServer(memoryVault(), { registryCommand: harbor.command });
+  const harbor = fakeHarborRegistry({ "law/lab@latest": [judged] });
+  const fixture = await evaluationServer(memoryVault(), { registryFetch: harbor.fetch });
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
   try {
     const credential = async (kind: string) => {
@@ -38,7 +37,7 @@ test("a benchmark graded by an LLM judge runs with the judge credential the user
       await fixture.request(`${fixture.benchmarks}/law/lab/evaluations/options`)
     ).json();
     expect(options).toEqual({
-      tasks: [{ runId: `harbor:sha256:${"4".repeat(64)}`, taskId: "law/memo" }],
+      tasks: [{ runId: `harbor:sha256:${judged.digest}`, taskId: "law/memo" }],
       judge: { variables: ["ANTHROPIC_API_KEY"], required: ["ANTHROPIC_API_KEY"] },
     });
 

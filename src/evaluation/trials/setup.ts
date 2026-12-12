@@ -5,11 +5,6 @@ import { trialTimeouts } from "../../contracts/agent-limit.js";
 import { type GatewayConnection, gatewayConnection } from "../../gateway/connection.js";
 import { DARI_LINK_JUDGE } from "../../gateway/dari-link/judge.js";
 import { dariLinkConnection, dariRefusal } from "../../gateway/dari-link/link.js";
-import {
-  HarborVersionError,
-  harborProcessEnvironment,
-  verifyHarborVersion,
-} from "../../harnesses/harbor/command.js";
 import { hostVariables } from "../../harnesses/harbor/host-variables.js";
 import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import {
@@ -34,7 +29,7 @@ import {
   subagentKey,
   webToolsAllowed,
 } from "./gateway.js";
-import { judgeEnvironment, judgeTrial } from "./judge.js";
+import { judgeCompatibilityRefusal, judgeEnvironment, judgeTrial } from "./judge.js";
 import { refuseTrial } from "./refusal.js";
 import type { RunnerOptions } from "./runner.js";
 
@@ -70,13 +65,7 @@ export async function setUpTrial(
     trial.harness,
   );
   secrets.push(...execution.secrets);
-  const child = harborProcessEnvironment(execution.child);
-  try {
-    await verifyHarborVersion(child, options.setupSignal, options.command);
-  } catch (error) {
-    if (error instanceof HarborVersionError) throw refuseTrial(error.message);
-    throw error;
-  }
+  const child = execution.child;
   options.setupSignal?.throwIfAborted();
   const task = input.tasks.find(
     (candidate) => candidate.runId === trial.runId && candidate.taskId === trial.taskId,
@@ -190,9 +179,16 @@ export async function setUpTrial(
     { published: !!task.registry },
   ).catch(refuseWithoutRetry);
   // A registry task's env tables read their host variables from the judge credential alone.
-  const judged = task.registry
+  const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
+  if (judgeConfig && execution.judgeCredential) {
+    const incompatible = judgeCompatibilityRefusal(execution.judgeCredential, {
+      config: judgeConfig,
+    });
+    if (incompatible) throw refuseTrial(incompatible);
+  }
+  const judged = judgeConfig
     ? judgeTrial(
-        hostVariables(await readTaskConfig(taskPath)),
+        hostVariables(judgeConfig),
         prepared.env,
         judgeConnection ? judgeEnvironment(judgeConnection) : {},
       )

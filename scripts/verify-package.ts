@@ -69,14 +69,7 @@ try {
     "dist/api/main.js",
     "dist/gateway/main.js",
     "dist/temporal/worker-main.js",
-    "dist/harnesses/harbor/runtime/harbor_agents.py",
-    "dist/harnesses/harbor/runtime/harbor_gateway.py",
-    "dist/harnesses/harbor/runtime/dari_capture.cjs",
-    "dist/harnesses/harbor/runtime/harbor_muse.py",
-    "dist/harnesses/harbor/runtime/harbor_smoke.py",
-    "dist/harnesses/harbor/runtime/selfbench_activity.py",
-    "dist/harnesses/harbor/runtime/selfbench_environments.py",
-    "dist/harnesses/harbor/runtime/selfbench_prepare.py",
+    "dist/harnesses/native/dari_capture.cjs",
     "dist/extension-authoring.bundle.js",
     "dist/extension-reviewer.bundle.js",
     "dist/generation/pipeline/prompts/authoring.md",
@@ -91,24 +84,9 @@ try {
   ]) {
     await readFile(join(installedRoot, asset));
   }
-  for (const asset of [
-    "harbor_agents.py",
-    "harbor_gateway.py",
-    "harbor_muse.py",
-    "harbor_smoke.py",
-    "selfbench_activity.py",
-    "selfbench_environments.py",
-    "selfbench_prepare.py",
-  ]) {
-    const source = join(root, "src/harnesses/harbor/runtime", asset);
-    const packed = join(installedRoot, "dist/harnesses/harbor/runtime", asset);
-    if ((await digest(source)) !== (await digest(packed))) {
-      throw new Error(`packed Harbor runtime asset differs from source: ${asset}`);
-    }
-  }
   if (
     (await digest(join(root, "src/evaluation/cost/dari/capture.cjs"))) !==
-    (await digest(join(installedRoot, "dist/harnesses/harbor/runtime/dari_capture.cjs")))
+    (await digest(join(installedRoot, "dist/harnesses/native/dari_capture.cjs")))
   ) {
     throw new Error("packed Dari Pi capture extension differs from source");
   }

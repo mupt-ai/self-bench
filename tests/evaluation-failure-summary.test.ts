@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getEvaluation } from "../src/evaluation/store.js";
 import { explainTrialFailure } from "../src/evaluation/summaries/failure-summary.js";
 import type { EvaluationInput, EvaluationTrial } from "../src/evaluation/types.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import type { CommandOptions, CommandResult } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 const PLATFORM_KEY = "sk-or-platform-key-never-publish";
 const MANAGED = {
@@ -51,41 +51,37 @@ async function evaluate(
   };
   const { store, input, vault } = await runnerFixture(undefined, consent, TASK_FILES);
   const calls: PiCall[] = [];
-  const command = async (name: string, args: readonly string[], options?: CommandOptions) => {
-    if (name === process.execPath) {
-      const material = args.find((arg) => arg.startsWith("@"))?.slice(1) ?? "";
-      const saved = (await getEvaluation(store, input, input.id))?.trials[0];
-      calls.push({
-        args,
-        env: options?.env ?? {},
-        material: await readFile(material, "utf8"),
-        ...(saved ? { saved } : {}),
-      });
-      return pi;
-    }
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    // The only model credential a trial holds is its gateway key, which a test might print.
-    trialKey = options?.env?.OPENAI_API_KEY ?? "";
-    const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver", "task__123");
-    await mkdir(join(trial, "verifier"), { recursive: true });
-    await mkdir(join(trial, "artifacts", "opt", "selfbench"), { recursive: true });
-    await writeFile(
-      join(trial, "verifier", "test-stdout.txt"),
-      `FAIL chunks are ordered by path: expected [a, b], got [b, a]\n${trialKey}\n`,
-    );
-    await writeFile(
-      join(trial, "artifacts", "opt", "selfbench", "agent.patch"),
-      "+chunks.reverse()\n",
-    );
-    await mkdir(join(trial, "agent"), { recursive: true });
-    await writeFile(join(trial, "agent", "trajectory.json"), JSON.stringify(TRAJECTORY));
-    await writeFile(
-      join(trial, "result.json"),
-      JSON.stringify({ verifier_result: { rewards: { reward } }, exception_info: null }),
-    );
-    return { stdout: "", stderr: "", exitCode: 0 };
+  const command = async (_name: string, args: readonly string[], options?: CommandOptions) => {
+    const material = args.find((arg) => arg.startsWith("@"))?.slice(1) ?? "";
+    const saved = (await getEvaluation(store, input, input.id))?.trials[0];
+    calls.push({
+      args,
+      env: options?.env ?? {},
+      material: await readFile(material, "utf8"),
+      ...(saved ? { saved } : {}),
+    });
+    return pi;
   };
-  await runEvaluation(store, input, { env, vault, command, pollMs: 5, progressMs: 0 });
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      trialKey = opts.env.OPENAI_API_KEY ?? "";
+      files.set(
+        "/logs/verifier/test-stdout.txt",
+        Buffer.from(`FAIL chunks are ordered by path: expected [a, b], got [b, a]\n${trialKey}\n`),
+      );
+      files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from("+chunks.reverse()\n"));
+      files.set("/logs/agent/trajectory.json", Buffer.from(JSON.stringify(TRAJECTORY)));
+      files.set("/logs/verifier/reward.txt", Buffer.from(`${reward}\n`));
+    },
+  });
+  await runEvaluation(store, input, {
+    env,
+    vault,
+    command,
+    taskEnvFactory: fake.factory,
+    pollMs: 5,
+    progressMs: 0,
+  });
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   return { trial, calls, store, input, command };
 }

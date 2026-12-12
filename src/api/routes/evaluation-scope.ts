@@ -38,6 +38,7 @@ import { explainTrial } from "./explain-trial.js";
 import { modelSummariesRoute } from "./model-summaries.js";
 import { regradeEvaluation } from "./regrade.js";
 import { resultsRoute } from "./results.js";
+import { resumeEvaluationRoute } from "./resume-evaluation.js";
 import { sendTrialActivity } from "./trial-activity.js";
 
 const SECTIONS = new Set([
@@ -203,17 +204,10 @@ export async function handleScopedEvaluations(
     return;
   }
   if (section && !SECTIONS.has(section) && !id && request.method === "POST") {
-    if (action === "regrade") {
-      await regradeEvaluation(options, request, response, {
-        scope,
-        orgId,
-        evaluationId: section,
-        user,
-      });
-      request.resume();
-      return;
-    }
-    if (action === "cancel" || action === "delete") {
+    const context = { scope, orgId, evaluationId: section, user };
+    if (action === "regrade") await regradeEvaluation(options, request, response, context);
+    else if (action === "resume") await resumeEvaluationRoute(options, request, response, context);
+    else if (action === "cancel" || action === "delete") {
       const trusted = trustedMutation(request, options.publicUrl, user);
       const run = trusted
         ? await getEvaluation(artifacts, scope, section, { includeOutput: false })
@@ -231,9 +225,12 @@ export async function handleScopedEvaluations(
         await cancelEvaluation(artifacts, scope, section, user.login, options.stop);
         sendJson(response, 200, await getEvaluation(artifacts, scope, section));
       }
-      request.resume();
+    } else {
+      sendJson(response, 405, { error: "Method not allowed" });
       return;
     }
+    request.resume();
+    return;
   }
   if (request.method !== "GET" || action) {
     sendJson(response, 405, { error: "Method not allowed" });
@@ -261,10 +258,7 @@ export async function handleScopedEvaluations(
     else if (!id) sendJson(response, 200, run);
     else sendJson(response, 404, { error: "Not found" });
   } else {
-    // A page polling this list sends back the tag of the one it has, and is told when that list
-    // still stands without being sent it again.
     const have = /^(?:W\/)?"([^"]+)"$/.exec(request.headers["if-none-match"] ?? "")?.[1];
-    // A dataset that hides trials cannot answer from the stored list's tag alone.
     const listed = await scopedRuns(artifacts, scope, dataset, dataset.visible ? undefined : have);
     const visible = await dataset.visible?.(listed.runs ?? []);
     const tag = visible?.tag

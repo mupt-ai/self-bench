@@ -120,6 +120,9 @@ export function blockedScores(
     ? { status: "completed", rewards: { reward: 0 }, cyberBlocked: true }
     : undefined;
 }
+export function completeLines(text: string): string {
+  return text.slice(0, text.lastIndexOf("\n") + 1);
+}
 const TRIAL_LOG_CHARS = 100_000;
 /** Keeps the last `limit` characters, starting on a whole line. */
 function tailLines(text: string, limit: number): string {
