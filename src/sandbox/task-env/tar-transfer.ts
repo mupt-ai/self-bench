@@ -1,7 +1,8 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 import { Readable } from "node:stream";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gunzip, gzipSync } from "node:zlib";
 import { extract, pack } from "tar-stream";
 import { shellQuote } from "../../lib/util.js";
 import type { TaskEnvironment } from "./types.js";
@@ -58,13 +59,34 @@ function safeTarget(root: string, name: string): string | undefined {
   return resolved;
 }
 
+// A burst of finished sandboxes must not expand every archive in memory at once. Hold the
+// permit through disk writes, not just decompression: tar entries still reference the buffer.
+const decompress = promisify(gunzip);
+let availableExtractions = 2;
+const waiting: Array<() => void> = [];
+
 /** Extracts a gzipped tar buffer into `localDir`, rejecting path traversal and symlinks. */
 export async function extractTarGz(
   compressed: Buffer,
   localDir: string,
   maxBytes = DEFAULT_MAX_BYTES,
 ): Promise<void> {
-  const tar = gunzipSync(compressed, { maxOutputLength: maxBytes + 1024 * 1024 });
+  if (availableExtractions > 0) availableExtractions--;
+  else await new Promise<void>((resolve) => waiting.push(resolve));
+  try {
+    const tar = await decompress(compressed, {
+      chunkSize: 256 * 1024,
+      maxOutputLength: maxBytes + 1024 * 1024,
+    });
+    await extractTar(tar, localDir, maxBytes);
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else availableExtractions++;
+  }
+}
+
+async function extractTar(tar: Buffer, localDir: string, maxBytes: number): Promise<void> {
   await mkdir(localDir, { recursive: true });
   let totalBytes = 0;
   let files = 0;
@@ -97,7 +119,15 @@ export async function extractTarGz(
           return;
         }
         mkdir(dirname(target), { recursive: true })
-          .then(() => writeFile(target, Buffer.concat(chunks), { mode: header.mode ?? 0o644 }))
+          .then(() =>
+            writeFile(
+              target,
+              chunks.length === 1 && chunks[0] ? chunks[0] : Buffer.concat(chunks),
+              {
+                mode: header.mode ?? 0o644,
+              },
+            ),
+          )
           .then(() => next(), next);
       });
     });
