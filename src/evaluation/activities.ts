@@ -1,11 +1,19 @@
 import { Context, type Info } from "@temporalio/activity";
 import type { ArtifactStore } from "../artifacts/index.js";
+import type { EvaluationBlocked, TrialGuardOutcome } from "../contracts/evaluation-guard.js";
 import type { Vault } from "../db/vault.js";
 import { runCommand } from "../lib/process.js";
 import { holdingBuildSlot, holdingCapacity } from "../sandbox/capacity.js";
 import type { SandboxCallback } from "../sandbox/contracts.js";
 import type { TrialGateway } from "./cost/gateway.js";
-import { failEvaluation, failTrial, finishEvaluation, startEvaluation } from "./lifecycle.js";
+import {
+  failEvaluation,
+  failTrial,
+  finishEvaluation,
+  requeueUnsolvedTrial,
+  setEvaluationBlocked,
+  startEvaluation,
+} from "./lifecycle.js";
 import { prepareTaskImages } from "./prepare.js";
 import { explainTrialFailure } from "./summaries/failure-summary.js";
 import { type ModelSummaryRequest, summarizeModels } from "./summaries/model-summary.js";
@@ -19,13 +27,18 @@ export interface EvaluationActivities {
   startSolverEvaluation(input: EvaluationInput): Promise<number>;
   /** Builds the one task in `input`'s images before its trials; returns what it built. */
   prepareTaskImages(input: EvaluationInput): Promise<string>;
-  runSolverTrial(input: EvaluationInput, index: number): Promise<{ needsGrading: boolean }>;
+  runSolverTrial(
+    input: EvaluationInput,
+    index: number,
+  ): Promise<{ needsGrading: boolean; outcome?: TrialGuardOutcome }>;
   /** Grades or re-grades a trial from its persisted solver artifacts without re-running the solver. */
-  gradeSolverTrial(input: EvaluationInput, index: number): Promise<void>;
+  gradeSolverTrial(input: EvaluationInput, index: number): Promise<TrialGuardOutcome>;
   explainSolverTrial(trial: FailedTrial): Promise<void>;
   auditSolverTask(request: TaskAuditRequest): Promise<void>;
   summarizeSolverModels(request: ModelSummaryRequest): Promise<void>;
   failSolverTrial(input: EvaluationInput, index: number, error?: string): Promise<void>;
+  setEvaluationBlocked(input: EvaluationInput, blocked: EvaluationBlocked | null): Promise<void>;
+  requeueUnsolvedTrial(input: EvaluationInput, index: number): Promise<boolean>;
   finishSolverEvaluation(input: EvaluationInput): Promise<void>;
   failSolverEvaluation(input: EvaluationInput): Promise<void>;
 }
@@ -119,6 +132,8 @@ export function createEvaluationActivities(
     auditSolverTask: (request) => auditTask(store, request, summarizing()),
     summarizeSolverModels: (request) => summarizeModels(store, request, summarizing()),
     failSolverTrial: (input, index, error) => failTrial(store, input, index, error),
+    setEvaluationBlocked: (input, blocked) => setEvaluationBlocked(store, input, blocked),
+    requeueUnsolvedTrial: (input, index) => requeueUnsolvedTrial(store, input, index),
     finishSolverEvaluation: (input) => finishEvaluation(store, input),
     failSolverEvaluation: (input) =>
       failEvaluation(

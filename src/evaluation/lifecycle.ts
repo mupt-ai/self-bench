@@ -1,4 +1,5 @@
 import type { ArtifactStore } from "../artifacts/index.js";
+import type { EvaluationBlocked } from "../contracts/evaluation-guard.js";
 import { initialEvaluation, requireEvaluations } from "./store.js";
 import type { EvaluationInput } from "./types.js";
 
@@ -43,4 +44,22 @@ export async function failEvaluation(
   error: string,
 ): Promise<void> {
   return requireEvaluations(store).fail(input, input.id, error);
+}
+
+/** Persists or clears the workflow's explicit blocked state while the evaluation is running. */
+export async function setEvaluationBlocked(
+  store: ArtifactStore,
+  input: EvaluationInput,
+  blocked: EvaluationBlocked | null,
+): Promise<void> {
+  return requireEvaluations(store).setBlocked(input, input.id, blocked);
+}
+
+/** Requeues a failed trial only when Postgres confirms `solver_started_at IS NULL`. */
+export async function requeueUnsolvedTrial(
+  store: ArtifactStore,
+  input: EvaluationInput,
+  index: number,
+): Promise<boolean> {
+  return requireEvaluations(store).requeueUnsolvedTrial(input, input.id, index);
 }

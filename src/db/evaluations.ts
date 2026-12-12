@@ -30,32 +30,34 @@ import {
 /** Postgres-backed evaluation, trial, and trial-attempt store paired with immutable object storage. */
 export type EvaluationStore = ReturnType<typeof createEvaluationStore>;
 
+const CLEAR_BLOCKED = sql`${evaluations.config} - 'blocked'`;
+
 function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
   const ensureImported = (scope: EvaluationScope, id: string) =>
     ensureLegacyImported(db, artifacts, scope, id);
 
-  async function stopOrDelete(
-    scope: EvaluationScope,
-    id: string,
-    login: string,
-    softDelete: boolean,
-  ): Promise<EvaluationRun> {
+  async function stopOrDelete(scope: EvaluationScope, id: string, login: string, del: boolean) {
     await ensureImported(scope, id);
     const now = new Date();
     return db.transaction(async (tx) => {
       const evalRow = await lockEvaluation(tx, scope, id);
       if (!evalRow) throw new Error("Evaluation record is missing");
       const unfinished = evalRow.status !== "completed" && evalRow.status !== "failed";
-      const shouldMutate = softDelete ? !evalRow.deletedAt : unfinished;
+      const shouldMutate = del ? !evalRow.deletedAt : unfinished;
       let latest = evalRow;
       if (shouldMutate) {
         const [updated] = await tx
           .update(evaluations)
           .set({
             ...(unfinished
-              ? { status: "failed" as const, error: `Cancelled by ${login}.`, finishedAt: now }
+              ? {
+                  status: "failed" as const,
+                  error: `Cancelled by ${login}.`,
+                  finishedAt: now,
+                  config: CLEAR_BLOCKED,
+                }
               : {}),
-            ...(softDelete ? { deletedAt: now, deletedBy: login } : {}),
+            ...(del ? { deletedAt: now, deletedBy: login } : {}),
             revision: sql`${evaluations.revision} + 1`,
           })
           .where(eq(evaluations.id, id))
@@ -216,7 +218,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
           .limit(1);
         await tx
           .update(evaluations)
-          .set({ status: failed ? "failed" : "completed", finishedAt: now })
+          .set({ status: failed ? "failed" : "completed", finishedAt: now, config: CLEAR_BLOCKED })
           .where(eq(evaluations.id, id));
         await bumpRevision(tx, id);
       });
@@ -230,7 +232,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
         if (!evalRow || evalRow.status === "completed" || evalRow.status === "failed") return;
         await tx
           .update(evaluations)
-          .set({ status: "failed", error, finishedAt: now })
+          .set({ status: "failed", error, finishedAt: now, config: CLEAR_BLOCKED })
           .where(eq(evaluations.id, id));
         await failUnfinishedTrials(
           tx,

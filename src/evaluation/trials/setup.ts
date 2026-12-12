@@ -34,7 +34,7 @@ import {
   subagentKey,
   webToolsAllowed,
 } from "./gateway.js";
-import { judgeEnvironment, judgeTrial } from "./judge.js";
+import { judgeCompatibilityRefusal, judgeEnvironment, judgeTrial } from "./judge.js";
 import { refuseTrial } from "./refusal.js";
 import type { RunnerOptions } from "./runner.js";
 
@@ -190,9 +190,16 @@ export async function setUpTrial(
     { published: !!task.registry },
   ).catch(refuseWithoutRetry);
   // A registry task's env tables read their host variables from the judge credential alone.
-  const judged = task.registry
+  const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
+  if (judgeConfig && execution.judgeCredential) {
+    const incompatible = judgeCompatibilityRefusal(execution.judgeCredential, {
+      config: judgeConfig,
+    });
+    if (incompatible) throw refuseTrial(incompatible);
+  }
+  const judged = judgeConfig
     ? judgeTrial(
-        hostVariables(await readTaskConfig(taskPath)),
+        hostVariables(judgeConfig),
         prepared.env,
         judgeConnection ? judgeEnvironment(judgeConnection) : {},
       )

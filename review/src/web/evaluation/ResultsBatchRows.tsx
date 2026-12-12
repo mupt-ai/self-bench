@@ -10,6 +10,7 @@ import { OutcomeFilter } from "./ResultsFilters";
 import { NoValue, ResultsStatus } from "./ResultsMarks";
 import { DoneCell, sortedEntries, TaskHeadings, TaskRow, taskEntries } from "./ResultsTaskRows";
 import { BATCH_CHEVRON, BATCH_INDENT, Elbow, TASK_INDENT, Toggle } from "./ResultsTree";
+import { ResumeEvaluation } from "./ResumeEvaluation";
 import { RetryErroredTasks } from "./RetryErroredTasks";
 import { type Batch, type Outcome, type TaskResult, tally } from "./results-model";
 import { blockedNote, momentLabel, outcomeSummary } from "./results-presentation";
@@ -128,18 +129,26 @@ export function ResultGroupRows({
       </tr>
       {open && (
         <>
-          {run && (run.error || (baseUrl && onChanged)) && (
+          {run && (run.error || run.blocked || (baseUrl && onChanged)) && (
             <tr>
               <td colSpan={6} className={TASK_INDENT}>
                 <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                  <span className="text-muted-foreground">
-                    {run.error ??
-                      [
-                        run.sandbox,
-                        `started by ${run.startedBy}`,
-                        // A member's own run, counted in its group, is managed from its repository.
-                        ...(run.sourceRepository ? [`from ${run.sourceRepository}`] : []),
-                      ].join(" · ")}
+                  <span className={run.blocked ? "text-destructive" : "text-muted-foreground"}>
+                    {run.blocked
+                      ? `Blocked: ${run.blocked.reason}${
+                          run.blocked.retryableGradingCount > 0
+                            ? ` · ${run.blocked.retryableGradingCount} ${
+                                run.blocked.retryableGradingCount === 1 ? "trial" : "trials"
+                              } preserved for grading retry.`
+                            : ""
+                        }`
+                      : (run.error ??
+                        [
+                          run.sandbox,
+                          `started by ${run.startedBy}`,
+                          // A member's own run, counted in its group, is managed from its repository.
+                          ...(run.sourceRepository ? [`from ${run.sourceRepository}`] : []),
+                        ].join(" · "))}
                   </span>
                   {baseUrl && onChanged && (
                     <span className="flex flex-wrap gap-2">
@@ -151,6 +160,12 @@ export function ResultGroupRows({
                           pages={pages}
                           credentials={credentials}
                           onStarted={onRetryStarted}
+                        />
+                      )}
+                      {live && run.blocked && !run.sourceRepository && (
+                        <ResumeEvaluation<EvaluationRun>
+                          endpoint={`${baseUrl}/${encodeURIComponent(run.id)}/resume`}
+                          onResumed={onChanged}
                         />
                       )}
                       {live && !run.sourceRepository && (

@@ -91,19 +91,13 @@ export async function evaluationServer(
   const database = await testDatabase();
   const artifacts = withEvaluationStore(new LocalArtifactStore(directory), database.db);
   const users = createUserStore(database.db, { secret: testAuthConfig.sessionSecret });
-  const user = await users.upsert({
-    githubId: 1,
-    login: "avyay",
-    token: "github-secret",
-    scopes: "repo",
-    orgs: [],
-  });
+  const base = { scopes: "repo", orgs: [] };
+  const user = await users.upsert({ githubId: 1, login: "avyay", token: "github-secret", ...base });
   const outsider = await users.upsert({
     githubId: 2,
     login: "outsider",
     token: "other-secret",
-    scopes: "repo",
-    orgs: [],
+    ...base,
   });
   const tenant = (await users.orgsFor(user.id))[0];
   if (!tenant) throw new Error("Missing test tenant");
@@ -125,14 +119,14 @@ export async function evaluationServer(
     connectedBy: user.id,
   });
   const tasks = createTaskStore(database.db);
-  await seedTasks(database.db, [
+  const seed = [
     {
       repoId: repo.id,
       runId: "run-one",
       candidateId: "candidate-one",
       taskId: "task-one",
-      pipelineStatus: "accepted",
-      difficulty: "easy",
+      pipelineStatus: "accepted" as const,
+      difficulty: "easy" as const,
       bundleKey: "tasks/task.tar.gz",
     },
     {
@@ -140,20 +134,24 @@ export async function evaluationServer(
       runId: "run-other",
       candidateId: "candidate-other",
       taskId: "task-other",
-      pipelineStatus: "accepted",
-      difficulty: "easy",
+      pipelineStatus: "accepted" as const,
+      difficulty: "easy" as const,
       bundleKey: "tasks/other.tar.gz",
     },
-  ]);
+  ];
+  await seedTasks(database.db, seed);
   const approved = await tasks.find(repo.id, "run-one", "task-one");
   if (!approved) throw new Error("Missing fixture task");
   await tasks.review(approved.id, { decision: "approve", note: "Reviewed", userId: user.id });
-  const starts: EvaluationInput[] = [];
-  const stops: string[] = [];
-  const explains: FailedTrial[] = [];
-  const audits: TaskAuditRequest[] = [];
+  const [starts, stops, resumes, explains, audits] = [
+    [] as EvaluationInput[],
+    [] as string[],
+    [] as string[],
+    [] as FailedTrial[],
+    [] as TaskAuditRequest[],
+  ];
   let explainState: { running: boolean; endedAt?: number } = { running: false };
-  let failStart = false;
+  let [failStart, resumeRunning] = [false, true];
   const apiKeys = createApiKeyStore(database.db);
   const benchmarks = createBenchmarkStore(database.db);
 
@@ -214,6 +212,11 @@ export async function evaluationServer(
         async stop(scope, id) {
           stops.push(`evaluation/${scopeKey(scope)}/${id}`);
         },
+        async resume(scope, id) {
+          if (!resumeRunning) return false;
+          resumes.push(`evaluation/${scopeKey(scope)}/${id}`);
+          return true;
+        },
         explain: {
           async start(trial) {
             explains.push(trial);
@@ -258,22 +261,24 @@ export async function evaluationServer(
     repo,
     starts,
     stops,
+    resumes,
     explains,
     audits,
     outsider,
-    /** Where the server listens, for a client other than `request` (the CLI). */
     origin: publicUrl,
     base: "/api/orgs/avyay/repos/avyay/repo/evaluations",
     benchmarks: "/api/orgs/avyay/benchmarks",
-    failStart(value: boolean) {
+    failStart: (value: boolean) => {
       failStart = value;
     },
-    /** What the explanation of any trial reports, as Temporal would describe it. */
-    setExplainState(value: { running: boolean; endedAt?: number }) {
+    setResumeRunning: (value: boolean) => {
+      resumeRunning = value;
+    },
+    setExplainState: (value: { running: boolean; endedAt?: number }) => {
       explainState = value;
     },
-    request(path: string, init: RequestInit = {}, githubId: number | null = 1) {
-      return fetch(`${publicUrl}${path}`, {
+    request: (path: string, init: RequestInit = {}, githubId: number | null = 1) =>
+      fetch(`${publicUrl}${path}`, {
         ...init,
         headers: {
           origin: publicUrl,
@@ -281,8 +286,7 @@ export async function evaluationServer(
           ...(githubId === null ? {} : { cookie: `${SESSION_COOKIE}=${signer.issue(githubId)}` }),
           ...init.headers,
         },
-      });
-    },
+      }),
     async close() {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

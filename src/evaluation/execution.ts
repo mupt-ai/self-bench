@@ -3,6 +3,7 @@ import { managedModalEnvironment, managedSandboxCredentials } from "../contracts
 import { LOCAL_DOCKER_SANDBOX } from "../contracts/config/providers.js";
 import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
+import type { CredentialInfo } from "../db/credentials.js";
 import type { Vault } from "../db/vault.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
 import { MANAGED_MODEL_CREDENTIAL } from "../gateway/trial-key.js";
@@ -125,6 +126,7 @@ export async function credentialExecution(
         }),
     managedModal ? { MODAL_ENVIRONMENT: managedModal.MODAL_ENVIRONMENT } : {},
   );
+  const judgeInfo = await trialJudge(input, orgId, credentials);
   return {
     profile: { model: input.modelName },
     child,
@@ -140,7 +142,8 @@ export async function credentialExecution(
         info?.kind === "custom" ? ("endpoint" in info ? info.endpoint : undefined) : undefined,
     },
     sandboxLimits: "resourceLimits" in sandbox ? sandbox.resourceLimits : undefined,
-    judge: await trialJudge(input, orgId, credentials),
+    judge: judgeInfo?.judge,
+    judgeCredential: judgeInfo?.credential,
   };
 }
 
@@ -177,10 +180,10 @@ async function trialJudge(
   input: EvaluationInput,
   orgId: number,
   credentials: Vault["credentials"],
-): Promise<TrialJudge | undefined> {
+): Promise<{ judge: TrialJudge; credential: CredentialInfo } | undefined> {
   const id = input.credentials?.judgeCredentialId;
   if (!id) return undefined;
   const info = await credentials.find(orgId, id);
   if (!info || judgeCredentialRefusal(info)) throw refuseTrial("Judge credential unavailable");
-  return { credentialId: info.id, provider: info.kind };
+  return { judge: { credentialId: info.id, provider: info.kind }, credential: info };
 }

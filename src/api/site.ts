@@ -20,6 +20,7 @@ import { createVault, type Vault } from "../db/vault.js";
 import {
   benchmarkWiring,
   evaluationRegrader,
+  evaluationResumer,
   evaluationStarter,
   evaluationStopper,
   failureExplainer,
@@ -194,6 +195,7 @@ export async function openSite(
       ...(vault ? { vault } : {}),
       start: evaluationStarter(client, config.temporal.taskQueue),
       stop: evaluationStopper(client),
+      resume: evaluationResumer(client),
       regrade: evaluationRegrader(client, config.temporal.taskQueue),
       explain: failureExplainer(client, config.temporal.taskQueue),
       audit: taskAuditor(client, config.temporal.taskQueue),
