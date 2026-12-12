@@ -118,6 +118,7 @@ export async function buildE2BTemplate(
   }
   if (config.User) template = template.setUser(config.User);
   if (config.WorkingDir) template = template.setWorkdir(config.WorkingDir);
+  signal?.throwIfAborted();
   await client.Template.build(template, name, {
     ...(source.resources.cpus ? { cpuCount: Math.ceil(source.resources.cpus) } : {}),
     ...(source.resources.memoryMb ? { memoryMB: source.resources.memoryMb } : {}),

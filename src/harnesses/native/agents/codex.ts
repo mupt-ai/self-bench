@@ -89,6 +89,22 @@ export function buildCodexConfig(options: {
   return config;
 }
 
+/** Only a terminal Codex transport error is an auth failure, never quoted tool output. */
+function authFailure(stdout: string): boolean {
+  try {
+    const event: unknown = JSON.parse(stdout.trimEnd().split("\n").at(-1) ?? "");
+    return (
+      isRecord(event) &&
+      event.type === "turn.failed" &&
+      isRecord(event.error) &&
+      typeof event.error.message === "string" &&
+      /^unexpected status (401|403)\b/i.test(event.error.message)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Runs Codex (`GatewayCodex`) inside the task environment. */
 export async function runCodexAgent(
   ctx: AgentRunContext,
@@ -187,7 +203,7 @@ export async function runCodexAgent(
 
   const feed = ctx.onAction && codexActions(ctx.onAction);
   try {
-    await execChecked(
+    const result = await execChecked(
       ctx.env,
       [
         "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi;",
@@ -209,9 +225,14 @@ export async function runCodexAgent(
           if (stream === "stdout") feed?.(chunk);
           ctx.onOutput?.(stream, chunk);
         },
-        label: "codex",
+        allowFailure: true,
       },
     );
+    if (result.exitCode !== 0) {
+      if (authFailure(result.stdout)) throw new Error("Codex provider authentication failed");
+      const detail = (result.stderr || result.stdout).trim().slice(-2000);
+      throw new Error(`codex exited ${result.exitCode}${detail ? `: ${detail}` : ""}`);
+    }
   } finally {
     await ctx.env
       .exec(

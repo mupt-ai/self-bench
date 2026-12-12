@@ -31,11 +31,7 @@ export function classifyTrialFailure(outcome: TrialGuardOutcome): FailureKind {
     if (TRANSIENT_RE.test(error) || VERIFIER_UNAVAILABLE_RE.test(error)) return "judge_transient";
     return "task_failure";
   }
-  if (
-    outcome.phase === "solve" &&
-    /codex exited \d+:/i.test(error) &&
-    /unexpected status (401|403)\b/i.test(error)
-  )
+  if (outcome.phase === "solve" && error === "Codex provider authentication failed")
     return "infra_fatal";
   if (VERIFIER_UNAVAILABLE_RE.test(error)) return "judge_transient";
   if (TRANSIENT_RE.test(error)) return "infra_transient";

@@ -28,7 +28,11 @@ const RECONNECT_WAIT_MS = 5_000;
 const E2B_PREPARED_ENV = "SELFBENCH_E2B_TEMPLATES_PREPARED";
 
 export interface E2BDriverOptions {
-  readonly lease?: <T>(name: string, run: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
+  readonly lease?: <T>(
+    name: string,
+    run: (deadline: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ) => Promise<T>;
   readonly clientFactory?: (env: NodeJS.ProcessEnv) => E2B;
 }
 
@@ -54,7 +58,7 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
     signal?: AbortSignal,
     onLog?: (line: string) => void,
   ): Promise<PrepareImageResult> => {
-    const ensure = async (): Promise<PrepareImageResult> => {
+    const ensure = async (signal?: AbortSignal): Promise<PrepareImageResult> => {
       const exists = await whenE2BFree(
         `template lookup ${name}`,
         () => client.Template.exists(name),
@@ -83,7 +87,7 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
         };
       }
     };
-    return options.lease ? options.lease(name, ensure, signal) : ensure();
+    return options.lease ? options.lease(name, ensure, signal) : ensure(signal);
   };
 
   return {

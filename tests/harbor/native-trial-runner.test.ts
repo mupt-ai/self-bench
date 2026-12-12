@@ -71,7 +71,7 @@ describe("native trial runner & verifier", () => {
             [
               "bash",
               "-c",
-              `codex() { echo 'unexpected status 401 Unauthorized'; return 1; }; ${script}`,
+              `codex() { echo '{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized"}}' ; return 1; }; ${script}`,
             ],
             { cwd: root },
           );
@@ -96,7 +96,7 @@ describe("native trial runner & verifier", () => {
         'env_key = "OPENAI_API_KEY"',
       );
       expect(result.exception_info).toMatchObject({
-        exception_message: "codex exited 1: unexpected status 401 Unauthorized",
+        exception_message: "Codex provider authentication failed",
       });
       expect(result.verifier_result).toBeNull();
       expect(result.verifier).toBeUndefined();
@@ -105,7 +105,7 @@ describe("native trial runner & verifier", () => {
       expect(
         failure((result.exception_info as { exception_message: string }).exception_message),
       ).toBe("infra_fatal");
-      expect(failure("codex exited 1: task 401")).toBe("task_failure");
+      expect(failure("codex exited 1: unexpected status 401 Unauthorized")).toBe("task_failure");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
