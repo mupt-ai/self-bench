@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
+import type { GenerationReference } from "../../contracts/generation.js";
 import {
   type Candidate,
   type CandidateWorkflowInput,
@@ -12,7 +13,6 @@ import type { PullRequestCandidate } from "../../third_party/github/pr-candidate
 import type { ProvenanceMessage } from "../../third_party/github/provenance.js";
 import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
-import type { GenerationReference } from "../settings/settings.js";
 
 /** Starts one candidate workflow; the Temporal client in production, a recorder in tests. */
 export type WorkflowStarter = (workflowId: string, input: CandidateWorkflowInput) => Promise<void>;

@@ -3,8 +3,8 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
-import { WORKSPACE_DIRECTORY } from "../../../generation/task/scenario-workspace.js";
-import { SUBMISSION_FILES } from "../../../generation/task/submission.js";
+import { WORKSPACE_DIRECTORY } from "../task/scenario-workspace.js";
+import { SUBMISSION_FILES } from "../task/submission.js";
 import {
   requiredEnvironment,
   runStaticCheck,

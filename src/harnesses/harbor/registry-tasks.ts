@@ -1,5 +1,6 @@
-import { lstat, mkdir, readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { parse } from "smol-toml";
 import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
 import { registryReference } from "../../contracts/harbor-registry.js";
@@ -120,6 +121,13 @@ export async function downloadRegistryTasks(
       }
       const buffer = Buffer.from(await archiveResp.arrayBuffer());
       await extractTarGz(buffer, targetDir);
+      const actualHash = await computeTaskContentHash(targetDir);
+      if (actualHash !== hash) {
+        await rm(targetDir, { recursive: true, force: true }).catch(() => undefined);
+        throw new Error(
+          `Task archive content hash mismatch for ${item.org}/${item.name}: expected ${hash}, got ${actualHash}`,
+        );
+      }
       results.push({
         name: `${item.org}/${item.name}`,
         digest: `sha256:${hash}`,
@@ -141,47 +149,34 @@ async function resolveDatasetVersionId(
   signal: AbortSignal,
   call: typeof fetch,
 ): Promise<string> {
-  if (ref.ref.startsWith("sha256:")) {
-    const hash = ref.ref.slice(7);
+  const pkgFilter = {
+    "package.name": `eq.${ref.name}`,
+    "package.type": "eq.dataset",
+    "package.org.name": `eq.${ref.org}`,
+    limit: "1",
+  };
+  if (ref.ref.startsWith("sha256:") || /^\d+$/.test(ref.ref)) {
+    const byDigest = ref.ref.startsWith("sha256:");
     const q = new URLSearchParams({
       select: "id,package:package_id!inner(name,type,org:org_id!inner(name))",
-      content_hash: `eq.${hash}`,
-      "package.name": `eq.${ref.name}`,
-      "package.type": "eq.dataset",
-      "package.org.name": `eq.${ref.org}`,
-      limit: "1",
+      ...(byDigest ? { content_hash: `eq.${ref.ref.slice(7)}` } : { revision: `eq.${ref.ref}` }),
+      ...pkgFilter,
     });
     const resp = await call(`${base}/rest/v1/dataset_version?${q}`, { headers, signal });
     if (!resp.ok) throw new Error(`Dataset version lookup failed (${resp.status})`);
     const rows = (await resp.json()) as Array<{ id?: string }>;
-    if (!rows[0]?.id)
-      throw new Error(`Dataset digest '${ref.ref}' not found for ${ref.org}/${ref.name}`);
-    return rows[0].id;
-  }
-  if (/^\d+$/.test(ref.ref)) {
-    const q = new URLSearchParams({
-      select: "id,package:package_id!inner(name,type,org:org_id!inner(name))",
-      revision: `eq.${ref.ref}`,
-      "package.name": `eq.${ref.name}`,
-      "package.type": "eq.dataset",
-      "package.org.name": `eq.${ref.org}`,
-      limit: "1",
-    });
-    const resp = await call(`${base}/rest/v1/dataset_version?${q}`, { headers, signal });
-    if (!resp.ok) throw new Error(`Dataset revision lookup failed (${resp.status})`);
-    const rows = (await resp.json()) as Array<{ id?: string }>;
-    if (!rows[0]?.id)
-      throw new Error(`Dataset revision ${ref.ref} not found for ${ref.org}/${ref.name}`);
+    if (!rows[0]?.id) {
+      throw new Error(
+        `Dataset ${byDigest ? "digest" : "revision"} '${ref.ref}' not found for ${ref.org}/${ref.name}`,
+      );
+    }
     return rows[0].id;
   }
   const q = new URLSearchParams({
     select:
       "dataset_version:dataset_version_id(id),package:package_id!inner(name,type,org:org_id!inner(name))",
     tag: `eq.${ref.ref}`,
-    "package.name": `eq.${ref.name}`,
-    "package.type": "eq.dataset",
-    "package.org.name": `eq.${ref.org}`,
-    limit: "1",
+    ...pkgFilter,
   });
   const resp = await call(`${base}/rest/v1/dataset_version_tag?${q}`, { headers, signal });
   if (!resp.ok) throw new Error(`Dataset tag lookup failed (${resp.status})`);
@@ -189,6 +184,22 @@ async function resolveDatasetVersionId(
   const id = rows[0]?.dataset_version?.id;
   if (!id) throw new Error(`Dataset tag '${ref.ref}' not found for ${ref.org}/${ref.name}`);
   return id;
+}
+
+/** Computes Harbor's directory content hash (`rel\0sha256(file)\n` sorted by POSIX path). */
+async function computeTaskContentHash(root: string): Promise<string> {
+  const files = (await readdir(root, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)).split("\\").join("/"))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const outer = createHash("sha256");
+  for (const rel of files) {
+    const hash = createHash("sha256")
+      .update(await readFile(join(root, rel)))
+      .digest("hex");
+    outer.update(`${rel}\0${hash}\n`);
+  }
+  return outer.digest("hex");
 }
 
 interface DatasetTaskEdge {
@@ -253,17 +264,17 @@ async function resolveTaskVersion(
 /** Harbor's own defaults for a task that leaves a limit out (harbor/models/task/config.py). */
 const HARBOR_DEFAULT_SECONDS = { build: 600, verifier: 600 } as const;
 
-/**
- * Checks a downloaded registry task as published and changes nothing in it: its files are regular
- * files, and nothing in it reaches the host (assertHostSafePublishedTask, against `harborEnv`).
- * Returns the most minutes a trial of it can take by its own limits (build, agent, and verifier),
- * and the judge variables it needs (an LLM judge's key).
- */
+/** Checks a downloaded registry task is regular/host-safe and returns its timeout, judge, and resources. */
 export async function checkRegistryTask(
   directory: string,
   harborEnv: NodeJS.ProcessEnv,
 ): Promise<{ minutes: number; judge: JudgeNeeds; resources: ResourceRequest }> {
-  await assertRegularTree(directory);
+  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
+    const stats = await lstat(join(entry.parentPath, entry.name));
+    if (!stats.isFile() && !stats.isDirectory()) {
+      throw new UnsafeHarborTaskError("task contains a symlink or unsupported file");
+    }
+  }
   await assertHostSafePublishedTask(directory, harborEnv);
   const config = parse(await readFile(join(directory, "task.toml"), "utf8"));
   const seconds = (section: unknown, key: string, fallback: number) => {
@@ -279,14 +290,4 @@ export async function checkRegistryTask(
     judge: judgeNeeds(config),
     resources: requestedResources(config),
   };
-}
-
-async function assertRegularTree(root: string): Promise<void> {
-  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    const path = join(entry.parentPath, entry.name);
-    const stats = await lstat(path);
-    if (!stats.isFile() && !stats.isDirectory()) {
-      throw new UnsafeHarborTaskError("task contains a symlink or unsupported file");
-    }
-  }
 }

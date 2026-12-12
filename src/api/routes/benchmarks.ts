@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { expandBundle } from "../../artifacts/bundle.js";
 import {
   IMPORT_ROUTE,
   PRIVATE_IMPORT_REF,
@@ -9,7 +10,6 @@ import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { User } from "../../db/users.js";
 import { discardBundles, importBenchmark } from "../../evaluation/benchmarks/import.js";
 import { benchmarkDataset } from "../../evaluation/dataset.js";
-import { expandBundle } from "../../generation/runs/bundle.js";
 import { HttpError } from "../../lib/http-error.js";
 import { BENCHMARKS } from "../../public/paths.js";
 import { readBody } from "../http.js";
@@ -69,10 +69,10 @@ export async function benchmarkRoutes(
     if (request.headers["content-type"] !== "application/gzip")
       return send([415, { error: "Choose a .tar.gz dataset" }]);
     try {
-      const root = await receiveBenchmark(request, tenant.id, user.id);
-      if (!root) return send([202, { pending: true }]);
+      const upload = await receiveBenchmark(request, tenant.id, user.id, options.artifacts);
+      if (!upload) return send([202, { pending: true }]);
       const benchmark = await importBenchmark(
-        root,
+        upload,
         store,
         options.artifacts,
         tenant.id,

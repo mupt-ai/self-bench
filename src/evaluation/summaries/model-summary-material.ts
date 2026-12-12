@@ -1,7 +1,7 @@
+import { expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import { trialPassed } from "../../contracts/scoring.js";
-import { expandBundle } from "../../generation/runs/bundle.js";
 import type { Setting, SettingResults } from "../../public/release-results.js";
 import { evaluationCatalog } from "../catalog.js";
 import { evaluationTaskKey, harnessLabel } from "../models.js";

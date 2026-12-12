@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { loadWorkerConfig } from "../../src/contracts/config/index.js";
+import { managedOffer } from "../../src/contracts/config/managed.js";
 import { tasks as taskRows } from "../../src/db/schema.js";
 import { createTaskStore } from "../../src/db/tasks.js";
-import { managedOffer } from "../../src/generation/billing/managed.js";
 import { withGenerationRuntime } from "../../src/generation/pipeline/runtime.js";
 import { loadPiModelAuth } from "../../src/harnesses/pi/model-auth.js";
 import { createSandboxExecutor } from "../../src/sandbox/index.js";

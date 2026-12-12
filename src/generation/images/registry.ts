@@ -1,17 +1,11 @@
-import { googleAccessToken } from "../../lib/google-access-token.js";
+import {
+  GOOGLE_ACCESS,
+  imageDigests,
+  type RegistryAccess,
+  versionUrl,
+} from "../../registry/artifact-registry.js";
 import type { OciRegistryClient } from "../../registry/types.js";
-import { parseImageReference } from "../task/image-registry.js";
 
-/** How the worker reaches Artifact Registry; tests replace both. */
-export interface RegistryAccess {
-  readonly token: () => Promise<string>;
-  readonly fetch: (input: string | URL, init?: RequestInit) => Promise<Response>;
-}
-
-const GOOGLE: RegistryAccess = {
-  token: googleAccessToken,
-  fetch: (input, init) => fetch(input, init),
-};
 const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 function isOciClient(value: unknown): value is OciRegistryClient {
@@ -53,7 +47,7 @@ function imageComponent(value: string): string {
  */
 export async function removeRegistryImage(
   image: string,
-  target: RegistryAccess | OciRegistryClient = GOOGLE,
+  target: RegistryAccess | OciRegistryClient = GOOGLE_ACCESS,
 ): Promise<void> {
   if (isOciClient(target)) {
     const prefix = `${target.repository}/`;
@@ -137,7 +131,7 @@ export async function discardCandidateImages(
   runId: string,
   candidateId: string,
   keep: readonly string[] | ((digest: string) => Promise<boolean>),
-  access: RegistryAccess = GOOGLE,
+  access: RegistryAccess = GOOGLE_ACCESS,
 ): Promise<number> {
   const kept = new Set(
     typeof keep === "function" ? [] : keep.map((image) => image.slice(image.indexOf("@") + 1)),
@@ -154,74 +148,11 @@ export async function discardCandidateImages(
       continue;
     }
     const image = `${repositoryOrClient}/${name}`;
-    for (const digest of await versions(image, access)) {
+    for (const digest of await imageDigests(image, access)) {
       if (await keeps(digest)) continue;
       await removeRegistryImage(`${image}@${digest}`, access);
       removed += 1;
     }
   }
   return removed;
-}
-
-/** The digest `image` (by name) is tagged `tag` at; undefined when no version has the tag. */
-export async function taggedDigest(
-  image: string,
-  tag: string,
-  access: RegistryAccess = GOOGLE,
-): Promise<string | undefined> {
-  const response = await access.fetch(packageUrl(image, `/tags/${encodeURIComponent(tag)}`), {
-    headers: { authorization: `Bearer ${await access.token()}` },
-  });
-  if (response.status === 404) return undefined;
-  if (!response.ok)
-    throw new Error(`Artifact Registry answered ${response.status} reading a task image tag`);
-  const version = ((await response.json()) as { version?: string }).version ?? "";
-  const digest = version.slice(version.lastIndexOf("/") + 1);
-  return /^sha256:[0-9a-f]{64}$/.test(digest) ? digest : undefined;
-}
-
-/** The digests of every version of one image; none when the registry never had it. */
-async function versions(image: string, access: RegistryAccess): Promise<string[]> {
-  const digests: string[] = [];
-  let page = "";
-  do {
-    const url = new URL(packageUrl(image, `/versions`));
-    url.searchParams.set("pageSize", "1000");
-    if (page) url.searchParams.set("pageToken", page);
-    const response = await access.fetch(url, {
-      headers: { authorization: `Bearer ${await access.token()}` },
-    });
-    if (response.status === 404) return digests;
-    if (!response.ok)
-      throw new Error(`Artifact Registry answered ${response.status} listing task images`);
-    const body = (await response.json()) as {
-      versions?: { name?: string }[];
-      nextPageToken?: string;
-    };
-    for (const version of body.versions ?? []) {
-      const digest = version.name?.slice(version.name.lastIndexOf("/") + 1);
-      if (digest && /^sha256:[0-9a-f]{64}$/.test(digest)) digests.push(digest);
-    }
-    page = body.nextPageToken ?? "";
-  } while (page);
-  return digests;
-}
-
-function versionUrl(image: string): string {
-  const parsed = parseImageReference(image);
-  if (!parsed?.digest) throw new Error("Not an Artifact Registry image by digest");
-  return packageUrl(image, `/versions/${parsed.digest}`);
-}
-
-/** `<package URL><suffix>` for an image (by name or digest) in an Artifact Registry repository. */
-function packageUrl(image: string, suffix: string): string {
-  const parsed = parseImageReference(image);
-  const [project, repository, ...name] = parsed?.repository.split("/") ?? [];
-  const location = parsed?.host.replace(/-docker\.pkg\.dev$/, "");
-  if (!parsed || !project || !repository || !name.length || location === parsed.host)
-    throw new Error("Not an Artifact Registry image");
-  return (
-    `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/${location}` +
-    `/repositories/${repository}/packages/${encodeURIComponent(name.join("/"))}${suffix}`
-  );
 }

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { managedOffer } from "../../contracts/config/managed.js";
 import { savedHarnessSchema } from "../../contracts/saved-harnesses.js";
 import { HarnessNameTaken } from "../../db/saved-harnesses.js";
 import type { User } from "../../db/users.js";
@@ -10,7 +11,6 @@ import {
   subagentSupport,
   subagentThinkingLevels,
 } from "../../evaluation/subagents.js";
-import { managedOffer } from "../../generation/billing/managed.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";

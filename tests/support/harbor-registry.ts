@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { pack } from "tar-stream";
 
@@ -35,21 +36,34 @@ ${environment}
 `;
 }
 
+function computeFilesContentHash(files: Record<string, string>): string {
+  const keys = Object.keys(files).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const outer = createHash("sha256");
+  for (const rel of keys) {
+    const fileHash = createHash("sha256")
+      .update(Buffer.from(files[rel] ?? "", "utf8"))
+      .digest("hex");
+    outer.update(`${rel}\0${fileHash}\n`);
+  }
+  return outer.digest("hex");
+}
+
 export function publishedTask(
   name: string,
   files: Record<string, string> = {},
-  digest = "a".repeat(64),
+  _ignoredDigest?: string,
 ): PublishedTask {
+  const merged = {
+    "task.toml": harborTaskToml(name),
+    "instruction.md": "Write hello.txt.\n",
+    "environment/Dockerfile": "FROM ubuntu:24.04\nWORKDIR /app\n",
+    "tests/test.sh": "#!/bin/bash\ntest -f /app/hello.txt\n",
+    ...files,
+  };
   return {
     name,
-    digest,
-    files: {
-      "task.toml": harborTaskToml(name),
-      "instruction.md": "Write hello.txt.\n",
-      "environment/Dockerfile": "FROM ubuntu:24.04\nWORKDIR /app\n",
-      "tests/test.sh": "#!/bin/bash\ntest -f /app/hello.txt\n",
-      ...files,
-    },
+    digest: computeFilesContentHash(merged),
+    files: merged,
   };
 }
 

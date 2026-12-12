@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
+import type { GenerationReference } from "../../contracts/generation.js";
 import {
   type ArtifactRef,
   candidateWorkflowId,
@@ -20,7 +21,6 @@ import { runCommand } from "../../lib/process.js";
 import { withTemporaryDirectory } from "../../sandbox/temporary.js";
 import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
-import type { GenerationReference } from "../settings/settings.js";
 import type { WorkflowStarter } from "./start.js";
 
 /** The request body limit that fits the largest scenario with its attachments. */

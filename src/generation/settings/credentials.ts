@@ -1,22 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 import {
-  executionBackendLabels,
-  type HostedExecutionBackend,
-  type HostedHarborEnvironment,
-  harborEnvironmentLabels,
-} from "../../contracts/config/providers.js";
-import type { CredentialStore } from "../../db/credentials.js";
-import { type EncryptedRecordStore, orgRecords } from "../../db/encrypted-records.js";
-import type { Vault } from "../../db/vault.js";
-import { BadRequestError } from "../../lib/http-error.js";
-import { gateways, modelApiKeyVariable } from "../../model-gateways/index.js";
-import { DOCKER_SANDBOX_DISABLED, dockerSandboxAllowed } from "../../sandbox/local-docker.js";
-import {
-  providerCredentialEnvironment,
-  WORKER_PROVIDER_CREDENTIALS,
-} from "../../sandbox/provider-environment.js";
-import type { SandboxRuntimeOwner } from "../../sandbox/runtime-image.js";
-import {
   MANAGED_E2B_TEMPLATE_OWNER,
   type ManagedOffer,
   managedHarborEnvironment,
@@ -24,21 +7,38 @@ import {
   managedModelKey,
   managedOffer,
   managedSandboxCredentials,
-} from "../billing/managed.js";
+} from "../../contracts/config/managed.js";
+import {
+  executionBackendLabels,
+  type HostedExecutionBackend,
+  type HostedHarborEnvironment,
+  harborEnvironmentLabels,
+} from "../../contracts/config/providers.js";
+import {
+  credentialedSandbox,
+  type GenerationReference,
+  type GenerationRoute,
+  type GenerationSettings,
+} from "../../contracts/generation.js";
+import type { CredentialStore } from "../../db/credentials.js";
+import { type EncryptedRecordStore, orgRecords } from "../../db/encrypted-records.js";
+import type { Vault } from "../../db/vault.js";
+import { BadRequestError } from "../../lib/http-error.js";
+import { gateways, modelApiKeyVariable } from "../../model-gateways/index.js";
+import { piModelsFiles } from "../../model-gateways/pi-models.js";
+import { DOCKER_SANDBOX_DISABLED, dockerSandboxAllowed } from "../../sandbox/local-docker.js";
+import {
+  providerCredentialEnvironment,
+  WORKER_PROVIDER_CREDENTIALS,
+} from "../../sandbox/provider-environment.js";
+import type { SandboxRuntimeOwner } from "../../sandbox/runtime-image.js";
 import {
   generationCredentialRuns,
   generationModel,
   generationModelRoute,
   managedModelPricing,
   managedRuns,
-  piModelsFiles,
 } from "./models.js";
-import {
-  credentialedSandbox,
-  type GenerationReference,
-  type GenerationRoute,
-  type GenerationSettings,
-} from "./settings.js";
 
 type ProviderCredential =
   | { role: "sandbox"; id: string | undefined; kind: HostedExecutionBackend }

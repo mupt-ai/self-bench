@@ -59,16 +59,16 @@ test("registry tasks freeze once each, unchanged, into bundles a trial runs exac
   );
   expect(tasks.map(({ bundleKey: _, ...task }) => task)).toEqual([
     {
-      runId: `harbor:sha256:${"1".repeat(64)}`,
+      runId: `harbor:sha256:${hello.digest}`,
       taskId: "hello-world/hello-world",
-      registry: `hello-world/hello-world@sha256:${"1".repeat(64)}`,
+      registry: `hello-world/hello-world@sha256:${hello.digest}`,
       // Its own build, agent, and verifier limits: 600 + 120 + 120 seconds.
       minutes: 14,
     },
     {
-      runId: `harbor:sha256:${"2".repeat(64)}`,
+      runId: `harbor:sha256:${build.digest}`,
       taskId: "terminal-bench/build",
-      registry: `terminal-bench/build@sha256:${"2".repeat(64)}`,
+      registry: `terminal-bench/build@sha256:${build.digest}`,
       minutes: 14,
     },
   ]);

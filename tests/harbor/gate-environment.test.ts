@@ -137,3 +137,61 @@ test("smoke that fails under the agent's conditions stops the gates with advice 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("transient sandbox startup failure stays a retryable infrastructure error, not an author build failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "harbor-infra-gate-test-"));
+  try {
+    const task = join(root, "bundle", "harbor-task");
+    await mkdir(join(task, "tests"), { recursive: true });
+    await writeFile(join(task, "task.toml"), 'schema_version = "1.4"\n');
+    await writeFile(join(task, "instruction.md"), "Fix it.\n");
+    await writeFile(join(task, "tests", "test.sh"), "#!/bin/sh\nexit 0\n");
+    await runCommand("tar", ["-czf", join(root, "task.tar.gz"), "-C", join(root, "bundle"), "."]);
+    const store = new LocalArtifactStore(join(root, "store"));
+    const bundle = await store.put(
+      "bundle.tar.gz",
+      await readFile(join(root, "task.tar.gz")),
+      "application/gzip",
+    );
+
+    const transient = () => ({
+      async start() {
+        throw new Error("ModalError: sandbox unavailable");
+      },
+    });
+    await expect(
+      runHarborGates(
+        store,
+        { taskId: "task", bundle } as AuthoredTask,
+        "modal",
+        "verify/task",
+        new AbortController().signal,
+        undefined,
+        undefined,
+        transient,
+      ),
+    ).rejects.toThrow("Gate nop infrastructure failure");
+
+    const authored = () => ({
+      async start() {
+        throw new Error(
+          'Terminating task due to error: failed to run builder command "/bin/sh setup.sh": container exit status: 127',
+        );
+      },
+    });
+    const gates = await runHarborGates(
+      store,
+      { taskId: "task", bundle } as AuthoredTask,
+      "modal",
+      "verify/task-authored",
+      new AbortController().signal,
+      undefined,
+      undefined,
+      authored,
+    );
+    expect(gates.build).toMatchObject({ ran: true, ok: false, infrastructure: false });
+    expect(gates.build.logTail).toContain("container exit status: 127");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

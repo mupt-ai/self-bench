@@ -8,31 +8,44 @@ import { buildCodexConfig, runCodexAgent } from "../../src/harnesses/native/agen
 import {
   loadVerifiedContract,
   runContractAgent,
+  runOracleAgent,
   runSmokeAgent,
 } from "../../src/harnesses/native/agents/contract-gates.js";
+import { runMiniSweAgent } from "../../src/harnesses/native/agents/miniswe-terminus.js";
 import { runMuseCodeAgent, runPiAgent } from "../../src/harnesses/native/agents/pi-muse.js";
 import { buildMuseTrajectory } from "../../src/harnesses/native/muse-trajectory.js";
 import { isParentCodexRollout } from "../../src/harnesses/native/trajectories.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 describe("native agent adapters", () => {
-  test("buildCodexConfig pins HTTPS gateway, disables websockets/web_search/view_image, and sets subagent", () => {
-    const cfg = buildCodexConfig({
+  test("buildCodexConfig pins HTTPS gateway, disables websockets/view_image, keeps OpenAI web_search, and sets Harbor subagent config", () => {
+    const nonOpenAi = buildCodexConfig({
+      model: "openai/dari/model/anthropic/claude-sonnet-4-6",
       openAiBaseUrl: "https://gw.selfbench.dev/v1",
       viewImage: false,
-      subagentModel: "openai/gpt-5-mini",
+      subagentModel: "dari/model/anthropic/claude-haiku-4-5",
       subagentPrompt: "Be concise.",
     });
-    expect(cfg.model_provider).toBe("selfbench_gateway");
-    expect(cfg.web_search).toBe("disabled");
-    expect((cfg.features as Record<string, unknown>).view_image).toBe(false);
-    const providers = cfg.model_providers as Record<string, Record<string, unknown>>;
+    expect(nonOpenAi.model_provider).toBe("selfbench_gateway");
+    expect(nonOpenAi.web_search).toBe("disabled");
+    expect((nonOpenAi.features as Record<string, unknown>).view_image).toBe(false);
+    const providers = nonOpenAi.model_providers as Record<string, Record<string, unknown>>;
     expect(providers.selfbench_gateway?.supports_websockets).toBe(false);
-    const agents = cfg.agents as Record<string, Record<string, unknown>>;
-    expect(agents.default?.model).toBe("openai/gpt-5-mini");
-    expect(agents.default?.model_instructions_file).toBe(
-      "/tmp/codex-home/subagent_instructions.md",
-    );
+    expect(nonOpenAi.agents).toEqual({
+      enabled: true,
+      default_subagent_model: "dari/model/anthropic/claude-haiku-4-5",
+    });
+    expect(nonOpenAi.developer_instructions).toBe("Be concise.");
+
+    // OpenAI gateway models keep web search enabled unless explicitly disabled,
+    // and omitted subagentPrompt falls back to the default delegation prompt.
+    const openAi = buildCodexConfig({
+      model: "openai/dari/model/openai/gpt-5",
+      openAiBaseUrl: "https://gw.selfbench.dev/v1",
+      subagentModel: "dari/model/openai/gpt-5-mini",
+    });
+    expect(openAi.web_search).toBeUndefined();
+    expect(openAi.developer_instructions).toContain("move all implementation to subagents");
   });
 
   test("isParentCodexRollout distinguishes parent sessions from subagent rollouts", () => {
@@ -62,10 +75,32 @@ describe("native agent adapters", () => {
     });
     const configToml = fake.starts[0]?.writes.get("/tmp/codex-home/config.toml")?.toString("utf8");
     expect(configToml).toContain("supports_websockets = false");
-    expect(configToml).toContain("openai/gpt-5-mini");
-    expect(
-      fake.starts[0]?.writes.get("/tmp/codex-home/subagent_instructions.md")?.toString("utf8"),
-    ).toBe("Delegate fast.");
+    expect(configToml).toContain('default_subagent_model = "openai/gpt-5-mini"');
+    expect(configToml).toContain('developer_instructions = "Delegate fast."');
+
+    const oracleDir = await mkdtemp(join(tmpdir(), "sb-oracle-"));
+    try {
+      await Bun.write(join(oracleDir, "solution", "solve.sh"), "#!/bin/bash\nexit 0\n");
+      await runOracleAgent(
+        { env, instruction: "", kwargs: {}, skills: [], processEnv: {}, timeoutMs: 60_000 },
+        oracleDir,
+      );
+      const solveExec = fake.starts[0]?.execs.find((e) => e.command.includes("/solution/solve.sh"));
+      expect(solveExec?.options.cwd).toBe("/app");
+    } finally {
+      await rm(oracleDir, { recursive: true, force: true });
+    }
+    await runMiniSweAgent({
+      env,
+      instruction: "Fix it",
+      model: "openai/gpt-5",
+      kwargs: {},
+      skills: [],
+      processEnv: { OPENAI_API_KEY: "k", OPENAI_BASE_URL: "https://gw.test/v1" },
+      timeoutMs: 60_000,
+    });
+    const msExec = fake.starts[0]?.execs.find((e) => e.command.includes("mini-swe-agent "));
+    expect(msExec?.command).not.toContain("--cost-limit");
 
     const claudeFake = createFakeTaskEnv();
     const claudeEnv = await claudeFake.factory("modal").start({

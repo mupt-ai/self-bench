@@ -1,10 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 import { executionEnvironment } from "../src/contracts/config/execution-environment.js";
 import { loadWorkerConfig } from "../src/contracts/config/index.js";
+import { generationSettingsSchema } from "../src/contracts/generation.js";
 import type { RunRequest } from "../src/contracts/index.js";
 import { withGenerationRuntime } from "../src/generation/pipeline/runtime.js";
 import { generationEnvironment } from "../src/generation/settings/credentials.js";
-import { generationSettingsSchema } from "../src/generation/settings/settings.js";
 import { loadPiModelAuth } from "../src/harnesses/pi/model-auth.js";
 import { SandboxCapacityError, type StartedSandbox } from "../src/sandbox/contracts.js";
 import { createSandboxExecutor } from "../src/sandbox/index.js";

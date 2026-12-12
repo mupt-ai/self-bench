@@ -5,9 +5,9 @@ import {
   executionBackendLabels,
   HOSTED_EXECUTION_BACKENDS,
 } from "../../../../src/contracts/config/providers";
+import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { catalog } from "../../../../src/evaluation/catalog";
-import type { GenerationSettings } from "../../../../src/generation/settings/settings";
 import { CredentialEditor } from "../credentials/CredentialEditor";
 import { credentialProvider, isSandbox } from "../credentials/credential-presentation";
 import { GenerationFields } from "./GenerationFields";

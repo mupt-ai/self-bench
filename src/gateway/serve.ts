@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { platformModelKey } from "../contracts/config/managed.js";
 import type { Database } from "../db/client.js";
 import { validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
-import { platformModelKey } from "../generation/billing/managed.js";
 import { reportError } from "../lib/telemetry/sentry.js";
 import {
   gatewayModelPrice,

@@ -1,6 +1,6 @@
+import { managedHarborEnvironment } from "../../contracts/config/managed.js";
 import { LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
 import type { CredentialInfo } from "../../db/credentials.js";
-import { managedHarborEnvironment } from "../../generation/billing/managed.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { DOCKER_SANDBOX_DISABLED, dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import type { RunBatchSelection } from "./create.js";

@@ -100,6 +100,7 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
       onOutput,
     });
   } catch (error) {
+    if (options.signal?.aborted) throw error;
     exceptionInfo = formatTrialException(error);
   } finally {
     await verifierEnv?.close().catch(() => undefined);
@@ -191,7 +192,7 @@ export async function dispatchAgent(
     case "smoke":
       return await runSmokeAgent(ctx);
     case "oracle":
-      await runOracleAgent(ctx, task.directory);
+      await runOracleAgent(ctx, task.directory, task.agentSource.workdir);
       return undefined;
     case "nop":
       await runNopAgent();

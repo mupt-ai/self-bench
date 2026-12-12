@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { HarborEnvironment } from "../../contracts/config/providers.js";
-import { taskImageConfig, taskImageEnvironmentSchema } from "../../contracts/config/task-images.js";
-import type { TaskImages } from "../../contracts/index.js";
-import { LIVE_APT_SOURCES, pinsAptSnapshot } from "../task/live-apt.js";
+import type { HarborEnvironment } from "../contracts/config/providers.js";
+import { taskImageConfig, taskImageEnvironmentSchema } from "../contracts/config/task-images.js";
+import type { TaskImages } from "../contracts/index.js";
+import { IMAGE_CONTEXTS } from "../contracts/task.js";
+import { LIVE_APT_SOURCES, pinsAptSnapshot } from "../lib/apt-sources.js";
+import { type RegistryAccess, taggedDigest } from "./artifact-registry.js";
 import { type CloudBuildApi, googleCloudBuild } from "./cloud-build-api.js";
-import { IMAGE_CONTEXTS } from "./contexts.js";
-import { type RegistryAccess, taggedDigest } from "./registry.js";
 
 const DOCKER = "gcr.io/cloud-builders/docker";
 /**
@@ -24,7 +24,7 @@ interface LiveAptDeps {
 
 /**
  * A task's images as E2B can make templates from them: an image whose Dockerfile left apt on a
- * dated snapshot (src/generation/task/live-apt.ts) is replaced by one with apt back on the live
+ * dated snapshot (src/lib/apt-sources.ts) is replaced by one with apt back on the live
  * mirrors, built once on Cloud Build next to it and found again by its tag. Tasks compiled since
  * do this in their own images; other providers make no templates, and a deployment without Cloud
  * Build keeps the images it has.

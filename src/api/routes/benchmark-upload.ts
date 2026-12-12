@@ -1,27 +1,22 @@
-import { createWriteStream } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
+import type { ArtifactStore } from "../../artifacts/index.js";
 import { IMPORT_CHUNK_BYTES, MAX_IMPORT_BYTES } from "../../contracts/harbor-registry.js";
+import { discardBundles } from "../../evaluation/benchmarks/import.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 
-interface Upload {
-  id: string;
-  offset: number;
-  total: number;
-  root: string;
-  timer?: NodeJS.Timeout;
-}
+const expiry = 5 * 60_000;
 
-// One in-flight upload per member per workspace. Only a completed archive reaches the freezer.
-const uploads = new Map<string, Upload>();
-export async function receiveBenchmark(request: IncomingMessage, orgId: number, userId: number) {
+// Any instance can take the next request. The immutable parts themselves are the cursor.
+export async function receiveBenchmark(
+  request: Pick<IncomingMessage, "headers" | typeof Symbol.asyncIterator>,
+  orgId: number,
+  userId: number,
+  artifacts: ArtifactStore,
+) {
   const length = Number(request.headers["content-length"]);
   if (!Number.isSafeInteger(length) || length < 1 || length > IMPORT_CHUNK_BYTES)
     throw new HttpError(413, "Expected a chunk of at most 8 MiB");
-  const id = request.headers["x-upload-id"] ?? "";
+  const id = request.headers["x-upload-id"] ?? crypto.randomUUID();
   const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(
     request.headers["content-range"] ?? `bytes 0-${length - 1}/${length}`,
   );
@@ -33,48 +28,86 @@ export async function receiveBenchmark(request: IncomingMessage, orgId: number, 
     start + length > total ||
     total > MAX_IMPORT_BYTES ||
     typeof id !== "string" ||
-    (total > length && !/^[a-f0-9-]{36}$/.test(id))
+    !/^[a-f0-9-]{36}$/.test(id) ||
+    (total > length && !request.headers["x-upload-id"])
   )
     throw new BadRequestError("Invalid upload range");
-  const key = `${orgId}:${userId}`;
-  let upload = uploads.get(key);
-  if (upload && !upload.timer) throw new HttpError(409, "An upload is in progress");
-  if (start === 0) {
-    const previous = upload;
-    upload = { id, offset: 0, total, root: "" };
-    uploads.set(key, upload);
-    clearTimeout(previous?.timer);
-    if (previous) void discard(previous);
-  }
-  if (!upload || upload.id !== id || upload.offset !== start || upload.total !== total)
-    throw new HttpError(409, "Upload interrupted. Choose the file again.");
-  clearTimeout(upload.timer);
-  delete upload.timer;
-  try {
-    if (!upload.root) upload.root = await mkdtemp(join(tmpdir(), "selfbench-import-"));
-    const output = createWriteStream(join(upload.root, "upload.tar.gz"), { flags: "a" });
-    await pipeline(request, output);
-    if (output.bytesWritten !== length) throw new BadRequestError("Incomplete upload");
-    upload.offset += length;
-    if (upload.offset === total) {
-      uploads.delete(key);
-      return upload.root;
+  const prefix = `harbor-uploads/${orgId}/${userId}/${id}/${total}`;
+  const parts = await artifacts.list(prefix);
+  const keys: string[] = [];
+  const interrupted = new HttpError(409, "Upload interrupted. Choose the file again.");
+  // A fresh upload gets a fresh client UUID. Never sweep a member's other active uploads.
+  if (!start && parts.length) throw interrupted;
+  if (start) {
+    let offset = 0;
+    for (const part of parts.sort((a, b) => a.key.localeCompare(b.key))) {
+      if (
+        !part.key.startsWith(partPrefix(prefix, offset)) ||
+        !part.sizeBytes ||
+        part.sizeBytes > IMPORT_CHUNK_BYTES
+      )
+        throw interrupted;
+      keys.push(part.key);
+      offset += part.sizeBytes;
     }
-    upload.timer = setTimeout(() => {
-      uploads.delete(key);
-      void discard(upload);
-    }, 5 * 60_000).unref();
+    if (offset !== start) throw interrupted;
+    if (
+      keys.length >= 1024 ||
+      parts.every((p) => Date.parse(p.updatedAt ?? "") <= Date.now() - expiry)
+    ) {
+      await discardBundles(artifacts, keys);
+      throw interrupted;
+    }
+  }
+  const bytes = Buffer.allocUnsafe(length);
+  let received = 0;
+  for await (const chunk of request) {
+    if (received + chunk.length > length) throw new BadRequestError("Incomplete upload");
+    bytes.set(chunk, received);
+    received += chunk.length;
+  }
+  if (received !== length) throw new BadRequestError("Incomplete upload");
+  // Concurrent senders must never roll back each other's writes, including duplicate finals.
+  const slot = partPrefix(prefix, start);
+  const key = `${slot}${crypto.randomUUID()}`;
+  try {
+    await artifacts.put(key, bytes, "application/octet-stream");
+    const current = await artifacts.list(prefix);
+    if (
+      current.length !== keys.length + 1 ||
+      !current.some((part) => part.key === key) ||
+      current.some((part) => part.key !== key && !keys.includes(part.key))
+    )
+      throw interrupted;
+    keys.push(key);
+    if (start + length === total) return keys;
+    expireTail(artifacts, prefix, key, keys.length);
     return undefined;
   } catch (error) {
-    uploads.delete(key);
-    await discard(upload);
+    await discardBundles(artifacts, [key]);
     throw error;
   }
 }
 
-async function discard(upload: Upload) {
-  if (upload.root)
-    await rm(upload.root, { recursive: true, force: true }).catch(() =>
-      console.warn("Failed to discard interrupted benchmark upload"),
-    );
+function partPrefix(prefix: string, start: number) {
+  return `${prefix}/${String(start).padStart(10, "0")}-`;
+}
+
+function expireTail(artifacts: ArtifactStore, prefix: string, key: string, count: number) {
+  // The instance that accepted this part may never see another. Only expire a stalled tail.
+  setTimeout(async () => {
+    try {
+      const current = await artifacts.list(prefix);
+      if (
+        current.length === count &&
+        current.some((p) => p.key === key && Date.parse(p.updatedAt ?? "") <= Date.now() - expiry)
+      )
+        await discardBundles(
+          artifacts,
+          current.map((p) => p.key),
+        );
+    } catch {
+      console.warn("Could not expire interrupted benchmark upload");
+    }
+  }, expiry + 1000).unref();
 }

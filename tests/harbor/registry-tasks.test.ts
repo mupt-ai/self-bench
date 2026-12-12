@@ -64,23 +64,30 @@ test("registry references name an org's task or dataset, at latest unless a ref 
 });
 
 test("a download fetches public tasks over HTTPS and unpacks each task into packages/<org>/<name>/<digest>", async () => {
+  const zeta = publishedTask("org/zeta");
+  const alpha = publishedTask("other/alpha");
   const harbor = fakeHarborRegistry({
-    "org/dataset@latest": [
-      publishedTask("org/zeta", {}, "b".repeat(64)),
-      publishedTask("other/alpha", {}, "c".repeat(64)),
-    ],
+    "org/dataset@latest": [zeta, alpha],
   });
   const root = await temporary();
   const tasks = await downloadRegistryTasks("org/dataset", root, { fetch: harbor.fetch });
   expect(tasks.map(({ name, digest }) => ({ name, digest }))).toEqual([
-    { name: "org/zeta", digest: `sha256:${"b".repeat(64)}` },
-    { name: "other/alpha", digest: `sha256:${"c".repeat(64)}` },
+    { name: "org/zeta", digest: `sha256:${zeta.digest}` },
+    { name: "other/alpha", digest: `sha256:${alpha.digest}` },
   ]);
   const first = tasks[0];
   if (!first) throw new Error("Missing task");
   expect(await readFile(join(first.directory, "task.toml"), "utf8")).toBe(
     harborTaskToml("org/zeta"),
   );
+});
+
+test("a download whose archive contents do not match the declared content_hash is rejected", async () => {
+  const tampered = { ...publishedTask("org/tampered"), digest: "f".repeat(64) };
+  const harbor = fakeHarborRegistry({ "org/tampered@latest": [tampered] });
+  await expect(
+    downloadRegistryTasks("org/tampered", await temporary(), { fetch: harbor.fetch }),
+  ).rejects.toThrow("content hash mismatch");
 });
 
 test("a download that finds no package tasks or an unknown package is refused", async () => {

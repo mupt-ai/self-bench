@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { LocalArtifactStore } from "../../src/artifacts/local.js";
 import { taskImageBuilder } from "../../src/generation/images/builder.js";
 import { buildSteps, stepLog } from "../../src/generation/images/cloud-build.js";
-import type { CloudBuildApi, FinishedBuild } from "../../src/generation/images/cloud-build-api.js";
 import { mirrorDockerHub } from "../../src/generation/images/contexts.js";
+import type { CloudBuildApi, FinishedBuild } from "../../src/registry/cloud-build-api.js";
 import { gzippedTar, tarEntries } from "../support/tar.js";
 
 const REPOSITORY = "us-central1-docker.pkg.dev/p/selfbench-tasks";

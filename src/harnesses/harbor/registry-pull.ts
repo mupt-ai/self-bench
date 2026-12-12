@@ -4,8 +4,8 @@ import { parse, stringify } from "smol-toml";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import { parseOciRepository } from "../../contracts/config/task-images.js";
 import type { TaskImages } from "../../contracts/index.js";
-import { withLiveApt } from "../../generation/images/live-apt.js";
 import { isRecord } from "../../lib/util.js";
+import { withLiveApt } from "../../registry/live-apt.js";
 import {
   proxiedImage,
   REGISTRY_GRANT_TTL_MS,

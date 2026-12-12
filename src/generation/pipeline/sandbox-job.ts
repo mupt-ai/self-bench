@@ -1,5 +1,6 @@
 import { ApplicationFailure, CompleteAsyncError, Context } from "@temporalio/activity";
 import { signSandboxGrant } from "../../sandbox/callback-grant.js";
+import type { SandboxCallback } from "../../sandbox/contracts.js";
 import {
   SandboxCapacityError,
   type SandboxExecutor,
@@ -20,12 +21,6 @@ export interface SandboxJob extends Omit<JobSpec, "command"> {
   readonly request: SandboxRequest;
   /** The artifact folder every upload lands in; unique per activity attempt. */
   readonly prefix: string;
-}
-
-/** Where sandboxes report back, and the secret the API checks their grants with. */
-export interface SandboxCallback {
-  readonly secret: string;
-  readonly url: string;
 }
 
 const RUNNER = "/work/.selfbench-job.js";

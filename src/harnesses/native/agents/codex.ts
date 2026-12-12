@@ -13,11 +13,21 @@ import type { AgentRunContext } from "./pi-muse.js";
 const CODEX_HOME = "/tmp/codex-home";
 const CODEX_SECRETS = "/tmp/codex-secrets";
 const CODEX_PROVIDER = "selfbench_gateway";
-const CODEX_SUBAGENT_INSTRUCTIONS = `${CODEX_HOME}/subagent_instructions.md`;
+const OPENAI_GATEWAY_MODELS = "dari/model/openai/";
+const SUBAGENT_REQUIRED_PROMPT =
+  "You must do your planning, but move all implementation to subagents. " +
+  "Spawn subagents, wait for its result, and use that result before finishing.";
+
+function withSubagentPrompt(existing: string | undefined, prompt?: string): string | undefined {
+  const addition = prompt === undefined ? SUBAGENT_REQUIRED_PROMPT : prompt.trim();
+  if (existing && addition) return `${existing}\n\n${addition}`;
+  return addition || existing;
+}
 
 /** Builds the effective `$CODEX_HOME/config.toml` object matching `GatewayCodex`. */
 export function buildCodexConfig(options: {
   readonly baseConfig?: Record<string, unknown>;
+  readonly model?: string;
   readonly openAiBaseUrl?: string;
   readonly webSearch?: string;
   readonly disableWebSearch?: boolean;
@@ -38,10 +48,15 @@ export function buildCodexConfig(options: {
       supports_websockets: false,
     };
     config.model_providers = providers;
+    const model = (options.model ?? "").replace(/^openai\//, "");
+    const models = [model, options.subagentModel ?? model];
+    if (!models.every((name) => name.startsWith(OPENAI_GATEWAY_MODELS))) {
+      config.web_search = "disabled";
+    }
   }
   if (options.webSearch) {
     config.web_search = options.webSearch;
-  } else if (options.disableWebSearch !== false) {
+  } else if (options.disableWebSearch === true) {
     config.web_search = "disabled";
   }
   if (options.viewImage === false) {
@@ -49,15 +64,15 @@ export function buildCodexConfig(options: {
     features.view_image = false;
     config.features = features;
   }
-  if (options.subagentModel || options.subagentPrompt !== undefined) {
+  if (options.subagentModel) {
     const agents = isRecord(config.agents) ? { ...config.agents } : {};
-    const def = isRecord(agents.default) ? { ...agents.default } : {};
-    if (options.subagentModel) def.model = options.subagentModel;
-    if (options.subagentPrompt !== undefined) {
-      def.model_instructions_file = CODEX_SUBAGENT_INSTRUCTIONS;
-    }
-    agents.default = def;
+    agents.enabled = true;
+    agents.default_subagent_model = options.subagentModel;
     config.agents = agents;
+    const existing =
+      typeof config.developer_instructions === "string" ? config.developer_instructions : undefined;
+    const instructions = withSubagentPrompt(existing, options.subagentPrompt);
+    if (instructions) config.developer_instructions = instructions;
   }
   if (options.mcpServers && options.mcpServers.length > 0) {
     const mcp = isRecord(config.mcp_servers) ? { ...config.mcp_servers } : {};
@@ -115,6 +130,7 @@ export async function runCodexAgent(
   const baseConfig = isRecord(ctx.kwargs.config) ? ctx.kwargs.config : undefined;
   const effectiveConfig = buildCodexConfig({
     ...(baseConfig ? { baseConfig } : {}),
+    model: ctx.model,
     ...(openAiBaseUrl ? { openAiBaseUrl } : {}),
     ...(typeof ctx.kwargs.web_search === "string" ? { webSearch: ctx.kwargs.web_search } : {}),
     ...(typeof ctx.kwargs.disable_web_search === "boolean"
@@ -136,9 +152,6 @@ export async function runCodexAgent(
     `${JSON.stringify({ OPENAI_API_KEY: openAiKey }, null, 2)}\n`,
   );
   await ctx.env.writeFile(`${CODEX_HOME}/config.toml`, stringifyToml(effectiveConfig));
-  if (subagentPrompt !== undefined) {
-    await ctx.env.writeFile(CODEX_SUBAGENT_INSTRUCTIONS, subagentPrompt);
-  }
   await execChecked(ctx.env, `ln -sf ${CODEX_SECRETS}/auth.json ${CODEX_HOME}/auth.json`, {
     ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
   });

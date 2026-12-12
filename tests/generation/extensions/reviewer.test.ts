@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import reviewerExtension from "../../../src/harnesses/pi/extensions/reviewer.js";
+import reviewerExtension from "../../../src/generation/extensions/reviewer.js";
 
 test("reviewer exposes only verdict tools and records feedback without creating task files", async () => {
   const root = await mkdtemp(join(tmpdir(), "readonly-review-"));

@@ -16,6 +16,8 @@ import { providerEnvironment } from "../../sandbox/provider-environment.js";
 import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import { type HarborLiveRun, harborLiveFeed, providerSecrets } from "./harbor-live.js";
 import { activityAttempt } from "./helpers.js";
+import { smokeResult } from "./smoke-result.js";
+import { agentStarted, trialError } from "./trial-result.js";
 
 const GATE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
@@ -71,11 +73,21 @@ export async function harborRun(
     .finally(() => feed?.close());
 
   const result = await readHarborJobResult(jobsDirectory, jobName).catch(refuseWithoutRetry);
-  const infrastructure = harborInfrastructureError(result.trial);
-  if (!infrastructure) return result;
-  const buildLog = authoredImageBuildFailure(infrastructure);
+  const error = trialError(result.trial);
+  if (!error || smokeResult(result.trial).failed) return result;
+  if (run === "oracle" && agentStarted(result.trial)) return result;
+  if (pulling) {
+    const infrastructure = harborInfrastructureError(result.trial);
+    if (!infrastructure) return result;
+    const buildLog = authoredImageBuildFailure(infrastructure);
+    if (buildLog) {
+      return { ...result, trialLog: [result.trialLog, buildLog].filter(Boolean).join("\n\n") };
+    }
+    throw new Error(`Gate ${run} infrastructure failure for ${taskId}: ${infrastructure}`);
+  }
+  const buildLog = authoredImageBuildFailure(error);
   if (buildLog) {
     return { ...result, trialLog: [result.trialLog, buildLog].filter(Boolean).join("\n\n") };
   }
-  throw new Error(`Gate ${run} infrastructure failure for ${taskId}: ${infrastructure}`);
+  throw new Error(`Gate ${run} infrastructure failure for ${taskId}: ${error}`);
 }

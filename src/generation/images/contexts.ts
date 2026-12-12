@@ -1,16 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "smol-toml";
+import { IMAGE_CONTEXTS } from "../../contracts/task.js";
 import { runCommand } from "../../lib/process.js";
 import { isRecord } from "../../lib/util.js";
-import { parseImageReference } from "../task/image-registry.js";
+import { parseImageReference } from "../../registry/image-reference.js";
 import { agentLayerDockerfile, verifierLayerDockerfile } from "../task/render.js";
-
-/** The two images of a task and the build context each is built from. */
-export const IMAGE_CONTEXTS = [
-  { role: "agent", context: "environment" },
-  { role: "verifier", context: "tests" },
-] as const;
 
 /** Both contexts' Dockerfiles copy this, the repository snapshot the gate task leaves out. */
 export const SNAPSHOT_IN_CONTEXT = "repo.tar.gz";

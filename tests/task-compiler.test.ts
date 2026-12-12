@@ -2,12 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCommand } from "../src/lib/process.js";
 import {
   compileSubmission,
   TaskCompilerInfrastructureError,
   type TaskCompilerServices,
-} from "../src/sandbox/task-compiler.js";
+} from "../src/generation/task/submission-compiler.js";
+import { runCommand } from "../src/lib/process.js";
 import { submission } from "./support/submission-fixture.js";
 
 const roots: string[] = [];

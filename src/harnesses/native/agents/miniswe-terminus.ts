@@ -59,8 +59,9 @@ export async function runMiniSweAgent(ctx: AgentRunContext): Promise<void> {
     "-c",
     `model.model_kwargs.timeout=${LITELLM_TIMEOUT_SEC}`,
   ];
-  const costLimit = typeof ctx.kwargs.cost_limit === "string" ? ctx.kwargs.cost_limit : "0";
-  flags.push("--cost-limit", costLimit);
+  if (typeof ctx.kwargs.cost_limit === "number" || typeof ctx.kwargs.cost_limit === "string") {
+    flags.push("--cost-limit", String(ctx.kwargs.cost_limit));
+  }
   if (typeof ctx.kwargs.reasoning_effort === "string") {
     flags.push("-c", `model.model_kwargs.reasoning_effort=${ctx.kwargs.reasoning_effort}`);
   }

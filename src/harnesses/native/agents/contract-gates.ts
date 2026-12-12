@@ -173,13 +173,18 @@ export async function runSmokeAgent(ctx: AgentRunContext): Promise<Record<string
 }
 
 /** Runs the reference `solution/solve.sh` inside the task environment (Harbor oracle gate). */
-export async function runOracleAgent(ctx: AgentRunContext, taskDirectory: string): Promise<void> {
+export async function runOracleAgent(
+  ctx: AgentRunContext,
+  taskDirectory: string,
+  workdir?: string,
+): Promise<void> {
   const solutionDir = join(taskDirectory, "solution");
   await ctx.env.uploadDir(solutionDir, "/solution");
   await execChecked(
     ctx.env,
     "set -euo pipefail; mkdir -p /logs/agent; chmod +x /solution/solve.sh; bash /solution/solve.sh 2>&1 | tee /logs/agent/oracle.txt",
     {
+      cwd: workdir ?? "/app",
       timeoutMs: ctx.timeoutMs,
       ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
       ...(ctx.signal ? { signal: ctx.signal } : {}),

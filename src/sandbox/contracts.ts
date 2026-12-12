@@ -143,3 +143,9 @@ export interface SandboxExecutor {
   stop(sandbox: StartedSandbox, usage?: ModelUsage): Promise<void>;
   close(): void;
 }
+
+/** Where sandboxes report back, and the secret the API checks their grants with. */
+export interface SandboxCallback {
+  readonly secret: string;
+  readonly url: string;
+}

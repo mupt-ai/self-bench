@@ -2,9 +2,9 @@ import { createWriteStream } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import type { ArtifactStore } from "../../artifacts/index.js";
-import type { ArtifactRef } from "../../contracts/index.js";
-import { extractRegularArchive } from "../../lib/archive.js";
+import type { ArtifactStore } from "../artifacts/index.js";
+import type { ArtifactRef } from "../contracts/index.js";
+import { extractRegularArchive } from "../lib/archive.js";
 
 /**
  * The Harbor task without its repository snapshots, and where an image build on Modal fetches the

@@ -2,10 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expandBundle } from "../../src/artifacts/bundle.js";
 import { LocalArtifactStore } from "../../src/artifacts/index.js";
 import { listArchivedRuns } from "../../src/generation/runs/archived.js";
 import { candidateArtifacts } from "../../src/generation/runs/artifacts.js";
-import { expandBundle } from "../../src/generation/runs/bundle.js";
 import { runCommand } from "../../src/lib/process.js";
 
 const roots: string[] = [];

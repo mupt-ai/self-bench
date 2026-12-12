@@ -2,8 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import {
+  compileSubmission,
+  type TaskCompilerServices,
+} from "../src/generation/task/submission-compiler.js";
 import { runCommand } from "../src/lib/process.js";
-import { compileSubmission, type TaskCompilerServices } from "../src/sandbox/task-compiler.js";
 import { submission } from "./support/submission-fixture.js";
 
 const roots: string[] = [];
@@ -190,7 +193,7 @@ test("a repository scenario compiles over its commit, at the requested tier", as
 
 test("the static check holds a repository scenario to its requested tier, not a PR's", async () => {
   const repository = await repositoryAt(repositoryFiles);
-  const program = join(import.meta.dir, "../src/sandbox/programs/check.ts");
+  const program = join(import.meta.dir, "../src/generation/programs/check.ts");
   const directory = await draft(repositoryScenarioFiles);
   const check = async (...flags: string[]) =>
     JSON.parse(
@@ -210,7 +213,7 @@ test("the static check holds a repository scenario to its requested tier, not a 
 });
 
 test("the static check proves both patches against the workspace", async () => {
-  const program = join(import.meta.dir, "../src/sandbox/programs/check.ts");
+  const program = join(import.meta.dir, "../src/generation/programs/check.ts");
   const check = async (files: Record<string, string>) =>
     JSON.parse(
       (await runCommand(process.execPath, [program, await draft(files), "easy", "--scenario"]))

@@ -1,10 +1,10 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
+import type { GenerationReference } from "../../contracts/generation.js";
 import type { AuthoredTaskDraft } from "../../contracts/index.js";
 import type { TaskRecord, TaskStart } from "../../db/tasks.js";
 import type { Vault } from "../../db/vault.js";
 import { saveGenerationRecords } from "../settings/credentials.js";
-import type { GenerationReference } from "../settings/settings.js";
 import { taskRevision } from "./revision.js";
 import {
   scenarioKeys,

@@ -5,21 +5,21 @@ import type {
   PullRequestCandidate,
   ScenarioCandidate,
   VerificationFingerprints,
-} from "../contracts/index.js";
-import { compileHarborTask, verificationFingerprints } from "../generation/task/compiler.js";
-import { pinBaseImages } from "../generation/task/dockerfile.js";
-import type { RegistryOptions } from "../generation/task/image-registry.js";
-import type { TaskIdentity } from "../generation/task/render.js";
+} from "../../contracts/index.js";
+import { sha256File } from "../../lib/hash.js";
+import { runCommand } from "../../lib/process.js";
+import type { RegistryOptions } from "../../registry/image-reference.js";
+import { withTemporaryDirectory } from "../../sandbox/temporary.js";
+import { githubRepository } from "../../third_party/github/repository.js";
+import { compileHarborTask, verificationFingerprints } from "./compiler.js";
+import { pinBaseImages } from "./dockerfile.js";
+import type { TaskIdentity } from "./render.js";
 import {
   WORKSPACE_DIRECTORY,
   workspaceProblems,
   workspaceRepository,
-} from "../generation/task/scenario-workspace.js";
-import { checkSubmission, readSubmission } from "../generation/task/submission.js";
-import { sha256File } from "../lib/hash.js";
-import { runCommand } from "../lib/process.js";
-import { githubRepository } from "../third_party/github/repository.js";
-import { withTemporaryDirectory } from "./temporary.js";
+} from "./scenario-workspace.js";
+import { checkSubmission, readSubmission } from "./submission.js";
 
 export class TaskCompilerInfrastructureError extends Error {
   constructor(message: string, options?: ErrorOptions) {

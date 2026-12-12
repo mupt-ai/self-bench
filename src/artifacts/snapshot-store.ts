@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { ArtifactStore } from "../../artifacts/index.js";
-import { SNAPSHOT_FILE } from "../../sandbox/gate-bundle.js";
+import { SNAPSHOT_FILE } from "../sandbox/gate-bundle.js";
+import type { ArtifactStore } from "./index.js";
 
 /** Written beside a compile attempt once its snapshot moved to the shared copy. */
 export const SNAPSHOT_POINTER_FILE = "repo.json";

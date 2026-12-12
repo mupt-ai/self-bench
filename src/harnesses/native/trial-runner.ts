@@ -196,7 +196,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
           });
         } else {
           if (agentEnv.setNetworkPolicy) {
-            await agentEnv.setNetworkPolicy(verifierNetwork).catch(() => undefined);
+            await agentEnv.setNetworkPolicy(verifierNetwork);
           }
           verifierRewards = await runVerifier({
             env: agentEnv,
@@ -222,6 +222,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       }
     }
   } catch (error) {
+    if (options.signal?.aborted) throw error;
     exceptionInfo ??= formatTrialException(error);
   } finally {
     await agentEnv?.close().catch(() => undefined);

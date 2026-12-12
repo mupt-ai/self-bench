@@ -10,6 +10,10 @@ const UNSUPPORTED_INSTRUCTION = /Terminating task due to error: ADD only support
 const BASE_IMAGE_PULL_FAILED = /Terminating task due to error: command skopeo copy /;
 const BASE_IMAGE_MISSING = /manifest unknown|name unknown|invalid reference format/i;
 
+// Docker buildx/daemon ran a Dockerfile RUN step and it exited non-zero.
+const DOCKER_STEP_FAILED =
+  /executor failed running|did not complete successfully: exit code [1-9]/i;
+
 /**
  * Classifies an image build failure message from the native Modal/Docker builder: when the error
  * came from the task's own Dockerfile steps or a missing base image rather than transient provider
@@ -20,6 +24,7 @@ export function authoredImageBuildFailure(message: string): string | undefined {
   const authored =
     BUILDER_COMMAND_FAILED.test(message) ||
     UNSUPPORTED_INSTRUCTION.test(message) ||
+    DOCKER_STEP_FAILED.test(message) ||
     (BASE_IMAGE_PULL_FAILED.test(message) && BASE_IMAGE_MISSING.test(message));
   if (!authored) return undefined;
   return `--- Image build log ---\n${tail(message.trim(), 12_000)}`;

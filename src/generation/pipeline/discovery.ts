@@ -8,6 +8,7 @@ import {
   pullRequestCandidateSchema,
   type RunRequest,
 } from "../../contracts/index.js";
+import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { SandboxExecutor } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
 import {
@@ -20,7 +21,6 @@ import { finishAgent, startAgent } from "./agent.js";
 import { featureCandidates, featureDiscoveryPrompt, featureRun } from "./feature-discovery.js";
 import { parseProvenance, readAsset } from "./helpers.js";
 import { renderPrompt } from "./prompts.js";
-import type { SandboxCallback } from "./sandbox-job.js";
 
 export interface DiscoveryShardInput {
   /** The API already grouped this shard's PRs; otherwise the run's PRs are dealt round-robin. */
@@ -123,7 +123,7 @@ export async function startDiscoveryShard(
     files: [
       {
         path: "/work/discovery.ts",
-        contents: await readAsset("src/harnesses/pi/extensions/discovery.ts"),
+        contents: await readAsset("src/generation/extensions/discovery.ts"),
       },
       { path: "/work/excluded-source-prs.json", contents: JSON.stringify(input.excludedSourcePrs) },
       {

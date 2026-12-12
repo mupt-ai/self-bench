@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { validateEndpoint } from "../../db/credential-endpoints.js";
 import type { CredentialInfo } from "../../db/credentials.js";
-import { generationModel, piModelsFiles } from "../../generation/settings/models.js";
 import { BadRequestError } from "../../lib/http-error.js";
+import { piModelsFiles } from "../../model-gateways/pi-models.js";
+import { catalogModel } from "../catalog.js";
 import { defaultThinking, routeFor, thinkingOptions } from "../models.js";
 
 export const explanationSelectionSchema = z.strictObject({
@@ -55,7 +56,7 @@ export function explanationModel(
       }),
     };
   }
-  const catalog = generationModel(id);
+  const catalog = catalogModel(id);
   const route = catalog && routeFor(catalog, credential.kind);
   if (!route?.harnesses.includes("pi"))
     throw new BadRequestError("This model cannot run on the selected API key.");

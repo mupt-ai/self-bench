@@ -116,9 +116,9 @@ try {
     "docs/cli/overview.mdx",
     "docs/api/public.mdx",
     "docs/concepts/how-it-works.mdx",
-    "src/harnesses/pi/extensions/authoring.ts",
-    "src/harnesses/pi/extensions/discovery.ts",
-    "src/harnesses/pi/extensions/reviewer.ts",
+    "src/generation/extensions/authoring.ts",
+    "src/generation/extensions/discovery.ts",
+    "src/generation/extensions/reviewer.ts",
   ]) {
     await readFile(join(installedRoot, asset));
   }

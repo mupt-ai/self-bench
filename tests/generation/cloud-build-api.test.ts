@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { googleCloudBuild } from "../../src/generation/images/cloud-build-api.js";
+import { googleCloudBuild } from "../../src/registry/cloud-build-api.js";
 
 const config = {
   kind: "cloud-build" as const,

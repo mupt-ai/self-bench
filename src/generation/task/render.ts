@@ -1,6 +1,7 @@
 import type { Difficulty } from "../../contracts/index.js";
+import { TASK_LIMITS } from "../../contracts/task.js";
+import { LIVE_APT_SOURCES } from "../../lib/apt-sources.js";
 import { COMPILER_REVISION, HARBOR_SCHEMA_VERSION } from "./constants.js";
-import { LIVE_APT_SOURCES } from "./live-apt.js";
 
 /**
  * A compiled task besides its files: its candidate's identity, and its tier (audit.ts). A pull
@@ -51,15 +52,6 @@ function greenfield(task: TaskIdentity): boolean {
     "scenario" in task && "workspaceCommit" in task.scenario && task.scenario.greenfield === true
   );
 }
-
-/** Every task's limits; an author fits its Dockerfile and tests to them. */
-export const TASK_LIMITS = {
-  buildSeconds: 1500,
-  testsSeconds: 1800,
-  cpus: 4,
-  memoryMb: 8192,
-  storageMb: 20480,
-} as const;
 
 function tomlString(value: string): string {
   return JSON.stringify(value);
