@@ -181,6 +181,21 @@ export function evaluationStopper(client: Client): StopEvaluation {
   };
 }
 
+/** Signals a paused/blocked evaluation workflow to resume scheduling; false if not running. */
+export type ResumeEvaluation = (scope: EvaluationScope, id: string) => Promise<boolean>;
+
+export function evaluationResumer(client: Client): ResumeEvaluation {
+  return async (scope, id) => {
+    try {
+      await client.workflow.getHandle(evaluationWorkflowId(scope, id)).signal("resumeEvaluation");
+      return true;
+    } catch (error) {
+      if (error instanceof WorkflowNotFoundError) return false;
+      throw error;
+    }
+  };
+}
+
 /** Starts on-demand re-grading for an evaluation's trials; returns false if one is already running. */
 export type EvaluationRegrader = (input: EvaluationInput, indices: number[]) => Promise<boolean>;
 

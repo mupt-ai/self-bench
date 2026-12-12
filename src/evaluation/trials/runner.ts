@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { trialTimeouts } from "../../contracts/agent-limit.js";
+import type { TrialGuardOutcome } from "../../contracts/evaluation-guard.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
 import type { Vault } from "../../db/vault.js";
 import { hasSeparateVerifier, readTaskConfig } from "../../harnesses/harbor/task-safety.js";
@@ -12,6 +13,7 @@ import type { SandboxCallback } from "../../sandbox/contracts.js";
 import { DARI_BILLING, retainDariBilling } from "../cost/dari/billing.js";
 import { isDariRun } from "../cost/dari/cost.js";
 import { measureTrial, type TrialGateway } from "../cost/gateway.js";
+import { solverTrialOutcome } from "../failure-classifier.js";
 import { RepeatSpendError } from "../store.js";
 import { failureMaterial, keepFailureMaterial } from "../summaries/failure-material.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
@@ -64,7 +66,7 @@ export async function executeTrial(
   input: EvaluationInput,
   index: number,
   options: RunnerOptions = {},
-): Promise<{ needsGrading: boolean }> {
+): Promise<{ needsGrading: boolean; outcome: TrialGuardOutcome }> {
   // The last attempt runs to the end on a stopping worker, since nothing would take it over.
   const stopping = options.retry ? options.stopping : undefined;
   if (stopping?.aborted) throw new WorkerStoppingError();
@@ -134,7 +136,10 @@ export async function executeTrial(
     }
   }
   options.signal?.throwIfAborted();
-  return { needsGrading };
+  return {
+    needsGrading,
+    outcome: solverTrialOutcome(trial, { needsGrading, solverStarted: solving }),
+  };
 }
 
 type RunTrialContext = {

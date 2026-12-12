@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationRun, EvaluationTrial, FailureSummary } from "../contracts/evaluation.js";
+import type { EvaluationBlocked } from "../contracts/evaluation-guard.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import {
@@ -10,7 +11,7 @@ import {
   trialFromRow,
   writeTrialOutput,
 } from "./evaluation-rows.js";
-import { trialAttempts, trials } from "./evaluation-schema.js";
+import { evaluations, trialAttempts, trials } from "./evaluation-schema.js";
 import {
   bumpRevision,
   type EvaluationTx,
@@ -234,6 +235,46 @@ export function createTrialOperations(
               ),
             ),
           )
+          .returning({ trialIndex: trials.trialIndex });
+        if (!updated) return false;
+        await bumpRevision(tx, id);
+        return true;
+      });
+    },
+
+    async setBlocked(scope: EvaluationScope, id: string, blocked: EvaluationBlocked | null) {
+      await ensureImported(scope, id);
+      await db.transaction(async (tx) => {
+        const evalRow = await lockEvaluation(tx, scope, id);
+        if (evalRow?.status !== "running") return;
+        const config = { ...(evalRow.config ?? {}) };
+        if (blocked) config.blocked = blocked;
+        else delete config.blocked;
+        await tx
+          .update(evaluations)
+          .set({ config, revision: sql`${evaluations.revision} + 1` })
+          .where(eq(evaluations.id, id));
+      });
+    },
+
+    async requeueUnsolvedTrial(
+      scope: EvaluationScope,
+      id: string,
+      index: number,
+    ): Promise<boolean> {
+      await ensureImported(scope, id);
+      return db.transaction(async (tx) => {
+        if ((await lockEvaluation(tx, scope, id))?.status !== "running") return false;
+        const where = and(
+          eq(trials.evaluationId, id),
+          eq(trials.trialIndex, index),
+          eq(trials.status, "failed"),
+          isNull(trials.solverStartedAt),
+        );
+        const [updated] = await tx
+          .update(trials)
+          .set({ status: "queued", claim: null, error: null, startedAt: null, finishedAt: null })
+          .where(where)
           .returning({ trialIndex: trials.trialIndex });
         if (!updated) return false;
         await bumpRevision(tx, id);

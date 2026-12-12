@@ -142,6 +142,7 @@ export type RunState =
   | "done-errors"
   | "running"
   | "running-errors"
+  | "blocked"
   | "queued"
   | "cancelled";
 
@@ -150,6 +151,7 @@ const runStates: Record<RunState, { label: string; tone: string; filled: boolean
   "done-errors": { label: "Done with Errors", tone: "text-destructive", filled: true },
   running: { label: "Running", tone: "text-success", filled: false },
   "running-errors": { label: "Running with Errors", tone: "text-destructive", filled: false },
+  blocked: { label: "Blocked", tone: "text-destructive", filled: false },
   queued: { label: "Queued", tone: "text-muted-foreground", filled: false },
   cancelled: { label: "Cancelled", tone: "text-muted-foreground", filled: true },
 };
@@ -163,10 +165,14 @@ export function runStateOf(results: readonly TaskResult[]): RunState {
   const started =
     results.some((result) => result.outcome !== "queued") ||
     results.some((result) => result.run.status === "running");
+  const blocked = results.some(
+    (result) => result.run.status === "running" && Boolean(result.run.blocked),
+  );
   const errors = has("error");
   if (!has("running") && !has("queued")) {
     return has("cancelled") ? "cancelled" : errors ? "done-errors" : "done";
   }
+  if (blocked) return "blocked";
   if (!started) return "queued";
   return errors ? "running-errors" : "running";
 }

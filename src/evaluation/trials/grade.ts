@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { trialTimeouts } from "../../contracts/agent-limit.js";
+import type { TrialGuardOutcome } from "../../contracts/evaluation-guard.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
 import { gatewayConnection } from "../../gateway/connection.js";
 import {
@@ -29,7 +30,7 @@ import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.j
 import { saveTrialArtifacts } from "./artifacts.js";
 import { WorkerStoppingError } from "./claim.js";
 import { gatewayTrialTag } from "./gateway.js";
-import { judgeEnvironment, judgeTrial } from "./judge.js";
+import { judgeCompatibilityRefusal, judgeEnvironment, judgeTrial } from "./judge.js";
 import {
   applyVerifierScoring,
   collectOutput,
@@ -46,31 +47,35 @@ const GRADING_MARKER = "\n\n=== Grading ===\n";
 
 /**
  * Grades or re-grades one trial from its persisted solver archive (`trial.solverArchiveKey`)
- * using `harbor trials regrade` inside the task's isolated separate verifier environment.
- * Never starts an agent sandbox or spends solver model tokens, so retries and on-demand re-grades
- * are safe after verifier OOMs, worker preemption, or rubric/test updates.
+ * without starting an agent sandbox or spending solver model tokens.
  */
 export async function gradeTrial(
   store: ArtifactStore,
   input: EvaluationInput,
   index: number,
   options: RunnerOptions = {},
-): Promise<void> {
+): Promise<TrialGuardOutcome> {
   const stopping = options.retry ? options.stopping : undefined;
   if (stopping?.aborted) throw new WorkerStoppingError();
   const run = await getEvaluation(store, input, input.id);
   const existing = run?.trials[index];
   if (!run || !existing) throw refuseTrial("Evaluation record is missing");
-  if (run.deletedAt) return;
+  if (run.deletedAt)
+    return { outcome: "failed", phase: "grade", error: "Evaluation deleted", solverStarted: true };
   const archiveKey = existing.solverArchiveKey;
   if (!archiveKey) throw refuseTrial("Trial has no persisted solver artifacts to grade");
-
   const root = await mkdtemp(join(tmpdir(), "selfbench-grade-"));
   const command = options.command ?? runCommand;
   const environment = options.env ?? process.env;
   const secrets = environmentSecrets(environment);
   const redact = (text: string) => redactOutput(text, secrets);
   let retrying = false;
+  let resultOutcome: TrialGuardOutcome = {
+    outcome: "graded",
+    phase: "grade",
+    solverStarted: true,
+    solverArchiveKey: archiveKey,
+  };
   try {
     const signals = [options.signal, stopping].filter((signal) => signal !== undefined);
     const setupSignal = signals.length > 0 ? AbortSignal.any(signals) : undefined;
@@ -136,7 +141,9 @@ export async function gradeTrial(
       : undefined;
     if (material !== undefined)
       await keepFailureMaterial(store, { ...scopeOf(input), id: input.id, index }, material);
-
+    if (graded.verifierTimedOut || graded.agentTimedOut || graded.cyberBlocked) {
+      resultOutcome = { ...resultOutcome, outcome: "unproven" };
+    }
     await updateEvaluation(store, input, input.id, (latest) => {
       if (options.signal?.aborted) return false;
       const current = latest.trials[index];
@@ -153,12 +160,8 @@ export async function gradeTrial(
       delete current.failureSummary;
       current.log = mergeGradingLog(current.log, verifierSection);
       current.artifacts = [...new Set([...current.artifacts, ...savedArtifacts])];
-      if (
-        latest.status === "failed" &&
-        latest.trials.every((trial) => trial.status === "completed")
-      ) {
+      if (latest.status === "failed" && latest.trials.every((t) => t.status === "completed"))
         latest.status = "completed";
-      }
     });
   } catch (error) {
     const stopped = stopping?.aborted === true;
@@ -181,10 +184,12 @@ export async function gradeTrial(
       current.error = failure.message;
       current.finishedAt ??= new Date().toISOString();
     });
+    resultOutcome = { ...resultOutcome, outcome: "failed", error: failure.message };
   } finally {
     await rm(root, { recursive: true, force: true });
   }
   options.signal?.throwIfAborted();
+  return resultOutcome;
 }
 
 async function setUpGrading(
@@ -218,13 +223,13 @@ async function setUpGrading(
     throw refuseTrial(error instanceof Error ? error.message : "Unsupported Harbor");
   }
   options.setupSignal?.throwIfAborted();
-  const task = input.tasks.find(
-    (candidate) => candidate.runId === trial.runId && candidate.taskId === trial.taskId,
-  );
+  const task = input.tasks.find((c) => c.runId === trial.runId && c.taskId === trial.taskId);
   if (!task) throw refuseTrial("Evaluation task snapshot is missing");
-  const trialRoot = join(root, "trial");
-  const sourceDir = join(trialRoot, "source");
-  const jobs = join(trialRoot, "jobs");
+  const [trialRoot, sourceDir, jobs] = [
+    join(root, "trial"),
+    join(root, "trial", "source"),
+    join(root, "trial", "jobs"),
+  ];
   await mkdir(join(jobs, "solver"), { recursive: true });
   const taskPath = await unpackTrialTask(store, task, run.sandbox, trialRoot, {
     ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
@@ -234,17 +239,15 @@ async function setUpGrading(
   const fit = checkResources(requestedResources(taskConfig), execution.sandboxLimits, run.sandbox);
   if (fit.errors.length)
     throw refuseTrial(`This task ${fit.errors.join(", ")} (the sandbox credential's limits)`);
+  if (task.registry && execution.judge && !options.gateway)
+    throw refuseTrial("The model gateway is not configured on this worker");
   const judgeConnection =
-    task.registry && execution.judge
-      ? (() => {
-          if (!options.gateway)
-            throw refuseTrial("The model gateway is not configured on this worker");
-          return gatewayConnection(options.gateway.api.url, options.gateway.api.secret, {
-            orgId: execution.credential.orgId,
-            judge: execution.judge,
-            tags: { run: run.id, trial: gatewayTrialTag(run, index), harness: trial.harness },
-          });
-        })()
+    task.registry && execution.judge && options.gateway
+      ? gatewayConnection(options.gateway.api.url, options.gateway.api.secret, {
+          orgId: execution.credential.orgId,
+          judge: execution.judge,
+          tags: { run: run.id, trial: gatewayTrialTag(run, index), harness: trial.harness },
+        })
       : undefined;
   if (judgeConnection) secrets.push(judgeConnection.key);
   const prepared = await prepareHarborRun(
@@ -255,9 +258,15 @@ async function setUpGrading(
     trialTimeouts(run.agentMinutes).agentSeconds,
     { published: !!task.registry },
   ).catch(refuseWithoutRetry);
-  const judged = task.registry
+  const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
+  const incompatible =
+    judgeConfig && execution.judgeCredential
+      ? judgeCompatibilityRefusal(execution.judgeCredential, { config: judgeConfig })
+      : undefined;
+  if (incompatible) throw refuseTrial(incompatible);
+  const judged = judgeConfig
     ? judgeTrial(
-        hostVariables(await readTaskConfig(taskPath)),
+        hostVariables(judgeConfig),
         prepared.env,
         judgeConnection ? judgeEnvironment(judgeConnection) : {},
       )
@@ -269,15 +278,12 @@ async function setUpGrading(
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
   if (pull.SELFBENCH_REGISTRY_PASSWORD) secrets.push(pull.SELFBENCH_REGISTRY_PASSWORD);
+  const e2b = run.sandbox === "e2b" ? { SELFBENCH_E2B_TEMPLATES_PREPARED: "1" } : {};
   return {
     taskPath,
     sourceDir,
     jobs,
-    child: {
-      ...judged.child,
-      ...pull,
-      ...(run.sandbox === "e2b" ? { SELFBENCH_E2B_TEMPLATES_PREPARED: "1" } : {}),
-    },
+    child: { ...judged.child, ...pull, ...e2b },
     verifierEnv: judged.verifierEnv,
     guard: prepared.guard,
   };
