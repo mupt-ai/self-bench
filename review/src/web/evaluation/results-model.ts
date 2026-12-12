@@ -12,6 +12,7 @@ import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes"
 import type { EvaluationRun, EvaluationTrial, Harness } from "./api";
 import { type Identity, identityOf } from "./results-identity";
 import { routeLabel } from "./results-presentation";
+import { summarizeScores } from "./results-scores";
 
 /**
  * The Results page's model: runs grouped by configuration (what a release calls a setting: model,
@@ -65,6 +66,7 @@ export interface Tally {
   finished: number;
   /** Percent of the scored results that passed. */
   passRate?: number;
+  score: ReturnType<typeof summarizeScores>;
   /** Mean model cost of the priced results. */
   costPerTask?: number;
 }
@@ -137,9 +139,11 @@ export function tally(results: readonly TaskResult[]): Tally {
   for (const result of results) counts[result.outcome] += 1;
   const scored = counts.passed + counts.failed;
   const finished = results.filter(({ trial }) => trial.status === "completed");
-  const costs = costTotal(finished.map(({ trial }) => trial));
+  const trials = finished.map(({ trial }) => trial);
+  const costs = costTotal(trials);
   return {
     counts,
+    score: summarizeScores(trials),
     finished: results.length - counts.running - counts.queued - counts.cancelled,
     ...(scored ? { passRate: (counts.passed / scored) * 100 } : {}),
     ...(costs.perTask !== undefined ? { costPerTask: costs.perTask } : {}),

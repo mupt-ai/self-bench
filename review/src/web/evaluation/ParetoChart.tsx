@@ -10,16 +10,20 @@ import {
 import { ChartViewChips } from "../../public-site/components/ChartViewChips";
 import { ResultsPlot } from "../../public-site/components/ResultsPlot";
 import { vendorPoint } from "../../public-site/format";
+import { InfoTooltip } from "../primitives/tooltip";
 import { type BenchmarkPoint, dollars } from "./benchmark";
+import { formatScore, scoreTick } from "./results-scores";
 
 export function ParetoChart({
   points,
   showTitle = true,
+  showScores = false,
   onSelect,
 }: {
   points: BenchmarkPoint[];
   /** Whether to draw the title, which a dialog around the chart may already show. */
   showTitle?: boolean;
+  showScores?: boolean;
   onSelect(id: string, point: BenchmarkPoint): void;
 }) {
   const container = useRef<HTMLElement>(null);
@@ -35,20 +39,27 @@ export function ParetoChart({
   }, []);
   const narrow = width < 640;
   const oneHarness = new Set(points.map((point) => point.harness)).size === 1;
+  const label = (entry: ChartView) =>
+    showScores ? viewLabel(entry).replace("Accuracy", "Mean Score") : viewLabel(entry);
   const plotted = points.flatMap((point) => {
+    if (showScores && point.meanScore === undefined) return [];
     const at = viewPoint(view, {
-      accuracy: point.accuracy,
+      accuracy: showScores ? (point.meanScore ?? 0) * 100 : point.accuracy,
       cost: point.cost,
       minutes: point.minutes,
     });
     return at ? [{ point, at }] : [];
   });
-  const lowest = Math.min(...plotted.map(({ point }) => point.accuracy));
-  const description = CHART_VIEWS.find((entry) => entry.id === view)?.description ?? "";
+  const lowest = Math.min(...plotted.map(({ at }) => at.y));
+  const axes = viewAxes(view, { lowestAccuracy: lowest, narrow });
+  const description = showScores
+    ? "Mean score includes graded trials only. Each point reports coverage and fixed-cohort pass rate."
+    : (CHART_VIEWS.find((entry) => entry.id === view)?.description ?? "");
   return (
-    <section ref={container} className="panel p-4 sm:p-6" aria-label={viewLabel(view)}>
-      <div className="mb-3">
-        <ChartViewChips view={view} onChange={setView} />
+    <section ref={container} className="panel p-4 sm:p-6" aria-label={label(view)}>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <ChartViewChips view={view} onChange={setView} labelFor={({ id }) => label(id)} />
+        {showScores && <InfoTooltip label="About Mean Score" content={description} />}
       </div>
       {!points.length ? (
         <div className="py-2 text-sm text-muted-foreground [&_span]:mt-2 [&_span]:block [&_span]:max-w-2xl [&_span]:text-xs [&_span]:leading-5">
@@ -65,7 +76,7 @@ export function ParetoChart({
       ) : (
         <div className="[&_svg]:block [&_svg]:w-full">
           <ResultsPlot
-            title={viewLabel(view)}
+            title={label(view)}
             showTitle={showTitle}
             description={`${description} Select a point to inspect the run.`}
             width={width}
@@ -86,9 +97,13 @@ export function ParetoChart({
                 ? point.modelLabel
                 : `${point.modelLabel} · ${harnessLabels[point.harness as keyof typeof harnessLabels] ?? point.harness}`;
               const coverage =
-                point.graded !== undefined && point.graded < point.tasks
+                point.graded !== undefined && (showScores || point.graded < point.tasks)
                   ? `, ${point.graded}/${point.tasks} graded${point.errors ? `, ${point.errors} err` : ""}${point.unpriced ? `, ${point.unpriced} unpriced` : ""}`
                   : "";
+              const metric =
+                showScores && point.meanScore !== undefined
+                  ? `Mean Score ${formatScore(point.meanScore)} · Cohort Pass Rate ${point.accuracy.toFixed(1)}%`
+                  : `${point.accuracy.toFixed(1)}%`;
               return {
                 id: point.id,
                 label,
@@ -96,10 +111,19 @@ export function ParetoChart({
                 x: at.x,
                 y: at.y,
                 ...vendorPoint(source, customModel),
-                description: `${point.accuracy.toFixed(1)}% at ${dollars(point.cost)} per task${point.minutes === undefined ? "" : `, ${Math.round(point.minutes)} min per task`}${coverage}`,
+                description: `${metric} at ${dollars(point.cost)} per task${point.minutes === undefined ? "" : `, ${Math.round(point.minutes)} min per task`}${coverage}`,
               };
             })}
-            {...viewAxes(view, { lowestAccuracy: lowest, narrow })}
+            {...axes}
+            yAxis={
+              showScores
+                ? {
+                    ...axes.yAxis,
+                    label: "Mean Score",
+                    format: scoreTick,
+                  }
+                : axes.yAxis
+            }
             onSelect={(selected) => {
               const point = plotted.find((entry) => entry.point.id === selected.id)?.point;
               if (point) onSelect(point.runId, point);

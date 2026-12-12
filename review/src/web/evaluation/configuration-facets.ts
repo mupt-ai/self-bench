@@ -98,6 +98,7 @@ function columnValue(
   configuration: Configuration,
   column: ConfigurationColumn,
   total: (configuration: Configuration) => number,
+  showScores: boolean,
 ) {
   switch (column) {
     case "done": {
@@ -105,7 +106,7 @@ function columnValue(
       return tasks ? configuration.finished / tasks : undefined;
     }
     case "pass":
-      return configuration.passRate;
+      return showScores ? configuration.score.mean : configuration.passRate;
     case "cost":
       return configuration.costPerTask;
   }
@@ -117,13 +118,17 @@ export function orderedConfigurations(
   order: Order<ConfigurationColumn> | undefined,
   /** How many tasks the Done column counts against: those run, unless told every accepted one. */
   total: (configuration: Configuration) => number = (configuration) => configuration.latest.length,
+  showScores = false,
 ): Configuration[] {
   if (!order)
     return [...configurations].sort(
       (a, b) => b.finished - b.counts.error - (a.finished - a.counts.error),
     );
   return [...configurations].sort((a, b) => {
-    const [x, y] = [columnValue(a, order.by, total), columnValue(b, order.by, total)];
+    const [x, y] = [
+      columnValue(a, order.by, total, showScores),
+      columnValue(b, order.by, total, showScores),
+    ];
     if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
     return order.descending ? y - x : x - y;
   });
