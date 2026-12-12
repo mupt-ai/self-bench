@@ -47,6 +47,9 @@ beforeAll(async () => {
   const tenant = (await users.orgsFor(priya.id)).find((org) => org.login === "acme");
   if (!tenant) throw new Error("missing acme workspace");
   const benchmarks = createBenchmarkStore(database.db);
+  await benchmarks.importPrivate(tenant.id, priya.id, "local/private", [
+    { runId: "secret", taskId: "task", bundleKey: "private" },
+  ]);
   const strandedBefore = new Date(0);
   const { benchmark } = await benchmarks.start({
     ...{ orgId: tenant.id, name: NAME, ref: "2.0", addedBy: priya.id, strandedBefore },
@@ -166,4 +169,11 @@ test("deleting a public benchmark takes its results off selfbench.dev", async ()
   expect(deleted.status).toBe(200);
   expect(changed.at(-1)).toEqual(["/evals", `/evals/${NAME}`, `/evals/${NAME}/acme`]);
   expect((await request(`/api/public/results/evals/${NAME}`, {}, null)).status).toBe(404);
+});
+
+test("private benchmarks have no public release line", async () => {
+  const url = base.replace(NAME, "local/private");
+  expect((await request(url)).status).toBe(404);
+  expect((await request(`${url}/preview`)).status).toBe(404);
+  expect((await request(url, { method: "POST", body: "{}" })).status).toBe(404);
 });

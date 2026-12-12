@@ -1,4 +1,9 @@
 import type { RegistryDataset } from "../../../../src/contracts/harbor-registry";
+import {
+  IMPORT_CHUNK_BYTES,
+  MAX_IMPORT_BYTES,
+  PRIVATE_IMPORT_REF,
+} from "../../../../src/contracts/harbor-registry";
 import type { TaskFiles } from "../../types";
 import { requestJson } from "../api";
 
@@ -64,4 +69,39 @@ export function benchmarkTaskFiles(org: string, name: string, taskId: string): P
   return requestJson<TaskFiles>(
     `${benchmarksPath(org)}/${name}/task-files?task=${encodeURIComponent(taskId)}`,
   );
+}
+
+export async function importBenchmark(
+  org: string,
+  file: File,
+  progress: (percent: number) => void,
+): Promise<Benchmark> {
+  if (!file.size || file.size > MAX_IMPORT_BYTES)
+    throw new Error("Choose a nonempty dataset up to 2 GiB");
+  const id = crypto.randomUUID();
+  for (let start = 0; start < file.size; start += IMPORT_CHUNK_BYTES) {
+    const end = Math.min(file.size, start + IMPORT_CHUNK_BYTES);
+    const { benchmark } = await requestJson<{ benchmark?: Omit<Benchmark, "runs"> }>(
+      `${benchmarksPath(org)}/import`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/gzip",
+          "x-upload-id": id,
+          "content-range": `bytes ${start}-${end - 1}/${file.size}`,
+        },
+        body: file.slice(start, end),
+      },
+    );
+    if (benchmark) return { ...benchmark, runs: 0 };
+    progress(Math.floor((100 * end) / file.size));
+  }
+  throw new Error("Upload incomplete");
+}
+
+export async function canReleaseBenchmark(org: string, name: string) {
+  const { benchmark } = await requestJson<{ benchmark: Pick<Benchmark, "ref"> }>(
+    `${benchmarksPath(org)}/${name}`,
+  );
+  return benchmark.ref !== PRIVATE_IMPORT_REF;
 }

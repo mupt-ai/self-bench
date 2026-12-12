@@ -6,6 +6,7 @@ const MAX_ARCHIVE_ENTRIES = 20_000;
 const MAX_ARCHIVE_UNPACKED_BYTES = 10 * 1024 * 1024 * 1024;
 
 export interface ExtractArchiveOptions {
+  readonly uncompressed?: boolean;
   readonly allowSymlinks?: boolean;
   readonly signal?: AbortSignal;
   /** Entry cap; defaults to MAX_ARCHIVE_ENTRIES for untrusted outer bundles. */
@@ -27,13 +28,26 @@ export async function extractRegularArchive(
   destination: string,
   options: ExtractArchiveOptions = {},
 ): Promise<void> {
+  const compression = options.uncompressed ? "" : "z";
   const [names, verbose] = await Promise.all([
-    runCommand("tar", ["-tzf", archive], options.signal ? { signal: options.signal } : {}),
-    runCommand("tar", ["-tvzf", archive], options.signal ? { signal: options.signal } : {}),
+    runCommand(
+      "tar",
+      [`-t${compression}f`, archive],
+      options.signal ? { signal: options.signal } : {},
+    ),
+    runCommand(
+      "tar",
+      [`-tv${compression}f`, archive],
+      options.signal ? { signal: options.signal } : {},
+    ),
   ]);
   const paths = outputLines(names.stdout);
   const entries = outputLines(verbose.stdout);
-  if (paths.length !== entries.length) {
+  if (
+    paths.length !== entries.length ||
+    names.stdout.startsWith("[selfbench: earlier output truncated]") ||
+    verbose.stdout.startsWith("[selfbench: earlier output truncated]")
+  ) {
     throw new Error("archive listing is ambiguous");
   }
   const maxEntries = options.maxEntries ?? MAX_ARCHIVE_ENTRIES;
@@ -74,7 +88,7 @@ export async function extractRegularArchive(
 
   await runCommand(
     "tar",
-    ["-xzf", archive, "--no-same-owner", "-C", destination],
+    [`-x${compression}f`, archive, "--no-same-owner", "-C", destination],
     options.signal ? { signal: options.signal } : {},
   );
   await assertExtractedTreeIsRegular(destination, options.allowSymlinks ?? false);

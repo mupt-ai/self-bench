@@ -71,7 +71,7 @@ function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
           active: (path) => path.startsWith("/repos") || path.startsWith("/groups"),
         },
         {
-          label: "Public Benchmarks",
+          label: "Harbor Benchmarks",
           to: "/public",
           icon: Gauge,
           active: (path) => path.startsWith("/public"),

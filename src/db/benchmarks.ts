@@ -1,7 +1,8 @@
 import { and, asc, count, eq, getTableColumns, isNull, lt, or } from "drizzle-orm";
 import type { EvaluationTask } from "../contracts/evaluation.js";
+import { PRIVATE_IMPORT_REF } from "../contracts/harbor-registry.js";
 import type { Database } from "./client.js";
-import { benchmarks, evaluations } from "./schema.js";
+import { benchmarks, evaluations, runBatches } from "./schema.js";
 
 /** A task frozen from the registry (freezeRegistryTasks): its digest, name, and bundle. */
 export type FrozenTask = EvaluationTask;
@@ -108,6 +109,23 @@ export function createBenchmarkStore(db: Database) {
       if (!existing) throw new Error("Benchmark could not be saved");
       return { benchmark: existing, started: false };
     },
+    /** Never replace or reuse a registry row, even a failed one with an outstanding worker. */
+    async importPrivate(orgId: number, addedBy: number, name: string, taskList: FrozenTask[]) {
+      const [row] = await db
+        .insert(benchmarks)
+        .values({
+          orgId,
+          addedBy,
+          name,
+          ref: PRIVATE_IMPORT_REF,
+          status: "ready",
+          tasks: taskList.length,
+          taskList,
+        })
+        .onConflictDoNothing()
+        .returning(columns);
+      return row && benchmark(row);
+    },
     /** Its tasks, frozen by a worker; a box removed or settled meanwhile is left as it is. */
     async finish(id: number, taskList: FrozenTask[]): Promise<void> {
       await db
@@ -122,13 +140,22 @@ export function createBenchmarkStore(db: Database) {
         .set({ status: "failed", error })
         .where(and(eq(benchmarks.id, id), eq(benchmarks.status, "adding")));
     },
-    /** Removes the benchmark row; evaluation records and bucket artifacts stay intact. */
-    async remove(orgId: number, name: string): Promise<boolean> {
-      const removed = await db
-        .delete(benchmarks)
-        .where(and(eq(benchmarks.orgId, orgId), eq(benchmarks.name, name)))
-        .returning({ id: benchmarks.id });
-      return removed.length > 0;
+    async remove(orgId: number, id: number, checked?: Set<string>): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const target = and(eq(benchmarks.id, id), eq(benchmarks.orgId, orgId));
+        if (checked) {
+          // Once locked, no batch can commit until removal finishes. Check for
+          // inserts that committed after the route inspected unfinished runs.
+          await tx.select({ id: benchmarks.id }).from(benchmarks).where(target).for("update");
+          const batches = await tx
+            .select({ id: runBatches.id })
+            .from(runBatches)
+            .where(eq(runBatches.benchmarkId, id));
+          if (batches.some((batch) => !checked.has(batch.id))) return false;
+        }
+        const removed = await tx.delete(benchmarks).where(target).returning({ id: benchmarks.id });
+        return removed.length > 0;
+      });
     },
   };
 }

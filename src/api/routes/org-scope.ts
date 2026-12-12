@@ -71,9 +71,11 @@ export async function unfinishedRuns(
   options: EvaluationRoutesOptions,
   scope: EvaluationScope,
   noun: string,
+  checked?: Set<string>,
 ): Promise<Reply | undefined> {
   const records = options.vault ? await options.vault.batches.listForScope(scope) : [];
   const active = await Promise.all(records.map((record) => unfinished(options.artifacts, record)));
+  for (const record of records) checked?.add(record.id);
   return active.includes(true)
     ? [409, { error: `Cancel this ${noun}'s unfinished runs before removing it` }]
     : undefined;

@@ -35,8 +35,8 @@ export function BenchmarkDatasetPage() {
         title="Dataset"
         description={
           tasks
-            ? `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} from Harbor's registry, as checked when this benchmark was added.`
-            : "Tasks from Harbor's registry."
+            ? `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} checked when this benchmark was added.`
+            : "Harbor tasks."
         }
       />
       {error && <Notice className="mb-4">{error}</Notice>}

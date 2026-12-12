@@ -101,28 +101,10 @@ export async function freezeRegistryTasks(
         if (packed.has(key)) continue;
         if (packed.size >= MAX_REGISTRY_TASKS)
           throw new BadRequestError(`Select at most ${MAX_REGISTRY_TASKS} registry tasks`);
-        let checked: Awaited<ReturnType<typeof checkRegistryTask>>;
-        try {
-          checked = await checkRegistryTask(task.directory, env);
-        } catch (error) {
-          if (error instanceof Error) error.message = `${task.name}: ${error.message}`;
-          throw error;
-        }
-        const { archive, sha256 } = await packTask(task.directory, join(root, `b${packed.size}`));
-        const bundleKey = `harbor-registry/${task.name}/${sha256}.tar.gz`;
-        const registry = `${task.name}@${task.digest}`;
-        packed.set(key, {
-          task: {
-            runId,
-            taskId: task.name,
-            bundleKey,
-            registry,
-            minutes: checked.minutes,
-            ...(Object.keys(checked.resources).length ? { resources: checked.resources } : {}),
-            ...(checked.judge.variables.length ? { judge: checked.judge } : {}),
-          },
-          archive,
-        });
+        packed.set(
+          key,
+          await freezeHarborTask(task, join(root, `b${packed.size}`), env, "harbor-registry"),
+        );
       }
     }
     for (const { task, archive } of packed.values())
@@ -131,6 +113,36 @@ export async function freezeRegistryTasks(
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+}
+
+/** Local packages have no registry digest. Use their frozen archive's digest instead. */
+export async function freezeHarborTask(
+  { name, directory, digest }: { name: string; directory: string; digest?: string },
+  bundle: string,
+  env: NodeJS.ProcessEnv,
+  prefix: string,
+) {
+  let checked: Awaited<ReturnType<typeof checkRegistryTask>>;
+  try {
+    checked = await checkRegistryTask(directory, env);
+  } catch (error) {
+    if (error instanceof Error) error.message = `${name}: ${error.message}`;
+    throw error;
+  }
+  const { archive, sha256 } = await packTask(directory, bundle);
+  const revision = digest ?? `sha256:${sha256}`;
+  return {
+    archive,
+    task: {
+      runId: `harbor:${revision}`,
+      taskId: name,
+      bundleKey: `${prefix}/${name}/${sha256}.tar.gz`,
+      registry: `${name}@${revision}`,
+      minutes: checked.minutes,
+      ...(Object.keys(checked.resources).length ? { resources: checked.resources } : {}),
+      ...(checked.judge.variables.length ? { judge: checked.judge } : {}),
+    },
+  };
 }
 
 /** A checked task directory as a bundle, refused here if a trial would refuse to unpack it. */

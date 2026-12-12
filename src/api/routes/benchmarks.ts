@@ -1,12 +1,19 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { REGISTRY_REFERENCE } from "../../contracts/harbor-registry.js";
+import {
+  IMPORT_ROUTE,
+  PRIVATE_IMPORT_REF,
+  REGISTRY_REFERENCE,
+} from "../../contracts/harbor-registry.js";
 import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { User } from "../../db/users.js";
+import { discardBundles, importBenchmark } from "../../evaluation/benchmarks/import.js";
 import { benchmarkDataset } from "../../evaluation/dataset.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
+import { HttpError } from "../../lib/http-error.js";
 import { BENCHMARKS } from "../../public/paths.js";
 import { readBody } from "../http.js";
+import { receiveBenchmark } from "./benchmark-upload.js";
 import { EVALUATIONS_PATH, handleScopedEvaluations } from "./evaluation-scope.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openOrgScope, type Reply, unfinishedRuns } from "./org-scope.js";
@@ -46,7 +53,8 @@ export async function benchmarkRoutes(
   user: User,
 ): Promise<boolean> {
   const listing = registryRoute.exec(url.pathname);
-  const match = listing ?? route.exec(url.pathname);
+  const importing = IMPORT_ROUTE.exec(url.pathname);
+  const match = importing ?? listing ?? route.exec(url.pathname);
   if (!match?.[1]) return false;
   const [, login, name, rest = ""] = match;
   // A benchmark's releases are answered by benchmark-releases.ts.
@@ -56,6 +64,27 @@ export async function benchmarkRoutes(
   if ("sent" in opened || !store) return true;
   const { tenant, send } = opened;
   const context: Context = { options, store, tenant, user, request, url };
+  if (importing) {
+    if (request.method !== "POST") return send(METHOD_NOT_ALLOWED);
+    if (request.headers["content-type"] !== "application/gzip")
+      return send([415, { error: "Choose a .tar.gz dataset" }]);
+    try {
+      const root = await receiveBenchmark(request, tenant.id, user.id);
+      if (!root) return send([202, { pending: true }]);
+      const benchmark = await importBenchmark(
+        root,
+        store,
+        options.artifacts,
+        tenant.id,
+        user.id,
+        options.env ?? process.env,
+      );
+      return send([201, { benchmark }]);
+    } catch (error) {
+      if (error instanceof HttpError) return send([error.status, { error: error.message }]);
+      throw error;
+    }
+  }
   if (listing) return send(await registryListing(context));
   if (!name) return send(await collection(context));
 
@@ -83,6 +112,7 @@ export async function benchmarkRoutes(
     // A benchmark's tasks run with their own limits, so there is no agent time to set.
     owner: {
       scope: { benchmarkId: benchmark.id },
+      privateRepo: benchmark.ref === PRIVATE_IMPORT_REF,
       orgId: tenant.id,
       tenant: tenant.login,
       login: user.login,
@@ -92,7 +122,7 @@ export async function benchmarkRoutes(
     section,
     id,
     action,
-    properties: { benchmark: benchmark.name },
+    properties: { benchmark: benchmark.ref === PRIVATE_IMPORT_REF ? "private" : benchmark.name },
   });
   return true;
 }
@@ -193,7 +223,13 @@ async function remove(
   { options, store, tenant, user }: Context,
   benchmark: Benchmark,
 ): Promise<Reply> {
-  const refused = await unfinishedRuns(options, { benchmarkId: benchmark.id }, "benchmark");
+  const checked = benchmark.ref === PRIVATE_IMPORT_REF ? new Set<string>() : undefined;
+  const refused = await unfinishedRuns(
+    options,
+    { benchmarkId: benchmark.id },
+    "benchmark",
+    checked,
+  );
   if (refused) return refused;
   const withdrawn = await options.publicLines?.store.withdrawLine(
     { orgId: tenant.id, benchmarkId: benchmark.id },
@@ -205,6 +241,12 @@ async function remove(
       `/${BENCHMARKS}/${benchmark.name}`,
       `/${BENCHMARKS}/${benchmark.name}/${tenant.login}`,
     ]);
-  await store.remove(tenant.id, benchmark.name);
+  const tasks = benchmark.ref === PRIVATE_IMPORT_REF ? await store.tasks(benchmark.id) : [];
+  if (!(await store.remove(tenant.id, benchmark.id, checked)))
+    return [409, { error: "Benchmark changed during removal. Refresh and try again." }];
+  await discardBundles(
+    options.artifacts,
+    tasks.map((task) => task.bundleKey),
+  );
   return [200, { ok: true }];
 }
