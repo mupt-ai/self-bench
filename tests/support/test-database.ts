@@ -9,6 +9,21 @@ export interface TestDatabase {
   close(): Promise<void>;
 }
 
+// Run the real migrations once per process. Only the pristine snapshot is shared;
+// each caller boots its own server, including callers that overlap.
+let template: Promise<Blob> | undefined;
+
+async function migratedDatabase(): Promise<Blob> {
+  const client = new PGlite();
+  try {
+    await client.waitReady;
+    await migrate(drizzle(client, { schema }), { migrationsFolder: migrationsFolder() });
+    return await client.dumpDataDir("none");
+  } finally {
+    await client.close();
+  }
+}
+
 /**
  * The site's schema over an in-process PGlite database, so the real SQL runs in tests.
  *
@@ -18,7 +33,8 @@ export interface TestDatabase {
  * long its handles live.
  */
 export async function testDatabase(): Promise<TestDatabase> {
-  let client: PGlite | undefined = new PGlite();
+  template ??= migratedDatabase();
+  let client: PGlite | undefined = new PGlite({ loadDataDir: await template });
   await client.waitReady;
   const standIn = new Proxy({} as PGlite, {
     get(_target, property) {
@@ -28,7 +44,6 @@ export async function testDatabase(): Promise<TestDatabase> {
     },
   });
   const db = drizzle(standIn, { schema });
-  await migrate(db, { migrationsFolder: migrationsFolder() });
   return {
     db,
     close: async () => {

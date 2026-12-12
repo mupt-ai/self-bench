@@ -6,7 +6,7 @@ description: >-
 
 inputs:
   environment:
-    description: The Terraform environment, which also names the layer cache.
+    description: The Terraform environment.
     required: true
   tag_suffix:
     description: >-
@@ -55,8 +55,10 @@ runs:
         provenance: false
         tags: ${{ steps.coordinates.outputs.image_prefix }}:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}${{ inputs.tag_suffix }}
         build-args: SELFBENCH_BUILD_COMMIT=${{ github.sha }}
-        cache-from: type=gha,scope=${{ inputs.environment }}
-        cache-to: type=gha,scope=${{ inputs.environment }},mode=max
+        # Main can reuse dev layers. Each production tag has its own cache namespace;
+        # exporting there costs minutes without warming the next release.
+        cache-from: ${{ inputs.environment == 'dev' && 'type=gha,scope=dev' || '' }}
+        cache-to: ${{ inputs.environment == 'dev' && 'type=gha,scope=dev,mode=max' || '' }}
     - name: Pushed Image
       id: pushed
       shell: bash

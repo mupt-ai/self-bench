@@ -46,7 +46,7 @@ export function run(spec: RunSpec): EvaluationRun {
   sequence += 1;
   const harness = spec.harness ?? "codex";
   const provider = spec.provider ?? "openai";
-  const createdAt = spec.createdAt ?? `2026-09-01T00:00:${String(sequence % 60).padStart(2, "0")}Z`;
+  const createdAt = spec.createdAt ?? new Date(Date.UTC(2026, 8, 1, 0, 0, sequence)).toISOString();
   return {
     id: `00000000-0000-4000-8000-${String(sequence).padStart(12, "0")}`,
     repoId: 1,
