@@ -1,5 +1,5 @@
 /** Dependency-free limits shared by server orchestration and the hosted UI. */
-export const MAX_HARBOR_CONCURRENCY = 10;
+export const MAX_HARBOR_CONCURRENCY = 100;
 /**
  * Trial workflows one evaluation keeps started at once. Not a product limit: Temporal refuses a
  * workflow more than 2,000 pending child workflows, so a larger evaluation starts the rest as

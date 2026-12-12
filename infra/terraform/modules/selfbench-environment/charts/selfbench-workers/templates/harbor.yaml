@@ -94,7 +94,7 @@ spec:
               readOnly: true
               volumeAttributes:
                 secretProviderClass: selfbench-worker-secrets
-          # Ten unpacked task bundles and their Harbor downloads, on a disk of the pod's own.
+          # Unpacked task bundles and their Harbor downloads, on a disk of the pod's own.
           - name: scratch
             ephemeral:
               volumeClaimTemplate:
