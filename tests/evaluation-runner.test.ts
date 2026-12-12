@@ -75,7 +75,7 @@ test("saved credentials reach the solver; host auth and the vault's API key neve
     credentialExecution({ ...input, tasks: [foreign] }, "/tmp", {}, vault),
   ).rejects.toThrow("reserved batch");
 });
-test("Harbor activity advances while running; transcript and scores are kept only after exit", async () => {
+test("Harbor activity advances while running; log and scores omit activity markers and secrets", async () => {
   const { store, input, vault } = await runnerFixture();
   let calls = 0;
   // The agent holds only its trial key for the gateway; it is redacted wherever it is printed.
@@ -103,7 +103,7 @@ test("Harbor activity advances while running; transcript and scores are kept onl
         const current = await snapshot();
         if (current?.activity?.phase === phase) {
           expect(current.status).toBe("running");
-          expect(current.log).toBe("");
+          expect(current.log).not.toContain("SELFBENCH_ACTIVITY");
           expect(current.steps).toEqual([]);
           return current.activity.actions;
         }
@@ -132,6 +132,7 @@ test("Harbor activity advances while running; transcript and scores are kept onl
   expect(run?.trials[0]?.steps[0]?.tools[0]?.output).toBe("2 tests passed");
   // The transcript is shown as steps, not repeated in the log; Harbor's stdout appears once.
   expect(run?.trials[0]?.log).not.toContain("item.completed");
+  expect(run?.trials[0]?.log).not.toContain("SELFBENCH_ACTIVITY");
   expect(run?.trials[0]?.log.match(/Starting/g)).toHaveLength(1);
   expect(run?.trials[0]?.artifacts.some((name) => name.endsWith("config.json"))).toBe(false);
   for (const artifact of await store.list(evaluationPrefix(input, input.id).slice(0, -1)))

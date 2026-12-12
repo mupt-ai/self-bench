@@ -19,6 +19,7 @@ import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.j
 import { trialActivityStream } from "./activity.js";
 import { agentTimingOf } from "./agent-timing.js";
 import { saveTrialArtifacts } from "./artifacts.js";
+import { trialCheckpoint } from "./checkpoint.js";
 import { claimTrial, WorkerStoppingError } from "./claim.js";
 import {
   agentTimedOut,
@@ -92,7 +93,18 @@ export async function executeTrial(
     if (stopping?.aborted) throw new WorkerStoppingError();
     await claim.startSolver();
     solving = true;
-    const solver = { store, run, trial, index, saveActivity, command, redact, options, separate };
+    const solver = {
+      store,
+      run,
+      trial,
+      index,
+      save,
+      saveActivity,
+      command,
+      redact,
+      options,
+      separate,
+    };
     const material = await runTrial({ ...solver, ...ready });
     needsGrading = separate;
     // Kept before the trial is saved completed, so no explanation can start without it.
@@ -143,6 +155,7 @@ type RunTrialContext = {
   run: EvaluationRun;
   trial: EvaluationTrial;
   index: number;
+  save: () => Promise<void>;
   saveActivity: (activity: TrialActivity) => Promise<void>;
   separate: boolean;
   command: typeof runCommand;
@@ -151,26 +164,11 @@ type RunTrialContext = {
 } & Awaited<ReturnType<typeof setUpTrial>>;
 
 async function runTrial(context: RunTrialContext): Promise<string | undefined> {
-  const {
-    store,
-    run,
-    trial,
-    index,
-    saveActivity,
-    taskPath,
-    jobs,
-    model,
-    child,
-    command,
-    redact,
-    options,
-  } = context;
-  let stdout = "";
+  const { store, run, trial, index, taskPath, jobs, model, child, command, redact, options } =
+    context;
   let outputs = new Map<string, string>();
   let polling: Promise<void> | undefined;
   const activity = trialActivityStream();
-  let lastSnapshot = activity.snapshot();
-  let lastSave = 0;
   const archive = async () => {
     const files = await collectOutput(jobs);
     const clean = new Map([...files].map(([name, text]) => [name, redact(text)]));
@@ -223,20 +221,19 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
       applyVerifierScoring(trial, parsed, clean);
     }
   };
-  // Keep live writes bounded and confined to this trial's metadata; archive output only at exit.
-  const interval = options.progressMs ?? Math.max(10_000, run.trials.length * 1_000);
-  const refreshActivity = async () => {
-    const snapshot = activity.snapshot();
-    if (snapshot === lastSnapshot) return;
-    if (snapshot.phase === lastSnapshot.phase && Date.now() - lastSave < interval) return;
-    await saveActivity(snapshot);
-    lastSnapshot = snapshot;
-    lastSave = Date.now();
-  };
+  const refresh = trialCheckpoint(
+    trial,
+    jobs,
+    activity,
+    redact,
+    context.save,
+    context.saveActivity,
+    options.progressMs ?? Math.max(10_000, run.trials.length * 1_000),
+  );
   const timer = setInterval(() => {
     options.heartbeat?.();
     if (polling) return;
-    polling = refreshActivity()
+    polling = refresh()
       .catch(() => undefined)
       .finally(() => {
         polling = undefined;
@@ -269,11 +266,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
           timeoutMs: trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs,
           allowFailure: true,
           signal: context.guard.signal,
-          onOutput: (stream, chunk) => {
-            const text = Buffer.from(chunk).toString("utf8");
-            if (stream === "stdout") activity.push(text);
-            stdout = `${stdout}${text}`.slice(-200_000);
-          },
+          onOutput: (stream, chunk) => activity.push(stream, Buffer.from(chunk).toString("utf8")),
         },
       ),
     );
@@ -294,6 +287,6 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
   } finally {
     clearInterval(timer);
     await polling;
-    trial.log = trialLog(redact(stdout), outputs);
+    trial.log = trialLog(redact(activity.log(true)), outputs);
   }
 }
