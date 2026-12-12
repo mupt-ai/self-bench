@@ -1,12 +1,22 @@
-FROM oven/bun:1.3.14-debian AS build
+FROM oven/bun:1.3.14-debian AS base
 
 WORKDIR /app
 COPY package.json bun.lock ./
+
+FROM base AS compile
 RUN bun install --frozen-lockfile
 COPY . .
 ARG SELFBENCH_BUILD_COMMIT
 RUN if [ -f tsconfig.build.json ]; then bun run build; else test -f dist/api/main.js; fi
-RUN rm -rf node_modules && bun install --frozen-lockfile --production
+
+# Install runtime dependencies in parallel with compilation, cached independently of source.
+FROM base AS build
+RUN bun install --frozen-lockfile --production
+COPY --from=compile /app/dist ./dist
+COPY drizzle ./drizzle
+COPY assets ./assets
+COPY Dockerfile.sandbox ./
+COPY src/generation/extensions ./src/generation/extensions
 
 FROM docker:29.4.0-cli AS docker-cli
 

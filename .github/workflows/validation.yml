@@ -1,0 +1,38 @@
+name: Application Checks
+
+on:
+  workflow_call:
+    inputs:
+      docker:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [static, test-1, test-2, package]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: bun install --frozen-lockfile
+      - if: matrix.task == 'static'
+        run: bun run check
+      - if: matrix.task == 'test-1'
+        run: bun run test --shard=1/2
+      - if: matrix.task == 'test-2'
+        run: bun run test --shard=2/2
+      - if: matrix.task == 'package'
+        run: bun run build
+      - if: matrix.task == 'package'
+        run: bun run ${{ inputs.docker && 'verify:package:docker' || 'verify:package' }}

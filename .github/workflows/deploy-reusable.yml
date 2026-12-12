@@ -17,19 +17,9 @@ concurrency:
 jobs:
   validate:
     if: vars.GCP_DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.14
-      - run: bun install --frozen-lockfile
-      - run: bun run validate
+    uses: ./.github/workflows/validation.yml
 
   # Dev builds and pushes its image alongside the checks rather than after them. Nothing is
   # deployed until the checks pass, and if this job fails the deploy job builds the image itself,
