@@ -7,7 +7,7 @@ import {
 } from "../../contracts/harbor-registry.js";
 import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { User } from "../../db/users.js";
-import { importBenchmark } from "../../evaluation/benchmarks/import.js";
+import { discardBundles, importBenchmark } from "../../evaluation/benchmarks/import.js";
 import { benchmarkDataset } from "../../evaluation/dataset.js";
 import { expandBundle } from "../../generation/runs/bundle.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -235,6 +235,11 @@ async function remove(
       `/${BENCHMARKS}/${benchmark.name}`,
       `/${BENCHMARKS}/${benchmark.name}/${tenant.login}`,
     ]);
-  await store.remove(tenant.id, benchmark.name);
+  const tasks = benchmark.ref === PRIVATE_IMPORT_REF ? await store.tasks(benchmark.id) : [];
+  if (await store.remove(tenant.id, benchmark.name, benchmark.id))
+    await discardBundles(
+      options.artifacts,
+      tasks.map((task) => task.bundleKey),
+    );
   return [200, { ok: true }];
 }

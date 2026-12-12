@@ -141,10 +141,10 @@ export function createBenchmarkStore(db: Database) {
         .where(and(eq(benchmarks.id, id), eq(benchmarks.status, "adding")));
     },
     /** Removes the benchmark row; evaluation records and bucket artifacts stay intact. */
-    async remove(orgId: number, name: string): Promise<boolean> {
+    async remove(orgId: number, name: string, id: number): Promise<boolean> {
       const removed = await db
         .delete(benchmarks)
-        .where(and(eq(benchmarks.orgId, orgId), eq(benchmarks.name, name)))
+        .where(and(eq(benchmarks.id, id), eq(benchmarks.orgId, orgId), eq(benchmarks.name, name)))
         .returning({ id: benchmarks.id });
       return removed.length > 0;
     },

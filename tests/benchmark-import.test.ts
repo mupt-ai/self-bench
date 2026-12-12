@@ -7,7 +7,7 @@ import { memoryVault } from "./support/evaluation-vault.js";
 import { publishedTask } from "./support/harbor-registry.js";
 import { testKey } from "./support/test-key.js";
 
-async function dataset(unsafe = false) {
+async function dataset(unsafe = false, omit = "") {
   const archive = pack();
   const tasks = ["one", "two", "three"];
   archive.entry(
@@ -17,7 +17,7 @@ async function dataset(unsafe = false) {
   for (const slug of tasks) {
     const { files } = publishedTask(`local/${slug}`);
     for (const [path, body] of Object.entries(files))
-      archive.entry({ name: `${slug}/${path}` }, body);
+      if (`${slug}/${path}` !== omit) archive.entry({ name: `${slug}/${path}` }, body);
   }
   if (unsafe) archive.entry({ name: "three/link", type: "symlink", linkname: "../../elsewhere" });
   archive.finalize();
@@ -46,6 +46,8 @@ test("private imports are scoped, validated before saving and runnable without a
     expect((await upload(file, { origin: "https://wrong.test" })).status).toBe(403);
     expect((await upload(await dataset(true))).status).toBe(400);
     expect((await upload(Buffer.from("invalid"))).status).toBe(400);
+    const missing = await upload(await dataset(false, "two/instruction.md"));
+    expect((await missing.json()).error).toBe("Missing two/instruction.md");
     const id = crypto.randomUUID();
     const first = { "x-upload-id": id, "content-range": `bytes 0-9/${file.length}` };
     const last = {
@@ -66,6 +68,11 @@ test("private imports are scoped, validated before saving and runnable without a
     const base = `${path}/local/sample`;
     expect((await fixture.request(`${base}/tasks`, {}, 2)).status).toBe(404);
     expect((await fixture.request(`${base}/task-files?task=local/one`)).status).toBe(200);
+    const bundles = () => fixture.artifacts.list(`harbor-private/${fixture.repo.orgId}`);
+    expect(await bundles()).toHaveLength(3);
+    expect((await fixture.request(base, { method: "DELETE" })).status).toBe(200);
+    expect(await bundles()).toHaveLength(0);
+    expect((await upload(file)).status).toBe(201);
     const credential = async (kind: string) =>
       (
         await (
