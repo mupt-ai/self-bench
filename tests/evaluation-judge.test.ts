@@ -5,12 +5,12 @@ import {
   judgeEnvironment,
   judgeTrial,
 } from "../src/evaluation/trials/judge.js";
-import { harborRunArguments } from "../src/harnesses/harbor/command.js";
 import {
   hostVariableRefusal,
   hostVariables,
   judgeNeeds,
 } from "../src/harnesses/harbor/host-variables.js";
+import { resolveVerifierEnv } from "../src/harnesses/native/task-config.js";
 import { credentialedInput } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 
@@ -129,15 +129,10 @@ test("a trial gives the judge its key without touching the solver's own", () => 
   expect(graded.verifierEnv).toEqual([`ANTHROPIC_API_KEY=\${SELFBENCH_JUDGE_ANTHROPIC_API_KEY}`]);
   expect(graded.child).toEqual({ ...solver, SELFBENCH_JUDGE_ANTHROPIC_API_KEY: "trial-key" });
   expect(
-    harborRunArguments({
-      taskPath: "/task",
-      jobsPath: "/jobs",
-      jobName: "solver",
-      environment: "docker",
-      agent: "oracle",
-      verifierEnv: graded.verifierEnv,
-    }).join(" "),
-  ).toContain(`--ve ANTHROPIC_API_KEY=\${SELFBENCH_JUDGE_ANTHROPIC_API_KEY}`);
+    resolveVerifierEnv(harvey.verifier.env, [
+      `ANTHROPIC_API_KEY=${graded.child.SELFBENCH_JUDGE_ANTHROPIC_API_KEY}`,
+    ]),
+  ).toEqual({ ANTHROPIC_API_KEY: "trial-key", JUDGE_CONCURRENCY: "8" });
 
   // A sandbox variable is Harbor's own environment. The judge's key is its own, so where the model
   // under test holds the same variable the judge cannot share it; where it does not, the judge may.

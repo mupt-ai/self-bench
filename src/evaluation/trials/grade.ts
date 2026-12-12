@@ -7,12 +7,6 @@ import { trialTimeouts } from "../../contracts/agent-limit.js";
 import type { TrialGuardOutcome } from "../../contracts/evaluation-guard.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
 import { gatewayConnection } from "../../gateway/connection.js";
-import {
-  assertHarborVersion,
-  HARBOR_PROCESS_TIMEOUT_MS,
-  harborProcessEnvironment,
-  harborRegradeArguments,
-} from "../../harnesses/harbor/command.js";
 import { hostVariables } from "../../harnesses/harbor/host-variables.js";
 import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import {
@@ -20,6 +14,7 @@ import {
   readTaskConfig,
   refuseWithoutRetry,
 } from "../../harnesses/harbor/task-safety.js";
+import { runNativeRegrade } from "../../harnesses/native/trial-runner.js";
 import { runCommand } from "../../lib/process.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";
@@ -89,41 +84,33 @@ export async function gradeTrial(
     await restoreSolverArchive(store, archiveKey, ready.sourceDir);
 
     let stdout = "";
-    const result = await ready.guard.watch(
-      command(
-        "harbor",
-        harborRegradeArguments({
-          sourcePath: ready.sourceDir,
-          taskPath: ready.taskPath,
-          trialsDir: join(ready.jobs, "solver"),
-          trialName: "grade",
-          environment: run.sandbox,
-          verifierEnv: ready.verifierEnv,
-        }),
-        {
-          env: ready.child,
-          cwd: ready.taskPath,
-          timeoutMs: trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs,
-          allowFailure: true,
-          signal: ready.guard.signal,
-          onOutput: (_stream, chunk) => {
-            stdout = `${stdout}${Buffer.from(chunk).toString("utf8")}`.slice(-200_000);
-          },
+    const timeoutMs = trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs;
+    const regradeSignal = AbortSignal.any([ready.guard.signal, AbortSignal.timeout(timeoutMs)]);
+    await ready.guard.watch(
+      runNativeRegrade({
+        sourcePath: ready.sourceDir,
+        taskPath: ready.taskPath,
+        trialsDir: join(ready.jobs, "solver"),
+        trialName: "grade",
+        environment: run.sandbox,
+        verifierEnv: ready.verifierEnv,
+        env: ready.child,
+        signal: regradeSignal,
+        ...(options.taskEnvFactory ? { taskEnvFactory: options.taskEnvFactory } : {}),
+        onOutput: (_stream, chunk) => {
+          stdout = `${stdout}${chunk}`.slice(-200_000);
         },
-      ),
+      }),
     );
     const files = await collectOutput(ready.jobs);
     const clean = new Map([...files].map(([name, text]) => [name, redact(text)]));
     const resultFile = [...files].find(([name]) => /^solver\/[^/]+\/result\.json$/.test(name));
-    if (!resultFile) throw new Error("Harbor regrade did not produce a trial result");
+    if (!resultFile) throw new Error("Verifier regrade did not produce a trial result");
     const parsed = record(JSON.parse(resultFile[1]));
 
     const graded: EvaluationTrial = { ...existing, rewards: { ...existing.rewards } };
     delete graded.verifierTimedOut;
     applyVerifierScoring(graded, parsed, clean);
-    // `harbor trials regrade` exits 1 on VerifierTimeoutError after writing result.json.
-    if (result.exitCode !== 0 && !graded.verifierTimedOut)
-      throw new Error(`Harbor regrade exited with status ${result.exitCode}`);
 
     const savedArtifacts = await saveTrialArtifacts(
       store,
@@ -211,17 +198,7 @@ async function setUpGrading(
   if (!options.vault) throw refuseTrial("Credential storage unavailable on the worker");
   const execution = await credentialExecution(input, home, options.env, options.vault);
   secrets.push(...execution.secrets);
-  const child = harborProcessEnvironment(execution.child);
-  const version = await options.command("harbor", ["--version"], {
-    env: child,
-    timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
-    ...(options.setupSignal ? { signal: options.setupSignal } : {}),
-  });
-  try {
-    assertHarborVersion(version.stdout);
-  } catch (error) {
-    throw refuseTrial(error instanceof Error ? error.message : "Unsupported Harbor");
-  }
+  const child = execution.child;
   options.setupSignal?.throwIfAborted();
   const task = input.tasks.find((c) => c.runId === trial.runId && c.taskId === trial.taskId);
   if (!task) throw refuseTrial("Evaluation task snapshot is missing");

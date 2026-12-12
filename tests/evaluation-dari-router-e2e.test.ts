@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
 import { DARI_BILLING } from "../src/evaluation/cost/dari/billing.js";
@@ -9,14 +9,14 @@ import {
   initialEvaluation,
   saveEvaluation,
 } from "../src/evaluation/store.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import { runCommand } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 const ROUTER = "https://routing.dari.dev/rtr_e2e0c8cbf46cab1b325ec0";
 
-// A Dari credential that names a router, carried through the real runner, Harbor agent choice,
+// A Dari credential that names a router, carried through the real runner, native Pi agent,
 // Pi CLI and response capture; only the model server and sandbox boundary are fixtures.
 test("a Dari credential's router reaches the request and its returned price", async () => {
   const { root, input, store, vault } = await runnerFixture();
@@ -80,30 +80,15 @@ test("a Dari credential's router reaches the request and its returned price", as
     transport,
     `module.exports=pi=>pi.on('session_start',()=>{const original=globalThis.fetch;globalThis.fetch=(input,init)=>{const u=new URL(typeof input==='string'||input instanceof URL?input:input.url);if(u.origin==='https://routing.dari.dev'){u.host='127.0.0.1:${server.port}';u.protocol='http:';return original(u,init)}return original(input,init)};});`,
   );
-  try {
-    await runEvaluation(store, input, {
-      vault,
-      env: { ...process.env },
-      command: async (_name, args, options) => {
-        if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-        expect(args[args.indexOf("--agent") + 1]).toBe("harbor_agents:DariPi");
-        // The trial's own environment carries the router, which Pi's model config reads.
+  const fake = createFakeTaskEnv({
+    async onExec(command, options, files) {
+      if (command.includes("pi --print")) {
+        expect(command).toContain("--extension '/logs/agent/dari_capture.cjs'");
         expect(options?.env?.OPENAI_BASE_URL).toBe(ROUTER);
-        await writeFile(
-          join(agent, "models.json"),
-          JSON.stringify({
-            providers: {
-              "harbor-endpoint": {
-                baseUrl: options?.env?.OPENAI_BASE_URL,
-                apiKey: "local-test-key",
-                api: "openai-completions",
-                models: [{ id: "dari/routing" }],
-              },
-            },
-          }),
-        );
-        const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver/task");
-        await mkdir(join(trial, "agent"), { recursive: true });
+        const modelsJson = files.get("/tmp/harbor-pi-agent/models.json");
+        expect(modelsJson?.toString("utf8")).toContain(ROUTER);
+        await writeFile(join(agent, "models.json"), modelsJson ?? "");
+        const billingPath = join(root, "dari-billing.jsonl");
         const result = await runCommand(
           "node",
           [
@@ -131,19 +116,28 @@ test("a Dari credential's router reaches the request and its returned price", as
             cwd: root,
             env: {
               ...process.env,
+              OPENAI_API_KEY: options?.env?.OPENAI_API_KEY ?? "local-test-key",
               PI_CODING_AGENT_DIR: agent,
-              SELFBENCH_DARI_BILLING_PATH: join(trial, "agent/dari-billing.jsonl"),
+              SELFBENCH_DARI_BILLING_PATH: billingPath,
             },
             timeoutMs: 30_000,
           },
         );
-        await writeFile(join(trial, "agent/pi.txt"), result.stdout);
-        await writeFile(
-          join(trial, "result.json"),
-          JSON.stringify({ verifier_result: { rewards: { reward: 1 } } }),
-        );
+        files.set("/logs/agent/pi.txt", Buffer.from(result.stdout));
+        files.set("/logs/agent/dari-billing.jsonl", await readFile(billingPath));
         return result;
-      },
+      }
+      if (command.includes("test.sh")) {
+        files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+      }
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+  });
+  try {
+    await runEvaluation(store, input, {
+      vault,
+      env: { ...process.env },
+      taskEnvFactory: fake.factory,
     });
     const run = await getEvaluation(store, input, input.id);
     expect(paths).toEqual(["/rtr_e2e0c8cbf46cab1b325ec0/chat/completions"]);

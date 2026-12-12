@@ -3,12 +3,6 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import { executionEnvironment } from "../../contracts/config/execution-environment.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import type { TaskImages } from "../../contracts/index.js";
-import {
-  HARBOR_PROCESS_TIMEOUT_MS,
-  harborProcessEnvironment,
-  harborRunArguments,
-  verifyHarborVersion,
-} from "../../harnesses/harbor/command.js";
 import { authoredImageBuildFailure } from "../../harnesses/harbor/image-build.js";
 import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import {
@@ -17,16 +11,17 @@ import {
   readHarborJobResult,
 } from "../../harnesses/harbor/results.js";
 import { prepareHarborRun, refuseWithoutRetry } from "../../harnesses/harbor/task-safety.js";
-import { runCommand } from "../../lib/process.js";
-import { tail } from "../../lib/util.js";
+import { runNativeTrial } from "../../harnesses/native/trial-runner.js";
 import { providerEnvironment } from "../../sandbox/provider-environment.js";
+import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import { type HarborLiveRun, harborLiveFeed, providerSecrets } from "./harbor-live.js";
 import { activityAttempt } from "./helpers.js";
+import { smokeResult } from "./smoke-result.js";
+import { agentStarted, trialError } from "./trial-result.js";
 
-/** Runs smoke.sh inside the agent phase; see runtime/harbor_smoke.py. */
-const SMOKE_AGENT = "harbor_smoke:SmokeAgent";
+const GATE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
-/** One `harbor run` over a task directory; jobs land under `<root>/jobs`. */
+/** Runs one native smoke (`nop`) or `oracle` verification gate over a task directory. */
 export async function harborRun(
   taskDirectory: string,
   root: string,
@@ -40,12 +35,12 @@ export async function harborRun(
     readonly serving: Parameters<typeof startFromTaskImages>[3];
   },
   extraEnv?: Readonly<Record<string, string>>,
+  taskEnvFactory?: TaskEnvFactory,
 ): Promise<HarborJobResult> {
   const jobsDirectory = join(root, "jobs");
-  const agent = run === "nop" ? SMOKE_AGENT : "oracle";
+  const agent = run === "nop" ? "smoke" : "oracle";
   const jobName = `${taskId}-${run}-${crypto.randomUUID().slice(0, 8)}`;
-  const env = harborProcessEnvironment(providerEnvironment(executionEnvironment(), environment));
-  await verifyHarborVersion(env, signal);
+  const env = providerEnvironment(executionEnvironment(), environment);
   const harbor = await prepareHarborRun(taskDirectory, root, env, signal).catch(refuseWithoutRetry);
   const pull = pulling
     ? await startFromTaskImages(taskDirectory, pulling.images, environment, pulling.serving)
@@ -57,37 +52,42 @@ export async function harborRun(
       attempt: activityAttempt(),
       secrets: providerSecrets(runEnv),
     });
-  const trial = runCommand(
-    "harbor",
-    harborRunArguments({
-      taskPath: taskDirectory,
-      jobsPath: jobsDirectory,
-      jobName,
-      agent,
-      environment,
-      quiet: false,
-    }),
-    {
-      allowFailure: true,
-      env: runEnv,
-      timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.gate,
-      signal: harbor.guard.signal,
-      ...(feed ? { onOutput: feed.push } : {}),
-    },
-  );
-  const exited = await harbor.guard
-    .watch(trial)
+  const gateSignal = AbortSignal.any([harbor.guard.signal, AbortSignal.timeout(GATE_TIMEOUT_MS)]);
+  await harbor.guard
+    .watch(
+      runNativeTrial({
+        taskPath: taskDirectory,
+        jobsPath: jobsDirectory,
+        jobName,
+        agent,
+        environment,
+        env: runEnv,
+        signal: gateSignal,
+        ...(taskEnvFactory ? { taskEnvFactory } : {}),
+        ...(feed
+          ? { onOutput: (stream, chunk) => feed.push(stream, Buffer.from(chunk, "utf8")) }
+          : {}),
+      }),
+    )
     .catch(refuseWithoutRetry)
     .finally(() => feed?.close());
-  if (exited.exitCode !== 0)
-    throw new Error(
-      `Harbor ${run} exited ${exited.exitCode} for ${taskId}:\n${tail(`${exited.stdout}\n${exited.stderr}`.trim())}`,
-    );
+
   const result = await readHarborJobResult(jobsDirectory, jobName).catch(refuseWithoutRetry);
   const infrastructure = harborInfrastructureError(result.trial);
-  if (!infrastructure) return result;
-  const buildLog = await authoredImageBuildFailure(infrastructure, env, signal);
-  if (buildLog)
+  if (infrastructure) {
+    const buildLog = authoredImageBuildFailure(infrastructure);
+    if (buildLog) {
+      return { ...result, trialLog: [result.trialLog, buildLog].filter(Boolean).join("\n\n") };
+    }
+    throw new Error(`Gate ${run} infrastructure failure for ${taskId}: ${infrastructure}`);
+  }
+  const error = trialError(result.trial);
+  if (!error || smokeResult(result.trial).failed || agentStarted(result.trial) || pulling) {
+    return result;
+  }
+  const buildLog = authoredImageBuildFailure(error);
+  if (buildLog) {
     return { ...result, trialLog: [result.trialLog, buildLog].filter(Boolean).join("\n\n") };
-  throw new Error(`Harbor ${run} infrastructure failure for ${taskId}: ${infrastructure}`);
+  }
+  throw new Error(`Gate ${run} infrastructure failure for ${taskId}: ${error}`);
 }

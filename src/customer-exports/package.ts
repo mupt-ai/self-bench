@@ -1,9 +1,11 @@
 import { strToU8, type Zippable, zipSync } from "fflate";
 import type { ArtifactStore } from "../artifacts/index.js";
-import { HARBOR_VERSION } from "../harnesses/harbor/command.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { readExecutionBundle } from "./bundle.js";
 import type { CustomerExportRequest } from "./types.js";
+
+/** Harbor task format version documented in exported task archives. */
+const HARBOR_VERSION = "0.25.0";
 
 /** Where the customer pulls from: SelfBench's own registry endpoint, with the export's grant. */
 export interface ExportRegistry {

@@ -7,7 +7,6 @@ import { MAX_REGISTRY_TASKS } from "../contracts/harbor-registry.js";
 import { TASK_LIMITS } from "../contracts/task.js";
 import { runnable } from "../db/task-record.js";
 import type { TaskStore } from "../db/tasks.js";
-import { assertHarborVersion, HARBOR_PROCESS_TIMEOUT_MS } from "../harnesses/harbor/command.js";
 import { checkRegistryTask, downloadRegistryTasks } from "../harnesses/harbor/registry-tasks.js";
 import { extractRegularArchive } from "../lib/archive.js";
 import { BadRequestError } from "../lib/http-error.js";
@@ -78,22 +77,16 @@ export async function freezeRegistryTasks(
   store: ArtifactStore,
   references: readonly string[],
   env: NodeJS.ProcessEnv,
-  command: typeof runCommand = runCommand,
+  fetchFn?: typeof fetch,
 ): Promise<EvaluationTask[]> {
   if (references.length === 0) return [];
-  const path = env.PATH ?? "";
-  const version = await command("harbor", ["--version"], {
-    env: { PATH: path, HARBOR_TELEMETRY: "off" },
-    timeoutMs: HARBOR_PROCESS_TIMEOUT_MS.version,
-  });
-  assertHarborVersion(version.stdout);
   const root = await mkdtemp(join(tmpdir(), "selfbench-registry-"));
   try {
     const packed = new Map<string, { task: EvaluationTask; archive: string }>();
     for (const [index, reference] of references.entries()) {
       const downloaded = await downloadRegistryTasks(reference, join(root, `${index}`), {
-        command,
-        path,
+        env,
+        ...(fetchFn ? { fetch: fetchFn } : {}),
       });
       for (const task of downloaded) {
         const runId = `harbor:${task.digest}`;

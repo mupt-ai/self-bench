@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ActivityFailure, ApplicationFailure, RetryState } from "@temporalio/common";
@@ -10,10 +10,10 @@ import { trialInput } from "../src/evaluation/trials/input.js";
 import { TASK_IMAGES_FAILED, taskImagesFailed } from "../src/evaluation/trials/refusal.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { runTrial, taskImagesReady } from "../src/evaluation/workflow.js";
-import { HARBOR_VERSION, harborPythonPath } from "../src/harnesses/harbor/command.js";
 import { runCommand } from "../src/lib/process.js";
 import { credentialedInput, evaluationInput } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -108,16 +108,15 @@ test("an image the provider could not build fails the task's trials with why, be
   expect(failed).toEqual([[0, why]]);
 });
 
-test("the build runs on Harbor's own Python with the evaluation's sandbox", async () => {
+test("the build runs natively through the provider driver with the evaluation's sandbox credentials", async () => {
   const root = await temporary();
-  const bin = join(root, "bin");
-  await mkdir(bin);
-  // Harbor's launcher names its interpreter in its shebang, as a uv tool install does.
-  await writeFile(join(bin, "harbor"), "#!/opt/uv-tools/harbor/bin/python\n");
-  await chmod(join(bin, "harbor"), 0o755);
   const task = join(root, "task", "harbor-task");
-  await mkdir(task, { recursive: true });
-  await writeFile(join(task, "task.toml"), 'schema_version = "1.4"\n');
+  await mkdir(join(task, "tests"), { recursive: true });
+  await writeFile(
+    join(task, "task.toml"),
+    'schema_version = "1.4"\n[verifier]\nenvironment_mode = "separate"\n',
+  );
+  await writeFile(join(task, "tests", "Dockerfile"), "FROM ubuntu:24.04\n");
   await runCommand("tar", ["-czf", join(root, "task.tar.gz"), "-C", join(root, "task"), "."]);
   const store = new LocalArtifactStore(join(root, "store"));
   await store.put(
@@ -133,43 +132,38 @@ test("the build runs on Harbor's own Python with the evaluation's sandbox", asyn
       sandboxCredentialId: "managed-sandbox",
     };
   });
-  const calls: { name: string; args: readonly string[]; env?: NodeJS.ProcessEnv }[] = [];
-  const command: typeof runCommand = async (name, args, options) => {
-    calls.push({ name, args, ...(options?.env ? { env: options.env } : {}) });
-    const stdout = args[0] === "--version" ? HARBOR_VERSION : "agent built im-Agent1\n";
-    return { exitCode: 0, stdout, stderr: "" };
-  };
+  const ok = createFakeTaskEnv({
+    onPrepare: (source) =>
+      source.taskName.endsWith("-verifier")
+        ? { status: "built", detail: "im-Verifier1" }
+        : { status: "built", detail: "im-Agent1" },
+  });
 
   const outcome = await prepareTaskImages(store, trialInput(input, 0), {
-    command,
+    taskEnvFactory: ok.factory,
     vault,
     env: {
-      PATH: bin,
       SELFBENCH_MANAGED_OFFERING: "true",
       SELFBENCH_MANAGED_MODAL_TOKEN_ID: "modal-id",
       SELFBENCH_MANAGED_MODAL_TOKEN_SECRET: "modal-secret",
     },
   });
 
-  expect(outcome).toBe("agent built im-Agent1");
-  const build = calls.at(-1);
-  expect(build?.name).toBe("/opt/uv-tools/harbor/bin/python");
-  expect(build?.args[0]).toBe(join(harborPythonPath(), "selfbench_prepare.py"));
-  expect(build?.args.slice(2)).toEqual(["modal"]);
-  expect(build?.env?.MODAL_TOKEN_SECRET).toBe("modal-secret");
-  expect(build?.env?.PYTHONPATH).toBe(harborPythonPath());
+  expect(outcome).toBe("agent built im-Agent1\nverifier built im-Verifier1");
+  expect(ok.prepares[0]?.environment).toBe("modal");
+  expect(ok.prepares[0]?.env.MODAL_TOKEN_SECRET).toBe("modal-secret");
 
   // An image E2B could not make a template of fails the build, with why.
-  const failing: typeof runCommand = async (name, args, options) => {
-    const answer = await command(name, args, options);
-    if (args[0] === "--version") return answer;
-    return { ...answer, stdout: "agent exists a__env\nverifier failed E2B could not make it\n" };
-  };
+  const failing = createFakeTaskEnv({
+    onPrepare: (source) =>
+      source.taskName.endsWith("-verifier")
+        ? { status: "failed", detail: "E2B could not make it" }
+        : { status: "exists", detail: "a__env" },
+  });
   const refused = await prepareTaskImages(store, trialInput(input, 0), {
-    command: failing,
+    taskEnvFactory: failing.factory,
     vault,
     env: {
-      PATH: bin,
       SELFBENCH_MANAGED_OFFERING: "true",
       SELFBENCH_MANAGED_MODAL_TOKEN_ID: "m",
       SELFBENCH_MANAGED_MODAL_TOKEN_SECRET: "s",
@@ -202,21 +196,16 @@ test("a task over the sandbox credential's resource limits builds nothing and fa
   await vault.credentials.setResourceLimits(1, input.credentials?.sandboxCredentialId ?? "", {
     cpus: 8,
   });
-  const calls: string[] = [];
-  const command: typeof runCommand = async (name, args) => {
-    calls.push(name);
-    return { exitCode: 0, stdout: args[0] === "--version" ? HARBOR_VERSION : "", stderr: "" };
-  };
+  const fake = createFakeTaskEnv({ onPrepare: () => ({ status: "built", detail: "never" }) });
   const refused = await prepareTaskImages(store, trialInput(input, 0), {
-    command,
+    taskEnvFactory: fake.factory,
     vault,
-    env: { PATH: "" },
+    env: {},
   }).catch((error: unknown) => error);
   expect(refused).toBeInstanceOf(ApplicationFailure);
   expect((refused as ApplicationFailure).type).toBe(TASK_IMAGES_FAILED);
   expect((refused as ApplicationFailure).message).toBe(
     "This task asks for 16 CPUs; the limit is 8 (the sandbox credential's limits)",
   );
-  // Only Harbor's version was asked; nothing was built.
-  expect(calls).toEqual(["harbor"]);
+  expect(fake.prepares).toEqual([]);
 });

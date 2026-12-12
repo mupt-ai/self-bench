@@ -3,7 +3,7 @@ import { conditionSchema, skillSource } from "../src/contracts/conditions.js";
 import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { conditionArguments, runCondition } from "../src/evaluation/conditions.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
-import { solverArguments } from "../src/evaluation/trials/solver-arguments.js";
+import { solverTrialOptions } from "../src/evaluation/trials/solver-arguments.js";
 import type { EvaluationRun } from "../src/evaluation/types.js";
 import { resultsBySetting } from "../src/public/release-results.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
@@ -50,7 +50,7 @@ test("a condition's id follows what it changes, and Harbor gets its skills and i
   expect(runCondition({ ...parsed, instructions: "Other." }).id).not.toBe(condition.id);
   expect(() => conditionSchema.parse({ name: "Nothing", skills: [] })).toThrow();
 
-  const args = solverArguments(
+  const options = solverTrialOptions(
     "task",
     "jobs",
     { agent: "pi", model: "m", agentArguments: ["--ak", "x=1"] },
@@ -59,14 +59,13 @@ test("a condition's id follows what it changes, and Harbor gets its skills and i
     [],
     { condition, harness: "pi" },
   );
-  expect(args.slice(-6)).toEqual([
+  expect(options.conditionArguments).toEqual([
     "--skill",
     "https://github.com/vercel/next.js/tree/canary",
     "--extra-instruction",
     "Read the docs first.",
-    "--ak",
-    "x=1",
   ]);
+  expect(options.agentArguments).toEqual(["--ak", "x=1"]);
   expect(conditionArguments(undefined, "pi")).toEqual([]);
 });
 

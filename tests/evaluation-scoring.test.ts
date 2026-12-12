@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
   evaluateRubric,
   isValidReward,
@@ -12,13 +10,12 @@ import { eligibleTrial } from "../src/evaluation/eligible.js";
 import { resultsReport } from "../src/evaluation/results-report.js";
 import { getEvaluation } from "../src/evaluation/store.js";
 import { taskToml } from "../src/generation/task/render.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
-import type { runCommand } from "../src/lib/process.js";
 import { buildRelease } from "../src/public/release-build.js";
 import { resultsBySetting } from "../src/public/release-results.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 const separateToml = taskToml({
   taskId: "rubric-task",
@@ -31,66 +28,50 @@ const separateToml = taskToml({
 test("scalar and rubric contract parses weighted criteria, accepts [0,1] eligibility, and reports meanScore", async () => {
   const { store, input, vault } = await runnerFixture(separateToml);
   const tag = `${input.id}/0`;
-  const command: typeof runCommand = async (_name, args) => {
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    if (args[0] === "run") {
-      const trialDir = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver", "task__solve");
-      await mkdir(join(trialDir, "artifacts"), { recursive: true });
-      await mkdir(join(trialDir, "agent"), { recursive: true });
-      await writeFile(join(trialDir, "artifacts", "manifest.json"), "[]");
-      await writeFile(
-        join(trialDir, "agent", "trajectory.json"),
-        JSON.stringify({
-          agent: { model_name: input.modelName },
-          steps: [
-            {
-              step_id: 1,
-              source: "agent",
-              model_name: input.modelName,
-              metrics: { prompt_tokens: 100, completion_tokens: 50 },
-            },
-          ],
-        }),
-      );
-      await writeFile(
-        join(trialDir, "result.json"),
-        JSON.stringify({
-          task_name: "selfbench/rubric-task",
-          verifier_result: null,
-          exception_info: null,
-        }),
-      );
-      return { stdout: "", stderr: "", exitCode: 0 };
-    }
-    const gradeDir = join(
-      args[args.indexOf("--trials-dir") + 1] ?? "",
-      args[args.indexOf("--trial-name") + 1] ?? "",
-    );
-    await mkdir(join(gradeDir, "verifier"), { recursive: true });
-    await writeFile(
-      join(gradeDir, "verifier", "rubric.json"),
-      JSON.stringify({
-        passThreshold: 0.8,
-        criteria: [
-          { id: "correctness", weight: 3, score: 1 },
-          { id: "style", weight: 1, score: 0.5, detail: "minor lint issue" },
-        ],
-      }),
-    );
-    await writeFile(
-      join(gradeDir, "result.json"),
-      JSON.stringify({
-        verifier_result: { rewards: { reward: 0, patch_applied: 1, setup_completed: 1 } },
-        exception_info: null,
-      }),
-    );
-    return { stdout: "", stderr: "", exitCode: 0 };
-  };
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      if (opts.source.taskName.endsWith("-verifier")) {
+        files.set(
+          "/logs/verifier/rubric.json",
+          Buffer.from(
+            JSON.stringify({
+              passThreshold: 0.8,
+              criteria: [
+                { id: "correctness", weight: 3, score: 1 },
+                { id: "style", weight: 1, score: 0.5, detail: "minor lint issue" },
+              ],
+            }),
+          ),
+        );
+        files.set(
+          "/logs/verifier/reward.json",
+          Buffer.from(JSON.stringify({ reward: 0, patch_applied: 1, setup_completed: 1 })),
+        );
+      } else {
+        files.set(
+          "/logs/agent/trajectory.json",
+          Buffer.from(
+            JSON.stringify({
+              agent: { model_name: input.modelName },
+              steps: [
+                {
+                  step_id: 1,
+                  source: "agent",
+                  model_name: input.modelName,
+                  metrics: { prompt_tokens: 100, completion_tokens: 50 },
+                },
+              ],
+            }),
+          ),
+        );
+      }
+    },
+  });
 
   await runEvaluation(store, input, {
     env: {},
     vault,
-    command,
+    taskEnvFactory: fake.factory,
     gateway: testGateway(
       { [tag]: { costUsd: 0.01, complete: true } },
       {
