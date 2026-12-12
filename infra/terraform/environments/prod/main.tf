@@ -46,6 +46,7 @@ module "selfbench" {
   posthog_api_key             = var.posthog_api_key
   activity_concurrency        = var.activity_concurrency
   worker_instances            = var.worker_instances
+  generation_workers          = var.generation_workers
   gke_workers                 = var.gke_workers
   task_images                 = var.task_images
   temporal_address            = var.temporal_address

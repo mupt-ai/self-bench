@@ -11,7 +11,7 @@ import { taskImageWorkerActivities } from "./tasks/task-images-activity.js";
 
 /**
  * Generation's activities, by queue. Its checks (a candidate's gates, and the ones a rebuilt task
- * runs again) each host a Harbor process, so they share the Harbor queue with trials.
+ * runs again) each host a Harbor process, so they run on its Harbor queue.
  */
 export function generationWorkerActivities(context: WorkerContext): WorkerActivitiesByQueue {
   const { config, artifacts, db, vault, dariLink, sandboxApi } = context;

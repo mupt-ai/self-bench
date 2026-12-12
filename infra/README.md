@@ -169,6 +169,28 @@ To turn it on:
 2. Add the Temporal API key as a version of `selfbench-temporal-api-key`.
 3. Add `"gke_workers": true`, `"temporal_address"` and `"temporal_namespace"` to the environment's `terraform.tfvars.json`, and release.
 
+### Separate Evaluation and Generation Workers
+
+By default one pool serves both workloads. On GKE, set `generation_workers` in the environment's Terraform inputs to give each workload its own workflow Deployment and KEDA Harbor ScaledJob. For example:
+
+```json
+{
+  "generation_workers": {
+    "workflow_replicas": 1,
+    "activity_concurrency": 4,
+    "harbor_max_replicas": 3,
+    "harbor_slots": 5,
+    "drain_combined": true
+  }
+}
+```
+
+Evaluation keeps the original sizing. In this example generation adds one always-on pod and up to three Harbor pods with five slots each. These are worker budgets, not separate provider quotas: credentials, storage, the database and sandbox provider limits are still shared. Monitor backlog and failures separately by Temporal queue and Kubernetes `app` label.
+
+New work goes to `<base>-evaluation` or `<base>-generation`, with `-harbor` appended for Harbor activities. Keep `drain_combined` true (the default) during migration. This also keeps the old pool and its capacity: existing workflows, including sleeping and paused ones, stay on their original queues. Only set it false after there are no open legacy workflows or outstanding activities. To roll back after new work has started, pause submissions and drain the new queues before removing `generation_workers`. Never remove pollers based solely on an empty backlog.
+
+For manual deployments, set `SELFBENCH_EVAL_TASK_QUEUE` and `SELFBENCH_GENERATION_TASK_QUEUE` identically across API and workers, with distinct queue names. Select `SELFBENCH_WORKER_WORKLOAD=evaluation` or `generation` per worker, and `SELFBENCH_WORKER_ROLE=all`, `workflows` or `harbor` within each workload. The default `combined` worker polls `SELFBENCH_TASK_QUEUE` and its Harbor sibling. Local Compose needs no changes.
+
 ## Task Images
 
 With `"task_images": true`, every check builds the task's agent and verifier images on Google Cloud Build into the `selfbench-tasks` Artifact Registry repository before its gates, and the gates and every later trial start from them by digest. Builds run as their own service account (`<env>-task-builder`), which may only push to `selfbench-tasks` and `selfbench-task-cache` (BuildKit's layer cache, expired after two weeks), read the `dockerhub` remote repository (Docker Hub through Artifact Registry), and add objects to the `<project>-task-builds` logs bucket. The runtime account starts builds as that account, reads their logs, and deletes images a candidate did not keep or a person rejected; the API account only reads the repository. Sandbox providers never get a credential for the repository: they pull through the API's `/v2/` registry endpoint with a grant for one task's images, and image layers are redirected to Artifact Registry's own download URLs.

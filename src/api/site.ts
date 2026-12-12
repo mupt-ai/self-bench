@@ -285,13 +285,7 @@ export async function openSite(
       billing: billingStore,
       publicUrl,
       workflows: temporalTaskWorkflows(client),
-      start: (workflowId, input) =>
-        temporalStarter(
-          client,
-          input.run.generation
-            ? (generationQueue ?? config.temporal.taskQueue)
-            : config.temporal.taskQueue,
-        )(workflowId, input),
+      start: temporalStarter(client, generationQueue ?? config.temporal.taskQueue),
     }),
     database,
     ...(vault ? { vault } : {}),

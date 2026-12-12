@@ -143,8 +143,8 @@ locals {
     SELFBENCH_TEMPORAL_NAMESPACE        = var.temporal_namespace
     SELFBENCH_TEMPORAL_TLS              = "true"
     SELFBENCH_TASK_QUEUE                = local.name
-    SELFBENCH_GENERATION_TASK_QUEUE     = local.name
-    SELFBENCH_EVAL_TASK_QUEUE           = local.name
+    SELFBENCH_GENERATION_TASK_QUEUE     = var.generation_workers == null ? local.name : "${local.name}-generation"
+    SELFBENCH_EVAL_TASK_QUEUE           = var.generation_workers == null ? local.name : "${local.name}-evaluation"
     SELFBENCH_EXECUTION_BACKEND         = "modal"
     SELFBENCH_HARBOR_ENVIRONMENT        = "modal"
     SELFBENCH_CUSTOM_MODEL_HOSTS        = var.environment == "prod" ? "routing.dari.dev,api.shift.ac,api.router.com,api.fireworks.ai,inference.baseten.co" : null

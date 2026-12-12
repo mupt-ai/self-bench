@@ -6,12 +6,14 @@
 # GKE's own system pods (konnectivity-agent, which grows with the node count) preempt whatever
 # lower-priority pod holds the room they need, so workers keep to nodes of their own, tainted to
 # keep those pods off (_helpers.tpl).
+{{- range $workload, $pool := .Values.pools }}
+---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledJob
 metadata:
-  name: selfbench-harbor-worker
+  name: selfbench-harbor-worker{{ $pool.suffix }}
 spec:
-  maxReplicaCount: {{ .Values.maxReplicas }}
+  maxReplicaCount: {{ $pool.max }}
   # The backlog excludes tasks already running, so count only pending jobs against it.
   scalingStrategy:
     strategy: accurate
@@ -23,11 +25,11 @@ spec:
   triggers:
     - type: temporal
       metadata:
-        endpoint: {{ .Values.temporal.address | quote }}
-        namespace: {{ .Values.temporal.namespace | quote }}
-        taskQueue: {{ .Values.temporal.queue | quote }}
+        endpoint: {{ $.Values.temporal.address | quote }}
+        namespace: {{ $.Values.temporal.namespace | quote }}
+        taskQueue: {{ $pool.queue | quote }}
         queueTypes: activity
-        targetQueueSize: {{ .Values.harborSlots | quote }}
+        targetQueueSize: {{ $pool.slots | quote }}
       authenticationRef:
         name: temporal
   jobTargetRef:
@@ -35,7 +37,7 @@ spec:
     template:
       metadata:
         labels:
-          app: selfbench-harbor-worker
+          app: selfbench-harbor-worker{{ $pool.suffix }}
         annotations:
           # Autopilot keeps a running pod through node scale-down and upgrades for up to 7 days.
           cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
@@ -46,13 +48,13 @@ spec:
         # the grace period's SIGKILL lost them.
         shareProcessNamespace: true
         serviceAccountName: selfbench-worker
-        {{- include "selfbench-workers.separation" . | nindent 8 }}
+        {{- include "selfbench-workers.separation" $ | nindent 8 }}
         securityContext:
           # The image runs as node (1000); the scratch disk must be writable by it.
           fsGroup: 1000
         containers:
           - name: worker
-            image: {{ .Values.image | quote }}
+            image: {{ $.Values.image | quote }}
             # The CSI driver mounts files; export each one under its env name before Node starts.
             command:
               - /bin/sh
@@ -64,16 +66,18 @@ spec:
                 done
                 exec node dist/temporal/worker-main.js
             env:
-              {{- range $name, $value := .Values.env }}
+              {{- range $name, $value := $.Values.env }}
               - name: {{ $name | quote }}
                 value: {{ $value | quote }}
               {{- end }}
+              - name: SELFBENCH_WORKER_WORKLOAD
+                value: {{ $workload | quote }}
               - name: SELFBENCH_WORKER_ROLE
                 value: harbor
               - name: SELFBENCH_ENVIRONMENT
-                value: {{ .Values.environment | quote }}
+                value: {{ $.Values.environment | quote }}
               - name: SELFBENCH_HARBOR_CONCURRENCY
-                value: {{ .Values.harborSlots | quote }}
+                value: {{ $pool.slots | quote }}
               - name: SELFBENCH_WORKER_IDLE_EXIT_SECONDS
                 value: "300"
               - name: SELFBENCH_WORKER_SHUTDOWN_GRACE_SECONDS
@@ -103,3 +107,4 @@ spec:
                   resources:
                     requests:
                       storage: 100Gi
+{{- end }}

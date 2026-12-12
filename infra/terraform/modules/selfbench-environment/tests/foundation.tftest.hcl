@@ -435,11 +435,11 @@ run "gke_workers" {
     error_message = "Worker pods and KEDA read the latest per-value secrets."
   }
   assert {
-    condition     = yamldecode(helm_release.workers[0].values[0]).temporal.queue == "selfbench-dev-harbor" && yamldecode(helm_release.workers[0].values[0]).maxReplicas == 20
+    condition     = yamldecode(helm_release.workers[0].values[0]).pools.combined.queue == "selfbench-dev-harbor" && yamldecode(helm_release.workers[0].values[0]).pools.combined.max == 20
     error_message = "KEDA scales on the Harbor queue, up to 20 pods by default."
   }
   assert {
-    condition     = yamldecode(helm_release.workers[0].values[0]).workflowReplicas == 1 && yamldecode(helm_release.workers[0].values[0]).activityConcurrency == 8 && yamldecode(helm_release.workers[0].values[0]).release == var.release_id
+    condition     = yamldecode(helm_release.workers[0].values[0]).pools.combined.replicas == 1 && yamldecode(helm_release.workers[0].values[0]).pools.combined.activities == 8 && yamldecode(helm_release.workers[0].values[0]).release == var.release_id
     error_message = "The cluster runs the workflow worker with the pool's instance count and activity slots, rolled on every release."
   }
   assert {
@@ -454,4 +454,31 @@ run "temporal_settings_required" {
     temporal_namespace = ""
   }
   expect_failures = [var.temporal_address, var.temporal_namespace]
+}
+
+run "split_workers" {
+  command = plan
+  variables {
+    gke_workers        = true
+    generation_workers = { workflow_replicas = 2, activity_concurrency = 5, harbor_max_replicas = 3, harbor_slots = 4 }
+  }
+  assert {
+    condition     = local.worker_pools.combined.queue == "selfbench-dev-harbor" && local.worker_pools.evaluation.queue == "selfbench-dev-evaluation-harbor" && local.worker_pools.generation.queue == "selfbench-dev-generation-harbor"
+    error_message = "The two dedicated Harbor queues must match API routing and leave the previous queue staffed."
+  }
+  assert {
+    condition     = local.worker_pools.generation.slots == 4 && local.worker_pools.generation.max == 3 && local.worker_pools.generation.replicas == 2 && local.worker_pools.generation.activities == 5 && local.worker_pools.evaluation.max == 20
+    error_message = "Generation capacity must not change evaluation capacity."
+  }
+}
+run "retire_combined" {
+  command = plan
+  variables {
+    gke_workers        = true
+    generation_workers = { workflow_replicas = 1, activity_concurrency = 4, harbor_max_replicas = 2, drain_combined = false }
+  }
+  assert {
+    condition     = toset(keys(local.worker_pools)) == toset(["evaluation", "generation"])
+    error_message = "Only retire the old pool after explicitly disabling drain."
+  }
 }

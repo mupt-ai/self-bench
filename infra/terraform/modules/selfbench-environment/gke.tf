@@ -112,6 +112,35 @@ resource "helm_release" "keda" {
   depends_on       = [google_container_cluster.workers]
 }
 
+locals {
+  # The legacy names and selectors stay intact while pre-split workflows finish.
+  combined_pool = {
+    suffix     = ""
+    queue      = "${local.name}-harbor"
+    replicas   = var.worker_instances
+    activities = var.activity_concurrency
+    max        = var.harbor_worker_max_replicas
+    slots      = 10
+  }
+  worker_pools = merge(
+    try(var.generation_workers.drain_combined, true) ? { combined = local.combined_pool } : {},
+    var.generation_workers == null ? {} : {
+      evaluation = merge(local.combined_pool, {
+        suffix = "-evaluation"
+        queue  = "${local.shared_env.SELFBENCH_EVAL_TASK_QUEUE}-harbor"
+      })
+      generation = {
+        suffix     = "-generation"
+        queue      = "${local.shared_env.SELFBENCH_GENERATION_TASK_QUEUE}-harbor"
+        replicas   = var.generation_workers.workflow_replicas
+        activities = var.generation_workers.activity_concurrency
+        max        = var.generation_workers.harbor_max_replicas
+        slots      = var.generation_workers.harbor_slots
+      }
+    }
+  )
+}
+
 resource "helm_release" "workers" {
   count            = local.gke
   name             = "selfbench-workers"
@@ -137,11 +166,8 @@ resource "helm_release" "workers" {
     temporal = {
       address   = var.temporal_address
       namespace = var.temporal_namespace
-      queue     = "${local.name}-harbor"
     }
-    maxReplicas         = var.harbor_worker_max_replicas
-    workflowReplicas    = var.worker_instances
-    activityConcurrency = var.activity_concurrency
+    pools = local.worker_pools
   })]
   # The API migrates the schema on start; the workflow worker rolls only after it is ready.
   depends_on = [
