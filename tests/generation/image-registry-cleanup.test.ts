@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import {
   candidateImageNames,
   discardCandidateImages,
-  type RegistryAccess,
   removeRegistryImage,
 } from "../../src/generation/images/registry.js";
+import type { RegistryAccess } from "../../src/registry/artifact-registry.js";
 
 const REPOSITORY = "us-central1-docker.pkg.dev/p/selfbench-tasks";
 const API =

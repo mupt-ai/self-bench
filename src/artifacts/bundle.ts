@@ -2,11 +2,11 @@ import { basename, posix } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { extract } from "tar-stream";
-import type { ArtifactStore } from "../../artifacts/index.js";
-import { GATE_TASK_FILE, SNAPSHOT_PATHS } from "../../sandbox/gate-bundle.js";
-import { attemptSnapshot } from "../task/snapshot-store.js";
+import { GATE_TASK_FILE, SNAPSHOT_PATHS } from "../sandbox/gate-bundle.js";
+import type { ArtifactStore } from "./index.js";
+import { attemptSnapshot } from "./snapshot-store.js";
+import type { TaskFiles } from "./task-files.js";
 import { type BundleFile, isInlineCandidate, taskFilesFromBundle } from "./task-files.js";
-import type { TaskFiles } from "./types.js";
 
 /** All a bundle is read with. */
 type BundleStore = Pick<ArtifactStore, "stat" | "openReadByKey" | "getByKey">;

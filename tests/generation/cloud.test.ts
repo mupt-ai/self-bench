@@ -2,12 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { executionEnvironment } from "../../src/contracts/config/execution-environment.js";
 import { loadWorkerConfig } from "../../src/contracts/config/index.js";
 import { HOSTED_EXECUTION_BACKENDS } from "../../src/contracts/config/providers.js";
-import { credentialSchema } from "../../src/db/credentials.js";
-import { withGenerationRuntime } from "../../src/generation/pipeline/runtime.js";
 import {
   type GenerationSettings,
   generationSettingsSchema,
-} from "../../src/generation/settings/settings.js";
+} from "../../src/contracts/generation.js";
+import { credentialSchema } from "../../src/db/credentials.js";
+import { withGenerationRuntime } from "../../src/generation/pipeline/runtime.js";
 import { createSandboxExecutor } from "../../src/sandbox/index.js";
 import { memoryVault } from "../support/evaluation-vault.js";
 import { prFixture, pullRequest, REPO } from "../support/pr-fixture.js";

@@ -1,4 +1,5 @@
-import { IMAGE_CONTEXTS, SNAPSHOT_IN_CONTEXT } from "./contexts.js";
+import { IMAGE_CONTEXTS } from "../../contracts/task.js";
+import { SNAPSHOT_IN_CONTEXT } from "./contexts.js";
 
 // Google's own builder images: nothing a build runs before the task's steps comes from Docker Hub.
 const FETCHER = "gcr.io/cloud-builders/gcloud";

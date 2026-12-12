@@ -6,8 +6,12 @@ import type { ArtifactRef } from "../../contracts/index.js";
 import { sha256 } from "../../lib/hash.js";
 import { runCommand } from "../../lib/process.js";
 import { tail } from "../../lib/util.js";
+import {
+  type CloudBuildApi,
+  type FinishedBuild,
+  googleCloudBuild,
+} from "../../registry/cloud-build-api.js";
 import type { TaskImageBackend } from "./builder.js";
-import { type CloudBuildApi, type FinishedBuild, googleCloudBuild } from "./cloud-build-api.js";
 import {
   AGENT_STEP,
   BAKE_AGENT_STEP,

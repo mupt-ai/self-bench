@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { GenerationModelRates } from "../../contracts/generation.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
-import type { GenerationModelRates } from "../settings/settings.js";
 
 /** Model token consumption, matching Pi's per-message usage records. */
 export interface TokenUsage {

@@ -1,9 +1,9 @@
 import { Context, type Info } from "@temporalio/activity";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { Vault } from "../db/vault.js";
-import type { SandboxCallback } from "../generation/pipeline/sandbox-job.js";
 import { runCommand } from "../lib/process.js";
 import { holdingBuildSlot, holdingCapacity } from "../sandbox/capacity.js";
+import type { SandboxCallback } from "../sandbox/contracts.js";
 import type { TrialGateway } from "./cost/gateway.js";
 import { failEvaluation, failTrial, finishEvaluation, startEvaluation } from "./lifecycle.js";
 import { prepareTaskImages } from "./prepare.js";

@@ -1,6 +1,6 @@
-import type { TaskImageBuilderConfig } from "../../contracts/config/task-images.js";
-import { googleAccessToken } from "../../lib/google-access-token.js";
-import type { RegistryAccess } from "./registry.js";
+import type { TaskImageBuilderConfig } from "../contracts/config/task-images.js";
+import { googleAccessToken } from "../lib/google-access-token.js";
+import type { RegistryAccess } from "./artifact-registry.js";
 
 type CloudBuildConfig = Extract<TaskImageBuilderConfig, { kind: "cloud-build" }>;
 

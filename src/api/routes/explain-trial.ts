@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { managedOffer } from "../../contracts/config/managed.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import { harnessIdSchema } from "../../contracts/harnesses.js";
 import type { User } from "../../db/users.js";
@@ -11,7 +12,6 @@ import {
 import { materialKey } from "../../evaluation/summaries/failure-material.js";
 import { explainable } from "../../evaluation/summaries/failure-summary.js";
 import type { FailedTrial } from "../../evaluation/types.js";
-import { managedOffer } from "../../generation/billing/managed.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";

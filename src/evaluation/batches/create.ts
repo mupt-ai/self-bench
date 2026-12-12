@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { MAX_CONDITIONS, MAX_PICKED, runBatchConditionSchema } from "../../contracts/conditions.js";
+import type { ManagedOffer } from "../../contracts/config/managed.js";
 import { LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
 import { harnessIdSchema } from "../../contracts/harnesses.js";
 import { modelIdPattern, thinkingLevels } from "../../contracts/models.js";
@@ -8,7 +9,6 @@ import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { Vault } from "../../db/vault.js";
 import { spendCapUsdSchema } from "../../gateway/spend-cap.js";
-import type { ManagedOffer } from "../../generation/billing/managed.js";
 import { mergeJudgeNeeds } from "../../harnesses/harbor/host-variables.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { hostedSandboxes } from "../catalog.js";

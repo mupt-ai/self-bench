@@ -3,8 +3,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { extractRegularArchive } from "../../lib/archive.js";
 import { errorMessage } from "../../lib/util.js";
-import { GATE_TASK_FILE, SNAPSHOT_FILE } from "../gate-bundle.js";
-import { compileSubmission, type SubmissionCompileResult } from "../task-compiler.js";
+import { GATE_TASK_FILE, SNAPSHOT_FILE } from "../../sandbox/gate-bundle.js";
+import { compileSubmission, type SubmissionCompileResult } from "../task/submission-compiler.js";
 
 // Trusted compile of one submission (the author's files in a tarball): the static check, base
 // image pins, then the rendered Harbor task. Writes /work/result.json {compileErrors,

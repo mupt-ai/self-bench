@@ -1,12 +1,12 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { loadWorkerConfig } from "../../contracts/config/index.js";
+import { stampedManagedHarbor } from "../../contracts/config/managed.js";
 import type { UsageLedger } from "../../db/usage.js";
 import type { Vault } from "../../db/vault.js";
 import { holdingCapacity } from "../../sandbox/capacity.js";
 import { createSandboxExecutor } from "../../sandbox/index.js";
 import { prepareSandboxRuntime } from "../../sandbox/runtime-image.js";
 import { withTaskSandbox } from "../../sandbox/task-context.js";
-import { stampedManagedHarbor } from "../billing/managed.js";
 import { meteredSandboxExecutor } from "../billing/metered-sandbox.js";
 import { withUsageLedger } from "../billing/usage.js";
 import { buildExport } from "../pipeline/export.js";

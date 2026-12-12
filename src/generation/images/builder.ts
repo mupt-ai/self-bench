@@ -5,10 +5,10 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import type { TaskImageConfig } from "../../contracts/config/task-images.js";
 import type { ArtifactRef, TaskImages } from "../../contracts/index.js";
 import type { runCommand } from "../../lib/process.js";
+import type { CloudBuildApi } from "../../registry/cloud-build-api.js";
 import { createOciRegistryClient, type OciRegistryClient } from "../../registry/index.js";
-import { unpackTask } from "../pipeline/remote-gate.js";
+import { unpackTask } from "../../sandbox/remote-gate.js";
 import { cloudBuild } from "./cloud-build.js";
-import type { CloudBuildApi } from "./cloud-build-api.js";
 import { dockerBuild } from "./docker.js";
 
 /** One compile attempt's images to build. */

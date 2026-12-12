@@ -1,4 +1,4 @@
-import type { HarborEnvironment } from "../../contracts/config/providers.js";
+import type { HarborEnvironment } from "./providers.js";
 
 /**
  * Managed generation runs model calls and sandboxes on SelfBench's own provider accounts

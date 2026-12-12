@@ -165,6 +165,28 @@ export function evaluationCatalog(): CatalogModel[] {
   return [dariRouter, ...[...merged, ...curated].map(([id, model]) => onBedrock(id, model))];
 }
 
+/** The catalog by id, as of the gateway listings it was built from. */
+let indexed:
+  | { listings: readonly (readonly ListedModel[])[]; models: Map<string, CatalogModel> }
+  | undefined;
+
+/** The catalog's model by id, curated or listed by a gateway; never the Dari Router. */
+export function catalogModel(id: string): CatalogModel | undefined {
+  // Building the catalog merges every listing, and generation stages and usage rows look models up
+  // often, so it is rebuilt only when a refresh replaces a listing.
+  const listings = gatewayIds.map(listedModels);
+  if (!indexed || listings.some((listing, index) => listing !== indexed?.listings[index]))
+    indexed = {
+      listings,
+      models: new Map(
+        evaluationCatalog()
+          .filter((model) => model.provider !== "dari")
+          .map((model) => [model.id, model]),
+      ),
+    };
+  return indexed.models.get(id);
+}
+
 /**
  * The model with its Bedrock id: by its vendor's own id (`anthropic/claude-opus-5-5`, which
  * OpenRouter spells `claude-opus-5.5`), else by its catalog id as OpenRouter spells it.

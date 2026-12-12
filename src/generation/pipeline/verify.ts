@@ -1,6 +1,7 @@
 import { Context } from "@temporalio/activity";
 import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { linkSharedSnapshot } from "../../artifacts/snapshot-store.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import {
   type ArtifactRef,
@@ -14,18 +15,18 @@ import {
   type VerifyReport,
   verificationFingerprintsSchema,
 } from "../../contracts/index.js";
+import type { SandboxCallback } from "../../sandbox/contracts.js";
 import { GATE_TASK_FILE, SNAPSHOT_FILE } from "../../sandbox/gate-bundle.js";
 import type { SandboxExecutor } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
-import type { CompileCandidate } from "../../sandbox/task-compiler.js";
 import { githubToken } from "../../third_party/github/token.js";
 import type { TaskImageBuilder } from "../images/builder.js";
 import { verifierRuntimeFiles } from "../task/runtime-assets.js";
-import { linkSharedSnapshot } from "../task/snapshot-store.js";
+import type { CompileCandidate } from "../task/submission-compiler.js";
 import { authoringRoundResultKey } from "./authoring.js";
 import { notRunGates, runHarborGates } from "./harbor-gates.js";
 import { artifactFile, readAsset, withHeartbeats } from "./helpers.js";
-import { runSandboxJob, type SandboxCallback } from "./sandbox-job.js";
+import { runSandboxJob } from "./sandbox-job.js";
 import { matchVerifyCache, nextVerifyCache, sharedRepoCacheKey } from "./verify-cache.js";
 import { isGreen, renderVerifyReport } from "./verify-report.js";
 

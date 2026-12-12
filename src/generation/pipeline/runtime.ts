@@ -2,6 +2,8 @@ import { Context } from "@temporalio/activity";
 import { ApplicationFailure, CancelledFailure } from "@temporalio/common";
 import { withExecutionEnvironment } from "../../contracts/config/execution-environment.js";
 import { loadWorkerConfig, type SelfBenchWorkerConfig } from "../../contracts/config/index.js";
+import { stampedManagedHarbor } from "../../contracts/config/managed.js";
+import { generationExecutionBackend } from "../../contracts/generation.js";
 import type { RunRequest } from "../../contracts/index.js";
 import type { UsageLedger } from "../../db/usage.js";
 import type { Vault } from "../../db/vault.js";
@@ -14,7 +16,6 @@ import {
 } from "../../sandbox/capacity.js";
 import { createSandboxExecutor, type SandboxExecutor } from "../../sandbox/index.js";
 import { prepareSandboxRuntime } from "../../sandbox/runtime-image.js";
-import { stampedManagedHarbor } from "../billing/managed.js";
 import { meteredSandboxExecutor } from "../billing/metered-sandbox.js";
 import { withUsageLedger } from "../billing/usage.js";
 import {
@@ -24,7 +25,6 @@ import {
 } from "../settings/credentials.js";
 import { generationDariLink } from "../settings/dari-link.js";
 import { generationConfigEnvironment } from "../settings/run.js";
-import { generationExecutionBackend } from "../settings/settings.js";
 import { safeHeartbeat } from "./helpers.js";
 
 export async function withGenerationRuntime<T>(

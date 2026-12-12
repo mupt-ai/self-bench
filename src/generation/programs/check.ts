@@ -4,13 +4,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { difficultySchema } from "../../contracts/index.js";
-import { patchApplyCheck } from "../../generation/task/patch.js";
+import { patchApplyCheck } from "../task/patch.js";
 import {
   WORKSPACE_DIRECTORY,
   workspaceProblems,
   workspaceRepository,
-} from "../../generation/task/scenario-workspace.js";
-import { checkSubmission, readSubmission } from "../../generation/task/submission.js";
+} from "../task/scenario-workspace.js";
+import { checkSubmission, readSubmission } from "../task/submission.js";
 
 // usage: sandbox-check SUBMISSION_DIR DIFFICULTY REPOSITORY BASE [--scenario-audit]
 //        sandbox-check SUBMISSION_DIR DIFFICULTY --scenario

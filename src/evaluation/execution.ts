@@ -1,14 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
+import { managedModalEnvironment, managedSandboxCredentials } from "../contracts/config/managed.js";
 import { LOCAL_DOCKER_SANDBOX } from "../contracts/config/providers.js";
 import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
 import { MANAGED_MODEL_CREDENTIAL } from "../gateway/trial-key.js";
-import {
-  managedModalEnvironment,
-  managedSandboxCredentials,
-} from "../generation/billing/managed.js";
 import { modelApiKeyVariable } from "../model-gateways/index.js";
 import { dockerSandboxAllowed } from "../sandbox/local-docker.js";
 import {

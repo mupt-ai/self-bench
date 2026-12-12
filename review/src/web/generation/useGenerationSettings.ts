@@ -1,8 +1,5 @@
 import React from "react";
-import {
-  credentialedSandbox,
-  type GenerationSettings,
-} from "../../../../src/generation/settings/settings";
+import { credentialedSandbox, type GenerationSettings } from "../../../../src/contracts/generation";
 import { fetchGenerationOptions } from "../api";
 import type { GenerationOptions } from "./GenerationFields";
 import {

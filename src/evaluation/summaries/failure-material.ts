@@ -1,10 +1,10 @@
 import { constants } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { platformModelKey } from "../../contracts/config/managed.js";
 import { trialPassed, trialScore } from "../../contracts/scoring.js";
-import { platformModelKey } from "../../generation/billing/managed.js";
-import { expandBundle } from "../../generation/runs/bundle.js";
 import { evaluationPrefix } from "../store.js";
 import type { EvaluationTrial, FailedTrial } from "../types.js";
 

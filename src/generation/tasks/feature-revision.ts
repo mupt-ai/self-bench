@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
+import type { GenerationReference } from "../../contracts/generation.js";
 import {
   type AuthoredTaskDraft,
   candidateWorkflowId,
@@ -15,7 +16,6 @@ import type { Vault } from "../../db/vault.js";
 import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { saveGenerationRecords } from "../settings/credentials.js";
 import { buildRunRequest, configureGenerationRun, oneCandidate } from "../settings/run.js";
-import type { GenerationReference } from "../settings/settings.js";
 import { taskRevision } from "./revision.js";
 import { slug } from "./scenario-start.js";
 import type { WorkflowStarter } from "./start.js";

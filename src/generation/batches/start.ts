@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
+import { type GenerationReference, generationSettingsSchema } from "../../contracts/generation.js";
 import {
   commitSchema,
   type RunRequest,
@@ -13,7 +14,6 @@ import type { ConnectedRepo } from "../../db/repos.js";
 import { apiHeaders, GitHubOAuthError } from "../../third_party/github/oauth.js";
 import { githubRepositoryUrl } from "../../third_party/github/repository.js";
 import { buildRunRequest, configureGenerationRun } from "../settings/run.js";
-import { type GenerationReference, generationSettingsSchema } from "../settings/settings.js";
 
 export const batchSubmissionSchema = z
   .object({

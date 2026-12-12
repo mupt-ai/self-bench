@@ -1,16 +1,13 @@
+import { managedOffer } from "../../contracts/config/managed.js";
+import { type GenerationReference, generationSettingsSchema } from "../../contracts/generation.js";
 import type { BillingStore } from "../../db/billing.js";
 import type { Vault } from "../../db/vault.js";
 import { managedBillingRefusal } from "../../generation/billing/eligibility.js";
-import { managedOffer } from "../../generation/billing/managed.js";
 import {
   checkGenerationCredentials,
   GENERATION_REQUIRED,
   generationRoutes,
 } from "../../generation/settings/credentials.js";
-import {
-  type GenerationReference,
-  generationSettingsSchema,
-} from "../../generation/settings/settings.js";
 import { HttpError } from "../../lib/http-error.js";
 
 type Requested =

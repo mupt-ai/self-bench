@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { conditionRunsOn } from "../../contracts/conditions.js";
+import type { ManagedOffer } from "../../contracts/config/managed.js";
 import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import { dariRouterId } from "../../db/credential-endpoints.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { Vault } from "../../db/vault.js";
-import type { ManagedOffer } from "../../generation/billing/managed.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { type CatalogModel, evaluationCatalog } from "../catalog.js";
 import { conditionRefusal } from "../conditions.js";

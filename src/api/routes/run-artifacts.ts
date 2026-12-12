@@ -1,12 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
+import { BundleNotFoundError, expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { RepoStore } from "../../db/repos.js";
 import type { RunStore } from "../../db/runs.js";
 import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import { artifactContentType, isRunArtifactKey } from "../../generation/runs/artifacts.js";
-import { BundleNotFoundError, expandBundle } from "../../generation/runs/bundle.js";
 import { sendJson } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
 

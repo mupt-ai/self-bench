@@ -4,12 +4,12 @@ import {
   managedModelKey,
   managedOffer,
   managedOfferingEnabled,
-} from "../src/generation/billing/managed.js";
+} from "../src/contracts/config/managed.js";
+import type { GenerationReference } from "../src/contracts/generation.js";
+import { generationSettingsSchema } from "../src/contracts/generation.js";
 import { managedModelCostUsd, managedSandboxCostUsd } from "../src/generation/billing/pricing.js";
 import { generationEnvironment } from "../src/generation/settings/credentials.js";
 import { generationModelRoute } from "../src/generation/settings/models.js";
-import type { GenerationReference } from "../src/generation/settings/settings.js";
-import { generationSettingsSchema } from "../src/generation/settings/settings.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 
 const managedSettings = {

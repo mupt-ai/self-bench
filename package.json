@@ -19,7 +19,7 @@
   "files": [
     "assets",
     "dist",
-    "src/harnesses/pi/extensions",
+    "src/generation/extensions",
     "drizzle",
     "docs",
     "compose.yaml",
@@ -48,7 +48,7 @@
     "prepublishOnly": "bun run validate",
     "verify:package": "bun scripts/verify-package.ts",
     "verify:package:docker": "bun scripts/verify-package.ts --docker-build",
-    "check": "biome check . && tsc --noEmit -p tsconfig.json && bun run typecheck:review && bun scripts/check-file-sizes.ts && bun run check:unused",
+    "check": "biome check . && tsc --noEmit -p tsconfig.json && bun run typecheck:review && bun scripts/check-file-sizes.ts && bun scripts/check-boundaries.ts && bun run check:unused",
     "dev:api": "bun run build:review && bun src/api/main.ts",
     "dev:public": "vite --config review/vite.public.config.ts",
     "dev:review": "vite --config review/vite.config.ts",

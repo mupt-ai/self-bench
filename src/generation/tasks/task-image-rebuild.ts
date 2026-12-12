@@ -4,8 +4,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { attemptSnapshot } from "../../artifacts/snapshot-store.js";
 import { withExecutionEnvironment } from "../../contracts/config/execution-environment.js";
+import {
+  managedHarborEnvironment,
+  managedModalEnvironment,
+  managedSandboxCredentials,
+} from "../../contracts/config/managed.js";
 import { type HarborEnvironment, isHarborEnvironment } from "../../contracts/config/providers.js";
+import type { GenerationReference } from "../../contracts/generation.js";
 import type { ArtifactRef, TaskImages } from "../../contracts/index.js";
 import type { Vault } from "../../db/vault.js";
 import { GATE_TASK_FILE, SNAPSHOT_FILE, splitGateBundle } from "../../sandbox/gate-bundle.js";
@@ -13,17 +20,10 @@ import {
   providerCredentialEnvironment,
   providerEnvironment,
 } from "../../sandbox/provider-environment.js";
-import {
-  managedHarborEnvironment,
-  managedModalEnvironment,
-  managedSandboxCredentials,
-} from "../billing/managed.js";
 import type { TaskImageBuilder } from "../images/builder.js";
 import { publishExecutionBundle } from "../pipeline/execution-bundle.js";
 import { type GateImages, runHarborGates } from "../pipeline/harbor-gates.js";
 import { generationRecordPath } from "../settings/credentials.js";
-import type { GenerationReference } from "../settings/settings.js";
-import { attemptSnapshot } from "../task/snapshot-store.js";
 import { compiledBundleKey, type ReviewedTask } from "./task-images.js";
 
 export type RebuildOutcome =

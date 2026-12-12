@@ -1,4 +1,8 @@
-import { parseImageReference, type RegistryOptions, resolveImage } from "./image-registry.js";
+import {
+  parseImageReference,
+  type RegistryOptions,
+  resolveImage,
+} from "../../registry/image-reference.js";
 
 const FROM = /^(\s*FROM\s+(?:--\S+\s+)*)(\S+)(.*)$/i;
 

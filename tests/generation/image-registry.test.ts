@@ -4,7 +4,7 @@ import {
   parseImageReference,
   RegistryUnavailableError,
   resolveImage,
-} from "../../src/generation/task/image-registry.js";
+} from "../../src/registry/image-reference.js";
 
 const digest = `sha256:${"a".repeat(64)}`;
 const other = `sha256:${"c".repeat(64)}`;

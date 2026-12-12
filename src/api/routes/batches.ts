@@ -5,6 +5,8 @@ import {
   MAX_FOCUS_LENGTH,
 } from "../../contracts/config/execution-limits.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
+import { managedOffer } from "../../contracts/config/managed.js";
+import type { GenerationReference } from "../../contracts/generation.js";
 import type { BillingStore } from "../../db/billing.js";
 import type { RepoStore } from "../../db/repos.js";
 import type { RunStore } from "../../db/runs.js";
@@ -17,7 +19,6 @@ import {
   prepareBatch,
 } from "../../generation/batches/start.js";
 import { managedBillingRefusal } from "../../generation/billing/eligibility.js";
-import { managedOffer } from "../../generation/billing/managed.js";
 import {
   checkGenerationCredentials,
   GENERATION_REQUIRED,
@@ -25,7 +26,6 @@ import {
   saveGenerationGitHubToken,
   saveGenerationRecords,
 } from "../../generation/settings/credentials.js";
-import type { GenerationReference } from "../../generation/settings/settings.js";
 import { HttpError } from "../../lib/http-error.js";
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
