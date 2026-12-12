@@ -115,7 +115,6 @@
     "@vitejs/plugin-react": "4.7.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "drizzle-kit": "^0.31.10",
     "happy-dom": "20.14.1",
     "knip": "6.36.0",
     "lucide-react": "1.43.0",
