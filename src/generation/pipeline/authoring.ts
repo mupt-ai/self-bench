@@ -51,10 +51,7 @@ const RESTORE_DRAFT = `mkdir -p /work/task && tar -xzf ${DRAFT} -C /work/task`;
 const ATTACHMENTS = "/work/attachments.tar.gz";
 const UNPACK_ATTACHMENTS = `mkdir -p /work/attachments && tar -xzf ${ATTACHMENTS} --no-same-owner -C /work/attachments`;
 
-/**
- * The round's outcome: the submission, or why the round delivered nothing. Tools that package
- * accepted tasks (tools/build-combined-bundle.ts) read it; per-turn results sit beside it.
- */
+/** The round's outcome: the submission, or why the round delivered nothing; per-turn results sit beside it. */
 export function authoringRoundResultKey(runId: string, candidateId: string, round: number) {
   return `runs/${runId}/authoring/${candidateId}/round-${round}/result.json`;
 }

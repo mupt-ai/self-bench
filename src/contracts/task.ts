@@ -162,7 +162,7 @@ export const taskImagesSchema = z.object({
 
 export type TaskImages = z.infer<typeof taskImagesSchema>;
 
-export const authoredTaskSchema = z.object({
+const authoredTaskSchema = z.object({
   candidateId: z.string().min(1),
   taskId: z.string().min(1),
   sourceBundle: artifactRefSchema,
