@@ -10,7 +10,7 @@ export function MeanScore({
 }) {
   const { mean, graded } = summarizeScores(trials);
   return (
-    <div className="mt-0.5 text-xs text-muted-foreground">
+    <div className="mt-0.5 text-xs wrap-anywhere whitespace-normal text-muted-foreground">
       <div>Mean Score: {mean === undefined ? "—" : formatScore(mean)}</div>
       <div>
         {graded}/{total} Graded

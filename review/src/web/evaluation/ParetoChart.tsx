@@ -12,7 +12,7 @@ import { ResultsPlot } from "../../public-site/components/ResultsPlot";
 import { vendorPoint } from "../../public-site/format";
 import { InfoTooltip } from "../primitives/tooltip";
 import { type BenchmarkPoint, dollars } from "./benchmark";
-import { formatScore } from "./results-scores";
+import { formatScore, scoreTick } from "./results-scores";
 
 export function ParetoChart({
   points,
@@ -120,7 +120,7 @@ export function ParetoChart({
                 ? {
                     ...axes.yAxis,
                     label: "Mean Score",
-                    format: (value) => formatScore(value / 100),
+                    format: scoreTick,
                   }
                 : axes.yAxis
             }

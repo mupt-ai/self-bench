@@ -7,7 +7,12 @@ import { configurationPoint } from "./results-chart";
 import { credentials, NOW } from "./results-fixture";
 import { configurationsOf } from "./results-model";
 import { scoreRuns, scoreTasks } from "./results-score-fixture";
+import { scoreTick } from "./results-scores";
 import { outcomeGridTasks, TaskOutcomeGrid } from "./TaskOutcomeGrid";
+
+test("mean score axis leaves chart headroom unlabeled", () => {
+  expect([0, 25, 100, 102.5].map(scoreTick)).toEqual(["0", "0.25", "1", ""]);
+});
 
 test("Results report mean score and coverage separately from pass rate, using canonical attempts", () => {
   const html = renderToStaticMarkup(

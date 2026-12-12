@@ -21,3 +21,7 @@ export function summarizeScores(trials: readonly EvaluationTrial[]) {
 }
 
 export const formatScore = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 4 }).format;
+
+export function scoreTick(percent: number): string {
+  return percent >= 0 && percent <= 100 ? formatScore(percent / 100) : "";
+}
