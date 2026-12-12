@@ -117,8 +117,8 @@ test("private chunks resume through shared storage, isolated by member and works
   const fixture = await evaluationServer(memoryVault());
   try {
     const id = crypto.randomUUID();
-    const receive = (start: number, org: number, user: number) => {
-      const request = Object.assign(Readable.from([Buffer.from("abc")]), {
+    const receive = (start: number, org: number, user: number, body = "abc") => {
+      const request = Object.assign(Readable.from([Buffer.from(body)]), {
         headers: {
           "content-length": "3",
           "x-upload-id": id,
@@ -134,6 +134,8 @@ test("private chunks resume through shared storage, isolated by member and works
     ] as const)
       await expect(receive(3, org, user)).rejects.toMatchObject({ status: 409 });
     await expect(receive(2, 1, 1)).rejects.toMatchObject({ status: 409 });
+    await expect(receive(3, 1, 1, "ab")).rejects.toMatchObject({ status: 400 });
+    await expect(receive(0, 1, 1)).rejects.toMatchObject({ status: 409 });
     expect(await receive(3, 1, 1)).toHaveLength(2);
   } finally {
     await fixture.close();
@@ -210,6 +212,45 @@ test("interleaved tasks and a trailing manifest preserve binary files spanning s
     expect(bytes.equals(video)).toBeTrue();
     for (const prefix of ["harbor-uploads", "harbor-staging"])
       expect(await f.artifacts.list(prefix)).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("an active import survives another upload and its busy final chunk is retryable", async () => {
+  const f = await evaluationServer(memoryVault());
+  const file = await dataset();
+  const send = (id: string, start: number, end: number) =>
+    f.request(`${f.benchmarks}/import`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/gzip",
+        "x-upload-id": id,
+        "content-range": `bytes ${start}-${end - 1}/${file.length}`,
+      },
+      body: new Uint8Array(file.subarray(start, end)),
+    });
+  const active = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  const read = f.artifacts.getByKey.bind(f.artifacts);
+  let checked = false;
+  f.artifacts.getByKey = async (key) => {
+    if (!checked && key.startsWith("harbor-uploads/")) {
+      checked = true;
+      expect((await send(active, 0, 10)).status).toBe(409);
+      expect((await send(other, 0, 10)).status).toBe(202);
+      expect((await send(other, 10, file.length)).status).toBe(429);
+    }
+    return read(key);
+  };
+  try {
+    expect((await send(active, 0, file.length)).status).toBe(201);
+    expect(checked).toBeTrue();
+    expect((await f.request(`${f.benchmarks}/local/sample`, { method: "DELETE" })).status).toBe(
+      200,
+    );
+    expect((await send(other, 10, file.length)).status).toBe(201);
+    expect(await f.artifacts.list("harbor-uploads")).toEqual([]);
   } finally {
     await f.close();
   }

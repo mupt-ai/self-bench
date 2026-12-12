@@ -46,7 +46,8 @@ export async function importBenchmark(
   env: NodeJS.ProcessEnv,
 ) {
   if (freezing) {
-    await discardBundles(artifacts, parts);
+    // Only the final part belongs to this request. Keep earlier offsets for retry.
+    await discardBundles(artifacts, parts.slice(-1));
     throw new HttpError(429, "Another import is finishing. Please try again shortly.");
   }
   freezing = true;

@@ -32,27 +32,17 @@ export async function receiveBenchmark(
     (total > length && !request.headers["x-upload-id"])
   )
     throw new BadRequestError("Invalid upload range");
-  const owner = `harbor-uploads/${orgId}/${userId}`;
-  const session = `${owner}/${id}/${total}`;
-  const parts = await artifacts.list(start ? session : owner);
-  // Never reuse part keys, even when a client restarts with the same upload id.
-  const prefix = start
-    ? parts[0]?.key.split("/").slice(0, -1).join("/")
-    : `${session}/${crypto.randomUUID()}`;
-
+  const prefix = `harbor-uploads/${orgId}/${userId}/${id}/${total}`;
+  const parts = await artifacts.list(prefix);
   const keys: string[] = [];
   const interrupted = new HttpError(409, "Upload interrupted. Choose the file again.");
-  if (!prefix) throw interrupted;
-  if (!start) {
-    await discardBundles(
-      artifacts,
-      parts.map((part) => part.key),
-    );
-  } else {
+  // A fresh upload gets a fresh client UUID. Never sweep a member's other active uploads.
+  if (!start && parts.length) throw interrupted;
+  if (start) {
     let offset = 0;
     for (const part of parts.sort((a, b) => a.key.localeCompare(b.key))) {
       if (
-        part.key !== partKey(prefix, offset) ||
+        !part.key.startsWith(partPrefix(prefix, offset)) ||
         !part.sizeBytes ||
         part.sizeBytes > IMPORT_CHUNK_BYTES
       )
@@ -69,29 +59,38 @@ export async function receiveBenchmark(
       throw interrupted;
     }
   }
+  const bytes = Buffer.allocUnsafe(length);
+  let received = 0;
+  for await (const chunk of request) {
+    if (received + chunk.length > length) throw new BadRequestError("Incomplete upload");
+    bytes.set(chunk, received);
+    received += chunk.length;
+  }
+  if (received !== length) throw new BadRequestError("Incomplete upload");
+  // Concurrent senders must never roll back each other's writes, including duplicate finals.
+  const slot = partPrefix(prefix, start);
+  const key = `${slot}${crypto.randomUUID()}`;
   try {
-    const bytes = Buffer.allocUnsafe(length);
-    let received = 0;
-    for await (const chunk of request) {
-      if (received + chunk.length > length) throw new BadRequestError("Incomplete upload");
-      bytes.set(chunk, received);
-      received += chunk.length;
-    }
-    if (received !== length) throw new BadRequestError("Incomplete upload");
-    const key = partKey(prefix, start);
-    keys.push(key);
     await artifacts.put(key, bytes, "application/octet-stream");
+    const current = await artifacts.list(prefix);
+    if (
+      current.length !== keys.length + 1 ||
+      !current.some((part) => part.key === key) ||
+      current.some((part) => part.key !== key && !keys.includes(part.key))
+    )
+      throw interrupted;
+    keys.push(key);
     if (start + length === total) return keys;
     expireTail(artifacts, prefix, key, keys.length);
     return undefined;
   } catch (error) {
-    await discardBundles(artifacts, keys);
+    await discardBundles(artifacts, [key]);
     throw error;
   }
 }
 
-function partKey(prefix: string, start: number) {
-  return `${prefix}/${String(start).padStart(10, "0")}`;
+function partPrefix(prefix: string, start: number) {
+  return `${prefix}/${String(start).padStart(10, "0")}-`;
 }
 
 function expireTail(artifacts: ArtifactStore, prefix: string, key: string, count: number) {
