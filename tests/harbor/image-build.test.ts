@@ -51,4 +51,9 @@ test("a build the provider itself failed stays an infrastructure failure", () =>
   expect(
     authoredImageBuildFailure("Pulling from library/node\nError: blob 404 not found\n"),
   ).toBeUndefined();
+  expect(
+    authoredImageBuildFailure(
+      "failed to resolve source metadata for docker.io/library/node:22: httpReadSeeker: failed open: content at https://registry-1.docker.io/v2/library/node/blobs/sha256:abc: not found",
+    ),
+  ).toBeUndefined();
 });
