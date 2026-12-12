@@ -123,16 +123,13 @@ test("a judge reaches any model of its credential's provider through the gateway
 test("a trial gives the judge its key without touching the solver's own", () => {
   const judge = judgeEnvironment(connection);
   const solver = { PATH: "/usr/bin", OPENAI_API_KEY: "solver-key" };
-  // The verifier gets the key by --verifier-env, as a template the run's environment answers.
   const graded = judgeTrial(hostVariables(harvey), solver, judge);
   if ("refusal" in graded) throw new Error(graded.refusal);
-  expect(graded.verifierEnv).toEqual([`ANTHROPIC_API_KEY=\${SELFBENCH_JUDGE_ANTHROPIC_API_KEY}`]);
-  expect(graded.child).toEqual({ ...solver, SELFBENCH_JUDGE_ANTHROPIC_API_KEY: "trial-key" });
-  expect(
-    resolveVerifierEnv(harvey.verifier.env, [
-      `ANTHROPIC_API_KEY=${graded.child.SELFBENCH_JUDGE_ANTHROPIC_API_KEY}`,
-    ]),
-  ).toEqual({ ANTHROPIC_API_KEY: "trial-key", JUDGE_CONCURRENCY: "8" });
+  expect(graded.child).toEqual(solver);
+  expect(resolveVerifierEnv(harvey.verifier.env, graded.verifierEnv)).toEqual({
+    ANTHROPIC_API_KEY: "trial-key",
+    JUDGE_CONCURRENCY: "8",
+  });
 
   // A sandbox variable is Harbor's own environment. The judge's key is its own, so where the model
   // under test holds the same variable the judge cannot share it; where it does not, the judge may.
@@ -164,15 +161,27 @@ test("a judge variable reaches the verifier under the task's own key, with the t
   const judge = judgeEnvironment(connection);
   const graded = judgeTrial(hostVariables(sweAtlas), { PATH: "/usr/bin" }, judge);
   if ("refusal" in graded) throw new Error(graded.refusal);
-  // Harbor matches --verifier-env by the task's key; EVAL_MODEL keeps the task's default.
-  expect(graded.verifierEnv).toEqual([
-    `EVAL_API_KEY=\${SELFBENCH_JUDGE_OPENAI_API_KEY}`,
-    `EVAL_BASE_URL=\${SELFBENCH_JUDGE_OPENAI_API_BASE}`,
-  ]);
-  expect(graded.child).toEqual({
-    PATH: "/usr/bin",
-    SELFBENCH_JUDGE_OPENAI_API_KEY: "trial-key",
-    SELFBENCH_JUDGE_OPENAI_API_BASE: connection.openAiBase,
+  expect(resolveVerifierEnv(sweAtlas.verifier.env, graded.verifierEnv)).toEqual({
+    EVAL_API_KEY: "trial-key",
+    EVAL_BASE_URL: connection.openAiBase,
+    EVAL_MODEL: "anthropic/claude-opus-4-5-20251101",
+  });
+  expect(graded.child).toEqual({ PATH: "/usr/bin" });
+});
+
+test("a solver and verifier using the same OpenAI variables receive separate credentials", () => {
+  const solver = { OPENAI_API_KEY: "solver-key", OPENAI_BASE_URL: "https://solver.test/v1" };
+  const env = { OPENAI_API_KEY: `\${OPENAI_API_KEY}`, OPENAI_BASE_URL: `\${OPENAI_BASE_URL}` };
+  const graded = judgeTrial(
+    hostVariables({ verifier: { env } }),
+    solver,
+    judgeEnvironment(connection),
+  );
+  if ("refusal" in graded) throw new Error(graded.refusal);
+  expect(graded.child).toEqual(solver);
+  expect(resolveVerifierEnv(env, graded.verifierEnv)).toEqual({
+    OPENAI_API_KEY: "trial-key",
+    OPENAI_BASE_URL: connection.openAiBase,
   });
 });
 

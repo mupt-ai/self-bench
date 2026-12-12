@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { classifyTrialFailure } from "../../src/evaluation/failure-classifier.js";
 import { collectArtifacts } from "../../src/harnesses/native/regrade-prepare.js";
 import {
   resolveAgentNetwork,
@@ -54,6 +55,60 @@ describe("native trial runner & verifier", () => {
         "JUDGE_KEY=secret-1",
       ]),
     ).toEqual({ A: "secret-1", B: "fallback", C: "literal", JUDGE_KEY: "secret-1" });
+  });
+
+  test("Codex auth errors survive tee and never reach the verifier", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sb-codex-failure-"));
+    try {
+      await writeTask(join(root, "task"));
+      const fake = createFakeTaskEnv({
+        onExec(command) {
+          if (!command.includes("codex exec")) return;
+          const script = command
+            .slice(command.indexOf("fi;") + 3)
+            .replace("/logs/agent/codex.txt", "codex.txt");
+          const result = Bun.spawnSync(
+            [
+              "bash",
+              "-c",
+              `codex() { echo '{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized"}}'; echo 'closing turn.failed stream' >&2; return 1; }; ${script}`,
+            ],
+            { cwd: root },
+          );
+          return {
+            exitCode: result.exitCode,
+            stdout: result.stdout.toString(),
+            stderr: result.stderr.toString(),
+          };
+        },
+      });
+      const { result } = await runNativeTrial({
+        taskPath: join(root, "task"),
+        jobsPath: join(root, "jobs"),
+        jobName: "solver",
+        environment: "e2b",
+        agent: "codex",
+        model: "openai/test",
+        env: { OPENAI_API_KEY: "dummy", OPENAI_BASE_URL: "https://example.test/v1" },
+        taskEnvFactory: fake.factory,
+      });
+      expect(fake.starts[0]?.writes.get("/tmp/codex-home/config.toml")?.toString()).toContain(
+        'env_key = "OPENAI_API_KEY"',
+      );
+      expect(result.exception_info).toMatchObject({
+        exception_message: "Codex provider authentication failed",
+      });
+      expect(result.verifier_result).toBeNull();
+      expect(result.verifier).toBeUndefined();
+      const failure = (error: string) =>
+        classifyTrialFailure({ outcome: "failed", phase: "solve", solverStarted: true, error });
+      expect(
+        failure((result.exception_info as { exception_message: string }).exception_message),
+      ).toBe("infra_fatal");
+      expect(failure("codex exited 1: unexpected status 401 Unauthorized")).toBe("task_failure");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   test("runNativeTrial executes shared-mode oracle + verifier and writes Harbor-compatible result.json", async () => {

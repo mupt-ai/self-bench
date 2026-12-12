@@ -28,6 +28,11 @@ const RECONNECT_WAIT_MS = 5_000;
 const E2B_PREPARED_ENV = "SELFBENCH_E2B_TEMPLATES_PREPARED";
 
 export interface E2BDriverOptions {
+  readonly lease?: <T>(
+    name: string,
+    run: (deadline: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ) => Promise<T>;
   readonly clientFactory?: (env: NodeJS.ProcessEnv) => E2B;
 }
 
@@ -48,40 +53,49 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
     client: E2B,
     source: TaskImageSource,
     env: NodeJS.ProcessEnv,
+    name: string,
+    mode: "prepare" | "start",
     signal?: AbortSignal,
     onLog?: (line: string) => void,
-  ): Promise<{ name: string; status: "built" | "exists" }> => {
-    const name = await e2bTemplateName(source);
-    const exists = await whenE2BFree(
-      `template lookup ${name}`,
-      () => client.Template.exists(name),
-      signal,
-      onLog,
-    );
-    if (exists) return { name, status: "exists" };
-    if (env[E2B_PREPARED_ENV] === "1") {
-      onLog?.(`E2B template ${name} not found despite prebuild; building now`);
-    }
-    await whenE2BFree(
-      `template build ${name}`,
-      async () => {
-        try {
-          await buildE2BTemplate(client, name, source, env, signal);
-        } catch (error) {
-          throw translateE2BPlanError(error, source.resources.memoryMb);
-        }
-      },
-      signal,
-      onLog,
-    );
-    return { name, status: "built" };
+  ): Promise<PrepareImageResult> => {
+    const ensure = async (signal?: AbortSignal): Promise<PrepareImageResult> => {
+      const exists = await whenE2BFree(
+        `template lookup ${name}`,
+        () => client.Template.exists(name),
+        signal,
+        onLog,
+      );
+      if (exists) return { status: "exists", detail: name };
+      if (env[E2B_PREPARED_ENV] === "1")
+        onLog?.(`E2B template ${name} not found despite prebuild; building now`);
+      try {
+        await whenE2BFree(
+          `template build ${name}`,
+          () => buildE2BTemplate(client, name, source, env, signal),
+          signal,
+          onLog,
+        );
+        return { status: "built", detail: name };
+      } catch (cause) {
+        signal?.throwIfAborted();
+        const error = translateE2BPlanError(cause, source.resources.memoryMb);
+        const message = error instanceof Error ? error.message : String(error);
+        if (mode === "start" || /^5\d\d:/.test(message)) throw error;
+        return {
+          status: "failed",
+          detail: `E2B could not make it into template ${name}: ${message.replace(/\s+/g, " ").trim()}`,
+        };
+      }
+    };
+    return options.lease ? options.lease(name, ensure, signal) : ensure(signal);
   };
 
   return {
     async start(startOptions: StartTaskEnvOptions): Promise<TaskEnvironment> {
       const { source, network, env, signal, onLog } = startOptions;
       const client = makeClient(env);
-      const { name } = await ensureTemplate(client, source, env, signal, onLog);
+      const name = await e2bTemplateName(source);
+      await ensureTemplate(client, source, env, name, "start", signal, onLog);
       const e2bNetwork = e2bNetworkConfig(network);
       const sandbox = await whenE2BFree(
         "sandbox",
@@ -109,33 +123,7 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
     ): Promise<PrepareImageResult> {
       const client = makeClient(env);
       const name = await e2bTemplateName(source);
-      const exists = await whenE2BFree(
-        `template lookup ${name}`,
-        () => client.Template.exists(name),
-        signal,
-      );
-      if (exists) return { status: "exists", detail: name };
-      try {
-        await whenE2BFree(
-          `template build ${name}`,
-          async () => {
-            try {
-              await buildE2BTemplate(client, name, source, env, signal);
-            } catch (error) {
-              throw translateE2BPlanError(error, source.resources.memoryMb);
-            }
-          },
-          signal,
-        );
-        return { status: "built", detail: name };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (/^5\d\d:/.test(message)) throw error;
-        return {
-          status: "failed",
-          detail: `E2B could not make it into template ${name}: ${message.replace(/\s+/g, " ").trim()}`,
-        };
-      }
+      return ensureTemplate(client, source, env, name, "prepare", signal);
     },
   };
 }

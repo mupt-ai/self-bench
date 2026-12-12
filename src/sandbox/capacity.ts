@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { ApplicationFailure } from "@temporalio/common";
 import type { EncryptedRecordStore } from "../db/encrypted-records.js";
 import { orgRecords, RecordStoreError } from "../db/encrypted-records.js";
@@ -30,7 +31,7 @@ export function credentialCapacity(
   records: EncryptedRecordStore,
   credentialId: string,
   limit: number,
-  counting: "sandbox" | "build" = "sandbox",
+  counting: "sandbox" | "build" | "template" = "sandbox",
 ) {
   const path = `${counting}-capacity/${credentialId}`;
   const update = async (change: (leases: Reservation[]) => Reservation[] | undefined) => {
@@ -252,4 +253,39 @@ export async function holdingBuildSlot<T>(
     "build",
   );
   return holding(capacity, run);
+}
+
+/** Across worker pods, only one evaluation may check and build a given E2B alias at once. */
+export function templateLease(records: EncryptedRecordStore, orgId: number, credentialId: string) {
+  return async <T>(
+    name: string,
+    run: (deadline: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ) => {
+    const key = createHash("sha256")
+      .update(JSON.stringify([credentialId, name]))
+      .digest("hex");
+    const capacity = credentialCapacity(orgRecords(records, orgId), key, 1, "template");
+    // Do not reclaim or depend on renewal for mutual exclusion. Cover the whole one-hour
+    // prepare deadline, with extra time for a submitted provider build to finish after a crash.
+    const timeout = AbortSignal.timeout(60 * 60_000);
+    const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    let lease: string;
+    for (;;) {
+      deadline.throwIfAborted();
+      try {
+        lease = await capacity.acquire(95 * 60_000);
+        break;
+      } catch (error) {
+        if (!(error instanceof SandboxCapacityError)) throw error;
+        await delay(2000, undefined, { signal: deadline });
+      }
+    }
+    try {
+      deadline.throwIfAborted();
+      return await run(deadline);
+    } finally {
+      await capacity.release(lease);
+    }
+  };
 }
