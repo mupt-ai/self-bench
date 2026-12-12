@@ -120,7 +120,7 @@ locals {
     replicas   = var.worker_instances
     activities = var.activity_concurrency
     max        = var.harbor_worker_max_replicas
-    slots      = 10
+    slots      = null # Inherit the hosted chart default for both worker concurrency and KEDA.
   }
   worker_pools = merge(
     try(var.generation_workers.drain_combined, true) ? { combined = local.combined_pool } : {},

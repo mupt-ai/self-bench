@@ -13,3 +13,6 @@ temporal:
   address: ""
   namespace: ""
 pools: {}
+# Harbor checks or solver trials one Harbor pod runs at once; KEDA starts a pod per this many
+# waiting on the queue.
+harborSlots: 10

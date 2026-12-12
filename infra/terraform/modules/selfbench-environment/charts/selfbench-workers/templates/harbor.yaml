@@ -7,6 +7,7 @@
 # lower-priority pod holds the room they need, so workers keep to nodes of their own, tainted to
 # keep those pods off (_helpers.tpl).
 {{- range $workload, $pool := .Values.pools }}
+{{- $slots := default $.Values.harborSlots $pool.slots }}
 ---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledJob
@@ -29,7 +30,7 @@ spec:
         namespace: {{ $.Values.temporal.namespace | quote }}
         taskQueue: {{ $pool.queue | quote }}
         queueTypes: activity
-        targetQueueSize: {{ $pool.slots | quote }}
+        targetQueueSize: {{ $slots | quote }}
       authenticationRef:
         name: temporal
   jobTargetRef:
@@ -77,7 +78,7 @@ spec:
               - name: SELFBENCH_ENVIRONMENT
                 value: {{ $.Values.environment | quote }}
               - name: SELFBENCH_HARBOR_CONCURRENCY
-                value: {{ $pool.slots | quote }}
+                value: {{ $slots | quote }}
               - name: SELFBENCH_WORKER_IDLE_EXIT_SECONDS
                 value: "300"
               - name: SELFBENCH_WORKER_SHUTDOWN_GRACE_SECONDS
