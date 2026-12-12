@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findModel } from "../../../../src/contracts/models";
+import type { LiveTrial } from "../../../../src/contracts/trial-activity";
 import { harnessLabel } from "../../../../src/evaluation/models";
 import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 import { Dialog, DialogHeader } from "../primitives/Dialog";
@@ -10,6 +11,7 @@ import { feedbackLink } from "../task/feedback-link";
 import { type EvaluationRun, type EvaluationTrial, evaluationRequest } from "./api";
 import { dollars } from "./benchmark";
 import { FailureExplanationForm } from "./FailureExplanationForm";
+import { LiveTrialActivity } from "./LiveTrialActivity";
 import { OutcomeCircle } from "./ResultsMarks";
 import { outcomeOf } from "./results-model";
 import { routeLabel, taskParts } from "./results-presentation";
@@ -86,6 +88,9 @@ function TrialDialogContent({
 }: TrialDialogProps) {
   const close = useRef<HTMLButtonElement>(null);
   const { session } = useSession();
+  const { runId, taskId, harness, status } = chosen;
+  const tryLive = status === "queued" || status === "running";
+  const [activity, setActivity] = useState<LiveTrial>();
   const [fetched, setFetched] = useState<EvaluationRun>();
   const [explained, setExplained] = useState<EvaluationRun>();
   const [error, setError] = useState("");
@@ -93,15 +98,24 @@ function TrialDialogContent({
     if (loaded) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
+    const detail = `${baseUrl}/${encodeURIComponent(known.id)}`;
+    const activityUrl = `${detail}?${new URLSearchParams({ activity: "1", runId, taskId, harness })}`;
     const refresh = async () => {
       try {
-        const run = await evaluationRequest<EvaluationRun>(
-          `${baseUrl}/${encodeURIComponent(known.id)}`,
-        );
-        if (disposed) return;
-        setFetched(run);
-        if (run.status === "queued" || run.status === "running")
-          timer = setTimeout(() => void refresh(), 3000);
+        if (tryLive) {
+          const live = await evaluationRequest<LiveTrial>(activityUrl);
+          if (disposed) return;
+          if (live.phase !== "finished") {
+            setActivity(live);
+            timer = setTimeout(() => void refresh(), 3000);
+            return;
+          }
+        }
+        const run = await evaluationRequest<EvaluationRun>(detail);
+        if (!disposed) {
+          setActivity(undefined);
+          setFetched(run);
+        }
       } catch (cause) {
         if (!disposed) setError(cause instanceof Error ? cause.message : "Could not load the run");
       }
@@ -111,7 +125,7 @@ function TrialDialogContent({
       disposed = true;
       clearTimeout(timer);
     };
-  }, [loaded, baseUrl, known.id]);
+  }, [loaded, baseUrl, known.id, runId, taskId, harness, tryLive]);
   const run = explained ?? (loaded ? known : fetched);
   const trial = run?.trials.find((entry) => sameTrial(entry, chosen)) ?? chosen;
   const explanation = useFailureExplanation({
@@ -164,7 +178,11 @@ function TrialDialogContent({
         closeRef={close}
       />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-4 py-3 text-sm sm:px-6">
-        <OutcomeCircle outcome={outcomeOf(trial)} />
+        <OutcomeCircle
+          outcome={
+            activity ? (activity.phase === "queued" ? "queued" : "running") : outcomeOf(trial)
+          }
+        />
         {minutes !== undefined && (
           <span className="font-mono text-xs text-muted-foreground">
             {Math.max(1, Math.round(minutes))} min
@@ -209,10 +227,12 @@ function TrialDialogContent({
         {explanation.error && <Notice className="mb-4">{explanation.error}</Notice>}
         {error ? (
           <Notice>{error}</Notice>
+        ) : activity ? (
+          <LiveTrialActivity activity={activity} />
         ) : run ? (
           <TrialDetails
             trial={trial}
-            active={run.status === "queued" || run.status === "running"}
+            active={trial.status === "queued" || trial.status === "running"}
             agentMinutes={run.agentMinutes}
             artifactUrl={(name) =>
               `${baseUrl}/${run.id}/artifacts?name=${encodeURIComponent(name)}`

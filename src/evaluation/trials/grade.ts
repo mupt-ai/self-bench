@@ -18,7 +18,7 @@ import { runNativeRegrade } from "../../harnesses/native/trial-runner.js";
 import { runCommand } from "../../lib/process.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";
-import { getEvaluation, updateEvaluation } from "../store.js";
+import { getEvaluation, requireEvaluations, updateEvaluation } from "../store.js";
 import { failureMaterial, keepFailureMaterial } from "../summaries/failure-material.js";
 import { unpackTrialTask } from "../task-bundle.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
@@ -83,6 +83,14 @@ export async function gradeTrial(
     if (stopping?.aborted) throw new WorkerStoppingError();
     await restoreSolverArchive(store, archiveKey, ready.sourceDir);
 
+    if (existing.status === "running" && existing.claim) {
+      await requireEvaluations(store)
+        .saveTrialActivity(input, input.id, index, existing.claim, {
+          phase: "grading",
+          actions: existing.activity?.actions ?? [],
+        })
+        .catch(() => undefined);
+    }
     let stdout = "";
     const timeoutMs = trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs;
     const regradeSignal = AbortSignal.any([ready.guard.signal, AbortSignal.timeout(timeoutMs)]);

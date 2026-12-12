@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
+import type { TrialAction, TrialActivity } from "../../contracts/trial-activity.js";
 import {
   defaultTaskEnvFactory,
   type TaskEnvFactory,
@@ -41,6 +42,7 @@ export interface NativeTrialOptions {
   readonly disableVerification?: boolean;
   readonly env: NodeJS.ProcessEnv;
   readonly signal?: AbortSignal;
+  readonly onActivity?: (event: TrialActivity["phase"] | TrialAction) => void;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   readonly taskEnvFactory?: TaskEnvFactory;
 }
@@ -112,6 +114,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       : agentTimeoutSignal;
 
     try {
+      options.onActivity?.("solving");
       agentMetadata = await dispatchAgent(
         options.agent,
         {
@@ -125,6 +128,9 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
           timeoutMs: agentTimeoutMs,
           signal: agentSignal,
           onOutput,
+          ...(options.environment === "e2b" && options.onActivity
+            ? { onAction: options.onActivity }
+            : {}),
           onLog: log,
         },
         task,
@@ -172,6 +178,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
     );
 
     if (!options.disableVerification) {
+      options.onActivity?.("grading");
       const verifierStart = new Date().toISOString();
       try {
         if (task.verifierMode === "separate" && task.verifierSource) {
