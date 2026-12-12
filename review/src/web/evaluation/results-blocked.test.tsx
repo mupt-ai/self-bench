@@ -65,7 +65,7 @@ test("a blocked live run shows Blocked status, explicit reason, and Resume Run b
           <ResultsTable
             runs={[blocked]}
             credentials={credentials}
-            baseUrl="/api/evaluations"
+            baseUrl="/api/evaluations/blocked-test"
             pages="/repos/o/r"
             onChanged={(next) => {
               changed = next;
@@ -93,7 +93,9 @@ test("a blocked live run shows Blocked status, explicit reason, and Resume Run b
     );
     expect(resumeButton).toBeDefined();
     await act(async () => resumeButton?.click());
-    expect(calls).toEqual([{ url: "/api/evaluations/blocked-1/resume", method: "POST" }]);
+    expect(calls).toEqual([
+      { url: "/api/evaluations/blocked-test/blocked-1/resume", method: "POST" },
+    ]);
     expect(changed?.blocked).toBeUndefined();
   } finally {
     globalThis.fetch = originalFetch;
