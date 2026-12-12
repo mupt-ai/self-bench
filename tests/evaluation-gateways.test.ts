@@ -53,6 +53,7 @@ test("Codex speaks HTTPS to the gateway and disables websockets/view_image when 
     selfbench_gateway: {
       name: "SelfBench Gateway",
       base_url: "https://gateway.example/v1",
+      env_key: "OPENAI_API_KEY",
       wire_api: "responses",
       supports_websockets: false,
     },

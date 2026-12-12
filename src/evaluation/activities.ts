@@ -3,8 +3,9 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationBlocked, TrialGuardOutcome } from "../contracts/evaluation-guard.js";
 import type { Vault } from "../db/vault.js";
 import { runCommand } from "../lib/process.js";
-import { holdingBuildSlot, holdingCapacity } from "../sandbox/capacity.js";
+import { holdingBuildSlot, holdingCapacity, templateLease } from "../sandbox/capacity.js";
 import type { SandboxCallback } from "../sandbox/contracts.js";
+import { createE2BTaskEnvDriver } from "../sandbox/task-env/e2b.js";
 import type { TrialGateway } from "./cost/gateway.js";
 import {
   failEvaluation,
@@ -59,12 +60,22 @@ export function createEvaluationActivities(
   /** The model gateway API keys' trials call; without it, those trials are refused. */
   gateway?: TrialGateway,
 ): EvaluationActivities {
-  const heartbeating = async <T>(run: (options: RunnerOptions) => Promise<T>): Promise<T> => {
+  const heartbeating = async <T>(
+    input: EvaluationInput,
+    run: (options: RunnerOptions) => Promise<T>,
+  ): Promise<T> => {
     const context = Context.current();
+    const org = orgOf(input);
+    const id = input.credentials?.sandboxCredentialId;
+    const lease =
+      input.sandbox === "e2b" && vault && org && id
+        ? templateLease(vault.records, org, id)
+        : undefined;
     const timer = setInterval(() => context.heartbeat(), 10_000);
     try {
       return await run({
         ...(vault ? { vault } : {}),
+        ...(lease ? { taskEnvFactory: () => createE2BTaskEnvDriver({ lease }) } : {}),
         ...(snapshotLink ? { snapshotLink } : {}),
         ...(stopping ? { stopping } : {}),
         ...(gateway ? { gateway } : {}),
@@ -111,19 +122,19 @@ export function createEvaluationActivities(
   return {
     startSolverEvaluation: (input) => startEvaluation(store, input),
     prepareTaskImages: (input) =>
-      heartbeating((options) =>
+      heartbeating(input, (options) =>
         building(input, () =>
           limited(input, false, () => prepareTaskImages(store, input, options)),
         ),
       ),
     runSolverTrial: (input, index) =>
-      heartbeating((options) =>
+      heartbeating(input, (options) =>
         limited(input, true, () =>
           executeTrial(store, input, index, { ...options, retry: retries(Context.current().info) }),
         ),
       ),
     gradeSolverTrial: (input, index) =>
-      heartbeating((options) =>
+      heartbeating(input, (options) =>
         limited(input, false, () =>
           gradeTrial(store, input, index, { ...options, retry: retries(Context.current().info) }),
         ),

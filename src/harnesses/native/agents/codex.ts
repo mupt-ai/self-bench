@@ -44,6 +44,7 @@ export function buildCodexConfig(options: {
     providers[CODEX_PROVIDER] = {
       name: "SelfBench Gateway",
       base_url: options.openAiBaseUrl,
+      env_key: "OPENAI_API_KEY",
       wire_api: "responses",
       supports_websockets: false,
     };
@@ -188,6 +189,7 @@ export async function runCodexAgent(
       ctx.env,
       [
         "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi;",
+        "set -o pipefail;",
         "codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check",
         `--model ${shellQuote(modelSlug)} --json --enable unified_exec`,
         flagStr,

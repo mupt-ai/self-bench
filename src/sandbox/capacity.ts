@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { ApplicationFailure } from "@temporalio/common";
 import type { EncryptedRecordStore } from "../db/encrypted-records.js";
 import { orgRecords, RecordStoreError } from "../db/encrypted-records.js";
@@ -30,7 +31,7 @@ export function credentialCapacity(
   records: EncryptedRecordStore,
   credentialId: string,
   limit: number,
-  counting: "sandbox" | "build" = "sandbox",
+  counting: "sandbox" | "build" | "template" = "sandbox",
 ) {
   const path = `${counting}-capacity/${credentialId}`;
   const update = async (change: (leases: Reservation[]) => Reservation[] | undefined) => {
@@ -182,10 +183,20 @@ const HELD_LEASE_RENEW_MS = 60_000;
 async function holding<T>(
   capacity: CredentialCapacity,
   run: () => Promise<T>,
-  leaseTtlMs = HELD_LEASE_TTL_MS,
-  renewMs = HELD_LEASE_RENEW_MS,
+  wait?: { signal?: AbortSignal | undefined },
 ): Promise<T> {
-  const lease = await capacity.acquire(leaseTtlMs).catch((error: unknown) => {
+  const acquire = async () => {
+    for (;;) {
+      wait?.signal?.throwIfAborted();
+      try {
+        return await capacity.acquire(HELD_LEASE_TTL_MS);
+      } catch (error) {
+        if (!wait || !(error instanceof SandboxCapacityError)) throw error;
+        await delay(2000, undefined, { signal: wait.signal });
+      }
+    }
+  };
+  const lease = await acquire().catch((error: unknown) => {
     if (!(error instanceof SandboxCapacityError)) throw error;
     throw ApplicationFailure.create({
       type: SandboxCapacityError.type,
@@ -198,12 +209,12 @@ async function holding<T>(
   const timer = setInterval(() => {
     if (releasing || renewing) return;
     renewing = capacity
-      .renew(lease, leaseTtlMs, true)
+      .renew(lease, HELD_LEASE_TTL_MS, true)
       .catch((error) => reportError(error, { tags: { area: "sandbox-capacity" } }))
       .finally(() => {
         renewing = undefined;
       });
-  }, renewMs);
+  }, HELD_LEASE_RENEW_MS);
   timer.unref();
   try {
     return await run();
@@ -252,4 +263,15 @@ export async function holdingBuildSlot<T>(
     "build",
   );
   return holding(capacity, run);
+}
+
+/** Across worker pods, only one evaluation may check and build a given E2B alias at once. */
+export function templateLease(records: EncryptedRecordStore, orgId: number, credentialId: string) {
+  return <T>(name: string, run: () => Promise<T>, signal?: AbortSignal) => {
+    const key = createHash("sha256")
+      .update(JSON.stringify([credentialId, name]))
+      .digest("hex");
+    const capacity = credentialCapacity(orgRecords(records, orgId), key, 1, "template");
+    return holding(capacity, run, { signal });
+  };
 }

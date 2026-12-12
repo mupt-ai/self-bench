@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { E2B } from "e2b";
 import type { ModalClient } from "modal";
+import { templateLease } from "../../src/sandbox/capacity.js";
 import {
   createE2BTaskEnvDriver,
   createModalTaskEnvDriver,
@@ -17,6 +18,7 @@ import {
   translateModalDockerfile,
   vercelNetworkPolicy,
 } from "../../src/sandbox/task-env/index.js";
+import { MemoryRecords } from "../support/evaluation-vault.js";
 
 describe("native task-env helpers", () => {
   test("parses OCI image references and registry logins", () => {
@@ -159,6 +161,39 @@ describe("native task-env helpers", () => {
     );
     expect(built).toEqual({ status: "built", detail: "im-ready" });
     expect(attempts).toBe(2);
+  });
+
+  test("two workers sharing an E2B credential build a cold template only once", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sb-template-"));
+    try {
+      await writeFile(join(root, "Dockerfile"), "FROM scratch\n");
+      let builds = 0;
+      let ready = false;
+      const records = new MemoryRecords();
+      const client = {
+        Template: Object.assign(() => ({ fromDockerfile: () => ({}) }), {
+          exists: async () => ready,
+          build: async () => {
+            builds++;
+            await Bun.sleep(30);
+            ready = true;
+          },
+        }),
+      } as unknown as E2B;
+      const prepare = () =>
+        createE2BTaskEnvDriver({
+          clientFactory: () => client,
+          lease: templateLease(records, 1, "key"),
+        }).prepareImage?.(
+          { contextDir: root, taskName: "shared", resources: {}, buildTimeoutSec: 60 },
+          {},
+        );
+      const results = await Promise.all([prepare(), prepare()]);
+      expect(results.map((r) => r?.status).sort()).toEqual(["built", "exists"]);
+      expect(builds).toBe(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   test("E2B prepareImage returns exists for cached template and failed on 400 build error", async () => {
