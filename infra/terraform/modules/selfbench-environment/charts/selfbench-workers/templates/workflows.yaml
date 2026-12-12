@@ -8,7 +8,7 @@ kind: Deployment
 metadata:
   name: selfbench-workflow-worker{{ $pool.suffix }}
 spec:
-  replicas: {{ $pool.replicas }}
+  replicas: {{ default $.Values.workflowReplicas $pool.replicas }}
   selector:
     matchLabels:
       app: selfbench-workflow-worker{{ $pool.suffix }}
@@ -48,7 +48,7 @@ spec:
             - name: SELFBENCH_ENVIRONMENT
               value: {{ $.Values.environment | quote }}
             - name: SELFBENCH_ACTIVITY_CONCURRENCY
-              value: {{ $pool.activities | quote }}
+              value: {{ default $.Values.activityConcurrency $pool.activities | quote }}
             # Finishes in-flight activities within Kubernetes' default 30-second grace.
             - name: SELFBENCH_WORKER_SHUTDOWN_GRACE_SECONDS
               value: "25"
