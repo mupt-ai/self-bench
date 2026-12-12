@@ -143,6 +143,7 @@ export function TaskOutcomeGrid({
   return (
     <ResultsMatrix
       titled={false}
+      scoreShades={showScores}
       rows={rows}
       tasks={tasks.map((task) => {
         const number = prNumber(task.id);
@@ -177,12 +178,12 @@ export function TaskOutcomeGrid({
             type="button"
             aria-label={cellLabel}
             title={cellLabel}
-            className={`cursor-pointer ${className}`}
+            className={`cursor-pointer ${className}${score === undefined ? "" : " hover:brightness-125"}`}
             style={
               score === undefined
                 ? undefined
                 : {
-                    backgroundColor: `color-mix(in oklab, var(--color-brand) ${score * 100}%, var(--color-muted))`,
+                    backgroundColor: `color-mix(in oklab, var(--brand) ${score * 100}%, color-mix(in oklab, var(--foreground) 20%, var(--card)))`,
                   }
             }
             onClick={() => result && onOpenTask(result)}

@@ -28,17 +28,31 @@ export const ERRORED =
 
 /** The marks the grid uses: a shade scale once any task has several attempts, else pass and fail. */
 export function MatrixLegend({
+  scoreShades = false,
   repeated,
   errored,
   neverRan,
 }: {
+  scoreShades?: boolean;
   repeated: boolean;
   errored: boolean;
   neverRan: boolean;
 }) {
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {repeated ? (
+      {scoreShades ? (
+        <span className="flex items-center gap-1.5">
+          Score
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-12"
+            style={{
+              background:
+                "linear-gradient(in oklab, color-mix(in oklab, var(--foreground) 20%, var(--card)), var(--brand))",
+            }}
+          />
+        </span>
+      ) : repeated ? (
         <span className="flex items-center gap-1.5">
           All Failed
           <span aria-hidden="true" className="flex gap-px">

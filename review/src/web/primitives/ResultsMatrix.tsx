@@ -56,6 +56,7 @@ export function ResultsMatrix({
   placeholders = 24,
   cell,
   empty = "blank",
+  scoreShades = false,
   renderHead,
   renderBox,
 }: {
@@ -73,6 +74,7 @@ export function ResultsMatrix({
   cell(rowId: string, taskId: string): ResultsMatrixCell | undefined;
   /** What a task the row has no attempt at shows: nothing, or a cross for "never ran". */
   empty?: "blank" | "cross";
+  scoreShades?: boolean;
   /** A task's tick over its column (TaskTicks), given its classes and mark; none without it. */
   renderHead?(args: { task: ResultsMatrixTask; className: string; children: ReactNode }): ReactNode;
   /** Draws a box, given its classes, label and content; a plain image by default. */
@@ -102,7 +104,14 @@ export function ResultsMatrix({
         : null,
     );
   const ticks = useRef<HTMLDivElement>(null);
-  const legend = <MatrixLegend repeated={repeated} errored={errored} neverRan={neverRan} />;
+  const legend = (
+    <MatrixLegend
+      scoreShades={scoreShades}
+      repeated={repeated}
+      errored={errored}
+      neverRan={neverRan}
+    />
+  );
 
   return (
     <section className={`flex min-w-0 flex-col ${titled ? "gap-1" : "gap-2"}`} aria-label={heading}>
