@@ -4,12 +4,8 @@ import type { Database } from "../db/client.js";
 import { validateEndpoint } from "../db/credential-endpoints.js";
 import type { Vault } from "../db/vault.js";
 import { reportError } from "../lib/telemetry/sentry.js";
-import {
-  gatewayModelPrice,
-  listedModelConfig,
-  servedModelCost,
-} from "../model-gateways/catalog.js";
 import { dariLinkApp, dariLinkGrants } from "./dari-link/link.js";
+import { gatewayModelPrice, listedModelConfig, servedModelCost } from "./live-catalog.js";
 import { gatewayRoute } from "./mount.js";
 import { withManagedModel } from "./platform.js";
 import { createSpendCapGuard, readOrgSpendCap } from "./spend-cap.js";

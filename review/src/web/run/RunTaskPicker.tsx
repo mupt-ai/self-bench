@@ -1,6 +1,6 @@
 import { ChevronDown, Database } from "lucide-react";
 import { Link } from "react-router";
-import { evaluationTaskKey } from "../../../../src/evaluation/models";
+import { evaluationTaskKey } from "../../../../src/contracts/evaluation";
 import type { EvaluationOptions } from "../evaluation/api";
 import type { EvaluationScope } from "../evaluation/useEvaluationScope";
 import { Button } from "../primitives/ui";

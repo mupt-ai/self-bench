@@ -8,10 +8,10 @@ import {
   gatewayModelId,
 } from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
+import { servedModelCost } from "../../src/gateway/live-catalog.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";
 import type { GatewayUsage } from "../../src/gateway/platform.js";
 import { signTrialKey } from "../../src/gateway/trial-key.js";
-import { servedModelCost } from "../../src/model-gateways/catalog.js";
 import { completionsReply, messagesReply, responsesReply } from "./provider-replies.js";
 
 // Custom Endpoints on the hosts of providers Pi's registry describes: Fireworks (Fire Pass, whose

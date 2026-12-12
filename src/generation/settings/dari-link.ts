@@ -1,8 +1,8 @@
 import { dariModelId, dariRequestName } from "../../gateway/dari-link/connection.js";
 import { type DariLinkGrants, dariLinkConnection } from "../../gateway/dari-link/link.js";
-import { catalogEntry } from "../../model-gateways/catalog.js";
-import { modelApiKeyVariable } from "../../model-gateways/index.js";
-import type { PiModelsFiles } from "../../model-gateways/pi-models.js";
+import { catalogEntry } from "../../gateway/live-catalog.js";
+import type { PiModelsFiles } from "../../gateway/pi-models.js";
+import { modelApiKeyVariable } from "../../gateway/registry.js";
 
 /** Pi's provider for a generation stage's Dari connection: its models.json entry names the gateway. */
 const DARI_LINK_PI_PROVIDER = "dari-link";

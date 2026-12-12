@@ -1,7 +1,7 @@
 import { Check, Minus } from "lucide-react";
 import React from "react";
 import type { ThinkingLevel } from "../../../../src/contracts/models";
-import { type Harness, harnessLabel } from "../../../../src/evaluation/models";
+import { type Harness, harnessLabel } from "../../../../src/gateway/routing";
 import { thinkingLabel } from "../evaluation/run-presentation";
 import { checkboxStyles, SearchInput } from "../primitives/ui";
 import { matchesQuery } from "../primitives/word-search";

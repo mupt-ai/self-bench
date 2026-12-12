@@ -1,8 +1,8 @@
 import type { SubagentThinking } from "../contracts/conditions.js";
 import { harnessLabel, isSubagentConfigurable, subagentSupport } from "../contracts/harnesses.js";
 import type { CredentialInfo } from "../db/credentials.js";
-import type { CatalogModel } from "./catalog.js";
-import { type Harness, routeFor } from "./models.js";
+import type { CatalogModel } from "../gateway/catalog.js";
+import { type Harness, routeFor } from "../gateway/routing.js";
 
 export { subagentSupport };
 

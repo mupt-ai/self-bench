@@ -1,5 +1,6 @@
-import type { CatalogProvider } from "../contracts/evaluation.js";
+import type { Harness } from "../contracts/harnesses.js";
 import {
+  type CatalogProvider,
   findModel,
   longContextOf,
   type Model,
@@ -8,7 +9,7 @@ import {
   nativePricing,
   type ThinkingLevel,
 } from "../contracts/models.js";
-import { BEDROCK, bedrockModelId, bedrockPricing } from "../model-gateways/bedrock.js";
+import { BEDROCK, bedrockModelId, bedrockPricing } from "./bedrock.js";
 import {
   catalogModelId,
   type GatewayId,
@@ -20,8 +21,7 @@ import {
   isGateway,
   type ListedModel,
   listedModels,
-} from "../model-gateways/index.js";
-import type { Harness } from "./models.js";
+} from "./registry.js";
 
 export { catalogVersion } from "../contracts/models.js";
 export type { CatalogProvider };
@@ -249,7 +249,3 @@ export function withReferencePricing(model: CatalogModel): CatalogModel {
   const pricing = referencePricing(model.id, model.provider, model.model);
   return pricing ? { ...model, pricing } : model;
 }
-
-export const hostedSandboxes = ["e2b", "modal", "daytona", "vercel"] as const;
-/** What a batch may run on: a cloud provider, or the worker's own Docker where it is allowed. */
-export type EvaluationSandboxChoice = "docker" | (typeof hostedSandboxes)[number];

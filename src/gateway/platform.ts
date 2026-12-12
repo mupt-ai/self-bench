@@ -7,9 +7,9 @@ import type {
   ResolvedRouter,
 } from "@mupt-ai/dari-gateway";
 import { HttpError } from "@mupt-ai/dari-gateway/http/errors";
+import type { TokenUsage } from "../contracts/evaluation.js";
 import { dariEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo, CredentialSecret } from "../db/credentials.js";
-import type { TokenUsage } from "../evaluation/types.js";
 import { bedrockCredentialAuth, bedrockProviderAuth } from "./bedrock-auth.js";
 import type { DariLinkGrants } from "./dari-link/link.js";
 import {

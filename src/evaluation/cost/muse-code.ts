@@ -1,7 +1,7 @@
 import { findModel, nativePricing } from "../../contracts/models.js";
+import { type RequestUsage, requestsCost } from "../../gateway/request-cost.js";
 import { isCount, record } from "../trials/output.js";
 import type { TokenUsage } from "../types.js";
-import { type RequestUsage, requestsCost } from "./requests.js";
 
 export interface MuseCodeCostMeasurement {
   modelVerified: boolean;

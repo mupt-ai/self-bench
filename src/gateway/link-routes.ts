@@ -1,12 +1,8 @@
-import type { CredentialInfo } from "../../db/credentials.js";
-import {
-  type DariLinkModels,
-  type DariLinkOnly,
-  linkedModel,
-} from "../../gateway/dari-link/connection.js";
-import { catalogModelId, isGateway } from "../../model-gateways/index.js";
-import type { CatalogModel } from "../catalog.js";
-import { type Harness, modelRoutes, openHarnesses, routeFor } from "../models.js";
+import type { CredentialInfo } from "../db/credentials.js";
+import type { CatalogModel } from "./catalog.js";
+import { type DariLinkModels, type DariLinkOnly, linkedModel } from "./dari-link/connection.js";
+import { catalogModelId, isGateway } from "./registry.js";
+import { type Harness, modelRoutes, openHarnesses, routeFor } from "./routing.js";
 
 // Routes on a Dari Link connection, which serves whatever models its grant lists.
 

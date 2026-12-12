@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { evaluationCatalog } from "../src/evaluation/catalog.js";
-import { modelRoutes, openHarnesses, routeFor } from "../src/evaluation/models.js";
-import { bedrockVendor, setBedrockModels } from "../src/model-gateways/bedrock.js";
+import { bedrockVendor, setBedrockModels } from "../src/gateway/bedrock.js";
+import { evaluationCatalog } from "../src/gateway/catalog.js";
+import { modelRoutes, openHarnesses, routeFor } from "../src/gateway/routing.js";
 import { vendorName } from "../src/public/vendors.js";
 
 // Amazon Bedrock as the Run page offers it: a route for each model Bedrock lists.

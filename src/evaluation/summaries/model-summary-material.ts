@@ -1,10 +1,11 @@
 import { expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { evaluationTaskKey } from "../../contracts/evaluation.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import { trialPassed } from "../../contracts/scoring.js";
+import { evaluationCatalog } from "../../gateway/catalog.js";
+import { harnessLabel } from "../../gateway/routing.js";
 import type { Setting, SettingResults } from "../../public/release-results.js";
-import { evaluationCatalog } from "../catalog.js";
-import { evaluationTaskKey, harnessLabel } from "../models.js";
 import { evaluationPrefix } from "../store.js";
 import type { EvaluationTrial } from "../types.js";
 import { excerpt, VERIFIER_FILE } from "./failure-material.js";

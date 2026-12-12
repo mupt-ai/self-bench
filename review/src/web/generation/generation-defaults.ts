@@ -6,7 +6,7 @@ import {
   generationSettingsSchema,
 } from "../../../../src/contracts/generation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import type { GenerationOptions } from "./GenerationFields";
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isGateway, piModelOverrides, piModels } from "./index.js";
+import { isGateway, piModelOverrides, piModels } from "./registry.js";
 
 /**
  * Pi's models.json for a gateway model, as JSON: the whole entry for a Pi whose catalog lacks the

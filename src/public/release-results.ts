@@ -1,8 +1,9 @@
+import { evaluationTaskKey } from "../contracts/evaluation.js";
 import { eligibleTrial } from "../evaluation/eligible.js";
-import { evaluationTaskKey, type Harness } from "../evaluation/models.js";
 import { laterAttempt, type TrialAttempt } from "../evaluation/scoring.js";
 import { type Setting, settingOf } from "../evaluation/setting.js";
 import type { EvaluationRun } from "../evaluation/types.js";
+import type { Harness } from "../gateway/routing.js";
 import type { ReleaseSignIn } from "./release-types.js";
 
 export type { Setting } from "../evaluation/setting.js";

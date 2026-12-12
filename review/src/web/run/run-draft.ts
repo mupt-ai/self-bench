@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { MAX_PICKED } from "../../../../src/contracts/conditions";
 import { LOCAL_DOCKER_SANDBOX } from "../../../../src/contracts/config/providers";
+import { hostedSandboxes } from "../../../../src/contracts/evaluation";
 import { thinkingLevels } from "../../../../src/contracts/models";
 import type { RunBatchSelection } from "../../../../src/evaluation/batches/create";
-import { hostedSandboxes } from "../../../../src/evaluation/catalog";
-import { harnessIds } from "../../../../src/evaluation/models";
+import { harnessIds } from "../../../../src/gateway/routing";
 import { evaluationRequestId } from "../evaluation/api";
 
 const tasksSchema = z.array(

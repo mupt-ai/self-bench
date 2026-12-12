@@ -23,9 +23,9 @@ import {
 import type { CredentialStore } from "../../db/credentials.js";
 import { type EncryptedRecordStore, orgRecords } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
+import { piModelsFiles } from "../../gateway/pi-models.js";
+import { gateways, modelApiKeyVariable } from "../../gateway/registry.js";
 import { BadRequestError } from "../../lib/http-error.js";
-import { gateways, modelApiKeyVariable } from "../../model-gateways/index.js";
-import { piModelsFiles } from "../../model-gateways/pi-models.js";
 import { DOCKER_SANDBOX_DISABLED, dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import {
   providerCredentialEnvironment,

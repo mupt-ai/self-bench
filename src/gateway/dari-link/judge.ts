@@ -49,6 +49,7 @@ const DROPPED_REQUEST = new Set([
   "transfer-encoding",
   "accept-encoding",
   "x-dari-tags",
+  "dari-credentials",
 ]);
 /** Response headers that described Dari's encoding of a body fetch has already decoded. */
 const DROPPED_RESPONSE = new Set(["content-encoding", "content-length", "transfer-encoding"]);
@@ -102,6 +103,7 @@ export async function forwardDariJudge(
     // The sign-ins SelfBench keeps go with the call, and are refreshed and saved when expired.
     const answer = await linkFetch(grant)(call.path, {
       method: call.method,
+      redirect: "error",
       headers,
       ...(call.body ? { body: judgeBody(call.body, linkModelsOf(value)) } : {}),
       signal: call.signal,

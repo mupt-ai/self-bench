@@ -5,9 +5,9 @@ import {
   gatewayModelPrice,
   listedModelConfig,
   refreshGateway,
-} from "../src/model-gateways/catalog.js";
-import { gatewayIds, piModels, setGatewayListing } from "../src/model-gateways/index.js";
-import { piModelsFiles } from "../src/model-gateways/pi-models.js";
+} from "../src/gateway/live-catalog.js";
+import { piModelsFiles } from "../src/gateway/pi-models.js";
+import { gatewayIds, piModels, setGatewayListing } from "../src/gateway/registry.js";
 
 afterEach(() => {
   for (const gateway of gatewayIds) setGatewayListing(gateway, { models: [], rates: new Map() });

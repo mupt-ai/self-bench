@@ -1,9 +1,9 @@
 import type { CredentialInfo } from "../../db/credentials.js";
 import { type DariLinkGrants, recordDariLinkUsage } from "../../gateway/dari-link/link.js";
+import { servedModelCost } from "../../gateway/live-catalog.js";
 import type { GatewayUsage } from "../../gateway/platform.js";
 import type { createGatewayUsageStore } from "../../gateway/usage-store.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
-import { servedModelCost } from "../../model-gateways/catalog.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
 import { gatewayModelId, gatewayTrialTag } from "../trials/gateway.js";
 import type { EvaluationRun, EvaluationTrial } from "../types.js";

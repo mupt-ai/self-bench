@@ -1,6 +1,6 @@
 import { knownCostLabel } from "../evaluation/cost/total.js";
-import { harnessLabel as harnessDisplayLabel } from "../evaluation/models.js";
-import { gateways, isGateway } from "../model-gateways/index.js";
+import { gateways, isGateway } from "../gateway/registry.js";
+import { harnessLabel as harnessDisplayLabel } from "../gateway/routing.js";
 import type { ReleaseSetting } from "./release-types.js";
 
 /**

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { evaluationTaskKey } from "../../contracts/evaluation.js";
 import { type EvaluationScope, scopeKey, scopeOf } from "../../contracts/evaluation-scope.js";
 import { trialPassed } from "../../contracts/scoring.js";
 import { resultsBySetting, type SettingResults } from "../../public/release-results.js";
-import { evaluationTaskKey } from "../models.js";
 import { listEvaluations } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun } from "../types.js";

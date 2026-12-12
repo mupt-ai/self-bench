@@ -7,8 +7,8 @@ import { openDatabase } from "../db/client.js";
 import { withEvaluationStore } from "../db/evaluations.js";
 import { createVault } from "../db/vault.js";
 import { dariLinkApp, dariLinkGrants } from "../gateway/dari-link/link.js";
+import { keepGatewaysFresh } from "../gateway/live-catalog.js";
 import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
-import { keepGatewaysFresh } from "../model-gateways/catalog.js";
 import { checkSandboxBackends } from "../sandbox/index.js";
 import { removeEmptyModalCredentialOverrides } from "../sandbox/providers/modal/auth.js";
 import { activityErrorInterceptor } from "./activity-errors.js";
@@ -26,7 +26,7 @@ const config = loadWorkerConfig();
 const { role, shutdownGraceMs, idleExitMs } = workerProcessSettings(process.env);
 const { workload, taskQueue } = workerTarget(process.env, config.temporal.taskQueue);
 await checkSandboxBackends(config);
-// Managed usage is billed at OpenRouter's live list prices; see model-gateways/refresh.ts.
+// Managed usage is billed at OpenRouter's live list prices; see gateway/live-catalog.ts.
 await keepGatewaysFresh().ready;
 
 const connection = await connectTemporalWorker(config.temporal);

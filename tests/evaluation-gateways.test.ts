@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { harnessIds } from "../src/evaluation/models.js";
 import {
   acceptsImages,
   gatewayModelId,
@@ -10,6 +9,7 @@ import {
 import { solverTrialOptions } from "../src/evaluation/trials/solver-arguments.js";
 import type { EvaluationInput, Harness } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
+import { harnessIds } from "../src/gateway/routing.js";
 import { readTrialKey } from "../src/gateway/trial-key.js";
 import { ensureSystemDeps } from "../src/harnesses/native/agent-setup.js";
 import { buildCodexConfig } from "../src/harnesses/native/agents/codex.js";

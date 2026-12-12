@@ -1,12 +1,12 @@
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { GatewayConnection } from "../../gateway/connection.js";
+import { gatewayIds, isGateway } from "../../gateway/registry.js";
 import {
   type HostVariable,
   hostVariables,
   JUDGE_VARIABLES,
 } from "../../harnesses/harbor/host-variables.js";
 import { isRecord } from "../../lib/util.js";
-import { gatewayIds, isGateway } from "../../model-gateways/index.js";
 
 /** Credential kinds whose keys can judge: the gateway serves any of their provider's models. */
 const JUDGE_PROVIDERS: ReadonlySet<string> = new Set([

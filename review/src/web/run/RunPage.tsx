@@ -1,7 +1,8 @@
 import React from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import type { CatalogModel, EvaluationSandboxChoice } from "../../../../src/evaluation/catalog";
-import { evaluationTaskKey } from "../../../../src/evaluation/models";
+import type { EvaluationSandboxChoice } from "../../../../src/contracts/evaluation";
+import { evaluationTaskKey } from "../../../../src/contracts/evaluation";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import type { JudgeNeeds } from "../../../../src/harnesses/harbor/host-variables";
 import { type EvaluationOptions, evaluationRequest, evaluationRequestId } from "../evaluation/api";
 import { RunMissing } from "../evaluation/RunMissing";

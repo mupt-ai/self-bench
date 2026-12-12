@@ -8,8 +8,8 @@ import type { RepoStore } from "../../db/repos.js";
 import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
-import { evaluationCatalog } from "../../evaluation/catalog.js";
-import { linkedCatalogModels } from "../../evaluation/trials/link-routes.js";
+import { evaluationCatalog } from "../../gateway/catalog.js";
+import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import {
   startTaskFromPullRequest,

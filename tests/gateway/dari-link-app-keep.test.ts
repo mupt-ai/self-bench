@@ -140,6 +140,8 @@ test("a connect another one finished before leaves that one's grant in place", a
       `${token.gatewayUrl}/v1/link/authorize?link_token=${encodeURIComponent(token.linkToken)}&response_mode=web_message`,
     );
     const store = link.vault.credentials;
+    const original = await link.grants(link.orgId, id);
+    expect(await original.credentials.load()).toStartWith("dcr_");
     // Another Connect with Dari saves its grant just before this one does.
     const other = (value?: string) =>
       JSON.stringify({
@@ -162,6 +164,9 @@ test("a connect another one finished before leaves that one's grant in place", a
     ).rejects.toThrow("Another Connect with Dari finished first");
     const kept = readDariLinkSecret((await store.secret(link.orgId, id))?.value ?? "");
     expect(kept?.grant.grantId).toBe("grant-other");
+    // An in-flight call on the old grant cannot load the replacement grant’s sign-ins.
+    expect(kept?.credentials).toStartWith("dcr_");
+    expect(await original.credentials.load()).toBeUndefined();
     // Nor does it rename the winner's connection.
     expect((await store.find(link.orgId, id))?.name).toBe("Dari · winner");
   } finally {

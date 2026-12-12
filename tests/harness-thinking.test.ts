@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { catalog } from "../src/evaluation/catalog.js";
-import { thinkingArguments, thinkingOptions } from "../src/evaluation/models.js";
+import { catalog } from "../src/gateway/catalog.js";
+import { thinkingArguments, thinkingOptions } from "../src/gateway/routing.js";
 
 test("a row offers the model's levels that every one of its harnesses accepts", () => {
   const deepseek = catalog.find((entry) => entry.id === "deepseek-v4-pro-0813");

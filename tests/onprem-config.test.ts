@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { loadConfig } from "../src/contracts/config/index.js";
+import { keepGatewaysFresh } from "../src/gateway/live-catalog.js";
 import { assertHostSafeTask } from "../src/harnesses/harbor/task-safety.js";
-import { keepGatewaysFresh } from "../src/model-gateways/catalog.js";
 import { temporalTlsConfig } from "../src/temporal/connection.js";
 
 const roots: string[] = [];

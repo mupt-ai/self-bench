@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { AdvancedFields } from "./GenerationAdvancedFields";
 import {
   defaultGenerationSettings,

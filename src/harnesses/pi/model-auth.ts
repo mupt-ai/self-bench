@@ -5,7 +5,7 @@ import {
   gatewayIds,
   gateways,
   modelApiKeyVariable,
-} from "../../model-gateways/index.js";
+} from "../../gateway/registry.js";
 
 type PiModelAuthProvider = "openai" | "anthropic" | "dari-link" | GatewayId;
 

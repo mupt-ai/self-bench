@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { gateways } from "../../model-gateways/index.js";
+import { gateways } from "../../gateway/registry.js";
 import { requestJson } from "./api-client.js";
 import { flag, type Values } from "./args.js";
 import { ask, Cancelled, choose, grayLine, interactive, step } from "./tui.js";

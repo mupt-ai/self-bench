@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { gatewayIds } from "../model-gateways/index.js";
+import { gatewayIds } from "../gateway/registry.js";
 import { resourceLimitsSchema } from "../sandbox/resources.js";
 import { dariEndpoint } from "./credential-endpoints.js";
 import {

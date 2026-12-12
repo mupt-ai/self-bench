@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { referencePricing } from "../../src/evaluation/catalog.js";
 import { measureMuseCodeCost } from "../../src/evaluation/cost/muse-code.js";
+import { referencePricing } from "../../src/gateway/catalog.js";
 
 test("Muse Code prices each known model in a mixed-model Meta session", () => {
   const wonder = referencePricing("muse-wonder-1.0", "meta", "muse-wonder-1.0");

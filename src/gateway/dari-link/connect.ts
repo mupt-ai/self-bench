@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import {
   createLinkToken,
   exchange,
-  type LinkCredentialsStorage,
   LinkError,
   type LinkTokenSet,
   revoke,
@@ -88,15 +87,6 @@ export async function connectDari(
 ): Promise<{ id: string; name: string }> {
   if (!app.redirectUri) throw new RecordStoreError(503, "Dari Link has no redirect URI here.");
   const connected = await currentConnection(vault, orgId);
-  // The new plans' sign-ins, which Dari hands over this once; merged below with those SelfBench
-  // holds only when the grant is the same one.
-  let added: string | undefined;
-  const credentials: LinkCredentialsStorage = {
-    load: () => undefined,
-    save: (bundle) => {
-      added = bundle;
-    },
-  };
   let tokens: LinkTokenSet;
   try {
     tokens = await exchange({
@@ -104,7 +94,6 @@ export async function connectDari(
       redirectUri: app.redirectUri,
       code: approved.code,
       ...(approved.codeVerifier ? { codeVerifier: approved.codeVerifier } : {}),
-      credentials,
     });
   } catch (error) {
     throw new RecordStoreError(
@@ -112,7 +101,7 @@ export async function connectDari(
       `Dari did not connect: ${(error as Error).message}`,
     );
   }
-  const { grantId, plans, models, refreshToken } = tokens;
+  const { grantId, plans, models, refreshToken, credentials: added } = tokens;
   const sameGrant = connected?.secret?.grant.grantId === grantId;
   const sealed = (kept: string | undefined) =>
     JSON.stringify({

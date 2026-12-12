@@ -13,7 +13,7 @@ import {
 } from "../../../../src/contracts/harness-options";
 import { isSubagentConfigurable, supportsSkills } from "../../../../src/contracts/harnesses";
 import type { SavedHarnessDraft } from "../../../../src/contracts/saved-harnesses";
-import { type Harness, harnessLabel } from "../../../../src/evaluation/models";
+import { type Harness, harnessLabel } from "../../../../src/gateway/routing";
 import type { SavedHarness } from "./harness-api";
 
 /** Harness options as their fields hold them: every value typed text until the harness is saved. */

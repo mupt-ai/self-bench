@@ -1,6 +1,7 @@
 import React from "react";
+import { hostedSandboxes } from "../../../../src/contracts/evaluation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import { type CatalogModel, hostedSandboxes } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { Notice, PageContent, PageHeader } from "../primitives/ui";
 import { type RunDraft, RunExecution } from "./RunExecution";
 import { RunModelTable } from "./RunModelTable";

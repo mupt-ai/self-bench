@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { validateEndpoint } from "../../db/credential-endpoints.js";
 import type { CredentialInfo } from "../../db/credentials.js";
+import { catalogModel } from "../../gateway/catalog.js";
+import { piModelsFiles } from "../../gateway/pi-models.js";
+import { defaultThinking, routeFor, thinkingOptions } from "../../gateway/routing.js";
 import { BadRequestError } from "../../lib/http-error.js";
-import { piModelsFiles } from "../../model-gateways/pi-models.js";
-import { catalogModel } from "../catalog.js";
-import { defaultThinking, routeFor, thinkingOptions } from "../models.js";
 
 export const explanationSelectionSchema = z.strictObject({
   credentialId: z.uuid(),

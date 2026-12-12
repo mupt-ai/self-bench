@@ -1,9 +1,9 @@
 import { conditionHarness, conditionRunsOn } from "../../../../src/contracts/conditions";
 import { supportsSkills } from "../../../../src/contracts/harnesses";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { type Harness, harnessLabel } from "../../../../src/evaluation/models";
 import { subagentCredentials } from "../../../../src/evaluation/subagents";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
+import { type Harness, harnessLabel } from "../../../../src/gateway/routing";
 import type { EnvironmentItem } from "../environments/environment-api";
 import type { SavedHarness } from "../harnesses/harness-api";
 import type { RunDraft } from "./RunExecution";

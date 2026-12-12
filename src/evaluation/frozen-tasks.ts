@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileDigest } from "../artifacts/common.js";
 import type { ArtifactStore } from "../artifacts/index.js";
+import { evaluationTaskKey } from "../contracts/evaluation.js";
 import { MAX_REGISTRY_TASKS } from "../contracts/harbor-registry.js";
 import { TASK_LIMITS } from "../contracts/task.js";
 import { runnable } from "../db/task-record.js";
@@ -11,7 +12,6 @@ import { checkRegistryTask, downloadRegistryTasks } from "../harnesses/harbor/re
 import { extractRegularArchive } from "../lib/archive.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { runCommand } from "../lib/process.js";
-import { evaluationTaskKey } from "./models.js";
 import { assertEvaluationBundleSize } from "./task-bundle.js";
 import type { EvaluationInput } from "./types.js";
 

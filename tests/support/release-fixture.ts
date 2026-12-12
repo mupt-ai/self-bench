@@ -1,5 +1,6 @@
-import { evaluationTaskKey, type Harness } from "../../src/evaluation/models.js";
+import { evaluationTaskKey } from "../../src/contracts/evaluation.js";
 import type { EvaluationRun, EvaluationTrial } from "../../src/evaluation/types.js";
+import type { Harness } from "../../src/gateway/routing.js";
 import type { ReleaseInputs } from "../../src/public/release-build.js";
 import type { CredentialFacts } from "../../src/public/release-results.js";
 import type { ReleaseTask } from "../../src/public/release-rule.js";

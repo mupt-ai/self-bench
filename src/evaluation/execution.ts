@@ -5,9 +5,9 @@ import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo } from "../db/credentials.js";
 import type { Vault } from "../db/vault.js";
+import { modelApiKeyVariable } from "../gateway/registry.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
 import { MANAGED_MODEL_CREDENTIAL } from "../gateway/trial-key.js";
-import { modelApiKeyVariable } from "../model-gateways/index.js";
 import { dockerSandboxAllowed } from "../sandbox/local-docker.js";
 import {
   providerCredentialEnvironment,

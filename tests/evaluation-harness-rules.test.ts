@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { type CatalogModel, catalog } from "../src/evaluation/catalog.js";
-import { harnessIds, modelHarnesses, openHarnesses, routeFor } from "../src/evaluation/models.js";
-import { credentialRoute, linkedCatalogModels } from "../src/evaluation/trials/link-routes.js";
+import { type CatalogModel, catalog } from "../src/gateway/catalog.js";
 import type { DariLinkModels } from "../src/gateway/dari-link/connection.js";
+import { credentialRoute, linkedCatalogModels } from "../src/gateway/link-routes.js";
+import { harnessIds, modelHarnesses, openHarnesses, routeFor } from "../src/gateway/routing.js";
 
 test("a Dari connection runs what its grant serves: any harness, or a Claude or Muse plan's own agent alone", () => {
   const sol = catalog.find((model) => model.id === "gpt-6-sol");

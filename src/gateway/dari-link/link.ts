@@ -5,9 +5,13 @@ import {
   type LinkKeep,
   usage,
 } from "@mupt-ai/dari-gateway/link/client";
-import { decodeCredentials, encodeCredentials } from "@mupt-ai/dari-gateway/link/credentials";
+import {
+  decodeCredentials,
+  encodeCredentials,
+  mergeCredentials,
+} from "@mupt-ai/dari-gateway/link/credentials";
+import type { TokenUsage } from "../../contracts/evaluation.js";
 import type { Vault } from "../../db/vault.js";
-import type { TokenUsage } from "../../evaluation/types.js";
 import type { GatewayConnection } from "../connection.js";
 import type { GatewayUsage } from "../platform.js";
 import {
@@ -113,13 +117,12 @@ export function mergeKept(
   const old = keptMap(stored);
   const fresh = keptMap(next);
   if (!old || !fresh) return next;
-  const merged: KeptMap = {};
-  if (planIds) {
-    for (const [id, entry] of [...Object.entries(old), ...Object.entries(fresh)])
-      if (planIds.has(id)) merged[id] = entry;
-  } else {
-    for (const [id, entry] of Object.entries(fresh))
-      merged[id] = expiry(old[id]) > expiry(entry) ? (old[id] ?? entry) : entry;
+  const merged = planIds ? mergeCredentials(old, fresh, planIds) : fresh;
+  if (!planIds) {
+    for (const [id, entry] of Object.entries(fresh)) {
+      const previous = old[id];
+      if (previous && expiry(previous) > expiry(entry)) merged[id] = previous;
+    }
   }
   return Object.keys(merged).length ? encodeCredentials(merged) : undefined;
 }
@@ -158,7 +161,10 @@ export function dariLinkGrants(
       refreshToken,
       credentials: {
         // Read on every call: another process may have refreshed them since.
-        load: async () => (await read(orgId, credentialId))?.credentials,
+        load: async () => {
+          const now = await read(orgId, credentialId);
+          return now?.grant.grantId === grant.grantId ? now.credentials : undefined;
+        },
         // Under the row's lock, merged with what is stored now, so two refreshes keep both.
         save: (bundle) =>
           credentials.renew(orgId, credentialId, (value) => {

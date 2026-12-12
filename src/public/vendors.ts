@@ -1,5 +1,5 @@
-import { BEDROCK, bedrockVendor } from "../model-gateways/bedrock.js";
-import { catalogModelId, isGateway } from "../model-gateways/index.js";
+import { BEDROCK, bedrockVendor } from "../gateway/bedrock.js";
+import { catalogModelId, isGateway } from "../gateway/registry.js";
 
 /**
  * Model vendors: one color and one display name each, for every place that shows a model, the

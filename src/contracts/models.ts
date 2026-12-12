@@ -1,10 +1,12 @@
+import type { GatewayId } from "../gateway/registry.js";
+
 /**
  * The one model catalog. Task generation (authoring and verification) and evaluation offer the
  * same models; generation runs them in Pi, evaluation in its per-credential Harbor routes.
  * Browser-safe: the site imports it too.
  *
  * A model with a `vendor` runs on that vendor's own key under its `id`; every model also runs
- * through each gateway (src/gateways), under the id OpenRouter gives it, `openRouter`, respelled
+ * through each gateway (src/gateway/registry.ts), under the id OpenRouter gives it, `openRouter`, respelled
  * for the gateway. Rates are reference $/M tokens as of RATES_AS_OF; server processes replace the
  * gateway rates with each gateway's live list prices, and evaluationCatalog adds every other
  * model the gateways list.
@@ -281,3 +283,13 @@ export function ratesPricing(
     ...(unpricedFrom ? { maxInputTokens: unpricedFrom - 1 } : {}),
   };
 }
+
+export type CatalogProvider =
+  | "openai"
+  | "anthropic"
+  | "meta"
+  | "amazon-bedrock"
+  | GatewayId
+  | "dari"
+  | "custom"
+  | "dari-link"; // A Dari Link connection: its route's `model` is Dari's id, `provider/model`.
