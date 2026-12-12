@@ -32,7 +32,7 @@ test("Results report mean score and coverage separately from pass rate, using ca
   expect(html).not.toContain(">33%<");
 });
 
-test("a scalar task grid box shows its counted grade, not an old pass or a failed retry", () => {
+test("a scalar task grid box exposes its counted grade on hover, not an old pass or a failed retry", () => {
   const configurations = configurationsOf(scoreRuns, credentials, NOW);
   const html = renderToStaticMarkup(
     <TaskOutcomeGrid
@@ -46,6 +46,7 @@ test("a scalar task grid box shows its counted grade, not an old pass or a faile
   expect(html).toMatch(/aria-label="GPT-6 on swing-333: [^"]*Score 0\.25"/);
   expect(html).toMatch(/aria-label="GPT-6 on swing-zero: [^"]*Score 0"/);
   expect(html).toMatch(/aria-label="GPT-6 on swing-full: [^"]*Score 1"/);
+  expect(html).toMatch(/title="GPT-6 on swing-333:[^"]*Score 0\.25"[^>]*><\/button>/);
   expect(html).not.toMatch(/aria-label="GPT-6 on swing-(?:error|ungraded): [^"]*Score /);
 });
 
