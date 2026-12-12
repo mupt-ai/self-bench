@@ -1,24 +1,10 @@
 import type { CredentialInfo } from "../../db/credentials.js";
-import { type CatalogModel, evaluationCatalog } from "../../evaluation/catalog.js";
+import { type CatalogModel, catalogModel } from "../../evaluation/catalog.js";
 import { modelRoutes, routeFor } from "../../evaluation/models.js";
 import { credentialRoute, linkedOnly } from "../../evaluation/trials/link-routes.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
 import { BadRequestError } from "../../lib/http-error.js";
-import {
-  type GatewayId,
-  gatewayIds,
-  isGateway,
-  type ListedModel,
-  listedModels,
-  piModelOverrides,
-  piModels,
-} from "../../model-gateways/index.js";
-import type { PiModelsFiles } from "./settings.js";
-
-/** The catalog by id, as of the gateway listings it was built from. */
-let indexed:
-  | { listings: readonly (readonly ListedModel[])[]; models: Map<string, CatalogModel> }
-  | undefined;
+import { type GatewayId, isGateway } from "../../model-gateways/index.js";
 
 /** The credential a generation model runs on: a stored key, or a Dari connection (`dari-link`). */
 export type GenerationCredential = Pick<CredentialInfo, "kind" | "auth" | "linkModels">;
@@ -33,19 +19,7 @@ export function generationModel(
   id: string,
   credential?: GenerationCredential,
 ): CatalogModel | undefined {
-  // Building the catalog merges every listing, and stages and usage rows look models up often,
-  // so it is rebuilt only when a refresh replaces a listing.
-  const listings = gatewayIds.map(listedModels);
-  if (!indexed || listings.some((listing, index) => listing !== indexed?.listings[index]))
-    indexed = {
-      listings,
-      models: new Map(
-        evaluationCatalog()
-          .filter((model) => model.provider !== "dari")
-          .map((model) => [model.id, model]),
-      ),
-    };
-  return indexed.models.get(id) ?? linkedOnly(id, credential);
+  return catalogModel(id) ?? linkedOnly(id, credential);
 }
 
 /**
@@ -116,16 +90,4 @@ export function generationModelPricing(id: string) {
     (model &&
       modelRoutes(model).find((route) => isGateway(route.provider) && route.pricing)?.pricing)
   );
-}
-
-/** Pi's models.json for the gateway's model `id`, when its listing describes the model to Pi. */
-export function piModelsFiles(provider: string, id: string): PiModelsFiles | undefined {
-  if (!isGateway(provider)) return undefined;
-  const models = piModels(provider, id);
-  if (!models) return undefined;
-  const overrides = piModelOverrides(provider, id);
-  return {
-    models: JSON.stringify(models),
-    ...(overrides ? { overrides: JSON.stringify(overrides) } : {}),
-  };
 }

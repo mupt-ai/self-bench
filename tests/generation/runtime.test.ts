@@ -3,11 +3,11 @@ import {
   executionEnvironment,
   withExecutionEnvironment,
 } from "../../src/contracts/config/execution-environment.js";
+import type { GenerationReference } from "../../src/contracts/generation.js";
 import {
   generationEnvironment,
   saveGenerationRecords,
 } from "../../src/generation/settings/credentials.js";
-import type { GenerationReference } from "../../src/generation/settings/settings.js";
 import { loadPiModelAuth } from "../../src/harnesses/pi/model-auth.js";
 import { githubToken } from "../../src/third_party/github/token.js";
 import { memoryVault } from "../support/evaluation-vault.js";

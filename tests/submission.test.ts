@@ -87,7 +87,7 @@ describe("submission check", () => {
     const check = async () => {
       const result = await runCommand("bun", [
         "run",
-        "src/sandbox/programs/check.ts",
+        "src/generation/programs/check.ts",
         task,
         "easy",
         repo,

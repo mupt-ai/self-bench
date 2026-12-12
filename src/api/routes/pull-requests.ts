@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
+import { managedOffer } from "../../contracts/config/managed.js";
 import { HOSTED_EXECUTION_BACKENDS } from "../../contracts/config/providers.js";
 import type { BillingStore } from "../../db/billing.js";
 import type { RepoStore } from "../../db/repos.js";
@@ -9,7 +10,6 @@ import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../evaluation/catalog.js";
 import { linkedCatalogModels } from "../../evaluation/trials/link-routes.js";
-import { managedOffer } from "../../generation/billing/managed.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import {
   startTaskFromPullRequest,

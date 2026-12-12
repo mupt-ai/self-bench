@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleSnapshotRoute } from "../../src/api/routes/snapshots.js";
 import { LocalArtifactStore } from "../../src/artifacts/local.js";
-import { fetchSnapshotInBuild } from "../../src/generation/pipeline/remote-gate.js";
 import { runCommand } from "../../src/lib/process.js";
 import { signSandboxGrant } from "../../src/sandbox/callback-grant.js";
 import { GATE_TASK_FILE, SNAPSHOT_FILE, splitGateBundle } from "../../src/sandbox/gate-bundle.js";
+import { fetchSnapshotInBuild } from "../../src/sandbox/remote-gate.js";
 import { readSnapshotLink, snapshotLinkUrl } from "../../src/sandbox/snapshot-link.js";
 
 const secret = "s".repeat(32);

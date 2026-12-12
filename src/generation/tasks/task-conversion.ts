@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { shareSnapshot } from "../../artifacts/snapshot-store.js";
 import { runCommand } from "../../lib/process.js";
 import { GATE_TASK_FILE, SNAPSHOT_FILE, splitGateBundle } from "../../sandbox/gate-bundle.js";
-import { unpackTask } from "../pipeline/remote-gate.js";
+import { unpackTask } from "../../sandbox/remote-gate.js";
 import { compileHarborTask } from "../task/compiler.js";
 import { legacyDefinitionSchema, legacySubmission } from "../task/legacy.js";
-import { shareSnapshot } from "../task/snapshot-store.js";
 import { checkSubmission, SUBMISSION_FILES } from "../task/submission.js";
 import { SOURCE_BUNDLE } from "./revision.js";
 import {

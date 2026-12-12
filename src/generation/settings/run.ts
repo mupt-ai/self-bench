@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { loadConfig, type SelfBenchConfig } from "../../contracts/config/index.js";
+import { managedHarborEnvironment } from "../../contracts/config/managed.js";
+import {
+  type GenerationReference,
+  type GenerationSettings,
+  generationExecutionBackend,
+  generationHarborEnvironment,
+} from "../../contracts/generation.js";
 import {
   artifactRefSchema,
   type Difficulty,
@@ -9,13 +16,6 @@ import {
   runRequestSchema,
 } from "../../contracts/index.js";
 import { sandboxImageEnvironment } from "../../sandbox/runtime-image.js";
-import { managedHarborEnvironment } from "../billing/managed.js";
-import {
-  type GenerationReference,
-  type GenerationSettings,
-  generationExecutionBackend,
-  generationHarborEnvironment,
-} from "./settings.js";
 
 const runIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{2,62}$/);
 const commonSchema = {

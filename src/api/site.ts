@@ -1,6 +1,8 @@
 import type { Client } from "@temporalio/client";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { SelfBenchConfig } from "../contracts/config/index.js";
+import { managedOfferingEnabled } from "../contracts/config/managed.js";
+import type { GenerationReference } from "../contracts/generation.js";
 import { createApiKeyStore } from "../db/api-keys.js";
 import { createBenchmarkStore } from "../db/benchmarks.js";
 import { createBillingStore } from "../db/billing.js";
@@ -27,10 +29,8 @@ import {
 import { createGenerationBatches } from "../generation/batches/service.js";
 import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
-import { managedOfferingEnabled } from "../generation/billing/managed.js";
 import { startBillingDispatcher } from "../generation/billing/outbox.js";
 import { generationRecordPath } from "../generation/settings/credentials.js";
-import type { GenerationReference } from "../generation/settings/settings.js";
 import {
   selfBenchTaskImagesWorkflow,
   taskImagesWorkflowId,

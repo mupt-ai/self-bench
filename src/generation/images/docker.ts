@@ -3,13 +3,13 @@ import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { IMAGE_CONTEXTS } from "../../contracts/task.js";
 import { runCommand } from "../../lib/process.js";
 import { tail } from "../../lib/util.js";
 import type { DockerCredentials, OciRegistryClient } from "../../registry/types.js";
 import type { TaskImageBackend } from "./builder.js";
 import {
   buildSeconds,
-  IMAGE_CONTEXTS,
   rewriteBakeDockerfiles,
   SNAPSHOT_IN_CONTEXT,
   stageBaseContext,

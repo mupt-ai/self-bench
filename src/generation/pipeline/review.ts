@@ -9,12 +9,12 @@ import {
   type RunRequest,
   verifyReportSchema,
 } from "../../contracts/index.js";
+import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { SandboxExecutor } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
 import { finishAgent, startAgent } from "./agent.js";
 import { artifactFile, readAsset } from "./helpers.js";
 import { renderPrompt } from "./prompts.js";
-import type { SandboxCallback } from "./sandbox-job.js";
 import { renderVerifyReport } from "./verify-report.js";
 
 export interface ReviewRoundInput {

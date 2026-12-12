@@ -5,8 +5,12 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { extract } from "tar-stream";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import {
+  attemptSnapshot,
+  sharedSnapshotKey,
+  shareSnapshot,
+} from "../../artifacts/snapshot-store.js";
 import { GATE_TASK_FILE, SNAPSHOT_FILE, SNAPSHOT_PATHS } from "../../sandbox/gate-bundle.js";
-import { attemptSnapshot, sharedSnapshotKey, shareSnapshot } from "../task/snapshot-store.js";
 
 const COMPILED_BUNDLE = "harbor-task.tar.gz";
 const EXECUTION_BUNDLE = "/execution-task.tar.gz";

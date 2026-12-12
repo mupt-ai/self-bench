@@ -1,13 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { piModelDetails } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
-import { piModelsFiles } from "../src/generation/settings/models.js";
 import {
   gatewayModelPrice,
   listedModelConfig,
   refreshGateway,
 } from "../src/model-gateways/catalog.js";
 import { gatewayIds, piModels, setGatewayListing } from "../src/model-gateways/index.js";
+import { piModelsFiles } from "../src/model-gateways/pi-models.js";
 
 afterEach(() => {
   for (const gateway of gatewayIds) setGatewayListing(gateway, { models: [], rates: new Map() });

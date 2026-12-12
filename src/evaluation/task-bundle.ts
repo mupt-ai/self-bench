@@ -1,12 +1,12 @@
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../artifacts/index.js";
+import { attemptSnapshot } from "../artifacts/snapshot-store.js";
 import type { ArtifactRef } from "../contracts/index.js";
-import { fetchSnapshotInBuild, unpackTask } from "../generation/pipeline/remote-gate.js";
-import type { SandboxCallback } from "../generation/pipeline/sandbox-job.js";
-import { attemptSnapshot } from "../generation/task/snapshot-store.js";
 import { extractRegularArchive } from "../lib/archive.js";
+import type { SandboxCallback } from "../sandbox/contracts.js";
 import { GATE_TASK_FILE } from "../sandbox/gate-bundle.js";
+import { fetchSnapshotInBuild, unpackTask } from "../sandbox/remote-gate.js";
 import { snapshotLinkUrl } from "../sandbox/snapshot-link.js";
 import { refuseTrial } from "./trials/refusal.js";
 import type { EvaluationInput } from "./types.js";

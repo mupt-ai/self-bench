@@ -1,19 +1,4 @@
-export interface TaskFileEntry {
-  readonly path: string;
-  readonly sizeBytes: number;
-  readonly text?: string;
-}
-
-export interface TaskFiles {
-  readonly taskId: string;
-  readonly files: readonly TaskFileEntry[];
-}
-
-export interface ArtifactEntry {
-  readonly key: string;
-  readonly sizeBytes: number;
-  readonly updatedAt?: string;
-}
+import type { ArtifactEntry } from "../../artifacts/types.js";
 
 const BUNDLE_STAGES = [
   "conversion",

@@ -8,8 +8,9 @@
     // Temporal loads workflows and Pi loads extensions by path, not imports.
     "src/temporal/workflows.ts!",
     "src/evaluation/workflow.ts!",
-    "src/harnesses/pi/extensions/{authoring,discovery,reviewer}.ts!",
-    "src/sandbox/programs/{check,verifier,compiler,task-operation,job}.ts!",
+    "src/generation/extensions/{authoring,discovery,reviewer}.ts!",
+    "src/generation/programs/{check,compiler}.ts!",
+    "src/sandbox/programs/{verifier,task-operation,job}.ts!",
     "review/src/main.tsx!",
     "scripts/*.ts!",
     "tests/**/*.test.ts",
@@ -28,6 +29,7 @@
     // These exports are registration interfaces for the external loaders.
     "src/temporal/workflows.ts": ["exports"],
     "src/evaluation/workflow.ts": ["exports"],
-    "src/harnesses/pi/extensions/{authoring,discovery,reviewer}.ts": ["exports"]
+    "src/generation/workflows.ts": ["exports"],
+    "src/generation/extensions/{authoring,discovery,reviewer}.ts": ["exports"]
   }
 }

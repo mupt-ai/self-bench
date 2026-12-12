@@ -5,15 +5,15 @@ import {
   type HostedHarborEnvironment,
   harborEnvironmentLabels,
 } from "../../../../src/contracts/config/providers";
-import type { CredentialInfo } from "../../../../src/db/credentials";
-import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import {
   credentialedSandbox,
   type GenerationSandbox,
   type GenerationSettings,
   generationExecutionBackend,
   generationSandboxLabels,
-} from "../../../../src/generation/settings/settings";
+} from "../../../../src/contracts/generation";
+import type { CredentialInfo } from "../../../../src/db/credentials";
+import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
 import { fieldStyles, Input, Select } from "../primitives/ui";

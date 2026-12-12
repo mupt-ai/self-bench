@@ -52,7 +52,7 @@ RUN apt-get update \
   && rm -f /tmp/harbor-constraints.txt
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
-COPY --from=build /app/src/harnesses/pi/extensions ./src/harnesses/pi/extensions
+COPY --from=build /app/src/generation/extensions ./src/generation/extensions
 
 USER node
 CMD ["node", "dist/temporal/worker-main.js"]

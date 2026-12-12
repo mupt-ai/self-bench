@@ -3,15 +3,15 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expandBundle } from "../../src/artifacts/bundle.js";
 import { LocalArtifactStore } from "../../src/artifacts/index.js";
-import { unpackTrialTask } from "../../src/evaluation/task-bundle.js";
-import { expandBundle } from "../../src/generation/runs/bundle.js";
-import { compactCandidate, keptBundles } from "../../src/generation/runs/compact.js";
 import {
   attemptSnapshot,
   SNAPSHOT_POINTER_FILE,
   sharedSnapshotKey,
-} from "../../src/generation/task/snapshot-store.js";
+} from "../../src/artifacts/snapshot-store.js";
+import { unpackTrialTask } from "../../src/evaluation/task-bundle.js";
+import { compactCandidate, keptBundles } from "../../src/generation/runs/compact.js";
 import { runCommand } from "../../src/lib/process.js";
 import { readSnapshotLink } from "../../src/sandbox/snapshot-link.js";
 

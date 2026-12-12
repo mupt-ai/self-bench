@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { generationReferenceSchema, piModelsSchema } from "../generation/settings/settings.js";
 import { gatewayIds } from "../model-gateways/index.js";
+import { piModelsSchema } from "../model-gateways/pi-models.js";
 import { artifactRefSchema, commitSchema, repositoryRefSchema } from "./common.js";
 import { MAX_CANDIDATES_PER_RUN, MAX_FOCUS_LENGTH } from "./config/execution-limits.js";
 import { EXECUTION_BACKENDS, HARBOR_ENVIRONMENTS } from "./config/providers.js";
+import { generationReferenceSchema } from "./generation.js";
 
 export { MAX_CANDIDATES_PER_RUN } from "./config/execution-limits.js";
 

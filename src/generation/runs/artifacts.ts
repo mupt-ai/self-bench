@@ -1,4 +1,5 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
+import type { ArtifactEntry } from "../../artifacts/types.js";
 import type { TaskProgress } from "../../contracts/index.js";
 import {
   AGENT_RECORD_NAME,
@@ -6,7 +7,6 @@ import {
   type AgentRunRecord,
   type AgentRunResult,
   ARTIFACT_GROUPS,
-  type ArtifactEntry,
   type ArtifactGroup,
   type BundleRef,
   type BundleStage,

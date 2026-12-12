@@ -8,7 +8,7 @@ import { assertSafePatchPaths } from "./paths.js";
 
 /**
  * What an author must write, in /work/task. The task's identity (repository, base commit, pull
- * request) is the candidate's, and its limits are every task's (render.ts).
+ * request) is the candidate's, and its limits are every task's (contracts/task.ts).
  */
 const REQUIRED_FILES = [
   "instruction.md",

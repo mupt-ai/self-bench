@@ -205,7 +205,7 @@ export async function sendTaskFeedback(
   fullName: string,
   task: { runId: string; taskId: string },
   feedback: string,
-  generation?: import("../../../src/generation/settings/settings").GenerationSettings,
+  generation?: import("../../../src/contracts/generation").GenerationSettings,
 ): Promise<TaskItem> {
   const body = await requestJson<{ task: TaskItem }>(
     `${repoPath(org, fullName)}/tasks/${encodeURIComponent(task.runId)}/${encodeURIComponent(task.taskId)}/feedback`,

@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { fileDigest } from "../artifacts/common.js";
 import type { ArtifactStore } from "../artifacts/index.js";
 import { MAX_REGISTRY_TASKS } from "../contracts/harbor-registry.js";
+import { TASK_LIMITS } from "../contracts/task.js";
 import { runnable } from "../db/task-record.js";
 import type { TaskStore } from "../db/tasks.js";
-import { TASK_LIMITS } from "../generation/task/render.js";
 import { assertHarborVersion, HARBOR_PROCESS_TIMEOUT_MS } from "../harnesses/harbor/command.js";
 import { checkRegistryTask, downloadRegistryTasks } from "../harnesses/harbor/registry-tasks.js";
 import { extractRegularArchive } from "../lib/archive.js";
@@ -18,7 +18,7 @@ import type { EvaluationInput } from "./types.js";
 
 type EvaluationTask = EvaluationInput["tasks"][number];
 
-/** What every generated task asks for (render.ts); a trial still checks its own task.toml. */
+/** What every generated task asks for; a trial still checks its own task.toml. */
 const GENERATED_TASK_RESOURCES = {
   cpus: TASK_LIMITS.cpus,
   memoryMb: TASK_LIMITS.memoryMb,

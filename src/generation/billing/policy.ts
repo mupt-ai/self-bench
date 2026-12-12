@@ -1,6 +1,6 @@
+import type { GenerationModelRates } from "../../contracts/generation.js";
 import type { BillingModelRates } from "../../db/schema.js";
 import { sha256 } from "../../lib/hash.js";
-import type { GenerationModelRates } from "../settings/settings.js";
 import type { BillingPolicy } from "./config.js";
 import { E2B_GIB_USD_PER_SECOND, E2B_VCPU_USD_PER_SECOND } from "./pricing.js";
 import type { TokenUsage } from "./usage.js";

@@ -1,4 +1,4 @@
-import type { GenerationSettings } from "../../../../src/generation/settings/settings";
+import type { GenerationSettings } from "../../../../src/contracts/generation";
 import { repoPath, requestJson, type TaskItem } from "../api";
 
 export async function addPullRequest(

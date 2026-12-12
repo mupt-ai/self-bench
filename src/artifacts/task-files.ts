@@ -1,7 +1,16 @@
-import type { TaskFileEntry, TaskFiles } from "./types.js";
-
 const MAX_INLINE_TEXT_BYTES = 2 * 1024 * 1024;
 const BINARY_SUFFIXES = [".gz", ".tgz", ".tar", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".pdf"];
+
+interface TaskFileEntry {
+  readonly path: string;
+  readonly sizeBytes: number;
+  readonly text?: string;
+}
+
+export interface TaskFiles {
+  readonly taskId: string;
+  readonly files: readonly TaskFileEntry[];
+}
 
 /** A regular file from a task bundle; `bytes` is present only when worth inlining. */
 export interface BundleFile {

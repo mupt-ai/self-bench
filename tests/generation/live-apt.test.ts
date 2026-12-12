@@ -2,12 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CloudBuildApi, FinishedBuild } from "../../src/generation/images/cloud-build-api.js";
-import { withLiveApt } from "../../src/generation/images/live-apt.js";
-import type { RegistryAccess } from "../../src/generation/images/registry.js";
-import { LIVE_APT_SOURCES } from "../../src/generation/task/live-apt.js";
 import { agentDockerfile, verifierDockerfile } from "../../src/generation/task/render.js";
+import { LIVE_APT_SOURCES } from "../../src/lib/apt-sources.js";
 import { runCommand } from "../../src/lib/process.js";
+import type { RegistryAccess } from "../../src/registry/artifact-registry.js";
+import type { CloudBuildApi, FinishedBuild } from "../../src/registry/cloud-build-api.js";
+import { withLiveApt } from "../../src/registry/live-apt.js";
 
 const REPOSITORY = "us-central1-docker.pkg.dev/selfbench-test/tasks";
 const DIGEST = `sha256:${"a".repeat(64)}`;

@@ -11,15 +11,15 @@ import {
   type VerifyReport,
   verifyReportSchema,
 } from "../../contracts/index.js";
+import { TASK_LIMITS } from "../../contracts/task.js";
+import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { SandboxExecutor } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
 import { authoringTiers } from "../task/audit.js";
-import { TASK_LIMITS } from "../task/render.js";
 import { finishAgent, startAgent } from "./agent.js";
 import { featureAuthoringPrompt } from "./feature-authoring.js";
 import { artifactFile, readAsset } from "./helpers.js";
 import { renderPrompt } from "./prompts.js";
-import type { SandboxCallback } from "./sandbox-job.js";
 import { withSteeringNotes } from "./steering.js";
 import { taskSourceEnvironment } from "./task-source.js";
 import { renderVerifyReport } from "./verify-report.js";

@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../../src/artifacts/local.js";
 import { taskImageBuilder } from "../../src/generation/images/builder.js";
-import type { CloudBuildApi, FinishedBuild } from "../../src/generation/images/cloud-build-api.js";
 import {
   candidateBaseImageName,
   candidateImageNames,
   discardCandidateImages,
-  type RegistryAccess,
 } from "../../src/generation/images/registry.js";
 import type { runCommand } from "../../src/lib/process.js";
+import type { RegistryAccess } from "../../src/registry/artifact-registry.js";
+import type { CloudBuildApi, FinishedBuild } from "../../src/registry/cloud-build-api.js";
 import { gzippedTar, tarEntries } from "../support/tar.js";
 
 const REPOSITORY = "us-central1-docker.pkg.dev/p/selfbench-tasks";

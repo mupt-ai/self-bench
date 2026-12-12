@@ -1,5 +1,5 @@
+import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { EnvironmentItem, EnvironmentTaskItem } from "../../../../src/contracts/variants";
-import type { GenerationSettings } from "../../../../src/generation/settings/settings";
 import { repoPath, requestJson } from "../api";
 
 export type { EnvironmentItem, EnvironmentTaskItem };

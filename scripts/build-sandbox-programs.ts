@@ -4,7 +4,14 @@ import { join, resolve } from "node:path";
 const root = resolve(import.meta.dir, "..");
 const outputDirectory = join(root, "dist");
 
-const programs = ["check", "verifier", "compiler", "task-operation", "job"] as const;
+/** Each bundle's source folder: generation's own programs, and those any sandbox job runs. */
+const programs = {
+  check: "generation/programs",
+  compiler: "generation/programs",
+  verifier: "sandbox/programs",
+  "task-operation": "sandbox/programs",
+  job: "sandbox/programs",
+} as const;
 
 const extensions = ["authoring", "reviewer"] as const;
 
@@ -32,7 +39,7 @@ await Promise.all([
     // pi loads each extension file standalone, so shared modules are bundled in while pi's own
     // API and TypeBox stay external and resolve inside the sandbox exactly as before.
     const result = await Bun.build({
-      entrypoints: [join(root, "src/harnesses/pi/extensions", `${extension}.ts`)],
+      entrypoints: [join(root, "src/generation/extensions", `${extension}.ts`)],
       outdir: outputDirectory,
       naming: `extension-${extension}.bundle.js`,
       target: "node",
@@ -43,9 +50,9 @@ await Promise.all([
       throw new AggregateError(result.logs, `failed to bundle ${extension} extension`);
     }
   }),
-  ...programs.map(async (program) => {
+  ...Object.entries(programs).map(async ([program, directory]) => {
     const result = await Bun.build({
-      entrypoints: [join(root, "src/sandbox/programs", `${program}.ts`)],
+      entrypoints: [join(root, "src", directory, `${program}.ts`)],
       outdir: outputDirectory,
       naming: `sandbox-${program}.bundle.js`,
       target: "node",

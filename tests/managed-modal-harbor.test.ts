@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
-import {
-  managedHarborEnvironment,
-  stampedManagedHarbor,
-} from "../src/generation/billing/managed.js";
+import { managedHarborEnvironment, stampedManagedHarbor } from "../src/contracts/config/managed.js";
+import type { GenerationReference } from "../src/contracts/generation.js";
 import { generationEnvironment } from "../src/generation/settings/credentials.js";
 import { generationConfigEnvironment } from "../src/generation/settings/run.js";
-import type { GenerationReference } from "../src/generation/settings/settings.js";
 import { providerEnvironment } from "../src/sandbox/provider-environment.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 

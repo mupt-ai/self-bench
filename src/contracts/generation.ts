@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { gatewayIds } from "../model-gateways/index.js";
+import { piModelsSchema } from "../model-gateways/pi-models.js";
+import { sandboxImageIssue } from "../sandbox/runtime-image-rules.js";
 import {
   type ExecutionBackend,
   type HarborEnvironment,
@@ -7,10 +10,8 @@ import {
   type HostedExecutionBackend,
   type HostedHarborEnvironment,
   harborEnvironmentLabels,
-} from "../../contracts/config/providers.js";
-import { modelIdPattern } from "../../contracts/models.js";
-import { gatewayIds } from "../../model-gateways/index.js";
-import { sandboxImageIssue } from "../../sandbox/runtime-image-rules.js";
+} from "./config/providers.js";
+import { modelIdPattern } from "./models.js";
 
 /**
  * Sandbox choices for a generation run. "managed" runs in SelfBench's own E2B account; "docker"
@@ -134,15 +135,6 @@ const modelRatesSchema = z
   .object({ input: rate, output: rate, cacheRead: rate, cacheWrite: rate })
   .strict();
 export type GenerationModelRates = z.infer<typeof modelRatesSchema>;
-
-/**
- * Pi's models.json for a gateway model, as JSON: the whole entry for a Pi whose catalog lacks the
- * model, and only its thinking overrides for one that lists it.
- */
-export const piModelsSchema = z
-  .object({ models: z.string().min(1), overrides: z.string().min(1).optional() })
-  .strict();
-export type PiModelsFiles = z.infer<typeof piModelsSchema>;
 
 /**
  * One stage's model as submission resolved it. The gateways can drop a model while a run is

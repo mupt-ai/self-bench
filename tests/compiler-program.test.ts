@@ -6,7 +6,7 @@ import { runCommand } from "../src/lib/process.js";
 import { submission } from "./support/submission-fixture.js";
 
 const roots: string[] = [];
-const program = join(import.meta.dir, "../src/sandbox/programs/compiler.ts");
+const program = join(import.meta.dir, "../src/generation/programs/compiler.ts");
 const candidate = { sourcePr: 1, baseCommit: "a".repeat(40), difficulty: "easy" };
 
 afterEach(async () => {

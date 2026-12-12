@@ -1,5 +1,5 @@
 import { executionEnvironment } from "../../contracts/config/execution-environment.js";
-import { platformModelKey } from "../../generation/billing/managed.js";
+import { platformModelKey } from "../../contracts/config/managed.js";
 import {
   type GatewayId,
   gatewayIds,

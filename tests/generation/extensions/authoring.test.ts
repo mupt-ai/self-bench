@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import authoringExtension from "../../../src/generation/extensions/authoring.js";
 import { SUBMISSION_FILES } from "../../../src/generation/task/submission.js";
-import authoringExtension from "../../../src/harnesses/pi/extensions/authoring.js";
 import { runCommand } from "../../../src/lib/process.js";
 import { submission } from "../../support/submission-fixture.js";
 

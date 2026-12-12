@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { expandBundle } from "../../artifacts/bundle.js";
 import {
   IMPORT_ROUTE,
   PRIVATE_IMPORT_REF,
@@ -9,7 +10,6 @@ import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { User } from "../../db/users.js";
 import { discardBundles, importBenchmark } from "../../evaluation/benchmarks/import.js";
 import { benchmarkDataset } from "../../evaluation/dataset.js";
-import { expandBundle } from "../../generation/runs/bundle.js";
 import { HttpError } from "../../lib/http-error.js";
 import { BENCHMARKS } from "../../public/paths.js";
 import { readBody } from "../http.js";

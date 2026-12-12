@@ -6,7 +6,7 @@ import { pack } from "tar-stream";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { ArtifactRef, AuthoredTask, TaskImages } from "../../contracts/index.js";
 import { sha256 } from "../../lib/hash.js";
-import { unpackTask } from "./remote-gate.js";
+import { unpackTask } from "../../sandbox/remote-gate.js";
 
 const EXECUTION_BUNDLE_NAME = "execution-task.tar.gz";
 const REQUIRED_FILES = [

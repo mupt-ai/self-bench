@@ -1,3 +1,4 @@
+import type { GenerationModelRates } from "../../contracts/generation.js";
 import type {
   ModelUsage,
   SandboxCostSnapshot,
@@ -8,7 +9,6 @@ import type {
   SandboxRunOptions,
   StartedSandbox,
 } from "../../sandbox/contracts.js";
-import type { GenerationModelRates } from "../settings/settings.js";
 import { managedModelCostUsd, managedSandboxCostUsd } from "./pricing.js";
 import { recordStageUsage, type StageUsage } from "./usage.js";
 

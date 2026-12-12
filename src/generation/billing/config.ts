@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { managedOfferingEnabled } from "../../contracts/config/managed.js";
 import { emptyStringAsUndefined } from "../../lib/util.js";
-import { managedOfferingEnabled } from "./managed.js";
 
 /** Frozen policy id stored on every rate snapshot. Bump only when unit semantics change. */
 const BILLING_POLICY_VERSION = "v1";

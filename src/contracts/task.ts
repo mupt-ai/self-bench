@@ -162,6 +162,21 @@ export const taskImagesSchema = z.object({
 
 export type TaskImages = z.infer<typeof taskImagesSchema>;
 
+/** The two images of a task and the build context each is built from. */
+export const IMAGE_CONTEXTS = [
+  { role: "agent", context: "environment" },
+  { role: "verifier", context: "tests" },
+] as const;
+
+/** Every generated task's limits; an author fits its Dockerfile and tests to them. */
+export const TASK_LIMITS = {
+  buildSeconds: 1500,
+  testsSeconds: 1800,
+  cpus: 4,
+  memoryMb: 8192,
+  storageMb: 20480,
+} as const;
+
 const authoredTaskSchema = z.object({
   candidateId: z.string().min(1),
   taskId: z.string().min(1),
