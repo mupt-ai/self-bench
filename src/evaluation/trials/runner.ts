@@ -168,7 +168,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
   let lastSnapshot = "";
   let lastSave = 0;
   const interval = options.progressMs ?? Math.max(10_000, run.trials.length * 1_000);
-  const activity = trackTrialActivity(trial, context.saveActivity, interval);
+  const activity = trackTrialActivity(context.saveActivity, interval);
   const refresh = async (archive: boolean) => {
     const files = await collectOutput(jobs);
     const clean = new Map(
@@ -233,7 +233,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
     }
     // Trials share one record: live output waits ten seconds or a second per trial, if longer.
     if (!archive && Date.now() - lastSave < interval) return;
-    const snapshot = JSON.stringify({ ...trial, activity: undefined });
+    const snapshot = JSON.stringify(trial);
     if (snapshot !== lastSnapshot) {
       await save();
       lastSnapshot = snapshot;

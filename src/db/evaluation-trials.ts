@@ -16,6 +16,7 @@ import { evaluations, trialAttempts, trials } from "./evaluation-schema.js";
 import {
   bumpRevision,
   failOpenAttempts,
+  heldTrialFields,
   loadTrials,
   lockEvaluation,
   updateHeldTrial,
@@ -136,11 +137,7 @@ export function createTrialOperations(
       trial: EvaluationTrial,
     ): Promise<boolean> {
       const outputKey = await writeTrialOutput(artifacts, scope, id, index, trial);
-      const {
-        evaluationId: _,
-        trialIndex: __,
-        ...fields
-      } = toTrialInsert(id, index, trial, outputKey);
+      const fields = heldTrialFields(toTrialInsert(id, index, trial, outputKey));
       return db.transaction(async (tx) => {
         const evalRow = await lockEvaluation(tx, scope, id);
         if (evalRow?.status !== "running") return false;

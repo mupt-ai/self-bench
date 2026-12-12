@@ -79,13 +79,14 @@ test("native runner persists live output, structured tool results and final scor
   let sawLive = false;
   let solving: TrialActivity | undefined;
   let grading: TrialActivity | undefined;
-  const waitForActivity = async (phase: string, actions: number) => {
+  const waitForActivity = async (phase: string, actions: number, checkpoint?: string) => {
     for (let attempt = 0; attempt < 100; attempt++) {
       const trial = (await getEvaluation(store, input, input.id))?.trials[0];
       if (
         trial?.status === "running" &&
         trial.activity?.phase === phase &&
-        trial.activity.actions.length === actions
+        trial.activity.actions.length === actions &&
+        (!checkpoint || trial.log.includes(checkpoint))
       )
         return trial.activity;
       await Bun.sleep(5);
@@ -118,7 +119,8 @@ test("native runner persists live output, structured tool results and final scor
         const write = (chunk: string) => options.onOutput?.("stdout", chunk);
         write('{"type":"item.started","item":{"id":"command-0",');
         write('"type":"command_execution","command":"sensitive command"}}\n');
-        solving = await waitForActivity("solving", 1);
+        write("Codex checkpoint after action\n");
+        solving = await waitForActivity("solving", 1, "Codex checkpoint after action");
         write(`${"a".repeat(33_000)}\n`);
         for (let id = 0; id < 24; id++) {
           write(

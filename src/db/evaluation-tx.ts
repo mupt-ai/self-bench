@@ -44,6 +44,17 @@ export async function updateHeldTrial(
   return Boolean(updated);
 }
 
+/** Checkpoints can carry stale trial metadata; only the activity writer owns this key. */
+export function heldTrialFields(row: TrialInsert) {
+  const { evaluationId: _, trialIndex: __, metadata, ...fields } = row;
+  const next = sql`${JSON.stringify(metadata ?? null)}::jsonb`;
+  const preserved = sql`case when ${trials.metadata} ? 'activity' then
+    coalesce(nullif(${next}, 'null'::jsonb), '{}'::jsonb)
+      || jsonb_build_object('activity', ${trials.metadata}->'activity')
+    else nullif(${next}, 'null'::jsonb) - 'activity' end`;
+  return { ...fields, metadata: preserved };
+}
+
 export const loadTrials = (tx: Pick<Database, "select">, evaluationId: string) =>
   tx
     .select()
