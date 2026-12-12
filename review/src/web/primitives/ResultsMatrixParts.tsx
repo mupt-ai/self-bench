@@ -48,9 +48,10 @@ export function MatrixLegend({
             className="h-2.5 w-12"
             style={{
               background:
-                "linear-gradient(in oklab, color-mix(in oklab, var(--foreground) 20%, var(--card)), var(--brand))",
+                "linear-gradient(to right in oklab, color-mix(in oklab, var(--foreground) 20%, var(--card)), var(--brand))",
             }}
           />
+          <span className="ml-2">· Ungraded</span>
         </span>
       ) : repeated ? (
         <span className="flex items-center gap-1.5">

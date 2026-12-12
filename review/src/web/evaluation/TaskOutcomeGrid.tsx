@@ -172,23 +172,26 @@ export function TaskOutcomeGrid({
           ? counted.get(rowId)?.get(task.id)
           : attemptToOpen(attempts.get(rowId)?.get(task.id) ?? []);
         const score = showScores && result ? gradedScore(result.trial) : undefined;
+        const ungraded = showScores && score === undefined && result?.trial.status === "completed";
         const cellLabel = score === undefined ? label : `${label}, Score ${formatScore(score)}`;
         return (
           <button
             type="button"
             aria-label={cellLabel}
             title={cellLabel}
-            className={`cursor-pointer ${className}${score === undefined ? "" : " hover:brightness-125"}`}
+            className={`cursor-pointer ${className}${score === undefined ? "" : " hover:brightness-125"}${ungraded ? " text-muted-foreground" : ""}`}
             style={
               score === undefined
-                ? undefined
+                ? ungraded
+                  ? { backgroundColor: "var(--card)" }
+                  : undefined
                 : {
                     backgroundColor: `color-mix(in oklab, var(--brand) ${score * 100}%, color-mix(in oklab, var(--foreground) 20%, var(--card)))`,
                   }
             }
             onClick={() => result && onOpenTask(result)}
           >
-            {score === undefined ? children : null}
+            {score === undefined ? (ungraded ? "·" : children) : null}
           </button>
         );
       }}
