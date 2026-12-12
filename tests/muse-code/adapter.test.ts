@@ -2,42 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { measureMuseCodeCost } from "../../src/evaluation/cost/muse-code.js";
 import { transcriptSteps } from "../../src/evaluation/trials/transcript.js";
-import { runCommand } from "../../src/lib/process.js";
-
-const adapter = fileURLToPath(
-  new URL("../../src/harnesses/harbor/runtime/harbor_muse.py", import.meta.url),
-);
-
-/**
- * Harbor's modules, as far as reading a session log uses them, so the test needs no Harbor install.
- * How the adapter runs Muse is checked against the installed Harbor (harbor-contract.test.ts).
- */
-const STUBS = `import asyncio, importlib.util, json, os, sys, types, typing
-from pathlib import Path
-sys.modules["pydantic"] = types.SimpleNamespace(Field=lambda **kwargs: None)
-sys.modules["harbor.agents.options"] = types.SimpleNamespace(Cli=lambda *args, **kwargs: None)
-muse = types.ModuleType("harbor.agents.installed.muse_code")
-class MuseCode:
-    def __init__(self, env, logs_dir=None):
-        self.env, self.logs_dir, self.model_name, self.calls = env, logs_dir, "meta/muse-spark-1.3", []
-    def _get_env(self, key):
-        return self.env.get(key)
-    def name(self):
-        return "muse-code"
-    def version(self):
-        return "1.4.6"
-muse.MuseCode, muse.MuseCodeOptions = MuseCode, type("MuseCodeOptions", (), {})
-sys.modules[muse.__name__] = muse
-spec = importlib.util.spec_from_file_location("harbor_muse", sys.argv[1])
-adapter = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(adapter)
-`;
-
-const python = (script: string, ...args: string[]) =>
-  runCommand("python3", ["-c", STUBS + script, adapter, ...args]);
+import { finalizeAgentLogs } from "../../src/harnesses/native/trajectories.js";
 
 /** A Muse session log as Muse Code writes it, records wrapped in a transaction included. */
 function sessionLog(): string {
@@ -82,13 +49,12 @@ function sessionLog(): string {
   ].join("\n");
 }
 
-test("a Muse session becomes Harbor's trajectory, priced at Meta's list rates and shown as steps", async () => {
+test("a Muse session becomes ATIF trajectory, priced at Meta's list rates and shown as steps", async () => {
   const logs = await mkdtemp(join(tmpdir(), "muse-logs-"));
   try {
     const session = join(logs, "sessions/2026/10/12/session-1");
     await mkdir(join(session, "subagent/verify"), { recursive: true });
     await writeFile(join(session, "session.jsonl"), sessionLog());
-    // Muse's verify reminder: a request of its own in a subagent's log.
     await writeFile(
       join(session, "subagent/verify/session.jsonl"),
       JSON.stringify({
@@ -103,16 +69,7 @@ test("a Muse session becomes Harbor's trajectory, priced at Meta's list rates an
         },
       }),
     );
-    const result = await python(
-      `
-context = types.SimpleNamespace()
-adapter.SelfBenchMuseCode({}, Path(sys.argv[2])).populate_context_post_run(context)
-print(json.dumps(vars(context)))
-`,
-      logs,
-    );
-    expect(result.stderr).toBe("");
-    const totals = JSON.parse(result.stdout);
+    const totals = await finalizeAgentLogs("muse-code", logs, "meta/muse-spark-1.3");
     expect(totals).toEqual({
       n_input_tokens: 29_701 + 30_038 + 3_720,
       n_cache_tokens: 29_425,

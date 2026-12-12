@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   agentContractInputSchema,
   parseAgentContractText,
@@ -23,9 +22,12 @@ import {
 } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
-import { runCommand } from "../src/lib/process.js";
+import {
+  loadVerifiedContract,
+  runContractAgent,
+} from "../src/harnesses/native/agents/contract-gates.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
-const runtime = fileURLToPath(new URL("../src/harnesses/harbor/runtime/", import.meta.url));
 let tempDir: string | undefined;
 
 afterEach(async () => {
@@ -189,110 +191,87 @@ test("saved harnesses, run conditions, provider routing, and gatewayTrial wire B
   ]);
 });
 
-test("Python ContractAgent matches TS digest, retries install, stages instruction, and enforces secrets", async () => {
-  tempDir = await mkdtemp(join(tmpdir(), "selfbench-contract-py-"));
+test("native ContractAgent verifies digest, retries install, stages instruction, and enforces secrets", async () => {
+  tempDir = await mkdtemp(join(tmpdir(), "selfbench-contract-ts-"));
   const contract = parseAndPinAgentContract(SAMPLE_YAML);
   const contractPath = join(tempDir, "agent-contract.json");
   await writeFile(contractPath, JSON.stringify(contract));
   const tamperedPath = join(tempDir, "tampered.json");
   await writeFile(tamperedPath, JSON.stringify({ ...contract, run_cmd: "echo pwned" }));
 
-  const script = `import asyncio, os, sys, types
-sys.path.insert(0, sys.argv[1])
-class BaseAgent:
-    def __init__(self, logs_dir=None, model_name=None, **kwargs):
-        self.logs_dir = logs_dir
-        self.model_name = model_name
-        self.environment_logs_dir = "/logs/agent"
-for name in ["harbor", "harbor.agents", "harbor.agents.base", "harbor.agents.installed", "harbor.agents.installed.base"]:
-    sys.modules[name] = types.ModuleType(name)
-class NonZeroAgentExitCodeError(RuntimeError): pass
-sys.modules["harbor.agents.base"].BaseAgent = BaseAgent
-sys.modules["harbor.agents.installed.base"].NonZeroAgentExitCodeError = NonZeroAgentExitCodeError
+  const loaded = await loadVerifiedContract(contractPath);
+  expect(loaded.digest).toBe(agentContractDigest(contract));
+  await expect(loadVerifiedContract(tamperedPath)).rejects.toThrow(/digest mismatch/i);
 
-import harbor_agents
-assert harbor_agents.canonical_contract_digest(
-    harbor_agents.load_verified_contract(sys.argv[2])
-) == sys.argv[4]
+  let installAttempts = 0;
+  let failRun = false;
+  const fake = createFakeTaskEnv({
+    onExec(command) {
+      if (command.includes("install.sh")) {
+        installAttempts += 1;
+        if (installAttempts === 1) return { exitCode: 1, stdout: "", stderr: "tls error" };
+      }
+      if (failRun && command.includes("my-coder --model")) {
+        return { exitCode: 127, stdout: "", stderr: "my-coder: not found" };
+      }
+      return { exitCode: 0, stdout: "ok", stderr: "" };
+    },
+  });
+  const env = await fake.factory("docker").start({
+    source: {
+      dockerImage: "busybox",
+      contextDir: "/tmp",
+      taskName: "t",
+      resources: {},
+      buildTimeoutSec: 60,
+    },
+    network: { mode: "no-network" },
+    env: {},
+  });
+  const baseProcessEnv: NodeJS.ProcessEnv = {
+    ANTHROPIC_API_KEY: "trial-key",
+    ANTHROPIC_BASE_URL: "https://api.selfbench.test/gateway",
+    SELFBENCH_THINKING: "high",
+    MY_TOOL_TOKEN: "secret-val",
+  };
+  const runCtx = (processEnv: NodeJS.ProcessEnv) => ({
+    env,
+    instruction: "- Fix the bug",
+    model: "dari/model/anthropic/claude-opus-5-5",
+    kwargs: { contract_path: contractPath },
+    skills: [],
+    processEnv,
+    timeoutMs: 30_000,
+  });
+  const metadata = await runContractAgent(runCtx(baseProcessEnv), { installBackoffMs: 1 });
+  expect(installAttempts).toBe(2);
+  expect(fake.starts[0]?.writes.get("/tmp/selfbench-instruction.md")?.toString("utf8")).toBe(
+    "- Fix the bug",
+  );
+  const runCall = fake.starts[0]?.execs.at(-1);
+  expect(runCall?.command).toContain("my-coder --model");
+  expect(runCall?.command).toContain("/logs/agent/agent.txt");
+  expect(runCall?.options?.env?.ANTHROPIC_API_KEY).toBe("trial-key");
+  expect(runCall?.options?.env?.MODEL).toBe("dari/model/anthropic/claude-opus-5-5");
+  expect(runCall?.options?.env?.MY_CODER_THINKING).toBe("high");
+  expect(runCall?.options?.env?.MY_CODER_MODE).toBe("headless");
+  expect(runCall?.options?.env?.MY_TOOL_TOKEN).toBe("secret-val");
+  expect(metadata).toEqual({
+    contract_name: "my-coder",
+    contract_digest: agentContractDigest(contract),
+    exit_code: 0,
+  });
 
-# Tampered contract digest is rejected before any sandbox command runs.
-try:
-    harbor_agents.ContractAgent(contract_path=sys.argv[3])
-    raise AssertionError("tampered digest must be rejected")
-except ValueError as err:
-    assert "digest mismatch" in str(err)
+  // Non-zero run_cmd exit fails.
+  failRun = true;
+  await expect(runContractAgent(runCtx(baseProcessEnv), { installBackoffMs: 1 })).rejects.toThrow(
+    /exited 127/,
+  );
+  failRun = false;
 
-os.environ.update(
-    ANTHROPIC_API_KEY="trial-key",
-    ANTHROPIC_BASE_URL="https://api.selfbench.test/gateway",
-    SELFBENCH_THINKING="high",
-    MY_TOOL_TOKEN="secret-val",
-)
-waits = []
-async def fake_sleep(s): waits.append(s)
-harbor_agents.asyncio = types.SimpleNamespace(sleep=fake_sleep)
-
-class Env:
-    def __init__(self):
-        self.calls = []
-        self.install_attempts = 0
-        self.fail_run = False
-    async def exec(self, command, env=None):
-        self.calls.append((command, env))
-        if "install.sh" in command:
-            self.install_attempts += 1
-            if self.install_attempts == 1:
-                return types.SimpleNamespace(return_code=1, stdout="", stderr="tls error")
-        if self.fail_run and "my-coder --model" in command:
-            return types.SimpleNamespace(return_code=127, stdout="", stderr="my-coder: not found")
-        return types.SimpleNamespace(return_code=0, stdout="ok", stderr="")
-
-async def check():
-    agent = harbor_agents.ContractAgent(model_name="dari/model/anthropic/claude-opus-5-5", contract_path=sys.argv[2])
-    env = Env()
-    await agent.setup(env)
-    assert env.install_attempts == 2 and waits == [10], (env.install_attempts, waits)
-    ctx = types.SimpleNamespace()
-    await agent.run("- Fix the bug", env, ctx)
-    stage_cmd, _ = env.calls[-2]
-    run_cmd, run_env = env.calls[-1]
-    assert "/tmp/selfbench-instruction.md" in stage_cmd and "- Fix the bug" in stage_cmd
-    assert "my-coder --model" in run_cmd and "/logs/agent/agent.txt" in run_cmd
-    assert run_env["ANTHROPIC_API_KEY"] == "trial-key"
-    assert run_env["MODEL"] == "dari/model/anthropic/claude-opus-5-5"
-    assert run_env["MY_CODER_THINKING"] == "high"
-    assert run_env["MY_CODER_MODE"] == "headless"
-    assert run_env["MY_TOOL_TOKEN"] == "secret-val"
-    assert ctx.metadata == {"contract_name": "my-coder", "contract_digest": sys.argv[4], "exit_code": 0}
-    # Non-zero run_cmd exit raises Harbor's NonZeroAgentExitCodeError (non-retryable).
-    env.fail_run = True
-    try:
-        await agent.run("- Fix the bug", env, ctx)
-        raise AssertionError("non-zero run_cmd must fail")
-    except NonZeroAgentExitCodeError as err:
-        assert "exit 127" in str(err) and ctx.metadata["exit_code"] == 127
-    env.fail_run = False
-    # Missing required secret fails fast.
-    del os.environ["MY_TOOL_TOKEN"]
-    try:
-        await agent.run("- Fix the bug", env, ctx)
-        raise AssertionError("missing secret must fail")
-    except RuntimeError as err:
-        assert "MY_TOOL_TOKEN" in str(err)
-
-asyncio.run(check())
-print("ok")
-`;
-  const result = await runCommand("python3", [
-    "-I",
-    "-c",
-    script,
-    runtime,
-    contractPath,
-    tamperedPath,
-    agentContractDigest(contract),
-  ]);
-  expect(result.stderr).toBe("");
-  expect(result.exitCode).toBe(0);
-  expect(result.stdout.trim()).toBe("ok");
+  // Missing required secret fails fast.
+  const { MY_TOOL_TOKEN: _omitted, ...missingSecretEnv } = baseProcessEnv;
+  await expect(runContractAgent(runCtx(missingSecretEnv), { installBackoffMs: 1 })).rejects.toThrow(
+    /MY_TOOL_TOKEN/,
+  );
 });

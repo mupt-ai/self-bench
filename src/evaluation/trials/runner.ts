@@ -8,7 +8,10 @@ import { scopeOf } from "../../contracts/evaluation-scope.js";
 import type { Vault } from "../../db/vault.js";
 import type { SandboxCallback } from "../../generation/pipeline/sandbox-job.js";
 import { hasSeparateVerifier, readTaskConfig } from "../../harnesses/harbor/task-safety.js";
+import { runNativeTrial } from "../../harnesses/native/trial-runner.js";
 import { runCommand } from "../../lib/process.js";
+import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
+import { conditionArguments } from "../conditions.js";
 import { DARI_BILLING, retainDariBilling } from "../cost/dari/billing.js";
 import { isDariRun } from "../cost/dari/cost.js";
 import { measureTrial, type TrialGateway } from "../cost/gateway.js";
@@ -33,11 +36,12 @@ import {
 } from "./output.js";
 import { setUpTrial } from "./setup.js";
 import { persistTrialSolverOutputs } from "./solver-archive.js";
-import { solverArguments } from "./solver-arguments.js";
 import { transcriptSteps } from "./transcript.js";
 
 export interface RunnerOptions {
   command?: typeof runCommand;
+  /** Optional native task-environment factory override (used by tests to inject a fake sandbox). */
+  taskEnvFactory?: TaskEnvFactory;
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
   heartbeat?: () => void;
@@ -150,8 +154,7 @@ type RunTrialContext = {
 } & Awaited<ReturnType<typeof setUpTrial>>;
 
 async function runTrial(context: RunTrialContext): Promise<string | undefined> {
-  const { store, run, trial, index, save, taskPath, jobs, model, child, command, redact, options } =
-    context;
+  const { store, run, trial, index, save, taskPath, jobs, model, child, redact, options } = context;
   let stdout = "";
   let outputs = new Map<string, string>();
   let polling = Promise.resolve();
@@ -241,38 +244,32 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
       });
   }, options.pollMs ?? 3000);
   try {
-    const result = await context.guard.watch(
-      command(
-        "harbor",
-        solverArguments(
-          taskPath,
-          jobs,
-          { agent: context.agent, model, agentArguments: context.agentArguments },
-          run.sandbox,
-          context.extraAllowedHosts,
-          context.verifierEnv,
-          {
-            condition: run.condition,
-            harness: context.trial.harness,
-            disableVerification: context.separate,
-          },
-        ),
-        {
-          env: child,
-          cwd: taskPath,
-          timeoutMs: trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs,
-          allowFailure: true,
-          signal: context.guard.signal,
-          onOutput: (_stream, chunk) => {
-            stdout = `${stdout}${Buffer.from(chunk).toString("utf8")}`.slice(-200_000);
-          },
+    const timeoutMs = trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs;
+    const trialSignal = AbortSignal.any([context.guard.signal, AbortSignal.timeout(timeoutMs)]);
+    await context.guard.watch(
+      runNativeTrial({
+        taskPath,
+        jobsPath: jobs,
+        jobName: "solver",
+        environment: run.sandbox,
+        agent: context.agent,
+        model,
+        agentArguments: context.agentArguments,
+        conditionArguments: conditionArguments(run.condition, context.trial.harness),
+        extraAllowedHosts: context.extraAllowedHosts,
+        verifierEnv: context.verifierEnv,
+        disableVerification: context.separate,
+        env: child,
+        signal: trialSignal,
+        ...(options.taskEnvFactory ? { taskEnvFactory: options.taskEnvFactory } : {}),
+        onOutput: (_stream, chunk) => {
+          stdout = `${stdout}${chunk}`.slice(-200_000);
         },
-      ),
+      }),
     );
     clearInterval(timer);
     await polling;
     await refresh(true);
-    if (result.exitCode !== 0) throw new Error(`Harbor exited with status ${result.exitCode}`);
     if (context.separate) return undefined;
     trial.status = "completed";
     return run.explainFailures

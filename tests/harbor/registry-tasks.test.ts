@@ -8,8 +8,7 @@ import {
   downloadRegistryTasks,
 } from "../../src/harnesses/harbor/registry-tasks.js";
 import { UnsafeHarborTaskError } from "../../src/harnesses/harbor/task-safety.js";
-import { runCommand } from "../../src/lib/process.js";
-import { fakeHarbor, harborTaskToml, publishedTask } from "../support/harbor-registry.js";
+import { fakeHarborRegistry, harborTaskToml, publishedTask } from "../support/harbor-registry.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -64,31 +63,15 @@ test("registry references name an org's task or dataset, at latest unless a ref 
     expect(() => registryReference(invalid)).toThrow("org/name@ref");
 });
 
-test("a download runs Harbor with only PATH and a HOME of its own, and reads each task from its cache", async () => {
-  const harbor = fakeHarbor(
-    {
-      "org/dataset@latest": [
-        publishedTask("org/zeta", {}, "b".repeat(64)),
-        publishedTask("other/alpha", {}, "c".repeat(64)),
-      ],
-    },
-    runCommand,
-  );
-  const root = await temporary();
-  const tasks = await downloadRegistryTasks("org/dataset", root, {
-    command: harbor.command,
-    path: "/usr/bin",
+test("a download fetches public tasks over HTTPS and unpacks each task into packages/<org>/<name>/<digest>", async () => {
+  const harbor = fakeHarborRegistry({
+    "org/dataset@latest": [
+      publishedTask("org/zeta", {}, "b".repeat(64)),
+      publishedTask("other/alpha", {}, "c".repeat(64)),
+    ],
   });
-  expect(harbor.calls).toEqual([
-    {
-      args: ["download", "org/dataset@latest", "--cache"],
-      env: {
-        PATH: "/usr/bin",
-        HOME: join(root, "home"),
-        HARBOR_TELEMETRY: "off",
-      },
-    },
-  ]);
+  const root = await temporary();
+  const tasks = await downloadRegistryTasks("org/dataset", root, { fetch: harbor.fetch });
   expect(tasks.map(({ name, digest }) => ({ name, digest }))).toEqual([
     { name: "org/zeta", digest: `sha256:${"b".repeat(64)}` },
     { name: "other/alpha", digest: `sha256:${"c".repeat(64)}` },
@@ -100,28 +83,14 @@ test("a download runs Harbor with only PATH and a HOME of its own, and reads eac
   );
 });
 
-test("a download that finds no package tasks, or tasks outside the package cache, is refused", async () => {
-  const empty = fakeHarbor({ "org/empty@latest": [] }, runCommand);
+test("a download that finds no package tasks or an unknown package is refused", async () => {
+  const empty = fakeHarborRegistry({ "org/empty@latest": [] });
   await expect(
-    downloadRegistryTasks("org/empty", await temporary(), {
-      command: empty.command,
-      path: "",
-    }),
+    downloadRegistryTasks("org/empty", await temporary(), { fetch: empty.fetch }),
   ).rejects.toThrow("has no tasks");
-  const legacy = fakeHarbor({ "org/legacy@latest": [publishedTask("org/task")] }, async () => {
-    throw new Error("not run");
-  });
-  const command: typeof runCommand = async (program, args, options = {}) => {
-    const result = await legacy.command(program, args, options);
-    await mkdir(join(options.env?.HOME ?? "", ".cache", "harbor", "tasks", "git-task"));
-    return result;
-  };
   await expect(
-    downloadRegistryTasks("org/legacy", await temporary(), {
-      command,
-      path: "",
-    }),
-  ).rejects.toThrow("outside Harbor's package registry");
+    downloadRegistryTasks("org/missing", await temporary(), { fetch: empty.fetch }),
+  ).rejects.toThrow("not found");
 });
 
 test("a registry task is checked as published and left unchanged, with its own limits", async () => {

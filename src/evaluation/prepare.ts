@@ -3,19 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ArtifactStore } from "../artifacts/index.js";
 import { trialTimeouts } from "../contracts/agent-limit.js";
-import {
-  harborProcessEnvironment,
-  harborPython,
-  harborPythonPath,
-  verifyHarborVersion,
-} from "../harnesses/harbor/command.js";
 import { startFromTaskImages } from "../harnesses/harbor/registry-pull.js";
 import {
   assertHostSafePublishedTask,
   assertHostSafeTask,
   readTaskConfig,
 } from "../harnesses/harbor/task-safety.js";
-import { runCommand } from "../lib/process.js";
+import { prepareNativeImages } from "../harnesses/native/trial-runner.js";
 import { checkResources, requestedResources } from "../sandbox/resources.js";
 import { credentialExecution } from "./execution.js";
 import { unpackTrialTask } from "./task-bundle.js";
@@ -24,14 +18,12 @@ import { taskImagesFailed } from "./trials/refusal.js";
 import type { RunnerOptions } from "./trials/runner.js";
 import type { EvaluationInput } from "./types.js";
 
-// A cold build of a large task's two images takes minutes; Harbor gives each build this long.
 const PREPARE_TIMEOUT_MS = 60 * 60 * 1000;
 
 /**
- * Builds the images of the one task in `input` with the evaluation's own sandbox credentials,
- * exactly as its trials' Harbor would (runtime/selfbench_prepare.py), so none of its trials builds
- * them, and trials of the same task never build them side by side. Returns what it did, one line
- * per image.
+ * Pre-builds the images of the one task in `input` natively with the evaluation's own sandbox
+ * credentials (Modal image cache or E2B template), so parallel trials never build side by side.
+ * Returns what it did, one line per image (`<role> <built|exists|skipped> [id]`).
  */
 export async function prepareTaskImages(
   store: ArtifactStore,
@@ -42,7 +34,6 @@ export async function prepareTaskImages(
   if (!task || input.tasks.length !== 1) throw new Error("Prepare one task at a time");
   if (!preparesTaskImages(input.sandbox)) return "";
   if (!options.vault) throw new Error("Credential storage unavailable on the worker");
-  const command = options.command ?? runCommand;
   const root = await mkdtemp(join(tmpdir(), "selfbench-prepare-"));
   try {
     const home = join(root, "home");
@@ -53,43 +44,40 @@ export async function prepareTaskImages(
       options.env ?? process.env,
       options.vault,
     );
-    const child = harborProcessEnvironment(execution.child);
-    await verifyHarborVersion(child, options.signal, command);
+    const child = execution.child;
     const taskPath = await unpackTrialTask(store, task, input.sandbox, root, {
       ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
-    // The script reads task.toml, so it gets the same checked copy Harbor would; a registry task
-    // is only checked, since it runs exactly as published.
     if (task.registry) await assertHostSafePublishedTask(taskPath, child);
     else await assertHostSafeTask(taskPath, child, trialTimeouts(input.agentMinutes).agentSeconds);
-    // A task over the account's per-sandbox limits builds nothing; its trials fail the same way.
     const fit = checkResources(
       requestedResources(await readTaskConfig(taskPath)),
       execution.sandboxLimits,
       input.sandbox,
     );
-    if (fit.errors.length)
+    if (fit.errors.length) {
       throw taskImagesFailed(
         `This task ${fit.errors.join(", ")} (the sandbox credential's limits)`,
       );
-    // An E2B template is then made from the task's exported image instead of its Dockerfile.
+    }
     const pull = await startFromTaskImages(taskPath, task.images, input.sandbox, {
       env: options.env ?? process.env,
       ...(options.snapshotLink ? { callback: options.snapshotLink } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
-    const result = await command(
-      await harborPython(child),
-      [join(harborPythonPath(), "selfbench_prepare.py"), taskPath, input.sandbox],
-      {
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(PREPARE_TIMEOUT_MS)])
+      : AbortSignal.timeout(PREPARE_TIMEOUT_MS);
+    const outcome = (
+      await prepareNativeImages({
+        taskPath,
+        environment: input.sandbox,
         env: { ...child, ...pull },
-        timeoutMs: PREPARE_TIMEOUT_MS,
-        ...(options.signal ? { signal: options.signal } : {}),
-      },
-    );
-    const outcome = result.stdout.trim();
-    // A template E2B could not build fails the task's trials, before any of them spends.
+        signal,
+        ...(options.taskEnvFactory ? { taskEnvFactory: options.taskEnvFactory } : {}),
+      })
+    ).trim();
     const failed = outcome
       .split("\n")
       .flatMap((line) => /^(agent|verifier) failed (.*)$/.exec(line)?.slice(1) ?? []);

@@ -13,10 +13,9 @@ import {
 } from "../src/evaluation/store.js";
 import { unpackTrialTask } from "../src/evaluation/task-bundle.js";
 import { prepareHarborRun } from "../src/harnesses/harbor/task-safety.js";
-import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
-import { fakeHarbor, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
+import { fakeHarborRegistry, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
 import { testKey } from "./support/test-key.js";
 
 const directories: string[] = [];
@@ -51,12 +50,12 @@ const registry = {
 
 test("registry tasks freeze once each, unchanged, into bundles a trial runs exactly as published", async () => {
   const store = new LocalArtifactStore(await temporary());
-  const harbor = fakeHarbor(registry, runCommand);
+  const harbor = fakeHarborRegistry(registry);
   const tasks = await freezeRegistryTasks(
     store,
     ["terminal-bench/dataset", "hello-world/hello-world@latest"],
     { PATH: process.env.PATH },
-    harbor.command,
+    harbor.fetch,
   );
   expect(tasks.map(({ bundleKey: _, ...task }) => task)).toEqual([
     {
@@ -93,10 +92,8 @@ test("registry tasks freeze once each, unchanged, into bundles a trial runs exac
 test("an unsafe task in a registry dataset refuses the whole dataset, and nothing is stored", async () => {
   const root = await temporary();
   const store = new LocalArtifactStore(root);
-  const harbor = fakeHarbor(registry, runCommand);
-  await expect(
-    freezeRegistryTasks(store, ["attacker/dataset"], {}, harbor.command),
-  ).rejects.toThrow(
+  const harbor = fakeHarborRegistry(registry);
+  await expect(freezeRegistryTasks(store, ["attacker/dataset"], {}, harbor.fetch)).rejects.toThrow(
     "unsafe/leak: task bundle refused: task.toml reads the host variable MODAL_TOKEN_SECRET",
   );
   expect(await store.list("harbor-registry")).toEqual([]);
@@ -104,8 +101,8 @@ test("an unsafe task in a registry dataset refuses the whole dataset, and nothin
 
 test("an org adds registry datasets as benchmarks and runs each apart from its repositories", async () => {
   const liveRegistry = { ...registry };
-  const harbor = fakeHarbor(liveRegistry, runCommand);
-  const fixture = await evaluationServer(memoryVault(), { registryCommand: harbor.command });
+  const harbor = fakeHarborRegistry(liveRegistry);
+  const fixture = await evaluationServer(memoryVault(), { registryFetch: harbor.fetch });
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
   try {
     const credential = async (kind: string) => {
@@ -188,10 +185,10 @@ test("an org adds registry datasets as benchmarks and runs each apart from its r
         "task.toml": `${harborTaskToml("changed/judged")}ANTHROPIC_API_KEY = "\${ANTHROPIC_API_KEY}"\n`,
       }),
     ];
-    const downloads = harbor.calls.length;
+    const downloads = harbor.requests.length;
     const id = crypto.randomUUID();
     const accepted = await fixture.request(`${base}/batches`, post({ ...selection, id }));
-    expect(harbor.calls).toHaveLength(downloads);
+    expect(harbor.requests).toHaveLength(downloads);
     expect(accepted.status).toBe(202);
     const input = fixture.starts[0];
     if (!input?.benchmarkId) throw new Error("Benchmark did not start");

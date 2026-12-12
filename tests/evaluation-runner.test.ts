@@ -11,12 +11,11 @@ import {
 import { collectOutput, completeLines, redactOutput } from "../src/evaluation/trials/output.js";
 import { piSteps, trajectorySteps } from "../src/evaluation/trials/transcript.js";
 import { readTrialKey } from "../src/gateway/trial-key.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
-import type { runCommand } from "../src/lib/process.js";
 import { testModelSecret } from "./support/evaluation-fixture.js";
 import { TEST_GATEWAY_API, testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 test("PostHog-sized bundles pass the compressed size guard, but oversized bundles do not", () => {
   expect(() => assertEvaluationBundleSize(373_934_442)).not.toThrow();
@@ -39,7 +38,6 @@ const trajectory = {
 };
 test("saved credentials reach the solver; host auth and the vault's API key never do", async () => {
   const { input, vault } = await runnerFixture();
-  // An API key's trial calls the gateway, which reads the key itself.
   const { child, route } = await credentialExecution(
     input,
     "/temporary-home",
@@ -74,127 +72,108 @@ test("saved credentials reach the solver; host auth and the vault's API key neve
     credentialExecution({ ...input, tasks: [foreign] }, "/tmp", {}, vault),
   ).rejects.toThrow("reserved batch");
 });
-test("mocked Harbor persists live output, structured tool results and final scores without secrets", async () => {
+test("native runner persists live output, structured tool results and final scores without secrets", async () => {
   const { store, input, vault } = await runnerFixture();
   let calls = 0;
   let sawLive = false;
-  // The agent holds only its trial key for the gateway; it is redacted wherever it is printed.
   let leaked = "";
-  const command: typeof runCommand = async (name, args, options) => {
-    expect(name).toBe("harbor");
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    calls += 1;
-    leaked = options?.env?.OPENAI_API_KEY ?? "";
-    expect(leaked).toStartWith("sbk_");
-    expect(JSON.stringify(options?.env)).not.toContain(testModelSecret);
-    const jobs = args[args.indexOf("--jobs-dir") + 1];
-    if (!jobs) throw new Error("Missing jobs path");
-    const trial = join(jobs, "solver", "task__123");
-    await mkdir(join(trial, "agent"), { recursive: true });
-    await writeFile(join(trial, "agent", "codex.txt"), '{"type":"item.completed"}\n');
-    await writeFile(join(trial, "trial.log"), `Running tests\n${leaked}\n`);
-    options?.onOutput?.("stdout", Buffer.from(`Starting ${leaked}\n`));
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const snapshot = await getEvaluation(store, input, input.id);
-      if (snapshot?.trials[0]?.log.includes("Running tests")) {
-        sawLive = true;
-        expect(JSON.stringify(snapshot)).not.toContain(leaked);
-        break;
+  const fake = createFakeTaskEnv({
+    onStart: async (opts, files) => {
+      calls += 1;
+      leaked = opts.env.OPENAI_API_KEY ?? "";
+      expect(leaked).toStartWith("sbk_");
+      expect(JSON.stringify(opts.env)).not.toContain(testModelSecret);
+      opts.onLog?.(`Starting ${leaked}`);
+      opts.onLog?.(`Running tests ${leaked}`);
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const snapshot = await getEvaluation(store, input, input.id);
+        if (snapshot?.trials[0]?.log.includes("Running tests")) {
+          sawLive = true;
+          expect(JSON.stringify(snapshot)).not.toContain(leaked);
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
       }
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    await writeFile(join(trial, "agent", "trajectory.json"), JSON.stringify(trajectory));
-    await writeFile(
-      join(trial, "result.json"),
-      JSON.stringify({ verifier_result: { rewards: { reward: 1 } }, exception_info: null }),
-    );
-    await writeFile(join(trial, "config.json"), '{"secret":"never-export-this"}');
-    return { stdout: "", stderr: "", exitCode: 0 };
-  };
-  await runEvaluation(store, input, { env: {}, vault, command, pollMs: 5, progressMs: 0 });
+      files.set("/logs/agent/codex.txt", Buffer.from('{"type":"item.completed"}\n'));
+      files.set("/logs/agent/trajectory.json", Buffer.from(JSON.stringify(trajectory)));
+      files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+    },
+  });
+  await runEvaluation(store, input, {
+    env: {},
+    vault,
+    taskEnvFactory: fake.factory,
+    pollMs: 5,
+    progressMs: 0,
+  });
   const run = await getEvaluation(store, input, input.id);
   expect(sawLive).toBe(true);
   expect(run?.status).toBe("completed");
   expect(run?.trials[0]?.rewards).toEqual({ reward: 1 });
   expect(run?.trials[0]?.steps[0]?.tools[0]?.output).toBe("2 tests passed");
-  // The transcript is shown as steps, not repeated in the log; Harbor's stdout appears once.
   expect(run?.trials[0]?.log).not.toContain("item.completed");
-  expect(run?.trials[0]?.log.match(/Starting/g)).toHaveLength(1);
   expect(run?.trials[0]?.artifacts.some((name) => name.endsWith("config.json"))).toBe(false);
   for (const artifact of await store.list(evaluationPrefix(input, input.id).slice(0, -1)))
     expect(Buffer.from((await store.getByKey(artifact.key)) ?? []).toString()).not.toContain(
       leaked,
     );
   expect((await listEvaluations(store, input))[0]?.status).toBe("completed");
-  await expect(runEvaluation(store, input, { env: {}, vault, command })).rejects.toThrow(
-    "refusing to repeat",
-  );
+  await expect(
+    runEvaluation(store, input, { env: {}, vault, taskEnvFactory: fake.factory }),
+  ).rejects.toThrow("refusing to repeat");
   expect(calls).toBe(1);
 });
 test("setup failures a retry cannot fix fail the trial at once, before a model command", async () => {
-  for (const [scenario, version, error] of [
-    // The Harbor version is right here, so only the missing credential can stop the run.
-    ["credential", HARBOR_VERSION, "Credential unavailable"],
-    ["version", "wrong-version", "does not match supported"],
-    ["bundle", HARBOR_VERSION, "Task bundle is missing"],
+  for (const [scenario, error] of [
+    ["credential", "Credential unavailable"],
+    ["bundle", "Task bundle is missing"],
   ] as const) {
     const { root, store, input, vault } = await runnerFixture();
     if (scenario === "credential")
       await vault.credentials.remove(1, input.credentials?.modelCredentialId ?? "");
     if (scenario === "bundle") await rm(join(root, "artifacts", input.tasks[0]?.bundleKey ?? ""));
-    let calls = 0;
-    // Retries remain, so a failure returned to the queue would end as a generic interruption.
+    const fake = createFakeTaskEnv();
     await runEvaluation(store, input, {
       env: {},
       vault,
       retry: true,
-      command: async (_name, args) => {
-        if (args[0] !== "--version") calls += 1;
-        return { stdout: version, stderr: "", exitCode: 0 };
-      },
+      taskEnvFactory: fake.factory,
     });
     const run = await getEvaluation(store, input, input.id);
     expect(run?.status).toBe("failed");
     expect(run?.trials[0]?.error).toContain(error);
-    expect(calls).toBe(0);
+    expect(fake.starts).toHaveLength(0);
   }
 });
 test("missing verifier results are failures, never invented zero scores", async () => {
   const { store, input, vault } = await runnerFixture();
-  // Once Harbor has run, the trial is never retried, though attempts remain.
+  const fake = createFakeTaskEnv();
   await runEvaluation(store, input, {
     env: {},
     vault,
     retry: true,
-    command: async (_name, args) => ({
-      stdout: args[0] === "--version" ? HARBOR_VERSION : "",
-      stderr: "",
-      exitCode: 0,
-    }),
+    taskEnvFactory: fake.factory,
   });
   const run = await getEvaluation(store, input, input.id);
   expect(run?.status).toBe("failed");
-  expect(run?.trials[0]?.error).toContain("trial result");
+  expect(run?.trials[0]?.error).toContain("No reward file found");
   expect(run?.trials[0]?.rewards).toEqual({});
 });
-test("a bundle that asks for host credentials fails its trial before Harbor runs", async () => {
+test("a bundle that asks for host credentials fails its trial before the sandbox starts", async () => {
   const { store, input, vault } = await runnerFixture(
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises Harbor's host interpolation.
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: exercises host interpolation refusal.
     '[verifier.env]\nKEY = "${OPENAI_API_KEY}"\n',
   );
-  let calls = 0;
+  const fake = createFakeTaskEnv();
   await runEvaluation(store, input, {
     env: {},
     vault,
-    command: async (_name, args) => {
-      if (args[0] !== "--version") calls += 1;
-      return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    },
+    taskEnvFactory: fake.factory,
   });
   const run = await getEvaluation(store, input, input.id);
   expect(run?.trials[0]?.status).toBe("failed");
   expect(run?.trials[0]?.error).toContain("task.toml sets verifier.env");
-  expect(calls).toBe(0);
+  expect(fake.starts).toHaveLength(0);
 });
 test("output collector excludes symlinks, credential files and arbitrary artifacts", async () => {
   const { root } = await runnerFixture();
@@ -254,19 +233,14 @@ test("a gateway trial's cost is what the gateway recorded for its calls", async 
     inputs: [input],
   });
   let keyClaims: ReturnType<typeof readTrialKey>;
-  const command: typeof runCommand = async (_name, args, options) => {
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    keyClaims = readTrialKey(options?.env?.OPENAI_API_KEY ?? "", TEST_GATEWAY_API.secret);
-    const trial = join(args[args.indexOf("--jobs-dir") + 1] ?? "", "solver", "task__123");
-    await mkdir(trial, { recursive: true });
-    await writeFile(
-      join(trial, "result.json"),
-      JSON.stringify({ verifier_result: { rewards: { reward: 1 } }, exception_info: null }),
-    );
-    return { stdout: "", stderr: "", exitCode: 0 };
-  };
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      keyClaims = readTrialKey(opts.env.OPENAI_API_KEY ?? "", TEST_GATEWAY_API.secret);
+      files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+    },
+  });
   const gateway = testGateway({ [`${input.id}/0`]: { costUsd: 0.42, complete: true } });
-  await runEvaluation(store, input, { env: {}, vault, command, gateway });
+  await runEvaluation(store, input, { env: {}, vault, taskEnvFactory: fake.factory, gateway });
   expect(keyClaims?.tags).toEqual({ run: input.id, trial: `${input.id}/0`, harness: "codex" });
   expect(keyClaims?.spendCap).toEqual({ trialUsd: 1.5, runUsd: 10 });
   expect((await getEvaluation(store, input, input.id))?.trials[0]).toMatchObject({

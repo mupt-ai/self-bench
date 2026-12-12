@@ -1,0 +1,203 @@
+import { stringify as stringifyToml } from "smol-toml";
+import { isRecord, shellQuote } from "../../../lib/util.js";
+import {
+  ensureSystemDeps,
+  execChecked,
+  nvmNodeInstallSnippet,
+  retryInstall,
+  uploadSkills,
+} from "../agent-setup.js";
+import type { McpServerConfig } from "../task-config.js";
+import type { AgentRunContext } from "./pi-muse.js";
+
+const CODEX_HOME = "/tmp/codex-home";
+const CODEX_SECRETS = "/tmp/codex-secrets";
+const CODEX_PROVIDER = "selfbench_gateway";
+const CODEX_SUBAGENT_INSTRUCTIONS = `${CODEX_HOME}/subagent_instructions.md`;
+
+/** Builds the effective `$CODEX_HOME/config.toml` object matching `GatewayCodex`. */
+export function buildCodexConfig(options: {
+  readonly baseConfig?: Record<string, unknown>;
+  readonly openAiBaseUrl?: string;
+  readonly webSearch?: string;
+  readonly disableWebSearch?: boolean;
+  readonly viewImage?: boolean;
+  readonly subagentModel?: string;
+  readonly subagentPrompt?: string;
+  readonly mcpServers?: readonly McpServerConfig[];
+}): Record<string, unknown> {
+  const config: Record<string, unknown> = structuredClone(options.baseConfig ?? {});
+  if (options.openAiBaseUrl) {
+    config.openai_base_url = options.openAiBaseUrl;
+    config.model_provider = CODEX_PROVIDER;
+    const providers = isRecord(config.model_providers) ? { ...config.model_providers } : {};
+    providers[CODEX_PROVIDER] = {
+      name: "SelfBench Gateway",
+      base_url: options.openAiBaseUrl,
+      wire_api: "responses",
+      supports_websockets: false,
+    };
+    config.model_providers = providers;
+  }
+  if (options.webSearch) {
+    config.web_search = options.webSearch;
+  } else if (options.disableWebSearch !== false) {
+    config.web_search = "disabled";
+  }
+  if (options.viewImage === false) {
+    const features = isRecord(config.features) ? { ...config.features } : {};
+    features.view_image = false;
+    config.features = features;
+  }
+  if (options.subagentModel || options.subagentPrompt !== undefined) {
+    const agents = isRecord(config.agents) ? { ...config.agents } : {};
+    const def = isRecord(agents.default) ? { ...agents.default } : {};
+    if (options.subagentModel) def.model = options.subagentModel;
+    if (options.subagentPrompt !== undefined) {
+      def.model_instructions_file = CODEX_SUBAGENT_INSTRUCTIONS;
+    }
+    agents.default = def;
+    config.agents = agents;
+  }
+  if (options.mcpServers && options.mcpServers.length > 0) {
+    const mcp = isRecord(config.mcp_servers) ? { ...config.mcp_servers } : {};
+    for (const server of options.mcpServers) {
+      mcp[server.name] =
+        server.transport === "stdio"
+          ? { command: server.command ?? "", args: [...(server.args ?? [])] }
+          : { url: server.url ?? "" };
+    }
+    config.mcp_servers = mcp;
+  }
+  return config;
+}
+
+/** Runs Codex (`GatewayCodex`) inside the task environment. */
+export async function runCodexAgent(
+  ctx: AgentRunContext,
+  mcpServers: readonly McpServerConfig[] = [],
+): Promise<void> {
+  const version = typeof ctx.kwargs.version === "string" ? ctx.kwargs.version : undefined;
+  const spec = version ? `@openai/codex@${version}` : "@openai/codex@latest";
+  await retryInstall(
+    async () => {
+      await ensureSystemDeps(ctx.env, ["curl", "bash", "ripgrep"], ctx.signal);
+      await execChecked(
+        ctx.env,
+        `set -euo pipefail; ${nvmNodeInstallSnippet()} && npm install -g ${shellQuote(spec)} && codex --version`,
+        {
+          ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+          label: "install codex",
+        },
+      );
+      await ctx.env
+        .exec(
+          'if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi; for bin in node codex; do P="$(command -v "$bin" 2>/dev/null || true)"; if [ -n "$P" ] && [ "$P" != "/usr/local/bin/$bin" ]; then ln -sf "$P" "/usr/local/bin/$bin"; fi; done',
+          { user: "root" },
+        )
+        .catch(() => undefined);
+    },
+    { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
+  );
+
+  if (!ctx.model) throw new Error("Codex requires a model name");
+  const modelSlug = ctx.model.includes("/")
+    ? ctx.model.slice(ctx.model.indexOf("/") + 1)
+    : ctx.model;
+  const openAiBaseUrl = ctx.processEnv.OPENAI_BASE_URL?.trim();
+  const openAiKey = ctx.processEnv.OPENAI_API_KEY?.trim() ?? "";
+
+  const subagentModel =
+    typeof ctx.kwargs.subagent_model === "string" ? ctx.kwargs.subagent_model : undefined;
+  const subagentPrompt =
+    typeof ctx.kwargs.subagent_prompt === "string" ? ctx.kwargs.subagent_prompt : undefined;
+  const baseConfig = isRecord(ctx.kwargs.config) ? ctx.kwargs.config : undefined;
+  const effectiveConfig = buildCodexConfig({
+    ...(baseConfig ? { baseConfig } : {}),
+    ...(openAiBaseUrl ? { openAiBaseUrl } : {}),
+    ...(typeof ctx.kwargs.web_search === "string" ? { webSearch: ctx.kwargs.web_search } : {}),
+    ...(typeof ctx.kwargs.disable_web_search === "boolean"
+      ? { disableWebSearch: ctx.kwargs.disable_web_search }
+      : {}),
+    ...(typeof ctx.kwargs.view_image === "boolean" ? { viewImage: ctx.kwargs.view_image } : {}),
+    ...(subagentModel ? { subagentModel } : {}),
+    ...(subagentPrompt !== undefined ? { subagentPrompt } : {}),
+    mcpServers,
+  });
+
+  await execChecked(
+    ctx.env,
+    `mkdir -p ${CODEX_HOME} ${CODEX_SECRETS} /logs/agent && chmod 700 ${CODEX_HOME} ${CODEX_SECRETS}`,
+    { ...(ctx.agentUser ? { user: ctx.agentUser } : {}) },
+  );
+  await ctx.env.writeFile(
+    `${CODEX_SECRETS}/auth.json`,
+    `${JSON.stringify({ OPENAI_API_KEY: openAiKey }, null, 2)}\n`,
+  );
+  await ctx.env.writeFile(`${CODEX_HOME}/config.toml`, stringifyToml(effectiveConfig));
+  if (subagentPrompt !== undefined) {
+    await ctx.env.writeFile(CODEX_SUBAGENT_INSTRUCTIONS, subagentPrompt);
+  }
+  await execChecked(ctx.env, `ln -sf ${CODEX_SECRETS}/auth.json ${CODEX_HOME}/auth.json`, {
+    ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+  });
+
+  if (ctx.skills.length > 0) {
+    await uploadSkills(ctx.env, ctx.skills, "/tmp/selfbench-skills");
+    await execChecked(
+      ctx.env,
+      'mkdir -p "$HOME/.agents/skills" && cp -r /tmp/selfbench-skills/* "$HOME/.agents/skills/" 2>/dev/null || true',
+      { ...(ctx.agentUser ? { user: ctx.agentUser } : {}) },
+    );
+  }
+
+  const cliFlags: string[] = [];
+  if (typeof ctx.kwargs.reasoning_effort === "string") {
+    cliFlags.push("-c", `model_reasoning_effort=${ctx.kwargs.reasoning_effort}`);
+  }
+  if (typeof ctx.kwargs.reasoning_summary === "string") {
+    cliFlags.push("-c", `model_reasoning_summary=${ctx.kwargs.reasoning_summary}`);
+  }
+  if (typeof ctx.kwargs.web_search === "string") {
+    cliFlags.push("-c", `web_search=${ctx.kwargs.web_search}`);
+  }
+  const flagStr = cliFlags.map(shellQuote).join(" ");
+
+  const runEnv: Record<string, string> = {
+    CODEX_HOME,
+    OPENAI_API_KEY: openAiKey,
+    ...(openAiBaseUrl ? { OPENAI_BASE_URL: openAiBaseUrl } : {}),
+  };
+
+  try {
+    await execChecked(
+      ctx.env,
+      [
+        "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi;",
+        "codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check",
+        `--model ${shellQuote(modelSlug)} --json --enable unified_exec`,
+        flagStr,
+        `-- ${shellQuote(ctx.instruction)}`,
+        "2>&1 </dev/null | tee /logs/agent/codex.txt",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      {
+        env: runEnv,
+        timeoutMs: ctx.timeoutMs,
+        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+        ...(ctx.onOutput ? { onOutput: ctx.onOutput } : {}),
+        label: "codex",
+      },
+    );
+  } finally {
+    await ctx.env
+      .exec(
+        `if [ -d ${CODEX_HOME}/sessions ]; then rm -rf /logs/agent/sessions && cp -R ${CODEX_HOME}/sessions /logs/agent/sessions; fi; rm -rf ${CODEX_SECRETS} ${CODEX_HOME}`,
+        { ...(ctx.agentUser ? { user: ctx.agentUser } : {}) },
+      )
+      .catch(() => undefined);
+  }
+}

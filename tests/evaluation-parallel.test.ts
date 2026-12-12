@@ -8,11 +8,11 @@ import { failTrial, finishEvaluation, startEvaluation } from "../src/evaluation/
 import { getEvaluation } from "../src/evaluation/store.js";
 import { trialInput } from "../src/evaluation/trials/input.js";
 import { executeTrial } from "../src/evaluation/trials/runner.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
-import { CommandTimeoutError, runCommand } from "../src/lib/process.js";
+import { runCommand } from "../src/lib/process.js";
 import { credentialedInput } from "./support/evaluation-fixture.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 import { type TestDatabase, testDatabase } from "./support/test-database.js";
 
 const gateway = testGateway();
@@ -35,8 +35,9 @@ afterEach(async () => {
 async function started() {
   const root = await mkdtemp(join(tmpdir(), "evaluation-parallel-"));
   directories.push(root);
-  await mkdir(join(root, "task"));
-  await writeFile(join(root, "task", "task.toml"), 'version = "1.0"');
+  await mkdir(join(root, "task", "tests"), { recursive: true });
+  await writeFile(join(root, "task", "task.toml"), 'version = "1.0"\n');
+  await writeFile(join(root, "task", "tests", "test.sh"), "#!/bin/sh\n");
   await runCommand("tar", ["-czf", join(root, "task.tar.gz"), "-C", join(root, "task"), "."]);
   const store = withEvaluationStore(new LocalArtifactStore(join(root, "store")), database.db);
   const vault = memoryVault();
@@ -54,39 +55,36 @@ async function started() {
   return { store, vault, input };
 }
 
-/** Harbor that scores each trial by its position, after `gate` lets it finish. */
-function harbor(gate: () => Promise<void> = async () => {}) {
-  const calls: string[] = [];
-  const command: typeof runCommand = async (_name, args) => {
-    if (args[0] === "--version") return { exitCode: 0, stdout: HARBOR_VERSION, stderr: "" };
-    const jobs = args[args.indexOf("--jobs-dir") + 1] ?? "";
-    calls.push(jobs);
-    const trial = join(jobs, "solver", "trial-one");
-    await mkdir(trial, { recursive: true });
-    await writeFile(join(trial, "trial.log"), `Running ${calls.length}\n`);
-    await gate();
-    await writeFile(
-      join(trial, "result.json"),
-      JSON.stringify({ verifier_result: { rewards: { reward: calls.indexOf(jobs) } } }),
-    );
-    return { exitCode: 0, stdout: "", stderr: "", signal: null };
-  };
-  return { calls, command };
+function fakeSandbox(gate: () => Promise<void> = async () => {}) {
+  let count = 0;
+  return createFakeTaskEnv({
+    onStart: async (opts, files) => {
+      const idx = count++;
+      opts.onLog?.(`Running ${idx + 1}`);
+      await gate();
+      files.set("/logs/verifier/reward.txt", Buffer.from(`${idx}\n`));
+    },
+  });
 }
 
 test("trials running at once each keep their own progress and result", async () => {
   const { store, vault, input } = await started();
-  // Every trial is inside Harbor before any finishes, so their saves interleave.
   let release = () => {};
   const barrier = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const { calls, command } = harbor(async () => {
-    if (calls.length === 4) release();
+  const fake = fakeSandbox(async () => {
+    if (fake.starts.length === 4) release();
     await barrier;
   });
-  const options = { env: {}, vault, command, gateway, pollMs: 1, progressMs: 0 };
-  // Each trial workflow carries only its own task.
+  const options = {
+    env: {},
+    vault,
+    taskEnvFactory: fake.factory,
+    gateway,
+    pollMs: 1,
+    progressMs: 0,
+  };
   await Promise.all(
     [0, 1, 2, 3].map((index) => executeTrial(store, trialInput(input, index), index, options)),
   );
@@ -98,76 +96,73 @@ test("trials running at once each keep their own progress and result", async () 
   expect(run?.trials.every((trial) => trial.log.includes("Running"))).toBe(true);
 });
 
-test("a trial never runs Harbor twice, and a trial failed elsewhere stays failed", async () => {
+test("a trial never runs its solver twice, and a trial failed elsewhere stays failed", async () => {
   const { store, vault, input } = await started();
   let failedElsewhere = Promise.resolve();
-  const { calls, command } = harbor(async () => {
-    // The workflow gave up on this trial (a heartbeat timeout) while Harbor was still running.
+  const fake = fakeSandbox(async () => {
     failedElsewhere = failTrial(store, input, 0);
     await failedElsewhere;
   });
-  await executeTrial(store, input, 0, { env: {}, vault, command, gateway });
-  await expect(executeTrial(store, input, 0, { env: {}, vault, command, gateway })).rejects.toThrow(
-    "refusing to repeat model spend",
-  );
-  expect(calls).toHaveLength(1);
+  await executeTrial(store, input, 0, { env: {}, vault, taskEnvFactory: fake.factory, gateway });
+  await expect(
+    executeTrial(store, input, 0, { env: {}, vault, taskEnvFactory: fake.factory, gateway }),
+  ).rejects.toThrow("refusing to repeat model spend");
+  expect(fake.starts).toHaveLength(1);
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   expect(trial?.status).toBe("failed");
   expect(trial?.error).toContain("timed out");
   await expect(startEvaluation(store, input)).rejects.toThrow("refusing to repeat model spend");
 });
 
-test("a trial whose setup failed before Harbor ran is retried, and its last attempt records why", async () => {
+test("a trial whose setup failed before the solver ran is retried, and its last attempt records why", async () => {
   const { store, vault, input } = await started();
-  const { calls, command } = harbor();
-  // A new worker's first `harbor --version` calls outlast their timeout.
-  let timeouts = 1;
-  const options = {
-    env: {},
-    vault,
-    gateway,
-    retry: true,
-    command: (async (name, args, commandOptions) => {
-      if (args[0] === "--version" && timeouts-- > 0)
-        throw new CommandTimeoutError("harbor --version", 60_000);
-      return command(name, args, commandOptions);
-    }) satisfies typeof runCommand,
+  const fake = fakeSandbox();
+  let failures = 1;
+  const origFind = vault.credentials.find.bind(vault.credentials);
+  vault.credentials.find = async (...args) => {
+    if (failures-- > 0) throw new Error("transient vault timeout");
+    return await origFind(...args);
   };
+  const options = { env: {}, vault, taskEnvFactory: fake.factory, gateway, retry: true };
   await expect(executeTrial(store, trialInput(input, 0), 0, options)).rejects.toThrow(
-    "exceeded 60000ms",
+    "transient vault timeout",
   );
   expect((await getEvaluation(store, input, input.id))?.trials[0]?.status).toBe("queued");
   await executeTrial(store, trialInput(input, 0), 0, options);
-  timeouts = 1;
+  failures = 1;
   await executeTrial(store, trialInput(input, 1), 1, { ...options, retry: false });
   const trials = (await getEvaluation(store, input, input.id))?.trials;
   expect(trials?.slice(0, 2).map((trial) => trial.status)).toEqual(["completed", "failed"]);
-  expect(trials?.[1]?.error).toBe("harbor --version exceeded 60000ms");
-  expect(calls).toHaveLength(1);
+  expect(trials?.[1]?.error).toBe("transient vault timeout");
+  expect(fake.starts).toHaveLength(1);
 });
 
 test("a trial whose worker was lost before its solver started runs on the next attempt", async () => {
   const { store, vault, input } = await started();
-  const { calls, command } = harbor();
-  // The first attempt's worker stalls in setup (a preempted pod), so Temporal retries the trial.
+  const fake = fakeSandbox();
   const stalled = Promise.withResolvers<void>();
   const setUp = Promise.withResolvers<void>();
+  let first = true;
+  const origFind = vault.credentials.find.bind(vault.credentials);
+  vault.credentials.find = async (...args) => {
+    if (first) {
+      first = false;
+      setUp.resolve();
+      await stalled.promise;
+    }
+    return await origFind(...args);
+  };
   const lost = executeTrial(store, input, 0, {
     env: {},
     vault,
+    taskEnvFactory: fake.factory,
     gateway,
-    command: (async (name, args, commandOptions) => {
-      setUp.resolve();
-      await stalled.promise;
-      return command(name, args, commandOptions);
-    }) satisfies typeof runCommand,
   });
   await setUp.promise;
-  await executeTrial(store, input, 0, { env: {}, vault, command, gateway });
-  // A stalled attempt that comes back never starts Harbor or overwrites the outcome.
+  await executeTrial(store, input, 0, { env: {}, vault, taskEnvFactory: fake.factory, gateway });
   stalled.resolve();
   await expect(lost).rejects.toThrow("refusing to repeat model spend");
-  expect(calls).toHaveLength(1);
+  expect(fake.starts).toHaveLength(1);
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   expect(trial?.status).toBe("completed");
   expect(trial?.solverStartedAt).toBeString();
@@ -177,35 +172,45 @@ test("a trial whose worker was lost after its solver started is not run again", 
   const { store, vault, input } = await started();
   const solving = Promise.withResolvers<void>();
   const finished = Promise.withResolvers<void>();
-  const { calls, command } = harbor(async () => {
+  const fake = fakeSandbox(async () => {
     solving.resolve();
     await finished.promise;
   });
-  const first = executeTrial(store, input, 0, { env: {}, vault, command, gateway });
+  const first = executeTrial(store, input, 0, {
+    env: {},
+    vault,
+    taskEnvFactory: fake.factory,
+    gateway,
+  });
   await solving.promise;
-  await expect(executeTrial(store, input, 0, { env: {}, vault, command, gateway })).rejects.toThrow(
-    "refusing to repeat model spend",
-  );
+  await expect(
+    executeTrial(store, input, 0, { env: {}, vault, taskEnvFactory: fake.factory, gateway }),
+  ).rejects.toThrow("refusing to repeat model spend");
   finished.resolve();
   await first;
-  expect(calls).toHaveLength(1);
+  expect(fake.starts).toHaveLength(1);
 });
 
 test("a stopping worker hands a trial in setup to the next attempt, but runs its last attempt", async () => {
   const { store, vault, input } = await started();
-  const { calls, command } = harbor();
-  // SIGTERM lands while the trial is in setup.
+  const fake = fakeSandbox();
   const stopping = new AbortController();
+  let abortOnce = true;
+  const origFind = vault.credentials.find.bind(vault.credentials);
+  vault.credentials.find = async (...args) => {
+    if (abortOnce) {
+      abortOnce = false;
+      stopping.abort();
+    }
+    return await origFind(...args);
+  };
   const options = {
     env: {},
     vault,
+    taskEnvFactory: fake.factory,
     gateway,
     retry: true,
     stopping: stopping.signal,
-    command: (async (name, args, commandOptions) => {
-      stopping.abort();
-      return command(name, args, commandOptions);
-    }) satisfies typeof runCommand,
   };
   await expect(executeTrial(store, input, 0, options)).rejects.toThrow(
     "Worker stopped before the solver started",
@@ -213,31 +218,31 @@ test("a stopping worker hands a trial in setup to the next attempt, but runs its
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   expect(trial?.status).toBe("queued");
   expect(trial?.claim).toBeUndefined();
-  expect(calls).toHaveLength(0);
+  expect(fake.starts).toHaveLength(0);
   await executeTrial(store, input, 0, { ...options, retry: false });
   expect((await getEvaluation(store, input, input.id))?.trials[0]?.status).toBe("completed");
 });
 
 test("a worker that stops once a solver has started leaves that solver running", async () => {
   const { store, vault, input } = await started();
-  const { calls, command } = harbor();
   const stopping = new AbortController();
   let aborted: boolean | undefined;
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      stopping.abort();
+      aborted = opts.signal?.aborted;
+      files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+    },
+  });
   await executeTrial(store, input, 0, {
     env: {},
     vault,
+    taskEnvFactory: fake.factory,
     gateway,
     retry: true,
     stopping: stopping.signal,
-    command: (async (name, args, commandOptions) => {
-      if (args[0] !== "--version") {
-        stopping.abort();
-        aborted = commandOptions?.signal?.aborted;
-      }
-      return command(name, args, commandOptions);
-    }) satisfies typeof runCommand,
   });
   expect(aborted).toBe(false);
-  expect(calls).toHaveLength(1);
+  expect(fake.starts).toHaveLength(1);
   expect((await getEvaluation(store, input, input.id))?.trials[0]?.status).toBe("completed");
 });

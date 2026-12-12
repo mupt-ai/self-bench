@@ -1,17 +1,16 @@
 import { expect, test } from "bun:test";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
-import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
-import { fakeHarbor, publishedTask } from "./support/harbor-registry.js";
+import { fakeHarborRegistry, publishedTask } from "./support/harbor-registry.js";
 import { testKey } from "./support/test-key.js";
 
 const hello = publishedTask("hello-world/hello-world", {}, "1".repeat(64));
 const build = publishedTask("terminal-bench/build", {}, "2".repeat(64));
 
 test("a benchmark picks tasks and audits them as a repository does", async () => {
-  const harbor = fakeHarbor({ "terminal-bench/dataset@latest": [build, hello] }, runCommand);
-  const fixture = await evaluationServer(memoryVault(), { registryCommand: harbor.command });
+  const harbor = fakeHarborRegistry({ "terminal-bench/dataset@latest": [build, hello] });
+  const fixture = await evaluationServer(memoryVault(), { registryFetch: harbor.fetch });
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
   try {
     const credential = async (kind: string) =>

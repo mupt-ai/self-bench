@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { parse } from "smol-toml";
 import { regradeEvaluation } from "../src/api/routes/regrade.js";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
 import { startEvaluation } from "../src/evaluation/lifecycle.js";
@@ -11,11 +10,11 @@ import { getEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import { gradeTrial } from "../src/evaluation/trials/grade.js";
 import { executeTrial } from "../src/evaluation/trials/runner.js";
 import { taskToml } from "../src/generation/task/render.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
-import type { runCommand } from "../src/lib/process.js";
+import { VerifierTimeoutError } from "../src/harnesses/native/verifier.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 const separateToml = taskToml({
   taskId: "decoupled-task",
@@ -28,87 +27,47 @@ const separateToml = taskToml({
 const SAMPLE_PATCH =
   "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -1 +1 @@\n-old\n+new\n";
 
-async function writeSolverOutputs(jobsDir: string, secret = ""): Promise<void> {
-  const trialDir = join(jobsDir, "solver", "task__solve");
-  await mkdir(join(trialDir, "artifacts", "opt", "selfbench"), { recursive: true });
-  await writeFile(join(trialDir, "artifacts", "opt", "selfbench", "agent.patch"), SAMPLE_PATCH);
-  await writeFile(join(trialDir, "artifacts", "opt", "selfbench", "agent-base"), "tree1\ntree2\n");
-  await writeFile(
-    join(trialDir, "artifacts", "manifest.json"),
-    JSON.stringify([
-      {
-        source: "/opt/selfbench/agent.patch",
-        destination: "artifacts/opt/selfbench/agent.patch",
-        status: "collected",
-        type: "file",
-      },
-    ]),
-  );
-  await writeFile(
-    join(trialDir, "result.json"),
-    JSON.stringify({
-      task_name: "selfbench/decoupled-task",
-      verifier_result: null,
-      exception_info: null,
-      agent_execution: { started_at: "2026-01-01T00:00:00Z", finished_at: "2026-01-01T00:01:00Z" },
-      ...(secret ? { debug: secret } : {}),
-    }),
-  );
-  await writeFile(join(trialDir, "config.json"), '{"secret":"must-never-be-archived"}');
-}
-
 test("separate-verifier trial decouples solve from grade, persists agent.patch, and isolates verifier network", async () => {
   const { store, input, vault } = await runnerFixture(separateToml);
-  const invocations: (readonly string[])[] = [];
   let restoredPatch = "";
-  let verifierConfig: Record<string, unknown> = {};
 
-  const command: typeof runCommand = async (_name, args, options) => {
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    invocations.push(args);
-    if (args[0] === "run") {
-      expect(args).toContain("--disable-verification");
-      await writeSolverOutputs(
-        args[args.indexOf("--jobs-dir") + 1] ?? "",
-        options?.env?.OPENAI_API_KEY ?? "",
-      );
-      return { stdout: "solve ok\n", stderr: "", exitCode: 0 };
-    }
-    expect(args.slice(0, 2)).toEqual(["trials", "regrade"]);
-    const sourceDir = args[2] ?? "";
-    const taskPath = args[args.indexOf("--task-path") + 1] ?? "";
-    const gradeDir = join(
-      args[args.indexOf("--trials-dir") + 1] ?? "",
-      args[args.indexOf("--trial-name") + 1] ?? "",
-    );
-    restoredPatch = await readFile(
-      join(sourceDir, "artifacts", "opt", "selfbench", "agent.patch"),
-      "utf8",
-    );
-    expect(await readFile(join(sourceDir, "result.json"), "utf8")).not.toContain("sbk_");
-    verifierConfig = parse(await readFile(join(taskPath, "task.toml"), "utf8")).verifier as Record<
-      string,
-      unknown
-    >;
-    await mkdir(join(gradeDir, "verifier"), { recursive: true });
-    await writeFile(join(gradeDir, "verifier", "test-stdout.txt"), "all tests passed\n");
-    await writeFile(
-      join(gradeDir, "result.json"),
-      JSON.stringify({
-        verifier_result: { rewards: { reward: 1, patch_applied: 1 } },
-        exception_info: null,
-      }),
-    );
-    return { stdout: "grade ok\n", stderr: "", exitCode: 0 };
-  };
-
-  await runEvaluation(store, input, { env: {}, vault, command, pollMs: 5, progressMs: 0 });
-  expect(invocations).toHaveLength(2);
-  expect(restoredPatch).toBe(SAMPLE_PATCH);
-  expect(verifierConfig).toMatchObject({
-    network_mode: "no-network",
-    environment: { network_mode: "no-network" },
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      if (opts.source.taskName.endsWith("-verifier")) {
+        files.set("/logs/verifier/test-stdout.txt", Buffer.from("all tests passed\n"));
+        files.set(
+          "/logs/verifier/reward.json",
+          Buffer.from(JSON.stringify({ reward: 1, patch_applied: 1 })),
+        );
+      } else {
+        files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+        files.set("/logs/artifacts/opt/selfbench/agent-base", Buffer.from("tree1\ntree2\n"));
+      }
+    },
+    onExec: async (cmd, _opts, _files, record) => {
+      if (cmd.includes("/tests/test.sh")) {
+        const up = record.uploads.find((u) => u.remoteDir === "/logs/artifacts");
+        if (up) {
+          restoredPatch = await readFile(
+            join(up.localDir, "opt", "selfbench", "agent.patch"),
+            "utf8",
+          );
+        }
+      }
+      return { stdout: "", stderr: "", exitCode: 0 };
+    },
   });
+
+  await runEvaluation(store, input, {
+    env: {},
+    vault,
+    taskEnvFactory: fake.factory,
+    pollMs: 5,
+    progressMs: 0,
+  });
+  expect(fake.starts).toHaveLength(2);
+  expect(restoredPatch).toBe(SAMPLE_PATCH);
+  expect(fake.starts[1]?.options.network).toEqual({ mode: "no-network" });
   const run = await getEvaluation(store, input, input.id);
   expect(run?.status).toBe("completed");
   const trial = run?.trials[0];
@@ -126,40 +85,42 @@ test("verifier crash preserves solver artifacts so re-grade succeeds without re-
 
   let solveCalls = 0;
   let gradeCalls = 0;
-  const command: typeof runCommand = async (_name, args) => {
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    if (args[0] === "run") {
-      solveCalls += 1;
-      await writeSolverOutputs(args[args.indexOf("--jobs-dir") + 1] ?? "");
-      return { stdout: "", stderr: "", exitCode: 0 };
-    }
-    gradeCalls += 1;
-    if (gradeCalls === 1) return { stdout: "", stderr: "OOMKilled", exitCode: 137 };
-    const gradeDir = join(
-      args[args.indexOf("--trials-dir") + 1] ?? "",
-      args[args.indexOf("--trial-name") + 1] ?? "",
-    );
-    await mkdir(join(gradeDir, "verifier"), { recursive: true });
-    await writeFile(
-      join(gradeDir, "result.json"),
-      JSON.stringify({ verifier_result: { rewards: { reward: 1 } }, exception_info: null }),
-    );
-    return { stdout: "", stderr: "", exitCode: 0 };
-  };
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      if (opts.source.taskName.endsWith("-verifier")) {
+        gradeCalls += 1;
+        if (gradeCalls === 1) throw new Error("OOMKilled");
+        files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+      } else {
+        solveCalls += 1;
+        files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+      }
+    },
+  });
 
   const outcome = await executeTrial(store, input, 0, {
     env: {},
     vault,
     gateway: testGateway(),
-    command,
+    taskEnvFactory: fake.factory,
   });
   expect(outcome.needsGrading).toBe(true);
-  await gradeTrial(store, input, 0, { env: {}, vault, gateway: testGateway(), command });
+  await gradeTrial(store, input, 0, {
+    env: {},
+    vault,
+    gateway: testGateway(),
+    taskEnvFactory: fake.factory,
+  });
   expect((await getEvaluation(store, input, input.id))?.trials[0]?.status).toBe("failed");
 
   // Delete the solver model key; re-grading still succeeds using only the sandbox credential.
   await vault.credentials.remove(1, input.credentials?.modelCredentialId ?? "");
-  await gradeTrial(store, input, 0, { env: {}, vault, gateway: testGateway(), command });
+  await gradeTrial(store, input, 0, {
+    env: {},
+    vault,
+    gateway: testGateway(),
+    taskEnvFactory: fake.factory,
+  });
 
   const recovered = await getEvaluation(store, input, input.id);
   expect(solveCalls).toBe(1);
@@ -169,46 +130,41 @@ test("verifier crash preserves solver artifacts so re-grade succeeds without re-
   expect(recovered?.trials[0]?.rewards).toEqual({ reward: 1 });
 
   // A failing on-demand re-grade of an already-completed trial preserves its completed score.
+  const crashing = createFakeTaskEnv({
+    onStart: () => {
+      throw new Error("transient crash");
+    },
+  });
   await expect(
     gradeTrial(store, input, 0, {
       env: {},
       vault,
       gateway: testGateway(),
-      command: async (_name, args) =>
-        args[0] === "--version"
-          ? { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 }
-          : { stdout: "", stderr: "transient crash", exitCode: 137 },
+      taskEnvFactory: crashing.factory,
     }),
-  ).rejects.toThrow("Harbor regrade did not produce a trial result");
+  ).rejects.toThrow("transient crash");
   const preserved = await getEvaluation(store, input, input.id);
   expect(preserved?.trials[0]?.status).toBe("completed");
   expect(preserved?.trials[0]?.rewards).toEqual({ reward: 1 });
 });
 
-test("verifier timeout during regrade records reward 0 and verifierTimedOut despite exit code 1", async () => {
+test("verifier timeout during regrade records reward 0 and verifierTimedOut", async () => {
   const { store, input, vault } = await runnerFixture(separateToml);
-  const command: typeof runCommand = async (_name, args) => {
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    if (args[0] === "run") {
-      await writeSolverOutputs(args[args.indexOf("--jobs-dir") + 1] ?? "");
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      if (!opts.source.taskName.endsWith("-verifier")) {
+        files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+      }
+    },
+    onExec: (cmd) => {
+      if (cmd.includes("/tests/test.sh")) {
+        throw new VerifierTimeoutError("Verifier execution timed out after 600 seconds");
+      }
       return { stdout: "", stderr: "", exitCode: 0 };
-    }
-    const gradeDir = join(
-      args[args.indexOf("--trials-dir") + 1] ?? "",
-      args[args.indexOf("--trial-name") + 1] ?? "",
-    );
-    await mkdir(gradeDir, { recursive: true });
-    await writeFile(
-      join(gradeDir, "result.json"),
-      JSON.stringify({
-        verifier_result: null,
-        exception_info: { exception_type: "VerifierTimeoutError", exception_message: "timed out" },
-      }),
-    );
-    return { stdout: "", stderr: "timeout", exitCode: 1 };
-  };
+    },
+  });
 
-  await runEvaluation(store, input, { env: {}, vault, command });
+  await runEvaluation(store, input, { env: {}, vault, taskEnvFactory: fake.factory });
   const run = await getEvaluation(store, input, input.id);
   expect(run?.status).toBe("completed");
   expect(run?.trials[0]?.verifierTimedOut).toBe(true);
@@ -278,7 +234,6 @@ test("regrade route dispatches regradable trials and rejects trials without solv
   await updateEvaluation(store, input, input.id, (run) => {
     if (run.trials[0]) run.trials[0].status = "failed";
   });
-  // Overlapping regrade returns 409 instead of falsely reporting 202.
   expect((await invoke(JSON.stringify({ trials: [0] }), async () => false)).status).toBe(409);
   const after = await invoke(JSON.stringify({ trials: [0] }), async (_i, idx) => {
     started.push(idx);

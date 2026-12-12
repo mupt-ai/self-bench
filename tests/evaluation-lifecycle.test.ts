@@ -6,11 +6,11 @@ import { LocalArtifactStore } from "../src/artifacts/index.js";
 import { withEvaluationStore } from "../src/db/evaluations.js";
 import { createEvaluationActivities } from "../src/evaluation/activities.js";
 import { getEvaluation, initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
 import { runCommand } from "../src/lib/process.js";
 import { credentialedInput, evaluationInput } from "./support/evaluation-fixture.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 import { type TestDatabase, testDatabase } from "./support/test-database.js";
 
 let database: TestDatabase;
@@ -30,47 +30,27 @@ test("multiple tasks and harnesses run once each; a zero score still completes",
       value.harnesses = ["codex", "pi"];
       value.tasks.push({ runId: "run-one", taskId: "task-two", bundleKey: "tasks/task.tar.gz" });
     });
-    await mkdir(join(root, "task"));
-    await writeFile(join(root, "task", "task.toml"), 'version = "1.0"');
-    await runCommand("tar", [
-      "-czf",
-      join(root, "bundle.tar.gz"),
-      "-C",
-      join(root, "task"),
-      "task.toml",
-    ]);
+    await mkdir(join(root, "task", "tests"), { recursive: true });
+    await writeFile(join(root, "task", "task.toml"), 'version = "1.0"\n');
+    await writeFile(join(root, "task", "tests", "test.sh"), "#!/bin/sh\n");
+    await runCommand("tar", ["-czf", join(root, "bundle.tar.gz"), "-C", join(root, "task"), "."]);
     await store.put(
       "tasks/task.tar.gz",
       await readFile(join(root, "bundle.tar.gz")),
       "application/gzip",
     );
     await saveEvaluation(store, initialEvaluation(input, "Test"));
-    const calls: string[] = [];
-    await runEvaluation(store, input, {
-      env: {},
-      vault,
-      command: async (_name, args) => {
-        if (args[0] === "--version") return { exitCode: 0, stdout: HARBOR_VERSION, stderr: "" };
-        const jobs = args[args.indexOf("--jobs-dir") + 1];
-        const harness = args[args.indexOf("--agent") + 1];
-        if (!jobs || !harness) throw new Error("Bad solver args");
-        calls.push(harness);
-        const trial = join(jobs, "solver", "trial-one");
-        await mkdir(trial, { recursive: true });
-        await writeFile(
-          join(trial, "result.json"),
-          JSON.stringify({ verifier_result: { rewards: { reward: 0 } } }),
-        );
-        return { exitCode: 0, stdout: "", stderr: "" };
+    const ranAgents: string[] = [];
+    const fake = createFakeTaskEnv({
+      files: { "/logs/verifier/reward.txt": "0\n" },
+      onExec: (cmd) => {
+        if (cmd.includes("codex exec")) ranAgents.push("codex");
+        if (cmd.includes("pi --print")) ranAgents.push("pi");
+        return { stdout: "", stderr: "", exitCode: 0 };
       },
     });
-    // An OpenAI key's trials reach the model through the gateway.
-    expect(calls).toEqual([
-      "harbor_gateway:GatewayCodex",
-      "harbor_gateway:GatewayPi",
-      "harbor_gateway:GatewayCodex",
-      "harbor_gateway:GatewayPi",
-    ]);
+    await runEvaluation(store, input, { env: {}, vault, taskEnvFactory: fake.factory });
+    expect(ranAgents).toEqual(["codex", "pi", "codex", "pi"]);
     const run = await getEvaluation(store, input, input.id);
     expect(run?.status).toBe("completed");
     expect(run?.trials.map((trial) => trial.rewards.reward)).toEqual([0, 0, 0, 0]);
@@ -78,6 +58,7 @@ test("multiple tasks and harnesses run once each; a zero score still completes",
     await rm(root, { recursive: true, force: true });
   }
 });
+
 test("worker interruption finalizes persisted progress without rerunning the solver", async () => {
   const root = await mkdtemp(join(tmpdir(), "evaluation-interrupted-"));
   try {
@@ -100,6 +81,7 @@ test("worker interruption finalizes persisted progress without rerunning the sol
     await rm(root, { recursive: true, force: true });
   }
 });
+
 test("an already-cancelled evaluation does not invoke a solver", async () => {
   const root = await mkdtemp(join(tmpdir(), "evaluation-cancelled-"));
   try {
@@ -109,17 +91,14 @@ test("an already-cancelled evaluation does not invoke a solver", async () => {
     await saveEvaluation(store, initialEvaluation(input, "Test"));
     const controller = new AbortController();
     controller.abort();
-    const calls: string[][] = [];
+    const fake = createFakeTaskEnv();
     await runEvaluation(store, input, {
       env: {},
       vault,
       signal: controller.signal,
-      command: async (_name, args) => {
-        calls.push([...args]);
-        return { exitCode: 0, stdout: HARBOR_VERSION, stderr: "" };
-      },
+      taskEnvFactory: fake.factory,
     });
-    expect(calls.every((args) => args[0] === "--version")).toBe(true);
+    expect(fake.starts).toHaveLength(0);
     expect((await getEvaluation(store, input, input.id))?.status).toBe("failed");
   } finally {
     await rm(root, { recursive: true, force: true });

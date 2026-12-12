@@ -83,7 +83,7 @@ export function evaluationInput(): EvaluationInput {
  */
 export async function evaluationServer(
   vault?: Vault,
-  { registryCommand, ...logins }: FixtureRoutes = {},
+  { registryFetch, ...logins }: FixtureRoutes = {},
   env: NodeJS.ProcessEnv = evaluationEnv,
   github?: { private: boolean },
 ) {
@@ -192,7 +192,7 @@ export async function evaluationServer(
         tasks,
         artifacts,
         publicUrl,
-        addBenchmark: inlineBenchmarkAdder({ artifacts, benchmarks, env, registryCommand }),
+        addBenchmark: inlineBenchmarkAdder({ artifacts, benchmarks, env, registryFetch }),
         ...logins,
         env,
         githubApiUrl: testAuthConfig.githubApiUrl,

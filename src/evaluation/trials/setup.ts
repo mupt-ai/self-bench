@@ -5,11 +5,6 @@ import { trialTimeouts } from "../../contracts/agent-limit.js";
 import { type GatewayConnection, gatewayConnection } from "../../gateway/connection.js";
 import { DARI_LINK_JUDGE } from "../../gateway/dari-link/judge.js";
 import { dariLinkConnection, dariRefusal } from "../../gateway/dari-link/link.js";
-import {
-  HarborVersionError,
-  harborProcessEnvironment,
-  verifyHarborVersion,
-} from "../../harnesses/harbor/command.js";
 import { hostVariables } from "../../harnesses/harbor/host-variables.js";
 import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import {
@@ -70,13 +65,7 @@ export async function setUpTrial(
     trial.harness,
   );
   secrets.push(...execution.secrets);
-  const child = harborProcessEnvironment(execution.child);
-  try {
-    await verifyHarborVersion(child, options.setupSignal, options.command);
-  } catch (error) {
-    if (error instanceof HarborVersionError) throw refuseTrial(error.message);
-    throw error;
-  }
+  const child = execution.child;
   options.setupSignal?.throwIfAborted();
   const task = input.tasks.find(
     (candidate) => candidate.runId === trial.runId && candidate.taskId === trial.taskId,

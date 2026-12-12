@@ -1,0 +1,152 @@
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { isRecord } from "../../lib/util.js";
+import type { TaskEnvironment } from "../../sandbox/task-env/types.js";
+import type { ParsedTask } from "./task-config.js";
+import { resolveVerifierEnv } from "./task-config.js";
+
+export class VerifierTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "VerifierTimeoutError";
+  }
+}
+
+class VerifierRewardError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "VerifierRewardError";
+  }
+}
+
+export interface RunVerifierOptions {
+  readonly env: TaskEnvironment;
+  readonly task: ParsedTask;
+  readonly verifierDir: string;
+  readonly verifierEnvEntries?: readonly string[];
+  readonly skipTestsUpload?: boolean;
+  readonly artifactsDir?: string;
+  readonly signal?: AbortSignal;
+  readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
+}
+
+/**
+ * Runs a task's `/tests/test.sh` inside `env`, downloads `/logs/verifier` into `verifierDir`,
+ * and parses finite numeric rewards from `reward.json` or `reward.txt`.
+ */
+export async function runVerifier(options: RunVerifierOptions): Promise<Record<string, number>> {
+  const { env, task, verifierDir, signal, onOutput } = options;
+  await mkdir(verifierDir, { recursive: true });
+
+  if (options.artifactsDir) {
+    const hasArtifacts = await access(options.artifactsDir).then(
+      () => true,
+      () => false,
+    );
+    if (hasArtifacts) {
+      await env.uploadDir(options.artifactsDir, "/logs/artifacts");
+    }
+  }
+
+  if (!options.skipTestsUpload) {
+    const testsDir = join(task.directory, "tests");
+    const hasTests = await access(testsDir).then(
+      () => true,
+      () => false,
+    );
+    if (!hasTests) throw new Error(`No tests directory found in ${task.directory}`);
+    await env.uploadDir(testsDir, "/tests");
+  }
+
+  const resolvedEnv = resolveVerifierEnv(task.verifierEnvConfig, options.verifierEnvEntries);
+  const timeoutMs = Math.max(1000, task.verifierTimeoutSec * 1000);
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+
+  await env.exec("mkdir -p /logs/verifier && chmod +x /tests/test.sh 2>/dev/null || true", {
+    user: "root",
+  });
+
+  const command = [
+    "set -o pipefail;",
+    "mkdir -p /logs/verifier;",
+    "bash /tests/test.sh > >(tee /logs/verifier/test-stdout.txt) 2> >(tee /logs/verifier/test-stderr.txt >&2)",
+  ].join(" ");
+
+  try {
+    const res = await env.exec(command, {
+      env: resolvedEnv,
+      timeoutMs,
+      ...(task.verifierUser ? { user: task.verifierUser } : {}),
+      signal: combinedSignal,
+      ...(onOutput ? { onOutput } : {}),
+    });
+    // Ensure stdout/stderr logs exist even if shell process substitution didn't flush.
+    if (res.stdout) {
+      await writeFile(join(verifierDir, "test-stdout.txt"), res.stdout).catch(() => undefined);
+    }
+    if (res.stderr) {
+      await writeFile(join(verifierDir, "test-stderr.txt"), res.stderr).catch(() => undefined);
+    }
+  } catch (error) {
+    if (timeoutSignal.aborted && !signal?.aborted) {
+      throw new VerifierTimeoutError(
+        `Verifier execution timed out after ${task.verifierTimeoutSec} seconds`,
+      );
+    }
+    throw error;
+  }
+
+  await env.downloadDir("/logs/verifier", verifierDir);
+  return await parseVerifierRewards(verifierDir);
+}
+
+/** Parses `/logs/verifier/reward.json` (preferred) or `reward.txt` with strict finite-number checks. */
+export async function parseVerifierRewards(verifierDir: string): Promise<Record<string, number>> {
+  const jsonPath = join(verifierDir, "reward.json");
+  const textPath = join(verifierDir, "reward.txt");
+
+  const hasJson = await access(jsonPath).then(
+    () => true,
+    () => false,
+  );
+  if (hasJson) {
+    const raw = (await readFile(jsonPath, "utf8")).trim();
+    if (!raw) throw new VerifierRewardError(`Reward file is empty at ${jsonPath}`);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new VerifierRewardError(`Failed to parse rewards from JSON file ${jsonPath}`, {
+        cause: error,
+      });
+    }
+    if (!isRecord(parsed)) {
+      throw new VerifierRewardError(`Reward JSON must be an object at ${jsonPath}`);
+    }
+    const rewards: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        throw new VerifierRewardError(`Non-numeric or non-finite reward for ${key} in ${jsonPath}`);
+      }
+      rewards[key] = value;
+    }
+    return rewards;
+  }
+
+  const hasText = await access(textPath).then(
+    () => true,
+    () => false,
+  );
+  if (hasText) {
+    const raw = (await readFile(textPath, "utf8")).trim();
+    if (!raw) throw new VerifierRewardError(`Reward file is empty at ${textPath}`);
+    const value = Number(raw);
+    if (!Number.isFinite(value)) {
+      throw new VerifierRewardError(`Failed to parse reward ${raw} from ${textPath}`);
+    }
+    return { reward: value };
+  }
+
+  throw new VerifierRewardError(`No reward file found at ${textPath} or ${jsonPath}`);
+}

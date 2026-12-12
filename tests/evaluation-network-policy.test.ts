@@ -1,19 +1,17 @@
 import { expect, test } from "bun:test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { getEvaluation } from "../src/evaluation/store.js";
 import { gatewayTrial } from "../src/evaluation/trials/gateway.js";
-import { solverArguments } from "../src/evaluation/trials/solver-arguments.js";
+import { solverTrialOptions } from "../src/evaluation/trials/solver-arguments.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
-import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
-import type { runCommand } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
+import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 test.each([
   ["meta", "muse-login", "muse-code", {}, ["api.meta.ai"]],
-  // Muse Code keeps a Meta key on Meta's own host.
   ["meta", "api-key", "muse-code", { META_API_KEY: "test-key" }, ["api.meta.ai"]],
   [
     "dari",
@@ -31,10 +29,8 @@ test.each([
     } as EvaluationInput;
     const trial = gatewayTrial(input, harness, input.modelName, env);
     expect(trial.extraAllowedHosts).toEqual([...hosts]);
-    const args = solverArguments("task", "jobs", trial, "modal", trial.extraAllowedHosts);
-    expect(
-      args.flatMap((arg, index) => (arg === "--allow-agent-host" ? [args[index + 1]] : [])),
-    ).toEqual([...hosts]);
+    const options = solverTrialOptions("task", "jobs", trial, "modal", trial.extraAllowedHosts);
+    expect(options.extraAllowedHosts).toEqual([...hosts]);
   },
 );
 
@@ -45,28 +41,19 @@ test("a historical bundle is backfilled for execution without changing the store
   const key = input.tasks[0]?.bundleKey ?? "";
   const before = await store.getByKey(key);
   let solved = false;
-  // An OpenAI key's agent reaches only the gateway, whatever hosts the old bundle granted.
-  const command: typeof runCommand = async (_name, args) => {
-    if (args[0] === "--version") return { stdout: HARBOR_VERSION, stderr: "", exitCode: 0 };
-    const taskPath = args[args.indexOf("--path") + 1];
-    const prepared = parse(await readFile(join(taskPath ?? "", "task.toml"), "utf8"));
-    expect(prepared.agent).toMatchObject({ network_mode: "allowlist", allowed_hosts: [] });
-    expect(prepared.environment).toEqual({ network_mode: "public" });
-    expect(prepared.verifier).toEqual({ network_mode: "no-network" });
-    expect(
-      args.flatMap((arg, index) => (arg === "--allow-agent-host" ? [args[index + 1]] : [])),
-    ).toEqual(["api.selfbench.test"]);
-    const jobs = args[args.indexOf("--jobs-dir") + 1];
-    const trial = join(jobs ?? "", "solver", "task__123");
-    await mkdir(trial, { recursive: true });
-    await writeFile(
-      join(trial, "result.json"),
-      JSON.stringify({ verifier_result: { rewards: { reward: 1 } }, exception_info: null }),
-    );
-    solved = true;
-    return { stdout: "", stderr: "", exitCode: 0 };
-  };
-  await runEvaluation(store, input, { env: {}, vault, command });
+  const fake = createFakeTaskEnv({
+    files: { "/logs/verifier/reward.txt": "1\n" },
+    onStart: async (opts) => {
+      const taskDir = join(opts.source.contextDir, "..");
+      const prepared = parse(await readFile(join(taskDir, "task.toml"), "utf8"));
+      expect(prepared.agent).toMatchObject({ network_mode: "allowlist", allowed_hosts: [] });
+      expect(prepared.environment).toEqual({ network_mode: "public" });
+      expect(prepared.verifier).toEqual({ network_mode: "no-network" });
+      expect(opts.network).toEqual({ mode: "allowlist", allowedHosts: ["api.selfbench.test"] });
+      solved = true;
+    },
+  });
+  await runEvaluation(store, input, { env: {}, vault, taskEnvFactory: fake.factory });
   expect(solved).toBe(true);
   expect((await getEvaluation(store, input, input.id))?.status).toBe("completed");
   expect(await store.getByKey(key)).toEqual(before);

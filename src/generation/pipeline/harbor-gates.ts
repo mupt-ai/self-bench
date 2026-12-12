@@ -12,6 +12,7 @@ import type {
 import type { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import type { HarborJobResult } from "../../harnesses/harbor/results.js";
 import { tail } from "../../lib/util.js";
+import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import type { ImageBuild, TaskImageBuilder } from "../images/builder.js";
 import type { HarborLiveRun } from "./harbor-live.js";
 import { harborRun } from "./harbor-run.js";
@@ -76,6 +77,7 @@ export async function runHarborGates(
   signal: AbortSignal,
   images?: GateImages,
   cached?: CachedGates,
+  taskEnvFactory?: TaskEnvFactory,
 ): Promise<HarborGateResult> {
   const root = await mkdtemp(join(tmpdir(), `selfbench-${task.taskId}-`));
   try {
@@ -168,6 +170,7 @@ export async function runHarborGates(
         live("nop"),
         pulling,
         baseImage ? { SELFBENCH_SMOKE_DIR: join(nopDir, "environment") } : undefined,
+        taskEnvFactory,
       );
       await storeResult(store, `${gateOutputs}/smoke-nop`, first);
       const smoke = smokeResult(first.trial);
@@ -209,6 +212,8 @@ export async function runHarborGates(
       signal,
       live("oracle"),
       pulling,
+      undefined,
+      taskEnvFactory,
     );
     await storeResult(store, `${gateOutputs}/oracle`, oracle);
     const oracleError = trialError(oracle.trial);

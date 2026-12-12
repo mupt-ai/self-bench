@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { runCommand } from "../src/lib/process.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
-import { fakeHarbor, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
+import { fakeHarborRegistry, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
 
 const heavy = publishedTask(
   "heavy/build",
@@ -11,10 +10,10 @@ const heavy = publishedTask(
 );
 
 test("a sandbox credential's resource limits refuse tasks over them before anything runs", async () => {
-  const harbor = fakeHarbor({ "heavy/dataset@latest": [heavy] }, runCommand);
+  const harbor = fakeHarborRegistry({ "heavy/dataset@latest": [heavy] });
   const inferred: string[] = [];
   const fixture = await evaluationServer(memoryVault(), {
-    registryCommand: harbor.command,
+    registryFetch: harbor.fetch,
     inferResourceLimits: async (kind) => {
       inferred.push(kind);
       return kind === "daytona"
