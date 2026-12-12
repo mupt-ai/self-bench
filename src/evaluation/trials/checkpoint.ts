@@ -21,7 +21,16 @@ export function trialCheckpoint(
   return async () => {
     const activity = stream.snapshot();
     const now = Date.now();
-    if (now - lastCheckpoint >= interval) {
+    const publish = async () => {
+      if (activity === previousActivity) return;
+      if (activity.phase === previousActivity.phase && now - lastActivity < interval) return;
+      await saveActivity(activity);
+      previousActivity = activity;
+      lastActivity = now;
+    };
+    const checkpoint = async () => {
+      if (now - lastCheckpoint < interval) return;
+      lastCheckpoint = now;
       const output = await collectOutput(jobs);
       const files = new Map(
         [...output].map(([name, text]) => [
@@ -31,21 +40,18 @@ export function trialCheckpoint(
       );
       const log = stream.log();
       trial.log = trialLog(redact(log.slice(0, log.lastIndexOf("\n") + 1)), files);
-      trial.steps = transcriptSteps(files) ?? trial.steps;
-      trial.activity = activity;
+      const steps = transcriptSteps(files);
+      if (steps?.length) trial.steps = steps;
       const snapshot = JSON.stringify([trial.log, trial.steps]);
       if ((trial.log || trial.steps.length > 0) && snapshot !== previousOutput) {
         await save();
         previousOutput = snapshot;
-        previousActivity = activity;
-        lastActivity = now;
       }
-      lastCheckpoint = now;
+    };
+    try {
+      await publish();
+    } finally {
+      await checkpoint();
     }
-    if (activity === previousActivity) return;
-    if (activity.phase === previousActivity.phase && now - lastActivity < interval) return;
-    await saveActivity(activity);
-    previousActivity = activity;
-    lastActivity = now;
   };
 }
