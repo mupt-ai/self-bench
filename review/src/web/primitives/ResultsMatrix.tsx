@@ -56,6 +56,7 @@ export function ResultsMatrix({
   placeholders = 24,
   cell,
   empty = "blank",
+  wideCells = false,
   renderHead,
   renderBox,
 }: {
@@ -74,6 +75,7 @@ export function ResultsMatrix({
   /** What a task the row has no attempt at shows: nothing, or a cross for "never ran". */
   empty?: "blank" | "cross";
   /** A task's tick over its column (TaskTicks), given its classes and mark; none without it. */
+  wideCells?: boolean;
   renderHead?(args: { task: ResultsMatrixTask; className: string; children: ReactNode }): ReactNode;
   /** Draws a box, given its classes, label and content; a plain image by default. */
   renderBox?(args: {
@@ -92,7 +94,7 @@ export function ResultsMatrix({
   const neverRan = empty === "cross" && cells.some((entry) => !entry);
 
   const columns = `repeat(${tasks?.length ?? placeholders}, minmax(var(--box), 1fr))`;
-  const boxes = "px-3 [--box:1rem] touch:[--box:1.5rem]";
+  const boxes = wideCells ? "px-3 [--box:3rem]" : "px-3 [--box:1rem] touch:[--box:1.5rem]";
   // The column pointed at or focused, anywhere from its heading down, which its heading names.
   const [pointed, setPointed] = useState<string | null>(null);
   const point = (event: { target: EventTarget }) =>

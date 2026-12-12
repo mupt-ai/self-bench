@@ -10,6 +10,7 @@ import {
   outcomeLabels,
   taskParts,
 } from "./results-presentation";
+import { formatScore, gradedScore } from "./results-scores";
 import type { Sort } from "./results-view";
 
 /** A Done cell: tasks finished out of all of them, then details of any other states in play. */
@@ -99,9 +100,11 @@ function SortHeading({
 
 /** The headings over a run's tasks. */
 export function TaskHeadings({
+  showScores,
   sort,
   onSort,
 }: {
+  showScores: boolean;
   sort: Sort | undefined;
   onSort(by: Sort["by"]): void;
 }) {
@@ -114,7 +117,7 @@ export function TaskHeadings({
       <td className="text-right">
         <SortHeading label="Time" by="time" sort={sort} onSort={onSort} />
       </td>
-      <td />
+      <td className="text-right">{showScores ? "Score" : null}</td>
       <td className="text-right">
         <SortHeading label="Cost" by="cost" sort={sort} onSort={onSort} />
       </td>
@@ -126,9 +129,18 @@ export function TaskHeadings({
  * A task's row: its result circle under the run's chevron, its name (opening its dialog), and its
  * time and cost.
  */
-export function TaskRow({ entry, onOpen }: { entry: TaskEntry; onOpen(result: TaskResult): void }) {
+export function TaskRow({
+  entry,
+  showScores,
+  onOpen,
+}: {
+  entry: TaskEntry;
+  showScores: boolean;
+  onOpen(result: TaskResult): void;
+}) {
   const { result } = entry;
   const task = taskParts(entry.taskId);
+  const score = showScores ? gradedScore(result.trial) : undefined;
   // A result that doesn't count is greyed: replaced by a later one, or, when it came after a
   // usable result that still counts, not counted.
   const counted = result.replacedBy;
@@ -204,7 +216,9 @@ export function TaskRow({ entry, onOpen }: { entry: TaskEntry; onOpen(result: Ta
       <td className="text-right tabular-nums">
         {result.minutes === undefined ? <NoValue width={6} /> : minutesLabel(result.minutes)}
       </td>
-      <td />
+      <td className="text-right tabular-nums">
+        {showScores && (score === undefined ? <NoValue width={3} /> : formatScore(score))}
+      </td>
       <td className="text-right tabular-nums">
         {result.trial.apiCostUsd === undefined ? (
           <NoValue width={6} />

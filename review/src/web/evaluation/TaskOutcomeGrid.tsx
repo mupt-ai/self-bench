@@ -3,8 +3,12 @@ import {
   type ResultsMatrixCell,
   type ResultsMatrixRow,
 } from "../primitives/ResultsMatrix";
+import type { AcceptedTask } from "./RepoRuns";
+import { MeanScore } from "./ResultScores";
+import { missingTasks } from "./results-coverage";
 import type { Configuration, TaskResult } from "./results-model";
 import { configurationColor, configurationDetail } from "./results-presentation";
+import { formatScore, gradedScore } from "./results-scores";
 
 export interface OutcomeGridTask {
   key: string;
@@ -98,11 +102,15 @@ function attemptToOpen(attempts: readonly TaskResult[]): TaskResult | undefined 
 export function TaskOutcomeGrid({
   configurations: listed,
   tasks: given,
+  showScores = false,
+  accepted,
   onOpenTask,
   onOpenAudit,
 }: {
   configurations: readonly Configuration[];
   tasks: readonly OutcomeGridTask[];
+  showScores?: boolean;
+  accepted?: readonly AcceptedTask[] | undefined;
   onOpenTask(result: TaskResult): void;
   /** Opens a task's own dialog, from its column's tick. */
   onOpenAudit(task: OutcomeGridTask): void;
@@ -127,16 +135,30 @@ export function TaskOutcomeGrid({
       ),
     false,
   );
+  const counted = new Map(
+    listed.map(({ key, latest }) => [key, new Map(latest.map((result) => [result.task, result]))]),
+  );
   const rows: ResultsMatrixRow[] = configurations.map((configuration) => ({
     id: configuration.key,
     label: configuration.label,
     detail: configurationDetail(configuration),
     color: configurationColor(configuration),
+    ...(showScores
+      ? {
+          metric: (
+            <MeanScore
+              trials={configuration.latest.map(({ trial }) => trial)}
+              total={configuration.latest.length + missingTasks(configuration, accepted).length}
+            />
+          ),
+        }
+      : {}),
   }));
 
   return (
     <ResultsMatrix
       titled={false}
+      wideCells={showScores}
       rows={rows}
       tasks={tasks.map((task) => {
         const number = prNumber(task.id);
@@ -161,16 +183,24 @@ export function TaskOutcomeGrid({
         cellOf(attempts.get(configurationKey)?.get(taskKey) ?? [])
       }
       renderBox={({ rowId, task, className, label, children }) => {
-        const result = attemptToOpen(attempts.get(rowId)?.get(task.id) ?? []);
+        const result = showScores
+          ? counted.get(rowId)?.get(task.id)
+          : attemptToOpen(attempts.get(rowId)?.get(task.id) ?? []);
+        const score = showScores && result ? gradedScore(result.trial) : undefined;
+        const cellLabel = score === undefined ? label : `${label}, Score ${formatScore(score)}`;
         return (
           <button
             type="button"
-            aria-label={label}
-            title={label}
-            className={`cursor-pointer ${className}`}
+            aria-label={cellLabel}
+            title={cellLabel}
+            className={`cursor-pointer ${className}${score === undefined ? "" : " text-[11px] tabular-nums text-foreground"}`}
             onClick={() => result && onOpenTask(result)}
           >
-            {children}
+            {score === undefined ? (
+              children
+            ) : (
+              <span className="rounded-sm bg-background px-1">{formatScore(score)}</span>
+            )}
           </button>
         );
       }}

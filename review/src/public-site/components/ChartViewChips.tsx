@@ -4,9 +4,11 @@ import { CHART_VIEWS, type ChartView } from "../chart-views";
 export function ChartViewChips({
   view,
   onChange,
+  labelFor = (entry) => entry.label,
 }: {
   view: ChartView;
   onChange: (view: ChartView) => void;
+  labelFor?: (entry: (typeof CHART_VIEWS)[number]) => string;
 }) {
   return (
     <fieldset aria-label="Chart View" className="flex flex-wrap gap-1.5">
@@ -24,7 +26,7 @@ export function ChartViewChips({
                 : "border-border text-muted-foreground hover:text-foreground"
             }`}
           >
-            {entry.label}
+            {labelFor(entry)}
           </button>
         );
       })}

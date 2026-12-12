@@ -13,6 +13,7 @@ import { ConfigurationRows } from "./ResultsConfigurationRows";
 import { runStateOf } from "./ResultsMarks";
 import { missingTasks } from "./results-coverage";
 import { configurationsOf } from "./results-model";
+import { hasScalarScore } from "./results-scores";
 import {
   findTrial,
   nextOrder,
@@ -125,6 +126,7 @@ export function ResultsTable({
     return () => document.removeEventListener("keydown", fold);
   }, [setView]);
   if (!configurations.length) return null;
+  const showScores = runs.some((run) => run.trials.some(hasScalarScore));
   const opened = findTrial(runs, search.get(TRIAL_PARAM));
   // One dialog at a time: a trial, or a task's audit.
   const show = (param: typeof TRIAL_PARAM | typeof AUDIT_PARAM, value: string | undefined) =>
@@ -200,6 +202,8 @@ export function ResultsTable({
       ) : view.layout === "grid" ? (
         <TaskOutcomeGrid
           configurations={shown}
+          showScores={showScores}
+          accepted={accepted}
           tasks={outcomeGridTasks(shown)}
           onOpenTask={(result) => showTrial(trialParam(result.run, result.trial))}
           onOpenAudit={(task) => show(AUDIT_PARAM, task.key)}
@@ -217,7 +221,7 @@ export function ResultsTable({
               <col className="w-48" />
               <col className="w-28" />
               <col className="w-36" />
-              <col className="w-24" />
+              <col className={showScores ? "w-32" : "w-24"} />
               <col className="w-24" />
             </colgroup>
             <thead>
@@ -242,6 +246,7 @@ export function ResultsTable({
                 <ConfigurationRows
                   key={configuration.key}
                   configuration={configuration}
+                  showScores={showScores}
                   accepted={accepted}
                   view={view}
                   setView={setView}
@@ -271,6 +276,7 @@ export function ResultsTable({
         <TrialDialog
           run={opened.run}
           trial={opened.trial}
+          showScores={showScores}
           baseUrl={baseUrl}
           pages={pages}
           onClose={() => showTrial(undefined)}

@@ -17,6 +17,7 @@ export interface BenchmarkPoint {
   thinking: string;
   harness: string;
   accuracy: number;
+  meanScore?: number;
   cost: number;
   /** Mean wall-clock minutes per task, over the tasks whose trial was timed. */
   minutes?: number;

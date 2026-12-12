@@ -12,9 +12,11 @@ import { type EvaluationRun, type EvaluationTrial, evaluationRequest } from "./a
 import { dollars } from "./benchmark";
 import { FailureExplanationForm } from "./FailureExplanationForm";
 import { LiveTrialActivity } from "./LiveTrialActivity";
+import { TrialScoreBreakdown } from "./ResultScores";
 import { OutcomeCircle } from "./ResultsMarks";
 import { outcomeOf } from "./results-model";
 import { routeLabel, taskParts } from "./results-presentation";
+import { hasScalarScore } from "./results-scores";
 import { thinkingLabel } from "./run-presentation";
 import { TrialDetails } from "./TrialDetails";
 import { useFailureExplanation } from "./useFailureExplanation";
@@ -69,6 +71,7 @@ type TrialDialogProps = {
   trial: EvaluationTrial;
   /** Whether `run` already has every trial's transcript and logs. */
   loaded?: boolean;
+  showScores?: boolean;
   baseUrl: string;
   /** Where the run's pages live: `/repos/<owner>/<name>`, or `/benchmarks`. */
   pages: string;
@@ -81,6 +84,7 @@ function TrialDialogContent({
   run: known,
   trial: chosen,
   loaded = false,
+  showScores = false,
   baseUrl,
   pages,
   onClose,
@@ -212,6 +216,7 @@ function TrialDialogContent({
           </a>
         )}
       </div>
+      {!activity && (showScores || hasScalarScore(trial)) && <TrialScoreBreakdown trial={trial} />}
       <div className="min-w-0 p-4 sm:p-6">
         {explanation.offered && (
           <FailureExplanationForm
