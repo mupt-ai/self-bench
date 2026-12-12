@@ -69,10 +69,10 @@ export async function benchmarkRoutes(
     if (request.headers["content-type"] !== "application/gzip")
       return send([415, { error: "Choose a .tar.gz dataset" }]);
     try {
-      const root = await receiveBenchmark(request, tenant.id, user.id);
-      if (!root) return send([202, { pending: true }]);
+      const upload = await receiveBenchmark(request, tenant.id, user.id, options.artifacts);
+      if (!upload) return send([202, { pending: true }]);
       const benchmark = await importBenchmark(
-        root,
+        upload,
         store,
         options.artifacts,
         tenant.id,
