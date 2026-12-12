@@ -8,6 +8,7 @@ import {
   uploadSkills,
 } from "../agent-setup.js";
 import type { McpServerConfig } from "../task-config.js";
+import { codexActions } from "./codex-actions.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 const CODEX_HOME = "/tmp/codex-home";
@@ -183,6 +184,7 @@ export async function runCodexAgent(
     ...(openAiBaseUrl ? { OPENAI_BASE_URL: openAiBaseUrl } : {}),
   };
 
+  const feed = ctx.onAction && codexActions(ctx.onAction);
   try {
     await execChecked(
       ctx.env,
@@ -201,7 +203,10 @@ export async function runCodexAgent(
         timeoutMs: ctx.timeoutMs,
         ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {}),
-        ...(ctx.onOutput ? { onOutput: ctx.onOutput } : {}),
+        onOutput: (stream, chunk) => {
+          if (stream === "stdout") feed?.(chunk);
+          ctx.onOutput?.(stream, chunk);
+        },
         label: "codex",
       },
     );

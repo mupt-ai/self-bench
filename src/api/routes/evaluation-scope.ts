@@ -39,6 +39,7 @@ import { modelSummariesRoute } from "./model-summaries.js";
 import { regradeEvaluation } from "./regrade.js";
 import { resultsRoute } from "./results.js";
 import { resumeEvaluationRoute } from "./resume-evaluation.js";
+import { sendTrialActivity } from "./trial-activity.js";
 
 const SECTIONS = new Set([
   "options",
@@ -244,15 +245,15 @@ export async function handleScopedEvaluations(
       sandboxes: offeredSandboxes(hostedSandboxes, env),
       customHosts: (env.SELFBENCH_CUSTOM_MODEL_HOSTS ?? "").split(",").filter(Boolean),
       managed: { ...managedOffer(env), sandbox: managedHarborEnvironment(env) === "modal" },
-      // What a run condition's harnessOptions may set on each harness (harness-options.ts).
       harnessOptions: harborAgentOptions,
     });
   } else if (section === "options") {
     sendJson(response, 200, await dataset.options());
   } else if (section) {
-    // A group shows its members' runs too, so one may be opened from it.
-    const run = await scopedRun(artifacts, scope, dataset, section);
-    if (!run) sendJson(response, 404, { error: "Evaluation not found" });
+    const activity = !id && url.searchParams.has("activity");
+    const run = await scopedRun(artifacts, scope, dataset, section, !activity);
+    if (activity) await sendTrialActivity(response, url, dataset, run);
+    else if (!run) sendJson(response, 404, { error: "Evaluation not found" });
     else if (id === "artifacts") await sendArtifact(artifacts, run, url, response);
     else if (!id) sendJson(response, 200, run);
     else sendJson(response, 404, { error: "Not found" });

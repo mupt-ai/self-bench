@@ -51,7 +51,12 @@ export function initialEvaluation(input: EvaluationInput, modelLabel: string): E
 export function runSummary(run: EvaluationRun): EvaluationRun {
   return {
     ...run,
-    trials: run.trials.map((trial) => ({ ...trial, log: "", steps: [], artifacts: [] })),
+    trials: run.trials.map(({ activity: _, ...trial }) => ({
+      ...trial,
+      log: "",
+      steps: [],
+      artifacts: [],
+    })),
   };
 }
 

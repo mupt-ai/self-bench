@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
+import type { TrialActivity } from "../src/contracts/trial-activity.js";
 import { credentialExecution } from "../src/evaluation/execution.js";
 import { evaluationPrefix, getEvaluation, listEvaluations } from "../src/evaluation/store.js";
 import {
@@ -76,6 +77,21 @@ test("native runner persists live output, structured tool results and final scor
   const { store, input, vault } = await runnerFixture();
   let calls = 0;
   let sawLive = false;
+  let solving: TrialActivity | undefined;
+  let grading: TrialActivity | undefined;
+  const waitForActivity = async (phase: string, actions: number, checkpoint?: string) => {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const trial = (await getEvaluation(store, input, input.id))?.trials[0];
+      if (
+        trial?.status === "running" &&
+        trial.activity?.phase === phase &&
+        trial.activity.actions.length === actions &&
+        (!checkpoint || trial.log.includes(checkpoint))
+      )
+        return trial.activity;
+      await Bun.sleep(5);
+    }
+  };
   let leaked = "";
   const fake = createFakeTaskEnv({
     onStart: async (opts, files) => {
@@ -98,6 +114,26 @@ test("native runner persists live output, structured tool results and final scor
       files.set("/logs/agent/trajectory.json", Buffer.from(JSON.stringify(trajectory)));
       files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
     },
+    onExec: async (command, options) => {
+      if (command.includes("codex exec")) {
+        const write = (chunk: string) => options.onOutput?.("stdout", chunk);
+        write('{"type":"item.started","item":{"id":"command-0",');
+        write('"type":"command_execution","command":"sensitive command"}}\n');
+        write("Codex checkpoint after action\n");
+        solving = await waitForActivity("solving", 1, "Codex checkpoint after action");
+        write(`${"a".repeat(33_000)}\n`);
+        for (let id = 0; id < 24; id++) {
+          write(
+            `${JSON.stringify({ type: "item.completed", item: { id: `edit-${id}`, type: "file_change" } })}\n`,
+          );
+        }
+        write(
+          '{"type":"item.completed","item":{"id":"thought","type":"reasoning","text":"private"}}\n',
+        );
+      }
+      if (command.includes("/tests/test.sh")) grading = await waitForActivity("grading", 24);
+      return { stdout: "", stderr: "", exitCode: 0 };
+    },
   });
   await runEvaluation(store, input, {
     env: {},
@@ -108,10 +144,11 @@ test("native runner persists live output, structured tool results and final scor
   });
   const run = await getEvaluation(store, input, input.id);
   expect(sawLive).toBe(true);
+  expect(solving).toEqual({ phase: "solving", actions: ["command"] });
+  expect(grading).toEqual({ phase: "grading", actions: Array(24).fill("edit") });
   expect(run?.status).toBe("completed");
   expect(run?.trials[0]?.rewards).toEqual({ reward: 1 });
   expect(run?.trials[0]?.steps[0]?.tools[0]?.output).toBe("2 tests passed");
-  expect(run?.trials[0]?.log).not.toContain("item.completed");
   expect(run?.trials[0]?.artifacts.some((name) => name.endsWith("config.json"))).toBe(false);
   for (const artifact of await store.list(evaluationPrefix(input, input.id).slice(0, -1)))
     expect(Buffer.from((await store.getByKey(artifact.key)) ?? []).toString()).not.toContain(

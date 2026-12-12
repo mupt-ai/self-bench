@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import type { TrialAction } from "../../../contracts/trial-activity.js";
 import { isRecord, shellQuote } from "../../../lib/util.js";
 import type { TaskEnvironment } from "../../../sandbox/task-env/types.js";
 import {
@@ -26,6 +27,7 @@ export interface AgentRunContext {
   readonly agentUser?: string;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  readonly onAction?: (action: TrialAction) => void;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   readonly onLog?: (line: string) => void;
 }

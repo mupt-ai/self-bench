@@ -43,14 +43,15 @@ export async function scopedRun(
   scope: EvaluationScope,
   dataset: Pick<EvaluationDataset, "sources">,
   id: string,
+  includeOutput = true,
 ): Promise<EvaluationRun | undefined> {
-  const own = await getEvaluation(store, scope, id);
-  if (own) return withAgentTimings(store, scope, own);
+  const own = await getEvaluation(store, scope, id, { includeOutput });
+  if (own) return includeOutput ? withAgentTimings(store, scope, own) : own;
   for (const source of dataset.sources ?? []) {
-    const run = await getEvaluation(store, source.scope, id);
+    const run = await getEvaluation(store, source.scope, id, { includeOutput });
     if (run)
       return {
-        ...(await withAgentTimings(store, source.scope, run)),
+        ...(includeOutput ? await withAgentTimings(store, source.scope, run) : run),
         sourceRepository: source.name,
       };
   }

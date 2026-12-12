@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import type { TrialInsert } from "./evaluation-rows.js";
@@ -19,6 +20,39 @@ export async function lockEvaluation(tx: EvaluationTx, scope: EvaluationScope, i
     .where(and(eq(evaluations.id, id), scopeMatch(scope)))
     .for("update");
   return row;
+}
+
+export async function updateHeldTrial(
+  tx: EvaluationTx,
+  id: string,
+  index: number,
+  claimId: string,
+  set: PgUpdateSetSource<typeof trials>,
+): Promise<boolean> {
+  const [updated] = await tx
+    .update(trials)
+    .set(set)
+    .where(
+      and(
+        eq(trials.evaluationId, id),
+        eq(trials.trialIndex, index),
+        eq(trials.status, "running"),
+        eq(trials.claim, claimId),
+      ),
+    )
+    .returning({ trialIndex: trials.trialIndex });
+  return Boolean(updated);
+}
+
+/** Checkpoints can carry stale trial metadata; only the activity writer owns this key. */
+export function heldTrialFields(row: TrialInsert) {
+  const { evaluationId: _, trialIndex: __, metadata, ...fields } = row;
+  const next = sql`${JSON.stringify(metadata ?? null)}::jsonb`;
+  const preserved = sql`case when ${trials.metadata} ? 'activity' then
+    coalesce(nullif(${next}, 'null'::jsonb), '{}'::jsonb)
+      || jsonb_build_object('activity', ${trials.metadata}->'activity')
+    else nullif(${next}, 'null'::jsonb) - 'activity' end`;
+  return { ...fields, metadata: preserved };
 }
 
 export const loadTrials = (tx: Pick<Database, "select">, evaluationId: string) =>

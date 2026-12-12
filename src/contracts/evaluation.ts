@@ -9,6 +9,7 @@ import type { ModelPricing, ThinkingLevel } from "./models.js";
 import type { ResourceRequest } from "./resources.js";
 import type { TrialRubric } from "./scoring.js";
 import type { TaskImages } from "./task.js";
+import type { TrialActivity } from "./trial-activity.js";
 
 export type CatalogProvider =
   | "openai"
@@ -27,7 +28,6 @@ export type CatalogProvider =
  * (gateway/dari-link). Connect with Dari is the only way to connect a plan.
  */
 export const connectableAuths = ["api-key", "dari-link"] as const;
-
 /**
  * Every auth a credential row or a past run may record: also the provider sign-ins (Codex's
  * ChatGPT, Claude Code's Claude, Muse Code's Meta) SelfBench took before Connect with Dari, which
@@ -242,6 +242,7 @@ export interface EvaluationTrial {
   claim?: string;
   /** When Harbor started; from then on the trial may have spent, so it never runs again. */
   solverStartedAt?: string;
+  activity?: TrialActivity;
   finishedAt?: string;
   /**
    * The agent was stopped at its time limit (agentMinutes). Harbor grades what it left, as for

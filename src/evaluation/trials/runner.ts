@@ -20,6 +20,7 @@ import { solverTrialOutcome } from "../failure-classifier.js";
 import { RepeatSpendError } from "../store.js";
 import { failureMaterial, keepFailureMaterial } from "../summaries/failure-material.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
+import { trackTrialActivity } from "./activity.js";
 import { agentTimingOf } from "./agent-timing.js";
 import { saveTrialArtifacts } from "./artifacts.js";
 import { claimTrial, WorkerStoppingError } from "./claim.js";
@@ -97,8 +98,8 @@ export async function executeTrial(
     if (stopping?.aborted) throw new WorkerStoppingError();
     await claim.startSolver();
     solving = true;
-    const solver = { store, run, trial, index, save, command, redact, options, separate };
-    const material = await runTrial({ ...solver, ...ready });
+    const context = { ...ready, ...claim };
+    const material = await runTrial({ ...context, store, index, redact, options, separate });
     needsGrading = separate;
     // Kept before the trial is saved completed, so no explanation can start without it.
     if (material !== undefined)
@@ -153,7 +154,7 @@ type RunTrialContext = {
   index: number;
   save: () => Promise<void>;
   separate: boolean;
-  command: typeof runCommand;
+  saveActivity: Awaited<ReturnType<typeof claimTrial>>["saveActivity"];
   redact: (text: string) => string;
   options: RunnerOptions;
 } & Awaited<ReturnType<typeof setUpTrial>>;
@@ -166,6 +167,8 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
   let refreshing = false;
   let lastSnapshot = "";
   let lastSave = 0;
+  const interval = options.progressMs ?? Math.max(10_000, run.trials.length * 1_000);
+  const activity = trackTrialActivity(context.saveActivity, interval);
   const refresh = async (archive: boolean) => {
     const files = await collectOutput(jobs);
     const clean = new Map(
@@ -179,7 +182,8 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
     const transcripts = records
       ? new Map([...records].map(([name, text]) => [name, redact(text)]))
       : clean;
-    trial.steps = transcriptSteps(transcripts) ?? trial.steps;
+    const steps = transcriptSteps(transcripts);
+    if (steps && (archive || steps.length > 0)) trial.steps = steps;
     outputs = clean;
     trial.log = trialLog(redact(archive ? stdout : completeLines(stdout)), clean);
     if (archive) {
@@ -228,7 +232,6 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
       }
     }
     // Trials share one record: live output waits ten seconds or a second per trial, if longer.
-    const interval = options.progressMs ?? Math.max(10_000, run.trials.length * 1_000);
     if (!archive && Date.now() - lastSave < interval) return;
     const snapshot = JSON.stringify(trial);
     if (snapshot !== lastSnapshot) {
@@ -242,6 +245,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
     if (refreshing) return;
     refreshing = true;
     polling = polling
+      .then(() => activity.publish().catch(() => undefined))
       .then(() => refresh(false))
       .catch(() => undefined)
       .finally(() => {
@@ -267,6 +271,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
         env: child,
         signal: trialSignal,
         ...(options.taskEnvFactory ? { taskEnvFactory: options.taskEnvFactory } : {}),
+        onActivity: activity.record,
         onOutput: (_stream, chunk) => {
           stdout = `${stdout}${chunk}`.slice(-200_000);
         },
@@ -274,6 +279,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
     );
     clearInterval(timer);
     await polling;
+    await activity.publish(true).catch(() => undefined);
     await refresh(true);
     if (context.separate) return undefined;
     trial.status = "completed";

@@ -3,6 +3,7 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationRun, EvaluationTrial, FailureSummary } from "../contracts/evaluation.js";
 import type { EvaluationBlocked } from "../contracts/evaluation-guard.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
+import type { TrialActivity } from "../contracts/trial-activity.js";
 import type { Database } from "./client.js";
 import {
   evaluationFromRows,
@@ -14,33 +15,12 @@ import {
 import { evaluations, trialAttempts, trials } from "./evaluation-schema.js";
 import {
   bumpRevision,
-  type EvaluationTx,
   failOpenAttempts,
+  heldTrialFields,
   loadTrials,
   lockEvaluation,
+  updateHeldTrial,
 } from "./evaluation-tx.js";
-
-async function updateHeldTrial(
-  tx: EvaluationTx,
-  id: string,
-  index: number,
-  claimId: string,
-  set: Partial<typeof trials.$inferInsert>,
-): Promise<boolean> {
-  const [updated] = await tx
-    .update(trials)
-    .set(set)
-    .where(
-      and(
-        eq(trials.evaluationId, id),
-        eq(trials.trialIndex, index),
-        eq(trials.status, "running"),
-        eq(trials.claim, claimId),
-      ),
-    )
-    .returning({ trialIndex: trials.trialIndex });
-  return Boolean(updated);
-}
 
 /**
  * Conditional SQL row transitions for trials and `trial_attempts`. Every write locks `evaluations`
@@ -118,13 +98,34 @@ export function createTrialOperations(
       await db.transaction(async (tx) => {
         const evalRow = await lockEvaluation(tx, scope, id);
         if (evalRow?.status !== "running") throw new RepeatSpendError();
-        if (!(await updateHeldTrial(tx, id, index, claimId, { solverStartedAt: when })))
+        if (
+          !(await updateHeldTrial(tx, id, index, claimId, {
+            solverStartedAt: when,
+            metadata: sql`coalesce(${trials.metadata}, '{}'::jsonb) || '{"activity":{"phase":"preparing","actions":[]}}'::jsonb`,
+          }))
+        )
           throw new RepeatSpendError();
         await tx
           .update(trialAttempts)
           .set({ status: "solving", solverStartedAt: when })
           .where(eq(trialAttempts.id, claimId));
         await bumpRevision(tx, id);
+      });
+    },
+
+    async saveTrialActivity(
+      scope: EvaluationScope,
+      id: string,
+      index: number,
+      claimId: string,
+      activity: TrialActivity,
+    ): Promise<void> {
+      await db.transaction(async (tx) => {
+        const evalRow = await lockEvaluation(tx, scope, id);
+        if (evalRow?.status !== "running") return;
+        await updateHeldTrial(tx, id, index, claimId, {
+          metadata: sql`coalesce(${trials.metadata}, '{}'::jsonb) || ${JSON.stringify({ activity })}::jsonb`,
+        });
       });
     },
 
@@ -136,11 +137,7 @@ export function createTrialOperations(
       trial: EvaluationTrial,
     ): Promise<boolean> {
       const outputKey = await writeTrialOutput(artifacts, scope, id, index, trial);
-      const {
-        evaluationId: _,
-        trialIndex: __,
-        ...fields
-      } = toTrialInsert(id, index, trial, outputKey);
+      const fields = heldTrialFields(toTrialInsert(id, index, trial, outputKey));
       return db.transaction(async (tx) => {
         const evalRow = await lockEvaluation(tx, scope, id);
         if (evalRow?.status !== "running") return false;
