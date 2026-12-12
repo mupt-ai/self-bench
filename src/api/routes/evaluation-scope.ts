@@ -38,6 +38,7 @@ import { explainTrial } from "./explain-trial.js";
 import { modelSummariesRoute } from "./model-summaries.js";
 import { regradeEvaluation } from "./regrade.js";
 import { resultsRoute } from "./results.js";
+import { sendTrialActivity } from "./trial-activity.js";
 
 const SECTIONS = new Set([
   "options",
@@ -247,15 +248,15 @@ export async function handleScopedEvaluations(
       sandboxes: offeredSandboxes(hostedSandboxes, env),
       customHosts: (env.SELFBENCH_CUSTOM_MODEL_HOSTS ?? "").split(",").filter(Boolean),
       managed: { ...managedOffer(env), sandbox: managedHarborEnvironment(env) === "modal" },
-      // What a run condition's harnessOptions may set on each harness (harness-options.ts).
       harnessOptions: harborAgentOptions,
     });
   } else if (section === "options") {
     sendJson(response, 200, await dataset.options());
   } else if (section) {
-    // A group shows its members' runs too, so one may be opened from it.
-    const run = await scopedRun(artifacts, scope, dataset, section);
-    if (!run) sendJson(response, 404, { error: "Evaluation not found" });
+    const activity = !id && url.searchParams.has("activity");
+    const run = await scopedRun(artifacts, scope, dataset, section, !activity);
+    if (activity) await sendTrialActivity(response, url, dataset, run);
+    else if (!run) sendJson(response, 404, { error: "Evaluation not found" });
     else if (id === "artifacts") await sendArtifact(artifacts, run, url, response);
     else if (!id) sendJson(response, 200, run);
     else sendJson(response, 404, { error: "Not found" });
@@ -263,8 +264,7 @@ export async function handleScopedEvaluations(
     // A page polling this list sends back the tag of the one it has, and is told when that list
     // still stands without being sent it again.
     const have = /^(?:W\/)?"([^"]+)"$/.exec(request.headers["if-none-match"] ?? "")?.[1];
-    // A dataset that hides some trials tags its own view, so only one that hides none can answer
-    // from the stored list's tag alone.
+    // A dataset that hides trials cannot answer from the stored list's tag alone.
     const listed = await scopedRuns(artifacts, scope, dataset, dataset.visible ? undefined : have);
     const visible = await dataset.visible?.(listed.runs ?? []);
     const tag = visible?.tag

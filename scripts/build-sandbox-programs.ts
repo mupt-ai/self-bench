@@ -22,6 +22,7 @@ for (const asset of [
   "harbor_gateway.py",
   "harbor_muse.py",
   "harbor_smoke.py",
+  "selfbench_activity.py",
   "selfbench_environments.py",
   "selfbench_prepare.py",
 ]) {

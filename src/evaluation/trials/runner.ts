@@ -5,6 +5,7 @@ import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { trialTimeouts } from "../../contracts/agent-limit.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
+import type { TrialActivity } from "../../contracts/trial-activity.js";
 import type { Vault } from "../../db/vault.js";
 import { hasSeparateVerifier, readTaskConfig } from "../../harnesses/harbor/task-safety.js";
 import { runCommand } from "../../lib/process.js";
@@ -15,6 +16,7 @@ import { measureTrial, type TrialGateway } from "../cost/gateway.js";
 import { RepeatSpendError } from "../store.js";
 import { failureMaterial, keepFailureMaterial } from "../summaries/failure-material.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
+import { trialActivityStream } from "./activity.js";
 import { agentTimingOf } from "./agent-timing.js";
 import { saveTrialArtifacts } from "./artifacts.js";
 import { claimTrial, WorkerStoppingError } from "./claim.js";
@@ -23,7 +25,6 @@ import {
   applyVerifierScoring,
   blockedScores,
   collectOutput,
-  completeLines,
   environmentSecrets,
   piFailure,
   record,
@@ -69,7 +70,7 @@ export async function executeTrial(
   const stopping = options.retry ? options.stopping : undefined;
   if (stopping?.aborted) throw new WorkerStoppingError();
   const claim = await claimTrial(store, input, index);
-  const { run, trial, save } = claim;
+  const { run, trial, save, saveActivity } = claim;
   const root = await mkdtemp(join(tmpdir(), "selfbench-evaluation-"));
   const command = options.command ?? runCommand;
   const environment = options.env ?? process.env;
@@ -91,7 +92,7 @@ export async function executeTrial(
     if (stopping?.aborted) throw new WorkerStoppingError();
     await claim.startSolver();
     solving = true;
-    const solver = { store, run, trial, index, save, command, redact, options, separate };
+    const solver = { store, run, trial, index, saveActivity, command, redact, options, separate };
     const material = await runTrial({ ...solver, ...ready });
     needsGrading = separate;
     // Kept before the trial is saved completed, so no explanation can start without it.
@@ -142,7 +143,7 @@ type RunTrialContext = {
   run: EvaluationRun;
   trial: EvaluationTrial;
   index: number;
-  save: () => Promise<void>;
+  saveActivity: (activity: TrialActivity) => Promise<void>;
   separate: boolean;
   command: typeof runCommand;
   redact: (text: string) => string;
@@ -150,128 +151,135 @@ type RunTrialContext = {
 } & Awaited<ReturnType<typeof setUpTrial>>;
 
 async function runTrial(context: RunTrialContext): Promise<string | undefined> {
-  const { store, run, trial, index, save, taskPath, jobs, model, child, command, redact, options } =
-    context;
+  const {
+    store,
+    run,
+    trial,
+    index,
+    saveActivity,
+    taskPath,
+    jobs,
+    model,
+    child,
+    command,
+    redact,
+    options,
+  } = context;
   let stdout = "";
   let outputs = new Map<string, string>();
-  let polling = Promise.resolve();
-  let refreshing = false;
-  let lastSnapshot = "";
+  let polling: Promise<void> | undefined;
+  const activity = trialActivityStream();
+  let lastSnapshot = activity.snapshot();
   let lastSave = 0;
-  const refresh = async (archive: boolean) => {
+  const archive = async () => {
     const files = await collectOutput(jobs);
-    const clean = new Map(
-      [...files].map(([name, text]) => [
-        name,
-        redact(!archive && !name.endsWith(".json") ? completeLines(text) : text),
-      ]),
-    );
-    // Live, the collected tail of the transcript; once Harbor is done, the whole of it.
-    const records = archive ? await wholeTranscripts(jobs, files) : undefined;
-    const transcripts = records
-      ? new Map([...records].map(([name, text]) => [name, redact(text)]))
-      : clean;
-    trial.steps = transcriptSteps(transcripts) ?? trial.steps;
+    const clean = new Map([...files].map(([name, text]) => [name, redact(text)]));
+    const records = await wholeTranscripts(jobs, files);
+    trial.steps =
+      transcriptSteps(new Map([...records].map(([name, text]) => [name, redact(text)]))) ??
+      trial.steps;
     outputs = clean;
-    trial.log = trialLog(redact(archive ? stdout : completeLines(stdout)), clean);
-    if (archive) {
-      if (isDariRun(run) && trial.harness === "pi" && records) {
-        await retainDariBilling(jobs, records);
-        const bill = records.get(DARI_BILLING);
-        if (bill !== undefined) clean.set(DARI_BILLING, bill);
-      }
-      trial.artifacts.push(...(await saveTrialArtifacts(store, run, index, clean)));
-      const result = [...files].find(([name]) => /^solver\/[^/]+\/result\.json$/.test(name));
-      if (!result) throw new Error("Harbor did not produce a trial result");
-      const parsed = record(JSON.parse(result[1]));
-      if (!records) throw new Error("Harbor's transcripts were not read");
-      Object.assign(
+    trial.activity = activity.snapshot();
+    if (isDariRun(run) && trial.harness === "pi") {
+      await retainDariBilling(jobs, records);
+      const bill = records.get(DARI_BILLING);
+      if (bill !== undefined) clean.set(DARI_BILLING, bill);
+    }
+    trial.artifacts.push(...(await saveTrialArtifacts(store, run, index, clean)));
+    const result = [...files].find(([name]) => /^solver\/[^/]+\/result\.json$/.test(name));
+    if (!result) throw new Error("Harbor did not produce a trial result");
+    const parsed = record(JSON.parse(result[1]));
+    Object.assign(
+      trial,
+      agentTimingOf(parsed),
+      await measureTrial(
+        run,
         trial,
-        agentTimingOf(parsed),
-        await measureTrial(
-          run,
-          trial,
-          index,
-          { records, result: parsed, child },
-          {
-            modelAuth: context.modelAuth,
-            subagentAuth: context.subagentAuth,
-            ...(context.gatewayOrgId !== undefined && options.gateway
-              ? { gateway: { at: options.gateway, orgId: context.gatewayOrgId } }
-              : {}),
-            ...(context.dariJudge && options.gateway
-              ? { dariJudge: { at: options.gateway, ...context.dariJudge } }
-              : {}),
-          },
-        ),
-      );
-      const pi = [...records].find(([name]) => name.endsWith("/pi.txt"));
-      const failure = pi && piFailure(pi[1]);
-      if (failure) throw new Error(`Pi stopped on a model error: ${failure}`);
-      if (context.separate) {
-        if (agentTimedOut(parsed)) trial.agentTimedOut = true;
-        else if (parsed.exception_info)
-          throw new Error(
-            String(record(parsed.exception_info).exception_message ?? "Harbor trial failed"),
-          );
-        await persistTrialSolverOutputs(store, run, trial, index, jobs, redact);
-      } else {
-        applyVerifierScoring(trial, parsed, clean);
-      }
+        index,
+        { records, result: parsed, child },
+        {
+          modelAuth: context.modelAuth,
+          subagentAuth: context.subagentAuth,
+          ...(context.gatewayOrgId !== undefined && options.gateway
+            ? { gateway: { at: options.gateway, orgId: context.gatewayOrgId } }
+            : {}),
+          ...(context.dariJudge && options.gateway
+            ? { dariJudge: { at: options.gateway, ...context.dariJudge } }
+            : {}),
+        },
+      ),
+    );
+    const pi = [...records].find(([name]) => name.endsWith("/pi.txt"));
+    const failure = pi && piFailure(pi[1]);
+    if (failure) throw new Error(`Pi stopped on a model error: ${failure}`);
+    if (context.separate) {
+      if (agentTimedOut(parsed)) trial.agentTimedOut = true;
+      else if (parsed.exception_info)
+        throw new Error(
+          String(record(parsed.exception_info).exception_message ?? "Harbor trial failed"),
+        );
+      await persistTrialSolverOutputs(store, run, trial, index, jobs, redact);
+    } else {
+      applyVerifierScoring(trial, parsed, clean);
     }
-    // Trials share one record: live output waits ten seconds or a second per trial, if longer.
-    const interval = options.progressMs ?? Math.max(10_000, run.trials.length * 1_000);
-    if (!archive && Date.now() - lastSave < interval) return;
-    const snapshot = JSON.stringify(trial);
-    if (snapshot !== lastSnapshot) {
-      await save();
-      lastSnapshot = snapshot;
-      lastSave = Date.now();
-    }
+  };
+  // Keep live writes bounded and confined to this trial's metadata; archive output only at exit.
+  const interval = options.progressMs ?? Math.max(10_000, run.trials.length * 1_000);
+  const refreshActivity = async () => {
+    const snapshot = activity.snapshot();
+    if (snapshot === lastSnapshot) return;
+    if (snapshot.phase === lastSnapshot.phase && Date.now() - lastSave < interval) return;
+    await saveActivity(snapshot);
+    lastSnapshot = snapshot;
+    lastSave = Date.now();
   };
   const timer = setInterval(() => {
     options.heartbeat?.();
-    if (refreshing) return;
-    refreshing = true;
-    polling = polling
-      .then(() => refresh(false))
+    if (polling) return;
+    polling = refreshActivity()
       .catch(() => undefined)
       .finally(() => {
-        refreshing = false;
+        polling = undefined;
       });
   }, options.pollMs ?? 3000);
   try {
     const result = await context.guard.watch(
       command(
         "harbor",
-        solverArguments(
-          taskPath,
-          jobs,
-          { agent: context.agent, model, agentArguments: context.agentArguments },
-          run.sandbox,
-          context.extraAllowedHosts,
-          context.verifierEnv,
-          {
-            condition: run.condition,
-            harness: context.trial.harness,
-            disableVerification: context.separate,
-          },
-        ),
+        [
+          ...solverArguments(
+            taskPath,
+            jobs,
+            { agent: context.agent, model, agentArguments: context.agentArguments },
+            run.sandbox,
+            context.extraAllowedHosts,
+            context.verifierEnv,
+            {
+              condition: run.condition,
+              harness: context.trial.harness,
+              disableVerification: context.separate,
+            },
+          ),
+          "--plugin",
+          "selfbench_activity:TrialActivity",
+        ],
         {
           env: child,
           cwd: taskPath,
           timeoutMs: trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs,
           allowFailure: true,
           signal: context.guard.signal,
-          onOutput: (_stream, chunk) => {
-            stdout = `${stdout}${Buffer.from(chunk).toString("utf8")}`.slice(-200_000);
+          onOutput: (stream, chunk) => {
+            const text = Buffer.from(chunk).toString("utf8");
+            if (stream === "stdout") activity.push(text);
+            stdout = `${stdout}${text}`.slice(-200_000);
           },
         },
       ),
     );
     clearInterval(timer);
     await polling;
-    await refresh(true);
+    await archive();
     if (result.exitCode !== 0) throw new Error(`Harbor exited with status ${result.exitCode}`);
     if (context.separate) return undefined;
     trial.status = "completed";
@@ -281,7 +289,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
   } catch (error) {
     clearInterval(timer);
     await polling;
-    if (trial.artifacts.length === 0) await refresh(true).catch(() => undefined);
+    if (trial.artifacts.length === 0) await archive().catch(() => undefined);
     throw error;
   } finally {
     clearInterval(timer);

@@ -22,7 +22,7 @@ import {
 import { runCommand } from "../../lib/process.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";
-import { getEvaluation, updateEvaluation } from "../store.js";
+import { getEvaluation, requireEvaluations, updateEvaluation } from "../store.js";
 import { failureMaterial, keepFailureMaterial } from "../summaries/failure-material.js";
 import { unpackTrialTask } from "../task-bundle.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
@@ -83,6 +83,12 @@ export async function gradeTrial(
     if (stopping?.aborted) throw new WorkerStoppingError();
     await restoreSolverArchive(store, archiveKey, ready.sourceDir);
 
+    if (existing.status === "running" && existing.claim) {
+      await requireEvaluations(store).saveTrialActivity(input, input.id, index, existing.claim, {
+        phase: "grading",
+        actions: existing.activity?.actions ?? [],
+      });
+    }
     let stdout = "";
     const result = await ready.guard.watch(
       command(

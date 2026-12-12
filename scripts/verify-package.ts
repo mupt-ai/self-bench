@@ -74,6 +74,7 @@ try {
     "dist/harnesses/harbor/runtime/dari_capture.cjs",
     "dist/harnesses/harbor/runtime/harbor_muse.py",
     "dist/harnesses/harbor/runtime/harbor_smoke.py",
+    "dist/harnesses/harbor/runtime/selfbench_activity.py",
     "dist/harnesses/harbor/runtime/selfbench_environments.py",
     "dist/harnesses/harbor/runtime/selfbench_prepare.py",
     "dist/extension-authoring.bundle.js",
@@ -95,6 +96,7 @@ try {
     "harbor_gateway.py",
     "harbor_muse.py",
     "harbor_smoke.py",
+    "selfbench_activity.py",
     "selfbench_environments.py",
     "selfbench_prepare.py",
   ]) {

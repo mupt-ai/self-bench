@@ -1,7 +1,9 @@
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationRun, EvaluationTrial, FailureSummary } from "../contracts/evaluation.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
+import type { TrialActivity } from "../contracts/trial-activity.js";
 import type { Database } from "./client.js";
 import {
   evaluationFromRows,
@@ -24,7 +26,7 @@ async function updateHeldTrial(
   id: string,
   index: number,
   claimId: string,
-  set: Partial<typeof trials.$inferInsert>,
+  set: PgUpdateSetSource<typeof trials>,
 ): Promise<boolean> {
   const [updated] = await tx
     .update(trials)
@@ -117,13 +119,34 @@ export function createTrialOperations(
       await db.transaction(async (tx) => {
         const evalRow = await lockEvaluation(tx, scope, id);
         if (evalRow?.status !== "running") throw new RepeatSpendError();
-        if (!(await updateHeldTrial(tx, id, index, claimId, { solverStartedAt: when })))
+        if (
+          !(await updateHeldTrial(tx, id, index, claimId, {
+            solverStartedAt: when,
+            metadata: sql`coalesce(${trials.metadata}, '{}'::jsonb) || '{"activity":{"phase":"preparing","actions":[]}}'::jsonb`,
+          }))
+        )
           throw new RepeatSpendError();
         await tx
           .update(trialAttempts)
           .set({ status: "solving", solverStartedAt: when })
           .where(eq(trialAttempts.id, claimId));
         await bumpRevision(tx, id);
+      });
+    },
+
+    async saveTrialActivity(
+      scope: EvaluationScope,
+      id: string,
+      index: number,
+      claimId: string,
+      activity: TrialActivity,
+    ): Promise<void> {
+      await db.transaction(async (tx) => {
+        const evalRow = await lockEvaluation(tx, scope, id);
+        if (evalRow?.status !== "running") return;
+        await updateHeldTrial(tx, id, index, claimId, {
+          metadata: sql`coalesce(${trials.metadata}, '{}'::jsonb) || ${JSON.stringify({ activity })}::jsonb`,
+        });
       });
     },
 

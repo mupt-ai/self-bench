@@ -116,7 +116,7 @@ export async function open(
   run = failedRun(),
   managedOffering = false,
   signedIn = true,
-  { baseUrl, pages } = REPO,
+  { baseUrl, pages, loaded = true }: typeof REPO & { loaded?: boolean } = REPO,
 ) {
   const session: SessionState = signedIn
     ? {
@@ -135,7 +135,7 @@ export async function open(
           <TrialDialog
             run={run}
             trial={trial}
-            loaded
+            loaded={loaded}
             baseUrl={baseUrl}
             pages={pages}
             onClose={() => {}}

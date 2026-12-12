@@ -2,13 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
+import { maxTrialActions } from "../src/contracts/trial-activity.js";
 import { credentialExecution } from "../src/evaluation/execution.js";
 import { evaluationPrefix, getEvaluation, listEvaluations } from "../src/evaluation/store.js";
 import {
   assertEvaluationBundleSize,
   MAX_EVALUATION_BUNDLE_BYTES,
 } from "../src/evaluation/task-bundle.js";
-import { collectOutput, completeLines, redactOutput } from "../src/evaluation/trials/output.js";
+import { collectOutput, redactOutput } from "../src/evaluation/trials/output.js";
 import { piSteps, trajectorySteps } from "../src/evaluation/trials/transcript.js";
 import { readTrialKey } from "../src/gateway/trial-key.js";
 import { HARBOR_VERSION } from "../src/harnesses/harbor/command.js";
@@ -74,10 +75,9 @@ test("saved credentials reach the solver; host auth and the vault's API key neve
     credentialExecution({ ...input, tasks: [foreign] }, "/tmp", {}, vault),
   ).rejects.toThrow("reserved batch");
 });
-test("mocked Harbor persists live output, structured tool results and final scores without secrets", async () => {
+test("Harbor activity advances while running; transcript and scores are kept only after exit", async () => {
   const { store, input, vault } = await runnerFixture();
   let calls = 0;
-  let sawLive = false;
   // The agent holds only its trial key for the gateway; it is redacted wherever it is printed.
   let leaked = "";
   const command: typeof runCommand = async (name, args, options) => {
@@ -93,16 +93,29 @@ test("mocked Harbor persists live output, structured tool results and final scor
     await mkdir(join(trial, "agent"), { recursive: true });
     await writeFile(join(trial, "agent", "codex.txt"), '{"type":"item.completed"}\n');
     await writeFile(join(trial, "trial.log"), `Running tests\n${leaked}\n`);
-    options?.onOutput?.("stdout", Buffer.from(`Starting ${leaked}\n`));
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const snapshot = await getEvaluation(store, input, input.id);
-      if (snapshot?.trials[0]?.log.includes("Running tests")) {
-        sawLive = true;
-        expect(JSON.stringify(snapshot)).not.toContain(leaked);
-        break;
+    const snapshot = () => getEvaluation(store, input, input.id).then((run) => run?.trials[0]);
+    expect((await snapshot())?.activity?.phase).toBe("preparing");
+    const emit = (text: string) => options?.onOutput?.("stdout", Buffer.from(text));
+    emit(`Starting ${leaked}\nSELFBENCH_ACT`);
+    emit("IVITY solving\nSELFBENCH_ACTIVITY command\n");
+    const running = async (phase: string) => {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const current = await snapshot();
+        if (current?.activity?.phase === phase) {
+          expect(current.status).toBe("running");
+          expect(current.log).toBe("");
+          expect(current.steps).toEqual([]);
+          return current.activity.actions;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
       }
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
+      throw new Error(`Trial did not reach ${phase} before exit`);
+    };
+    expect(await running("solving")).toEqual(["command"]);
+    emit(
+      `SELFBENCH_ACTIVITY ${leaked}\n${"SELFBENCH_ACTIVITY edit\n".repeat(maxTrialActions + 3)}SELFBENCH_ACTIVITY grading\n`,
+    );
+    expect(await running("grading")).toEqual(Array(maxTrialActions).fill("edit"));
     await writeFile(join(trial, "agent", "trajectory.json"), JSON.stringify(trajectory));
     await writeFile(
       join(trial, "result.json"),
@@ -113,7 +126,7 @@ test("mocked Harbor persists live output, structured tool results and final scor
   };
   await runEvaluation(store, input, { env: {}, vault, command, pollMs: 5, progressMs: 0 });
   const run = await getEvaluation(store, input, input.id);
-  expect(sawLive).toBe(true);
+  expect(run?.trials[0]?.error).toBeUndefined();
   expect(run?.status).toBe("completed");
   expect(run?.trials[0]?.rewards).toEqual({ reward: 1 });
   expect(run?.trials[0]?.steps[0]?.tools[0]?.output).toBe("2 tests passed");
@@ -235,7 +248,6 @@ test("ATIF and Pi tool calls retain the matching tool output", () => {
   expect(
     piSteps(events.map((event) => JSON.stringify(event)).join("\n"))[0]?.tools[0]?.output,
   ).toBe("Passed");
-  expect(completeLines("safe\npartial-secret")).toBe("safe\n");
   expect(redactOutput("Bearer abcd xyz-secret", ["xyz-secret"])).toBe(
     "Bearer [redacted] [redacted]",
   );

@@ -75,6 +75,9 @@ test("separate-verifier trial decouples solve from grade, persists agent.patch, 
       return { stdout: "solve ok\n", stderr: "", exitCode: 0 };
     }
     expect(args.slice(0, 2)).toEqual(["trials", "regrade"]);
+    const current = (await getEvaluation(store, input, input.id))?.trials[0];
+    expect(current?.status).toBe("running");
+    expect(current?.activity?.phase).toBe("grading");
     const sourceDir = args[2] ?? "";
     const taskPath = args[args.indexOf("--task-path") + 1] ?? "";
     const gradeDir = join(

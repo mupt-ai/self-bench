@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import type { TrialActivity } from "../../contracts/trial-activity.js";
 import { requireEvaluations } from "../store.js";
 import type { EvaluationInput } from "../types.js";
 
@@ -24,6 +25,8 @@ export async function claimTrial(store: ArtifactStore, input: EvaluationInput, i
     run,
     trial,
     save: () => evaluations.saveTrial(input, input.id, index, id, trial).then(() => undefined),
+    saveActivity: (activity: TrialActivity) =>
+      evaluations.saveTrialActivity(input, input.id, index, id, activity),
     startSolver: async () => {
       const startedAt = new Date().toISOString();
       await evaluations.startSolver(input, input.id, index, id, startedAt);

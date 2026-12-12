@@ -421,19 +421,35 @@ def _e2b_class():
                     "(support@e2b.dev) to raise the team's memory limit, or run the task on another sandbox."
                 ) from error
 
+        async def _dispatch_live(self, command, *, cwd, env, timeout_sec, user, on_stdout):
+            # Use the pinned Harbor dispatch retry policy; a command with a pid is never re-run.
+            dispatch = self._dispatch_command.retry.copy()
+            return await dispatch(
+                self._sandbox.commands.run, cmd=command, background=True, cwd=cwd,
+                envs=env, timeout=timeout_sec or 0, user=user, on_stdout=on_stdout,
+            )
+
         async def exec(self, command, cwd=None, env=None, timeout_sec=None, user=None):
             from e2b.exceptions import TimeoutException
             from e2b.sandbox.commands.command_handle import CommandExitException
             from harbor.environments.base import ExecResult
 
+            activity = None
+            if "codex exec " in command and "--json " in command and "/codex.txt" in command:
+                from selfbench_activity import CodexActions
+
+                activity = CodexActions()
+            dispatch = self._dispatch_live if activity else self._dispatch_command
+            callback = {"on_stdout": activity.feed} if activity else {}
             status = f"/tmp/.selfbench-exit-{uuid.uuid4().hex}"
             user = self._resolve_user(user)
-            handle = await self._dispatch_command(
+            handle = await dispatch(
                 f"trap 'printf %s $? > {status}' EXIT\n{command}",
                 cwd=harbor_e2b.effective_exec_cwd(cwd, self.task_env_config.workdir, self._workdir),
                 env=self._merge_env(env),
                 timeout_sec=timeout_sec,
                 user=str(user) if user is not None else "root",
+                **callback,
             )
             pid = handle.pid
             deadline = time.monotonic() + timeout_sec if timeout_sec else None
@@ -454,7 +470,9 @@ def _e2b_class():
                     if deadline is not None and remaining <= 0:
                         raise TimeoutException(f"Command exceeded its {timeout_sec}s time limit")
                     try:
-                        handle = await self._sandbox.commands.connect(pid, timeout=remaining)
+                        if activity:
+                            activity.reset()
+                        handle = await self._sandbox.commands.connect(pid, timeout=remaining, **callback)
                     except Exception as error:
                         self.logger.warning(f"Reconnecting to pid {pid} failed ({error})")
                         continue
