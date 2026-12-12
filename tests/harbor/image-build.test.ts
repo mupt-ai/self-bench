@@ -44,4 +44,7 @@ test("a build the provider itself failed stays an infrastructure failure", () =>
     authoredImageBuildFailure("Step 0: FROM python\nError: registry timed out\n"),
   ).toBeUndefined();
   expect(authoredImageBuildFailure("ModalError: sandbox unavailable")).toBeUndefined();
+  expect(
+    authoredImageBuildFailure("Pulling from library/node\nError: blob 404 not found\n"),
+  ).toBeUndefined();
 });
