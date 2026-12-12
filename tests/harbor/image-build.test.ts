@@ -28,6 +28,10 @@ test("a base image its registry does not serve is handed to the author", () => {
     "ERROR: failed to solve: node:99-missing: failed to resolve source metadata for docker.io/library/node:99-missing: manifest unknown",
   );
   expect(dockerLog).toContain("manifest unknown");
+  const dockerNotFound = authoredImageBuildFailure(
+    "ERROR: failed to solve: node:99-missing: failed to resolve source metadata for docker.io/library/node:99-missing: not found",
+  );
+  expect(dockerNotFound).toContain("not found");
 });
 
 test("a base image pull the registry throttled or denied stays an infrastructure failure", () => {
