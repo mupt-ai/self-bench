@@ -154,6 +154,7 @@ export function ResultsTable({
     ),
     view.order,
     (configuration) => configuration.latest.length + missingTasks(configuration, accepted).length,
+    showScores,
   );
   const sortBy = (column: ConfigurationColumn) =>
     setView((current) => {
@@ -203,7 +204,6 @@ export function ResultsTable({
         <TaskOutcomeGrid
           configurations={shown}
           showScores={showScores}
-          accepted={accepted}
           tasks={outcomeGridTasks(shown)}
           onOpenTask={(result) => showTrial(trialParam(result.run, result.trial))}
           onOpenAudit={(task) => show(AUDIT_PARAM, task.key)}
@@ -215,15 +215,13 @@ export function ResultsTable({
           // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll wide tables.
           tabIndex={0}
         >
-          <table
-            className={`${showScores ? "min-w-[56rem]" : "min-w-[46rem]"} w-full table-fixed border-collapse text-left text-sm [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_td]:align-middle [&_td]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_thead]:bg-muted`}
-          >
+          <table className="w-full min-w-[46rem] table-fixed border-collapse text-left text-sm [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_td]:align-middle [&_td]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_thead]:bg-muted">
             <colgroup>
               <col />
               <col className="w-48" />
               <col className="w-28" />
               <col className="w-36" />
-              <col className={showScores ? "w-44" : "w-24"} />
+              <col className="w-24" />
               <col className="w-24" />
             </colgroup>
             <thead>
@@ -239,7 +237,12 @@ export function ResultsTable({
                   className="pr-[34px]!"
                   onSort={sortBy}
                 />
-                <ColumnHeading label="Pass Rate" column="pass" order={view.order} onSort={sortBy} />
+                <ColumnHeading
+                  label={showScores ? "Score" : "Pass Rate"}
+                  column="pass"
+                  order={view.order}
+                  onSort={sortBy}
+                />
                 <ColumnHeading label="$/Task" column="cost" order={view.order} onSort={sortBy} />
               </tr>
             </thead>

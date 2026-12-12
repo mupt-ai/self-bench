@@ -1,22 +1,26 @@
 import type { EvaluationTrial } from "./api";
-import { formatScore, gradedScore, summarizeScores } from "./results-scores";
+import { NoValue } from "./ResultsMarks";
+import type { Tally } from "./results-model";
+import { formatScore, gradedScore } from "./results-scores";
 
-export function MeanScore({
-  trials,
+export function ResultMetric({
+  totals,
   total,
+  showScores,
 }: {
-  trials: readonly EvaluationTrial[];
+  totals: Tally;
   total: number;
+  showScores: boolean;
 }) {
-  const { mean, graded } = summarizeScores(trials);
-  return (
-    <div className="mt-0.5 text-xs wrap-anywhere whitespace-normal text-muted-foreground">
-      <div>Mean Score: {mean === undefined ? "—" : formatScore(mean)}</div>
-      <div>
-        {graded}/{total} Graded
-      </div>
-    </div>
-  );
+  const {
+    passRate,
+    score: { mean, graded },
+  } = totals;
+  const rate = passRate === undefined ? undefined : `${passRate.toFixed(0)}%`;
+  if (!showScores) return rate ?? <NoValue width={3} />;
+  const value = mean === undefined ? "—" : formatScore(mean);
+  const detail = `Mean Score: ${value} · ${graded}/${total} Graded · Pass Rate: ${rate ?? "—"}`;
+  return <span title={detail}>{value}</span>;
 }
 
 export function TrialScoreBreakdown({ trial }: { trial: EvaluationTrial }) {

@@ -6,7 +6,7 @@ import type { EvaluationRun } from "./api";
 import { dollars } from "./benchmark";
 import { CancelEvaluation } from "./CancelEvaluation";
 import { DeleteRun } from "./DeleteRun";
-import { MeanScore } from "./ResultScores";
+import { ResultMetric } from "./ResultScores";
 import { OutcomeFilter } from "./ResultsFilters";
 import { NoValue, ResultsStatus } from "./ResultsMarks";
 import { DoneCell, sortedEntries, TaskHeadings, TaskRow, taskEntries } from "./ResultsTaskRows";
@@ -123,10 +123,7 @@ export function ResultGroupRows({
         <td className="truncate text-xs text-muted-foreground">{startersOf(results)}</td>
         <DoneCell finished={totals.finished} total={results.length} counts={totals.counts} />
         <td className="text-right tabular-nums">
-          {totals.passRate === undefined ? <NoValue width={3} /> : `${totals.passRate.toFixed(0)}%`}
-          {showScores && (
-            <MeanScore trials={results.map(({ trial }) => trial)} total={results.length} />
-          )}
+          <ResultMetric totals={totals} total={results.length} showScores={showScores} />
           {blocked && <span className="block text-xs text-muted-foreground">{blocked}</span>}
         </td>
         <td className="text-right tabular-nums">

@@ -3,9 +3,6 @@ import {
   type ResultsMatrixCell,
   type ResultsMatrixRow,
 } from "../primitives/ResultsMatrix";
-import type { AcceptedTask } from "./RepoRuns";
-import { MeanScore } from "./ResultScores";
-import { missingTasks } from "./results-coverage";
 import type { Configuration, TaskResult } from "./results-model";
 import { configurationColor, configurationDetail } from "./results-presentation";
 import { formatScore, gradedScore } from "./results-scores";
@@ -103,14 +100,12 @@ export function TaskOutcomeGrid({
   configurations: listed,
   tasks: given,
   showScores = false,
-  accepted,
   onOpenTask,
   onOpenAudit,
 }: {
   configurations: readonly Configuration[];
   tasks: readonly OutcomeGridTask[];
   showScores?: boolean;
-  accepted?: readonly AcceptedTask[] | undefined;
   onOpenTask(result: TaskResult): void;
   /** Opens a task's own dialog, from its column's tick. */
   onOpenAudit(task: OutcomeGridTask): void;
@@ -143,16 +138,6 @@ export function TaskOutcomeGrid({
     label: configuration.label,
     detail: configurationDetail(configuration),
     color: configurationColor(configuration),
-    ...(showScores
-      ? {
-          metric: (
-            <MeanScore
-              trials={configuration.latest.map(({ trial }) => trial)}
-              total={configuration.latest.length + missingTasks(configuration, accepted).length}
-            />
-          ),
-        }
-      : {}),
   }));
 
   return (

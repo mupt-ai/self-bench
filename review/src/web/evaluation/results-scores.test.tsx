@@ -26,9 +26,10 @@ test("Results report mean score and coverage separately from pass rate, using ca
       />
     </MemoryRouter>,
   );
-  expect(html).toContain("Mean Score: 0.4167");
+  expect(html).toContain(">0.4167<");
   expect(html).toContain("3/6 Graded");
-  expect(html).toContain(">33%<");
+  expect(html).toContain("Pass Rate: 33%");
+  expect(html).not.toContain(">33%<");
 });
 
 test("a scalar task grid box shows its counted grade, not an old pass or a failed retry", () => {

@@ -3,7 +3,7 @@ import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { EvaluationRun } from "./api";
 import { dollars } from "./benchmark";
 import type { AcceptedTask } from "./RepoRuns";
-import { MeanScore } from "./ResultScores";
+import { ResultMetric } from "./ResultScores";
 import { BatchHeading, ResultGroupRows, startersOf } from "./ResultsBatchRows";
 import { resultStates } from "./ResultsFilters";
 import { ConfigurationName, NoValue, ResultsStatus } from "./ResultsMarks";
@@ -109,17 +109,11 @@ export function ConfigurationRows({
           counts={withMissing(configuration.counts, missing)}
         />
         <td className="text-right tabular-nums">
-          {configuration.passRate === undefined ? (
-            <NoValue width={3} />
-          ) : (
-            `${configuration.passRate.toFixed(0)}%`
-          )}
-          {showScores && (
-            <MeanScore
-              trials={configuration.latest.map(({ trial }) => trial)}
-              total={configuration.latest.length + missing.length}
-            />
-          )}
+          <ResultMetric
+            totals={configuration}
+            total={configuration.latest.length + missing.length}
+            showScores={showScores}
+          />
           {blocked && <span className="block text-xs text-muted-foreground">{blocked}</span>}
         </td>
         <td className="text-right tabular-nums">
