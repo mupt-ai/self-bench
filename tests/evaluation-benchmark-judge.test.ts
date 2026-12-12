@@ -37,7 +37,7 @@ test("a benchmark graded by an LLM judge runs with the judge credential the user
       await fixture.request(`${fixture.benchmarks}/law/lab/evaluations/options`)
     ).json();
     expect(options).toEqual({
-      tasks: [{ runId: `harbor:sha256:${"4".repeat(64)}`, taskId: "law/memo" }],
+      tasks: [{ runId: `harbor:sha256:${judged.digest}`, taskId: "law/memo" }],
       judge: { variables: ["ANTHROPIC_API_KEY"], required: ["ANTHROPIC_API_KEY"] },
     });
 
