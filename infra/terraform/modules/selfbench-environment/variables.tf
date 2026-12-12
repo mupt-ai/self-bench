@@ -201,7 +201,7 @@ variable "temporal_namespace" {
   }
 }
 variable "harbor_worker_max_replicas" {
-  description = "Most Harbor worker pods; each runs 10 Harbor activities, so 20 allows 200 at once. Also caps the pod spend (about $0.14 an hour each)."
+  description = "Most Harbor worker pods; each runs up to 100 Harbor activities, so 20 allows 2,000 at once. Also caps the pod spend (about $0.14 an hour each)."
   type        = number
   default     = 20
 }
