@@ -92,6 +92,7 @@ export async function selfBenchEvaluationRunWorkflow(input: EvaluationInput): Pr
   const { workflowId } = workflowInfo();
   let blockedState: EvaluationBlocked | null = null;
   let resumeCount = 0;
+  let blockedAtResumeCount = 0;
   setHandler(resumeEvaluationSignal, () => {
     resumeCount += 1;
   });
@@ -153,10 +154,12 @@ export async function selfBenchEvaluationRunWorkflow(input: EvaluationInput): Pr
         },
         sleep,
         waitForResume: async () => {
-          const seen = resumeCount;
-          await condition(() => resumeCount > seen);
+          await condition(() => resumeCount > blockedAtResumeCount);
         },
         onBlockedChange: (next) => {
+          // Capture the resume baseline synchronously before setEvaluationBlocked persists `blocked`,
+          // so an early resume signal delivered while the activity is completing is never missed.
+          if (next) blockedAtResumeCount = resumeCount;
           blockedState = next;
         },
       },

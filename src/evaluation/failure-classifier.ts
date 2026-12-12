@@ -20,7 +20,7 @@ const TRANSIENT_RE =
 const VERIFIER_UNAVAILABLE_RE =
   /no verifier scores|reward.*not found|harbor regrade exited|harbor regrade did not produce/i;
 const INFRA_FATAL_RE =
-  /sandbox credential|credential unavailable|plan limit|memory limit|not enabled on this worker|sandbox limits|exceeds.*limit|insufficient quota/i;
+  /sandbox credential|credential unavailable|not enabled on this worker|insufficient quota|model gateway is not configured/i;
 
 /** Classifies an unscored trial failure into shared outage vs single-task failure. */
 export function classifyTrialFailure(outcome: TrialGuardOutcome): FailureKind {
@@ -34,9 +34,6 @@ export function classifyTrialFailure(outcome: TrialGuardOutcome): FailureKind {
   if (VERIFIER_UNAVAILABLE_RE.test(error)) return "judge_transient";
   if (TRANSIENT_RE.test(error)) return "infra_transient";
   if (INFRA_FATAL_RE.test(error) || (outcome.phase === "prepare" && AUTH_ERROR_RE.test(error))) {
-    return "infra_fatal";
-  }
-  if (outcome.phase === "prepare" && !outcome.solverStarted && error.trim()) {
     return "infra_fatal";
   }
   return "task_failure";

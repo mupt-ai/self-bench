@@ -63,6 +63,7 @@ export async function runGuardedEvaluationTrials(
   let consecutiveSharedFailures = 0;
   let nextIndex = 0;
   const attempts = new Map<number, number>();
+  const retriedPreserved = new Set<number>();
   const pendingRegrade: number[] = [];
   const pendingRetryUnsolved: number[] = [];
 
@@ -108,15 +109,13 @@ export async function runGuardedEvaluationTrials(
     outcome: TrialGuardOutcome,
     kind: FailureKind,
   ) => {
+    // Never infinitely re-queue single-task failures or a trial already retried after a pause.
+    if (kind === "task_failure" || retriedPreserved.has(index)) return;
     if (outcome.phase === "grade" && outcome.solverArchiveKey) {
       if (!pendingRegrade.includes(index)) pendingRegrade.push(index);
       return;
     }
-    if (
-      !outcome.solverStarted &&
-      kind !== "task_failure" &&
-      (await driver.requeueUnsolved(index))
-    ) {
+    if (!outcome.solverStarted && (await driver.requeueUnsolved(index))) {
       if (!pendingRetryUnsolved.includes(index)) pendingRetryUnsolved.push(index);
     }
   };
@@ -141,6 +140,7 @@ export async function runGuardedEvaluationTrials(
     if (pendingRegrade.length > 0) {
       const index = pendingRegrade.shift();
       if (index === undefined) continue;
+      retriedPreserved.add(index);
       const outcome = await executeWithBackoff(index, "grade-only");
       if (outcome.outcome === "graded") {
         probePassed = true;
@@ -166,7 +166,9 @@ export async function runGuardedEvaluationTrials(
 
     // 2. Probe phase: run one trial at a time until a real graded score proves the pipeline.
     if (!probePassed) {
-      const index = pendingRetryUnsolved.shift() ?? nextIndex++;
+      const retried = pendingRetryUnsolved.shift();
+      const index = retried ?? nextIndex++;
+      if (retried !== undefined) retriedPreserved.add(retried);
       const outcome = await executeWithBackoff(index, "full");
       if (outcome.outcome === "graded") {
         probePassed = true;
@@ -205,7 +207,10 @@ export async function runGuardedEvaluationTrials(
     const pullNext = (): number | undefined => {
       if (blockTrigger) return undefined;
       const retry = pendingRetryUnsolved.shift();
-      if (retry !== undefined) return retry;
+      if (retry !== undefined) {
+        retriedPreserved.add(retry);
+        return retry;
+      }
       if (nextIndex < totalTrials) return nextIndex++;
       return undefined;
     };
