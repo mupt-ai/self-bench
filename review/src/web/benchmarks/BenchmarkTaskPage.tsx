@@ -29,7 +29,7 @@ export function BenchmarkTaskPage() {
       <header className={`border-b border-border bg-background py-5 ${pageGutter}`}>
         <Breadcrumbs
           items={[
-            { label: "Public Benchmarks", to: "/public" },
+            { label: "Harbor Benchmarks", to: "/public" },
             { label: fullName, to: publicPagePath(fullName), mono: true },
             { label: "Task" },
           ]}
@@ -38,7 +38,7 @@ export function BenchmarkTaskPage() {
           <h1 className="min-w-0 font-mono text-xl leading-7 font-medium wrap-anywhere">
             {taskId}
           </h1>
-          <InfoTooltip label="From Harbor's registry" />
+          <InfoTooltip label="Frozen when the benchmark was added." />
         </div>
       </header>
       <TaskView key={taskId} source={source} row={{ id: taskId, name: taskId }} />

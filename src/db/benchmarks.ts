@@ -1,5 +1,6 @@
 import { and, asc, count, eq, getTableColumns, isNull, lt, or } from "drizzle-orm";
 import type { EvaluationTask } from "../contracts/evaluation.js";
+import { PRIVATE_IMPORT_REF } from "../contracts/harbor-registry.js";
 import type { Database } from "./client.js";
 import { benchmarks, evaluations } from "./schema.js";
 
@@ -107,6 +108,23 @@ export function createBenchmarkStore(db: Database) {
       const existing = await this.find(input.orgId, input.name);
       if (!existing) throw new Error("Benchmark could not be saved");
       return { benchmark: existing, started: false };
+    },
+    /** Never replace or reuse a registry row, even a failed one with an outstanding worker. */
+    async importPrivate(orgId: number, addedBy: number, name: string, taskList: FrozenTask[]) {
+      const [row] = await db
+        .insert(benchmarks)
+        .values({
+          orgId,
+          addedBy,
+          name,
+          ref: PRIVATE_IMPORT_REF,
+          status: "ready",
+          tasks: taskList.length,
+          taskList,
+        })
+        .onConflictDoNothing()
+        .returning(columns);
+      return row && benchmark(row);
     },
     /** Its tasks, frozen by a worker; a box removed or settled meanwhile is left as it is. */
     async finish(id: number, taskList: FrozenTask[]): Promise<void> {

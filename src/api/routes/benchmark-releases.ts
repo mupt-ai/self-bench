@@ -1,5 +1,6 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
+import { PRIVATE_IMPORT_REF } from "../../contracts/harbor-registry.js";
 import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { Database } from "../../db/client.js";
 import type { ReleaseStore } from "../../db/releases.js";
@@ -54,7 +55,8 @@ export function createBenchmarkReleaseRoutes(options: BenchmarkReleaseRoutesOpti
     notFound: "Benchmark not found",
     async find(tenant, name) {
       const benchmark = await options.benchmarks.find(tenant.id, name);
-      if (!benchmark || benchmark.status !== "ready") return undefined;
+      if (!benchmark || benchmark.ref === PRIVATE_IMPORT_REF || benchmark.status !== "ready")
+        return undefined;
       const tasks = (await options.benchmarks.tasks(benchmark.id)).map(
         ({ runId, taskId, bundleKey }): ReleaseTask => ({
           key: evaluationTaskKey(runId, taskId),

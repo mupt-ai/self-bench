@@ -34,8 +34,8 @@ test("sidebar exposes labeled navigation and credentials", () => {
   expect(html).toContain('aria-label="Workspace Navigation"');
   expect(html).toContain('aria-label="Repo Benchmarks"');
   expect(html).toContain('aria-label="Custom Benchmarks"');
-  expect(html).toContain('aria-label="Public Benchmarks"');
-  expect(html).toContain(">Public Benchmarks</span>");
+  expect(html).toContain('aria-label="Harbor Benchmarks"');
+  expect(html).toContain(">Harbor Benchmarks</span>");
   expect(html).toContain('aria-label="Credentials"');
   expect(html).toContain("Credentials");
   expect(html).toContain('aria-label="Harnesses"');
@@ -52,7 +52,7 @@ test("sidebar exposes labeled navigation and credentials", () => {
 
 test("sidebar sorts its pages into named sections, in order", () => {
   const html = renderSidebar("/");
-  const order = ["Benchmarks", "Repo Benchmarks", "Public Benchmarks", "Custom Benchmarks"]
+  const order = ["Benchmarks", "Repo Benchmarks", "Harbor Benchmarks", "Custom Benchmarks"]
     .concat(["Agents", "Harnesses", "Credentials"])
     .concat(["Workspace", "Members", "API Keys", "Billing"])
     .map((label) => html.indexOf(`>${label}</`));

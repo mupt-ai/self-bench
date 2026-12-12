@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
 import { z } from "zod";
+import { IMPORT_ROUTE } from "../contracts/harbor-registry.js";
 import { HttpError } from "../lib/http-error.js";
 import { projectRoot } from "../lib/project-paths.js";
 import { reportError } from "../lib/telemetry/sentry.js";
@@ -169,6 +170,12 @@ export function trustedMutation(
 ): boolean {
   if (user.apiKey) return true;
   if (request.headers.origin !== new URL(publicUrl).origin) return false;
+  if (
+    request.method === "POST" &&
+    request.headers["content-type"] === "application/gzip" &&
+    IMPORT_ROUTE.test(request.url ?? "")
+  )
+    return true;
   const hasBody =
     Number(request.headers["content-length"] ?? 0) > 0 ||
     request.headers["transfer-encoding"] !== undefined;

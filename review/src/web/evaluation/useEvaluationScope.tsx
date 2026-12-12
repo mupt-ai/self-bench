@@ -57,7 +57,7 @@ export function useEvaluationScope(): EvaluationScope {
         url: benchmarkUrl(org.login, full),
         pages: publicPagePath(full),
         label: full,
-        parent: { label: "Public Benchmarks", to: "/public" },
+        parent: { label: "Harbor Benchmarks", to: "/public" },
       }
     : {
         kind: "repository",

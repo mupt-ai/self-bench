@@ -1,4 +1,5 @@
 import { Package } from "lucide-react";
+import { PRIVATE_IMPORT_REF } from "../../../../src/contracts/harbor-registry";
 import { formatAgo } from "../api";
 import { publicPagePath } from "../paths";
 import { ScopeCard } from "../shell/ScopeCard";
@@ -45,6 +46,7 @@ function BenchmarkCard({
   benchmark: Benchmark;
   onRemove(benchmark: Benchmark): void;
 }) {
+  const imported = benchmark.ref === PRIVATE_IMPORT_REF;
   const ready = benchmark.status === "ready";
   return (
     <ScopeCard
@@ -52,7 +54,7 @@ function BenchmarkCard({
       {...(ready ? { to: publicPagePath(benchmark.name) } : {})}
       icon={<Package className="size-5 shrink-0 text-faint" aria-hidden="true" />}
       details={[
-        "Harbor Registry",
+        imported ? "Private Import" : "Harbor Registry",
         benchmark.status === "adding"
           ? "Downloading and checking tasks…"
           : benchmark.status === "failed"
@@ -63,7 +65,9 @@ function BenchmarkCard({
         // Unknown until a worker has checked them; the box shows them loading meanwhile.
         { label: "Tasks", ...(ready ? { value: benchmark.tasks } : {}) },
         { label: "Runs", value: benchmark.runs },
-        { label: "Version", value: benchmark.ref },
+        imported
+          ? { label: "Access", value: "Workspace" }
+          : { label: "Version", value: benchmark.ref },
       ]}
       {...(benchmark.status === "failed"
         ? { notice: benchmark.error ?? "Dataset could not be added" }

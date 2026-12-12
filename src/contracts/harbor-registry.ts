@@ -24,3 +24,10 @@ export function registryReference(value: string): string {
   if (!match) throw new Error("Harbor registry references take the form org/name@ref");
   return `${match[1]}/${match[2]}@${match[3] ?? "latest"}`;
 }
+
+/** Reserved outside REGISTRY_REFERENCE's ref alphabet. Only atomic local imports set this. */
+export const PRIVATE_IMPORT_REF = ":private";
+export const MAX_IMPORT_BYTES = 2 * 1024 ** 3;
+export const IMPORT_ROUTE = /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/benchmarks\/import$/;
+/** Bun's HTTP adapter can buffer a request before its stream is read. */
+export const IMPORT_CHUNK_BYTES = 8 * 1024 ** 2;

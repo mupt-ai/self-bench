@@ -40,7 +40,7 @@ export interface RunBatchOwner {
   login: string;
   /**
    * Whether the repository is private on GitHub. A public repository's failed trials are
-   * explained; unset for a benchmark and anything not confirmed public.
+   * explained; also true for a private Harbor import.
    */
   privateRepo?: boolean;
   /** Other scopes whose finished results a "missing only" batch skips too: a group's members. */
@@ -261,8 +261,8 @@ export async function saveRunBatch(
           startedBy: owner.login,
           createdAt,
           ...(pricing ? { pricing } : {}),
-          // A benchmark is a public Harbor registry dataset, so its failures may be explained.
-          ...(owner.scope.benchmarkId !== undefined || owner.privateRepo === false || managedModel
+          // Private imports never opt into automatic explanations, even on managed access.
+          ...(owner.privateRepo === false || (managedModel && owner.scope.benchmarkId === undefined)
             ? { explainFailures: true }
             : {}),
           credentialOrgId: owner.orgId,
