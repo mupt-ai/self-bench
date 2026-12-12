@@ -10,7 +10,7 @@ resource "google_storage_bucket" "artifacts" {
     enabled = true
   }
   # No age-based deletion of live data. Objects are written once, so noncurrent copies come only
-  # from deletes, such as compaction of superseded task bundles (maintenance/compact-task-bundles):
+  # from deletes, such as compaction of superseded task bundles:
   # they stay recoverable for 30 days, then go.
   lifecycle_rule {
     condition {

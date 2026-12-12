@@ -27,7 +27,7 @@ export interface VaultBox {
  * hex or base64, comma-separated. The first seals; any opens. Each value is AES-256-GCM bound to
  * its place (@mupt-ai/dari-gateway's secretBox), so a value copied into another row does not open.
  * Values sealed before the key ring (base64, under one hex key, with no place bound) still open
- * under any hex key in the ring, and maintenance/reseal-vault.ts re-seals them.
+ * under any hex key in the ring.
  */
 export function vaultBox(keys: string): VaultBox {
   let box: ReturnType<typeof secretBox>;
@@ -112,7 +112,7 @@ export function createEncryptedRecords(db: Database, key: string): EncryptedReco
 export const credentialPlace = (id: string) => `credentials/${id}`;
 
 /** Where an encrypted record's value is sealed for. */
-export const recordPlace = (path: string) => `evaluation_records/${path}`;
+const recordPlace = (path: string) => `evaluation_records/${path}`;
 
 /** Organization-scoped records never overlap run-scoped paths. */
 export function orgRecords(records: EncryptedRecordStore, orgId: number): EncryptedRecordStore {

@@ -81,7 +81,7 @@ interface BackfillResult {
  * An operator's one-off: gives every kept task that runs on its Dockerfiles the images new tasks
  * get, by running each row's selfBenchTaskImagesWorkflow, a few at a time, on the normal workers.
  * Returns each row's outcome; a row whose workflow is already running reports so and is left to it.
- * Operators start it by name (maintenance/README.md), so nothing in the code calls it.
+ * Operators start it by name via Temporal CLI, so nothing in the code calls it.
  *
  * @public
  */
@@ -108,7 +108,7 @@ export async function selfBenchTaskImagesBackfillWorkflow(
  * An operator's one-off: converts every kept task still authored as definition.json to native
  * files (task-conversion.ts), a few at a time. A row takes its converted bundle and images only if
  * every gate passes; one the conversion cannot write is reported `unconvertible` with why, for an
- * author to revise. Operators start it by name (maintenance/README.md).
+ * author to revise. Operators start it by name via Temporal CLI.
  *
  * @public
  */
