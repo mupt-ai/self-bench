@@ -21,8 +21,6 @@ export interface ScenarioInput {
   difficulty: "easy" | "medium" | "hard";
   /** Each file's name and base64 contents. */
   attachments: { name: string; content: string }[];
-  /** A repository scenario's starting commit or branch; a workspace scenario has none. */
-  commit?: string;
   /** A workspace scenario where the agent builds an app from nothing. */
   greenfield?: boolean;
 }

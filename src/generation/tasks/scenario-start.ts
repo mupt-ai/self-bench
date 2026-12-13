@@ -50,15 +50,6 @@ export const scenarioRequestSchema = z
           MAX_ATTACHMENT_BYTES,
         `attachments may total at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`,
       ),
-    /**
-     * For a repository scenario: the commit the agent starts from, as a SHA or a branch the API
-     * resolves to one. Without it, the author writes the workspace.
-     */
-    commit: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/, "commit must be a SHA or a branch name")
-      .optional(),
     /** A greenfield task: the agent builds an app from an empty workspace. Evals only, no commit. */
     greenfield: z.boolean().optional(),
     generation: z.unknown().optional(),
