@@ -1,25 +1,15 @@
 import { randomUUID } from "node:crypto";
-import {
-  createLinkToken,
-  exchange,
-  LinkError,
-  type LinkTokenSet,
-  revoke,
-} from "@mupt-ai/dari-gateway/link/client";
+import { createLinkToken, LinkError, revoke } from "@mupt-ai/dari-gateway/link/client";
+import { connectLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link/connection";
 import { CHATGPT_SIGN_IN_MAX_SANDBOXES } from "../../contracts/config/execution-limits.js";
 import { credentialSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
-import {
-  DARI_API_KEY,
-  type DariLinkSecret,
-  dariLinkRequest,
-  readDariLinkSecret,
-} from "./connection.js";
-import { DARI_LINK_KEEP, type DariLinkApp, mergeKept } from "./link.js";
+import { DARI_API_KEY, dariLinkRequest, readDariLinkSecret } from "./connection.js";
+import { DARI_LINK_KEEP, type DariLinkApp } from "./link.js";
 
 // Connect with Dari, through Dari's Link client: the server makes a link token, the browser's
-// `DariLink.open` hands SelfBench a code, and `exchange` redeems it as a confidential client. The
+// `DariLink.open` hands SelfBench a code, and `connectLink` redeems it as a confidential client. The
 // workspace's one Dari credential seals the grant's refresh token and the provider sign-ins
 // SelfBench keeps, which come back once, with the code.
 
@@ -66,7 +56,7 @@ async function currentConnection(vault: Vault, orgId: number) {
 }
 
 /** `Dari · a@example.com`: the run picker lists credentials by name. */
-function credentialName(grant: LinkTokenSet): string {
+function credentialName(grant: LinkConnectionSecret["grant"]): string {
   const which =
     grant.plans.find((plan) => plan.account_email)?.account_email ??
     grant.plans.find((plan) => plan.kind === DARI_API_KEY)?.label;
@@ -87,104 +77,83 @@ export async function connectDari(
 ): Promise<{ id: string; name: string }> {
   if (!app.redirectUri) throw new RecordStoreError(503, "Dari Link has no redirect URI here.");
   const connected = await currentConnection(vault, orgId);
-  let tokens: LinkTokenSet;
-  try {
-    tokens = await exchange({
-      ...app,
-      redirectUri: app.redirectUri,
-      code: approved.code,
-      ...(approved.codeVerifier ? { codeVerifier: approved.codeVerifier } : {}),
-    });
-  } catch (error) {
-    throw new RecordStoreError(
-      error instanceof LinkError && error.status === 400 ? 400 : 502,
-      `Dari did not connect: ${(error as Error).message}`,
-    );
-  }
-  const { grantId, plans, models, refreshToken, credentials: added } = tokens;
-  const sameGrant = connected?.secret?.grant.grantId === grantId;
-  const sealed = (kept: string | undefined) =>
-    JSON.stringify({
-      refreshToken,
-      grant: { grantId, plans, models },
-      ...(kept ? { credentials: kept } : {}),
-    } satisfies DariLinkSecret);
-  // A grant SelfBench could not save would stay on the user's Dari with nothing here to end it;
-  // one already saved here (update mode keeps the grant's id) stays, serving what it did.
-  const unsaved = async (error: unknown): Promise<never> => {
-    if (!sameGrant) await revoke({ ...app, token: refreshToken }).catch(() => undefined);
-    throw error;
-  };
-  let draft: ReturnType<typeof credentialSchema.parse>;
-  try {
-    draft = credentialSchema.parse({
-      name: credentialName(tokens),
-      kind: "dari-link",
-      auth: "dari-link",
-      value: sealed(added),
-      // Plans rate-limit far below API keys.
-      ...(plans.some((plan) => plan.kind !== DARI_API_KEY)
-        ? { maxSandboxes: CHATGPT_SIGN_IN_MAX_SANDBOXES }
-        : {}),
-    });
-  } catch (error) {
-    return unsaved(error);
-  }
   const current = connected?.credential;
-  if (!current) {
-    const created = await vault.credentials.create(orgId, draft, {}, randomUUID()).catch(unsaved);
-    return { id: created.id, name: created.name };
-  }
-  // Under the row's lock, and only over the grant this started from or its own: a connect that
-  // finished first keeps its grant. The same grant's sign-ins are merged with those stored then,
-  // which a refresh may have saved since; a plan no longer on the grant leaves with its sign-in.
-  const planIds = new Set(plans.map((plan) => plan.id));
-  // Unset when the row was gone: deleted while the user was in the popup.
-  let outcome: "saved" | "superseded" | undefined;
-  await vault.credentials
-    .renew(orgId, current.id, (value) => {
-      const stored = value ? readDariLinkSecret(value) : undefined;
-      const storedGrant = stored?.grant.grantId;
-      outcome =
-        storedGrant === grantId || storedGrant === connected?.secret?.grant.grantId
-          ? "saved"
-          : "superseded";
-      if (storedGrant === grantId) return sealed(mergeKept(stored?.credentials, added, planIds));
-      return outcome === "saved" ? sealed(added) : undefined;
-    })
-    .catch((error: unknown) =>
-      unsaved(
-        sameGrant
-          ? new RecordStoreError(
+  let saved: { id: string; name: string; maxSandboxes?: number | undefined } | undefined;
+  try {
+    await connectLink(
+      app,
+      {
+        code: approved.code,
+        redirectUri: app.redirectUri,
+        ...(approved.codeVerifier ? { codeVerifier: approved.codeVerifier } : {}),
+      },
+      connected?.secret,
+      async (secret, apply) => {
+        const draft = credentialSchema.parse({
+          name: credentialName(secret.grant),
+          kind: "dari-link",
+          auth: "dari-link",
+          value: JSON.stringify(secret),
+          ...(secret.grant.plans.some((plan) => plan.kind !== DARI_API_KEY)
+            ? { maxSandboxes: CHATGPT_SIGN_IN_MAX_SANDBOXES }
+            : {}),
+        });
+        if (!current) {
+          const created = await vault.credentials.create(orgId, draft, {}, randomUUID());
+          saved = { id: created.id, name: created.name };
+          return;
+        }
+        let updated = false;
+        try {
+          await vault.credentials.renew(orgId, current.id, (value) => {
+            const stored = value ? readDariLinkSecret(value) : undefined;
+            if (!stored) return undefined;
+            const next = apply(stored);
+            updated = true;
+            return JSON.stringify(next);
+          });
+        } catch (error) {
+          if (error instanceof LinkError) throw error;
+          if (connected.secret?.grant.grantId === secret.grant.grantId)
+            throw new RecordStoreError(
               error instanceof RecordStoreError ? error.status : 500,
               `Dari saved your changes, but SelfBench could not: ${(error as Error).message}. Choose Update Plans and connect again.`,
-            )
-          : error,
-      ),
+            );
+          throw error;
+        }
+        if (!updated)
+          throw new RecordStoreError(
+            404,
+            "The Dari connection was deleted. Connect with Dari again.",
+          );
+        saved = { id: current.id, name: draft.name, maxSandboxes: draft.maxSandboxes };
+      },
     );
-  if (outcome !== "saved")
-    await unsaved(
-      outcome === "superseded"
-        ? new RecordStoreError(
-            409,
-            "Another Connect with Dari finished first. Reload Credentials to see it.",
-          )
-        : new RecordStoreError(404, "The Dari connection was deleted. Connect with Dari again."),
+  } catch (error) {
+    if (!(error instanceof LinkError)) throw error;
+    if (error.code === "connection_changed")
+      throw new RecordStoreError(
+        409,
+        "Another Connect with Dari finished first. Reload Credentials to see it.",
+      );
+    throw new RecordStoreError(
+      error.status === 400 ? 400 : 502,
+      `Dari did not connect: ${error.message}`,
     );
-  // Saved: the grant it replaced ends on Dari, and the connection takes the new grant's name and cap.
-  const previous = connected?.secret;
-  if (previous && previous.grant.grantId !== grantId)
-    await revoke({ ...app, token: previous.refreshToken }).catch(() => undefined);
-  await vault.credentials.rename(orgId, current.id, draft.name);
+  }
+  if (!saved) throw new RecordStoreError(500, "The Dari connection was not saved.");
+  if (!current) return saved;
+  // Metadata changes follow the grant commit: a rename failure must not revoke it.
+  await vault.credentials.rename(orgId, current.id, saved.name);
   // A plan caps the connection's sandboxes (an admin's lower cap stays); keys alone lift the cap.
-  const cap = draft.maxSandboxes;
+  const cap = saved.maxSandboxes;
   const limit = cap
     ? Math.min(current.maxSandboxes ?? cap, cap)
     : current.maxSandboxes === CHATGPT_SIGN_IN_MAX_SANDBOXES
       ? undefined
       : current.maxSandboxes;
   if (limit !== current.maxSandboxes) await vault.credentials.limit(orgId, current.id, limit);
-  return { id: current.id, name: draft.name };
+  return { id: current.id, name: saved.name };
 }
 
 /** Ends a deleted credential's grant on Dari, so Dari no longer lists SelfBench. */

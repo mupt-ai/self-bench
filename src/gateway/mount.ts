@@ -65,7 +65,6 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
         ? // A judge on a Dari connection is answered by the user's Dari (dari-link/judge.ts).
           await forwardDariJudge(
             deps.dariLink,
-            deps.credentials.secret,
             { ...key, judge: key.judge },
             {
               path: `${target.pathname}${target.search}`,

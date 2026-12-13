@@ -1,5 +1,5 @@
-import { grant, LinkError } from "@mupt-ai/dari-gateway/link/client";
-import type { DariKeyLimit, DariLinkStatus } from "./connection.js";
+import { LinkError } from "@mupt-ai/dari-gateway/link/client";
+import type { DariLinkStatus } from "./connection.js";
 import type { DariLinkGrants } from "./link.js";
 
 /** Reads a connection's plans from Dari for the Credentials page; Dari's refusal comes back as text. */
@@ -9,7 +9,7 @@ export async function dariLinkStatus(
   credentialId: string,
 ): Promise<DariLinkStatus> {
   try {
-    const now = await grant(await grants(orgId, credentialId));
+    const now = await (await grants(orgId, credentialId)).grant();
     return {
       manageUrl: now.manageUrl,
       plans: now.plans.map((reported) => {
@@ -17,7 +17,7 @@ export async function dariLinkStatus(
         // Who keeps the plan's sign-in, and why it cannot serve: gateways before keep modes omit them.
         const { kept_by, device, reason } = reported as Partial<typeof reported>;
         // Gateways after dari-mono #1368 add an API key's monthly limit; older ones leave it out.
-        const { spent_usd, monthly_limit_usd, limit_resets_at } = reported as Partial<DariKeyLimit>;
+        const { spent_usd, monthly_limit_usd, limit_resets_at } = reported;
         return {
           id,
           kind,

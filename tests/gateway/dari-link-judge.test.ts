@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { resolveLinkModel } from "@mupt-ai/dari-gateway/link/models";
 import { judgeEnvironment } from "../../src/evaluation/trials/judge.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
-import { dariJudgeModel } from "../../src/gateway/dari-link/judge.js";
 import { recordDariLinkUsage } from "../../src/gateway/dari-link/link.js";
 import { servedModelCost } from "../../src/gateway/live-catalog.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";
@@ -44,7 +44,7 @@ describe("Dari Link judge", () => {
       // The judge holds only its SelfBench key; the grant stays with the gateway.
       expect(judge.OPENAI_API_KEY).toStartWith("sbk_");
       // A judge names its model as OpenAI's API would, or with its vendor, in either protocol.
-      for (const model of ["gpt-6.1-sol", GPT]) {
+      for (const model of ["gpt-6.1-sol", GPT, GPT.toUpperCase()]) {
         const answer = await responses(judge, model);
         await answer.text();
         expect(answer.status).toBe(200);
@@ -135,21 +135,20 @@ describe("Dari Link judge", () => {
 test("a judge's model name is Dari's id for a model the connection serves", () => {
   const served = {
     models: [
-      { id: "anthropic/claude-sonnet-5-5", only: "claude-code" as const },
-      { id: "openai/gpt-6.1-sol" },
-      { id: "opencode-go/claude-sonnet-5-5" },
+      { id: "anthropic/claude-sonnet-5-5", client: "claude_code" },
+      { id: "openai/gpt-6.1-sol", client: null },
+      { id: "opencode-go/claude-sonnet-5-5", client: null },
     ],
     prefixes: ["openrouter/"],
   };
-  expect(dariJudgeModel("gpt-6.1-sol", served)).toBe("openai/gpt-6.1-sol");
-  expect(dariJudgeModel("openai/gpt-6.1-sol", served)).toBe("openai/gpt-6.1-sol");
-  expect(dariJudgeModel("dari/model/openai/gpt-6.1-sol", served)).toBe("openai/gpt-6.1-sol");
+  const dariJudgeModel = (name: string) => resolveLinkModel(served, name);
+  expect(dariJudgeModel("gpt-6.1-sol")).toBe("openai/gpt-6.1-sol");
+  expect(dariJudgeModel("openai/gpt-6.1-sol")).toBe("openai/gpt-6.1-sol");
+  expect(dariJudgeModel("dari/model/openai/gpt-6.1-sol")).toBe("openai/gpt-6.1-sol");
   // A model any app may call before one only Claude Code may.
-  expect(dariJudgeModel("claude-sonnet-5-5", served)).toBe("opencode-go/claude-sonnet-5-5");
+  expect(dariJudgeModel("claude-sonnet-5-5")).toBe("opencode-go/claude-sonnet-5-5");
   // A vendor's model the connection does not list, on its gateway key.
-  expect(dariJudgeModel("anthropic/claude-opus-4-5", served)).toBe(
-    "openrouter/anthropic/claude-opus-4-5",
-  );
+  expect(dariJudgeModel("anthropic/claude-opus-4-5")).toBe("openrouter/anthropic/claude-opus-4-5");
   // Nothing matches: Dari is asked as it is, and refuses it with its reason.
-  expect(dariJudgeModel("gpt-nope-9", served)).toBe("gpt-nope-9");
+  expect(dariJudgeModel("gpt-nope-9")).toBe("gpt-nope-9");
 });
