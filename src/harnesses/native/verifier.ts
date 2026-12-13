@@ -54,7 +54,7 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
           const path = join(options.artifactsDir, "opt", "selfbench", name);
           // Older solver archives may be incomplete. Let the verifier report a missing input.
           const bytes = await readFile(path).catch((error: NodeJS.ErrnoException) => {
-            if (error.code !== "ENOENT") throw error;
+            if (error.code !== "ENOENT" && error.code !== "EISDIR") throw error;
           });
           if (bytes !== undefined) await env.writeFile(`/opt/selfbench/${name}`, bytes);
         }
