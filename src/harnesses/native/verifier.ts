@@ -45,6 +45,20 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
     );
     if (hasArtifacts) {
       await env.uploadDir(options.artifactsDir, "/logs/artifacts");
+      // Generated verifier images read these two collected files at their original
+      // paths. Never replay arbitrary artifact paths into the verifier filesystem.
+      const inputs = ["agent.patch", "agent-base"];
+      if (inputs.every((name) => task.artifactPaths.includes(`/opt/selfbench/${name}`))) {
+        await env.exec("mkdir -p /opt/selfbench", { user: "root" });
+        for (const name of inputs) {
+          const path = join(options.artifactsDir, "opt", "selfbench", name);
+          // Older solver archives may be incomplete. Let the verifier report a missing input.
+          const bytes = await readFile(path).catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== "ENOENT") throw error;
+          });
+          if (bytes !== undefined) await env.writeFile(`/opt/selfbench/${name}`, bytes);
+        }
+      }
     }
   }
 
