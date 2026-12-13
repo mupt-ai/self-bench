@@ -1,7 +1,7 @@
 import React from "react";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
-import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
+import { Button, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import {
@@ -14,6 +14,8 @@ import {
   removeBenchmark,
 } from "./api";
 import { BenchmarkList } from "./BenchmarkList";
+
+import { HarborHeader } from "./HarborHeader";
 
 /** How often boxes being added refresh. */
 const POLL_MS = 3000;
@@ -120,10 +122,7 @@ function WorkspaceBenchmarks({ org }: { org: { login: string } }) {
   };
   return (
     <PageFrame>
-      <PageHeader
-        title="Harbor Benchmarks"
-        description="Run models on private datasets or public datasets from Harbor's registry."
-      >
+      <HarborHeader>
         <Button
           disabled={progress !== undefined || benchmarks.status !== "ok"}
           aria-haspopup="dialog"
@@ -131,7 +130,7 @@ function WorkspaceBenchmarks({ org }: { org: { login: string } }) {
         >
           {progress !== undefined ? `Importing… ${progress}%` : "Import Private Dataset"}
         </Button>
-      </PageHeader>
+      </HarborHeader>
       {showImport && (
         <Dialog
           size="small"

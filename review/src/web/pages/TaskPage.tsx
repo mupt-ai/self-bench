@@ -144,7 +144,7 @@ function TaskPageContent() {
           <Breadcrumbs
             items={[
               isEvalName(fullName)
-                ? { label: "Custom Benchmarks", to: "/custom" }
+                ? { label: "Harbor Benchmarks", to: "/custom" }
                 : { label: "Repo Benchmarks", to: "/repos" },
               {
                 label: fullName,

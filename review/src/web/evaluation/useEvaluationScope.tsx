@@ -65,9 +65,9 @@ export function useEvaluationScope(): EvaluationScope {
         url: evaluationUrl(org.login, full),
         pages: repoPagePath(full),
         label: full,
-        // An eval's pages are a repository's, but it is listed under Custom Benchmarks.
+        // An eval's pages are a repository's, but it is listed under Harbor Benchmarks.
         parent: isEvalName(full)
-          ? { label: "Custom Benchmarks", to: "/custom" }
+          ? { label: "Harbor Benchmarks", to: "/custom" }
           : { label: "Repo Benchmarks", to: "/repos" },
       };
 }

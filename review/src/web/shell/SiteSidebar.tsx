@@ -1,7 +1,6 @@
 import {
   BookOpen,
   CreditCard,
-  FlaskConical,
   FolderGit2,
   Gauge,
   KeyRound,
@@ -74,13 +73,7 @@ function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
           label: "Harbor Benchmarks",
           to: "/public",
           icon: Gauge,
-          active: (path) => path.startsWith("/public"),
-        },
-        {
-          label: "Custom Benchmarks",
-          to: "/custom",
-          icon: FlaskConical,
-          active: (path) => path.startsWith("/custom"),
+          active: (path) => path.startsWith("/public") || path.startsWith("/custom"),
         },
       ],
     },
