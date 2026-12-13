@@ -138,7 +138,11 @@ export async function indexDataset(
   return async function materialize(root: string, slug?: string) {
     let size = 0;
     for (const entry of entries.values()) {
-      if (slug ? !entry.path.startsWith(`${slug}/`) : entry.path !== "dataset.toml") continue;
+      // `.` is an archive holding one task at its root (replaceTask).
+      if (slug === ".") {
+        if (entry.path === ".") continue;
+      } else if (slug ? !entry.path.startsWith(`${slug}/`) : entry.path !== "dataset.toml")
+        continue;
       size += entry.size;
       if (size > 256 * 1024 ** 2) throw new HttpError(413, "Unpacked task exceeds 256 MiB");
       if (!slug && size > 65536) throw new BadRequestError("dataset.toml exceeds 64 KiB");

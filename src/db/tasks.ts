@@ -6,6 +6,7 @@ import {
   TaskNotSettledError,
   tombstoneTask,
 } from "../generation/tasks/deletion.js";
+import { replaceTaskRow, type TaskReplacement } from "../generation/tasks/replacement.js";
 import { reserveTaskStart } from "../generation/tasks/start-reservation.js";
 import type { Database } from "./client.js";
 import { tasks, users } from "./schema.js";
@@ -91,6 +92,8 @@ export interface TaskStore extends ReturnType<typeof taskLifecycle> {
     runId: string,
     taskId: string,
   ): Promise<"deleted" | "active" | "missing">;
+  /** Puts an uploaded version in an approved task's place; false when it isn't one any more. */
+  replace(taskRowId: number, version: TaskReplacement): Promise<boolean>;
   review(
     taskRowId: number,
     verdict: { decision: ReviewDecision; note: string; userId: number },
@@ -211,6 +214,7 @@ export function createTaskStore(db: Database, options: { now?: () => Date } = {}
       return rows.map(taskFrom);
     },
     deleteTask: (repoId, runId, taskId) => tombstoneTask(db, repoId, runId, taskId, now),
+    replace: (taskRowId, version) => replaceTaskRow(db, taskRowId, version, now()),
     review: (taskRowId, verdict) =>
       reviewSettled(taskRowId, {
         reviewDecision: verdict.decision,

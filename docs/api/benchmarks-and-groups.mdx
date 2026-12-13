@@ -12,6 +12,8 @@ A public benchmark or group is a [scope](/api/overview#conventions) for evaluati
 | `GET`, `POST` | `/api/orgs/{org}/benchmarks` | List public benchmarks, or add a Harbor dataset |
 | `GET`, `DELETE` | `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}` | Read or remove one |
 | `GET` | `…/{dataset-org}/{dataset}/tasks` · `/registry` | Its tasks; registry datasets to choose from |
+| `POST` | `/api/orgs/{org}/benchmarks/import` | Import a private Harbor dataset (.tar.gz, chunked) |
+| `PUT` | `…/{dataset-org}/{dataset}/tasks/{taskId}` | Replace one task of a private import (.tar.gz, chunked) |
 | `GET`, `POST` | `/api/orgs/{org}/groups` | List or create groups |
 | `GET`, `PUT`, `DELETE` | `/api/orgs/{org}/groups/{slug}` | Read, edit, or delete one |
 
@@ -21,3 +23,40 @@ A public benchmark or group is a [scope](/api/overview#conventions) for evaluati
 | --- | --- |
 | `POST /api/orgs/{org}/benchmarks` | `{ reference: "org/name" or "org/name@ref" }`; without `@ref`, `latest` |
 | `POST /api/orgs/{org}/groups` | `{ name, slug, description?, repositoryIds }` |
+
+## Replace a Task
+
+Any benchmark's task can be replaced, except a public Harbor registry dataset's: those stay as published and answer `409`. A private import's task is replaced here; a custom or repo benchmark's at [its own address](/api/review#replace-a-task), with the same upload.
+
+`PUT /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks/{taskId}` swaps one task of a privately imported benchmark for a new version, without importing the dataset again. `taskId` is the id `GET …/tasks` returns, such as `golf-bench/swing-001`; send its slash as is or as `%2F`.
+
+The body is a `.tar.gz` of one Harbor task directory with `task.toml`, `instruction.md`, `tests/test.sh` (plus `environment/`, `solution/`, …) at the archive's root, not inside a folder. Its `[task].name` must equal `taskId`. The task is checked and frozen exactly as import freezes each task.
+
+Uploads use the import's chunks: `Content-Type: application/gzip`, at most 8 MiB per request, each with `Content-Range: bytes {start}-{end}/{total}` and the same `X-Upload-Id` (a fresh UUID per upload; optional when the whole file fits in one request). Every chunk but the last answers `202 {"pending": true}`; the last answers:
+
+```json
+{ "task": { "runId": "harbor:sha256:…", "taskId": "golf-bench/swing-001", "bundleKey": "…", "registry": "golf-bench/swing-001@sha256:…", "minutes": 30 }, "digest": "sha256:…" }
+```
+
+```bash
+FILE=swing-001.tar.gz; ID=$(uuidgen | tr A-Z a-z); TOTAL=$(stat -f%z "$FILE"); CHUNK=$((8*1024*1024))
+for ((start=0; start<TOTAL; start+=CHUNK)); do
+  end=$(( start+CHUNK < TOTAL ? start+CHUNK : TOTAL ))
+  tail -c +$((start+1)) "$FILE" | head -c $((end-start)) | curl -sS -X PUT \
+    "https://app.selfbench.dev/api/orgs/$ORG/benchmarks/golf-bench/my-bench/tasks/golf-bench%2Fswing-001" \
+    -H "Authorization: Bearer $SELFBENCH_API_KEY" -H "Content-Type: application/gzip" \
+    -H "X-Upload-Id: $ID" -H "Content-Range: bytes $start-$((end-1))/$TOTAL" --data-binary @-
+done
+```
+
+| Status | When |
+| --- | --- |
+| `400` | Not a regular .tar.gz, a required file is missing, the name doesn't match, or the task can't be frozen |
+| `403` | A `read` API key, or a browser request from another origin |
+| `404` | No such benchmark or task |
+| `409` | A public Harbor registry dataset, not ready, unfinished runs (cancel them first), or an interrupted upload |
+| `413` | A chunk over 8 MiB, or the task unpacks past its size limit |
+| `415` | Not `application/gzip` |
+| `429` | Another import or replacement is finishing on that server; retry the last chunk |
+
+Every other task is left as it was. The replaced task's old bundle is kept, since earlier runs' trials still read it; its new `runId` (from the new digest) separates new results from old ones.

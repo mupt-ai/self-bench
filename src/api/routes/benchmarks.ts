@@ -13,6 +13,7 @@ import { benchmarkDataset } from "../../evaluation/dataset.js";
 import { HttpError } from "../../lib/http-error.js";
 import { BENCHMARKS } from "../../public/paths.js";
 import { readBody } from "../http.js";
+import { replaceTaskRoute, TASK_PATH } from "./benchmark-task-replace.js";
 import { receiveBenchmark } from "./benchmark-upload.js";
 import { EVALUATIONS_PATH, handleScopedEvaluations } from "./evaluation-scope.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
@@ -90,6 +91,11 @@ export async function benchmarkRoutes(
 
   const benchmark = await store.find(tenant.id, name);
   if (!benchmark) return send([404, { error: "Benchmark not found" }]);
+  const replacing = TASK_PATH.exec(rest);
+  if (replacing?.[1])
+    return send(
+      await replaceTaskRoute(options, store, request, benchmark, replacing[1], tenant, user),
+    );
   const evaluations = EVALUATIONS_PATH.exec(rest);
   if (!evaluations) return send(await member(context, benchmark, rest));
   // Its tasks exist once a worker has frozen them; until then there is nothing to run.

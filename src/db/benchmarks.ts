@@ -126,6 +126,32 @@ export function createBenchmarkStore(db: Database) {
         .returning(columns);
       return row && benchmark(row);
     },
+    /**
+     * Swaps the entry of a ready private import's task with the same `taskId` for `task`, leaving
+     * every other entry as it was. False when the benchmark or task is gone or no longer ready.
+     */
+    async replaceTask(id: number, task: FrozenTask): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const target = and(
+          eq(benchmarks.id, id),
+          eq(benchmarks.ref, PRIVATE_IMPORT_REF),
+          eq(benchmarks.status, "ready"),
+        );
+        const [row] = await tx
+          .select({ taskList: benchmarks.taskList })
+          .from(benchmarks)
+          .where(target)
+          .for("update");
+        const list = (row?.taskList as FrozenTask[] | undefined) ?? [];
+        const index = list.findIndex((entry) => entry.taskId === task.taskId);
+        if (index < 0) return false;
+        await tx
+          .update(benchmarks)
+          .set({ taskList: list.map((entry, i) => (i === index ? task : entry)) })
+          .where(target);
+        return true;
+      });
+    },
     /** Its tasks, frozen by a worker; a box removed or settled meanwhile is left as it is. */
     async finish(id: number, taskList: FrozenTask[]): Promise<void> {
       await db

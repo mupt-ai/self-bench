@@ -171,9 +171,12 @@ export function trustedMutation(
   if (user.apiKey) return true;
   if (request.headers.origin !== new URL(publicUrl).origin) return false;
   if (
-    request.method === "POST" &&
     request.headers["content-type"] === "application/gzip" &&
-    IMPORT_ROUTE.test(request.url ?? "")
+    ((request.method === "POST" && IMPORT_ROUTE.test(request.url ?? "")) ||
+      (request.method === "PUT" &&
+        /^\/api\/orgs\/[^/?]+\/(?:benchmarks|repos)\/[^/?]+\/[^/?]+\/tasks\/[^?]+$/.test(
+          request.url ?? "",
+        )))
   )
     return true;
   const hasBody =

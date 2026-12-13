@@ -45,12 +45,72 @@ export async function importBenchmark(
   userId: number,
   env: NodeJS.ProcessEnv,
 ) {
+  return exclusively(artifacts, parts, () =>
+    freezeDataset(parts, store, artifacts, orgId, userId, env),
+  );
+}
+
+/**
+ * Runs `work` as this instance's only freeze, or refuses with 429. Discards the upload's parts
+ * when done; when refused, only the final part (earlier offsets stay for a retry).
+ */
+export async function exclusively<T>(
+  artifacts: ArtifactStore,
+  parts: string[],
+  work: () => Promise<T>,
+): Promise<T> {
   if (freezing) {
     // Only the final part belongs to this request. Keep earlier offsets for retry.
     await discardBundles(artifacts, parts.slice(-1));
     throw new HttpError(429, "Another import is finishing. Please try again shortly.");
   }
   freezing = true;
+  try {
+    return await work();
+  } finally {
+    try {
+      await discardBundles(artifacts, parts);
+    } finally {
+      freezing = false;
+    }
+  }
+}
+
+/**
+ * Checks the Harbor task materialized at `directory` (`label` names it in errors, relative to
+ * `root`) declares `name`, and freezes it as import does. Returns the frozen task and its archive.
+ */
+export async function freezeImportedTask(
+  root: string,
+  label: string,
+  name: string,
+  bundle: string,
+  env: NodeJS.ProcessEnv,
+  prefix: string,
+) {
+  const at = (file: string) => (label ? `${label}/${file}` : file);
+  const declared = named.safeParse((await config(root, at("task.toml"))).task);
+  if (!declared.success || declared.data.name !== name)
+    throw new BadRequestError(`Task name mismatch: ${label || name}`);
+  for (const file of ["instruction.md", "tests/test.sh"]) await required(root, at(file));
+  try {
+    return await freezeHarborTask({ name, directory: join(root, label) }, bundle, env, prefix);
+  } catch (error) {
+    if (error instanceof UnsafeHarborTaskError) throw new BadRequestError(error.message);
+    if (error instanceof Error && "type" in error && error.type === "TrialRefused")
+      throw new BadRequestError(`${name}: ${error.message}`);
+    throw new BadRequestError(`Could not pack ${name} as a regular Harbor task archive`);
+  }
+}
+
+async function freezeDataset(
+  parts: string[],
+  store: BenchmarkStore,
+  artifacts: ArtifactStore,
+  orgId: number,
+  userId: number,
+  env: NodeJS.ProcessEnv,
+) {
   const attempt = crypto.randomUUID();
   const blocks: string[] = [];
   const written: string[] = [];
@@ -84,21 +144,7 @@ export async function importBenchmark(
       if (seen.has(slug)) throw new BadRequestError(`Repeated task directory: ${slug}`);
       seen.add(slug);
       await materialize(dataset, slug);
-      const directory = join(dataset, slug);
-      const declared = named.safeParse((await config(dataset, `${slug}/task.toml`)).task);
-      if (!declared.success || declared.data.name !== task.name)
-        throw new BadRequestError(`Task name mismatch: ${slug}`);
-      for (const file of ["instruction.md", "tests/test.sh"])
-        await required(dataset, `${slug}/${file}`);
-      let frozen: Awaited<ReturnType<typeof freezeHarborTask>>;
-      try {
-        frozen = await freezeHarborTask({ name: task.name, directory }, bundle, env, prefix);
-      } catch (error) {
-        if (error instanceof UnsafeHarborTaskError) throw new BadRequestError(error.message);
-        if (error instanceof Error && "type" in error && error.type === "TrialRefused")
-          throw new BadRequestError(`${task.name}: ${error.message}`);
-        throw new BadRequestError(`Could not pack ${task.name} as a regular Harbor task archive`);
-      }
+      const frozen = await freezeImportedTask(dataset, slug, task.name, bundle, env, prefix);
       written.push(frozen.task.bundleKey);
       await artifacts.putFile(frozen.task.bundleKey, frozen.archive, "application/gzip");
       packed.push(frozen.task);
@@ -111,15 +157,11 @@ export async function importBenchmark(
     await discardBundles(artifacts, written);
     throw error;
   } finally {
-    try {
-      if (dataset)
-        await rm(dataset, { recursive: true, force: true }).catch(() =>
-          console.warn("Failed to remove import workspace"),
-        );
-      await discardBundles(artifacts, [...parts, ...blocks]);
-    } finally {
-      freezing = false;
-    }
+    if (dataset)
+      await rm(dataset, { recursive: true, force: true }).catch(() =>
+        console.warn("Failed to remove import workspace"),
+      );
+    await discardBundles(artifacts, blocks);
   }
 }
 
