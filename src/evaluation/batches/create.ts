@@ -4,6 +4,7 @@ import { MAX_CONDITIONS, MAX_PICKED, runBatchConditionSchema } from "../../contr
 import type { ManagedOffer } from "../../contracts/config/managed.js";
 import { LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
 import { hostedSandboxes } from "../../contracts/evaluation.js";
+import { type EvaluationScope, scopeKey } from "../../contracts/evaluation-scope.js";
 import { harnessIdSchema } from "../../contracts/harnesses.js";
 import { modelIdPattern, thinkingLevels } from "../../contracts/models.js";
 import type { CredentialInfo } from "../../db/credentials.js";
@@ -13,7 +14,7 @@ import { spendCapUsdSchema } from "../../gateway/spend-cap.js";
 import { mergeJudgeNeeds } from "../../harnesses/harbor/host-variables.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import type { EvaluationDataset } from "../dataset.js";
-import { getEvaluation } from "../store.js";
+import { getEvaluation, requireEvaluations } from "../store.js";
 import { judgeCompatibilityRefusal, judgeCredentialRefusal } from "../trials/judge.js";
 import type { EvaluationInput } from "../types.js";
 import { runBatchProgress } from "./progress.js";
@@ -191,27 +192,36 @@ export async function assertCredentialUnused(
   orgId: number,
   id: string,
 ) {
+  const scopes = new Map<string, { scope: EvaluationScope; ids: string[] }>();
   for (const batch of await batches.listForOrg(orgId)) {
-    const uses = batch.inputs.filter(
-      ({ credentials, subagent }) =>
-        subagent?.credentialId === id ||
-        credentials?.modelCredentialId === id ||
-        credentials?.sandboxCredentialId === id ||
-        credentials?.judgeCredentialId === id,
-    );
-    if (await unfinished(store, { ...batch, inputs: uses }))
+    for (const { id: runId, credentials, subagent } of batch.inputs) {
+      if (
+        subagent?.credentialId !== id &&
+        credentials?.modelCredentialId !== id &&
+        credentials?.sandboxCredentialId !== id &&
+        credentials?.judgeCredentialId !== id
+      )
+        continue;
+      const key = scopeKey(batch.scope);
+      let entry = scopes.get(key);
+      if (!entry) {
+        entry = { scope: batch.scope, ids: [] };
+        scopes.set(key, entry);
+      }
+      entry.ids.push(runId);
+    }
+  }
+  for (const { scope, ids } of scopes.values()) {
+    if (await unfinished(store, scope, ids))
       throw new BadRequestError("Credential is needed by an active or pending batch");
   }
 }
 
-/** Whether any of a batch's runs has yet to start or finish (one never started counts). */
+/** Whether any of these batch runs has yet to start or finish (one never started counts). */
 export async function unfinished(
   store: ArtifactStore,
-  batch: Pick<RunBatchRecord, "scope" | "inputs">,
+  scope: EvaluationScope,
+  ids: string[],
 ): Promise<boolean> {
-  for (const input of batch.inputs) {
-    const run = await getEvaluation(store, batch.scope, input.id, { includeOutput: false });
-    if (!run || run.status === "queued" || run.status === "running") return true;
-  }
-  return false;
+  return ids.length > 0 && requireEvaluations(store).hasUnfinished(scope, ids);
 }

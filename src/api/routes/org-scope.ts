@@ -74,9 +74,13 @@ export async function unfinishedRuns(
   checked?: Set<string>,
 ): Promise<Reply | undefined> {
   const records = options.vault ? await options.vault.batches.listForScope(scope) : [];
-  const active = await Promise.all(records.map((record) => unfinished(options.artifacts, record)));
+  const active = await unfinished(
+    options.artifacts,
+    scope,
+    records.flatMap((record) => record.inputs.map(({ id }) => id)),
+  );
   for (const record of records) checked?.add(record.id);
-  return active.includes(true)
+  return active
     ? [409, { error: `Cancel this ${noun}'s unfinished runs before removing it` }]
     : undefined;
 }
