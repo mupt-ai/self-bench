@@ -1,16 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { HttpError } from "@mupt-ai/dari-gateway/http/errors";
+import { HttpError } from "@mupt-ai/dari-gateway";
 import type { CredentialInfo } from "../../src/db/credentials.js";
-import {
-  type SelfBenchGatewayDeps,
-  selfBenchPlatform,
-  withManagedModel,
-} from "../../src/gateway/platform.js";
+import { type SelfBenchGatewayDeps, withManagedModel } from "../../src/gateway/platform.js";
 import {
   MANAGED_MODEL_CREDENTIAL,
   readTrialKey,
   signTrialKey,
 } from "../../src/gateway/trial-key.js";
+import { selfBenchPlatform } from "../support/gateway-platform.js";
 
 // The platform a trial key resolves to: which model and credential it pins, how it is priced,
 // and what it refuses. The route and its wire behaviour are covered in gateway.test.ts.

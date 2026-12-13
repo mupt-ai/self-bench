@@ -1,4 +1,4 @@
-import { HttpError as GatewayHttpError } from "@mupt-ai/dari-gateway/http/errors";
+import { HttpError as GatewayHttpError } from "@mupt-ai/dari-gateway";
 import {
   type BedrockKey,
   KEY_PROVIDERS,

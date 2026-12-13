@@ -7,6 +7,8 @@ import {
 } from "../contracts/models.js";
 
 export {
+  BEDROCK,
+  bedrockVendor,
   catalogModelId,
   type GatewayId,
   gatewayIds,
@@ -18,7 +20,15 @@ export {
 } from "@mupt-ai/dari-gateway/models";
 
 export const registry = createModelRegistry();
-export const { setGatewayListing, findListedModel, piModels, piModelOverrides } = registry;
+export const {
+  bedrockModelId,
+  bedrockPricing,
+  setBedrockModels,
+  setGatewayListing,
+  findListedModel,
+  piModels,
+  piModelOverrides,
+} = registry;
 
 /** Fall back to the curated catalog's dated reference rates when the live listing has no price. */
 export function gatewayPricing(

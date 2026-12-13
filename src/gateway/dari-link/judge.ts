@@ -1,4 +1,4 @@
-import { errorResponse, HttpError } from "@mupt-ai/dari-gateway/http/errors";
+import { errorResponse, HttpError } from "@mupt-ai/dari-gateway";
 import { LinkError } from "@mupt-ai/dari-gateway/link/client";
 import type { TrialKey } from "../trial-key.js";
 import { DARI_JUDGE_TAG, type DariLinkGrants, dariRefusal } from "./link.js";

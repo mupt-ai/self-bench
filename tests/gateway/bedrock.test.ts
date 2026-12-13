@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { CredentialInfo } from "../../src/db/credentials.js";
 import { judgeCredentialRefusal } from "../../src/evaluation/trials/judge.js";
-import { selfBenchPlatform } from "../../src/gateway/platform.js";
 import { signTrialKey } from "../../src/gateway/trial-key.js";
+import { selfBenchPlatform } from "../support/gateway-platform.js";
 
 // How the gateway signs a trial's Amazon Bedrock calls with the org's credential: a Bedrock API
 // key as a bearer at its region's endpoint, access keys and roles as the router's provider_auth.

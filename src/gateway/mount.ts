@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createEmbeddedGateway } from "@mupt-ai/dari-gateway";
+import { createGateway } from "@mupt-ai/dari-gateway";
 import {
   providerModelBody,
-  serveEmbeddedNode,
+  serveNode,
   withoutEffort,
   withoutProviderNetworkTools,
-} from "@mupt-ai/dari-gateway/http/embedded_node";
+} from "@mupt-ai/dari-gateway/node";
 import { GATEWAY_PATH } from "./connection.js";
 import { DARI_LINK_JUDGE, forwardDariJudge } from "./dari-link/judge.js";
 import { type SelfBenchGatewayDeps, selfBenchOptions } from "./platform.js";
@@ -16,12 +16,12 @@ import { readTrialKey, type TrialKey } from "./trial-key.js";
  * handler that answers the request and resolves true when the path is the gateway's.
  */
 export function gatewayRoute(deps: SelfBenchGatewayDeps) {
-  const handle = createEmbeddedGateway(selfBenchOptions(deps));
+  const gateway = createGateway(selfBenchOptions(deps));
   return async (request: IncomingMessage, url: URL, response: ServerResponse): Promise<boolean> => {
     const { authorization, "x-api-key": apiKey, "x-goog-api-key": googleKey } = request.headers;
     const token = authorization ? /^Bearer\s+(\S+)/i.exec(authorization)?.[1] : apiKey || googleKey;
     const key = readTrialKey(String(token), deps.secret);
-    return serveEmbeddedNode(request, response, {
+    return serveNode(request, response, {
       url,
       mountPath: GATEWAY_PATH,
       beforeRequest: async () => {
@@ -41,7 +41,7 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
       handle: (call) =>
         key?.judge?.provider === DARI_LINK_JUDGE
           ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call)
-          : handle(call),
+          : gateway.fetch(call),
     });
   };
 }

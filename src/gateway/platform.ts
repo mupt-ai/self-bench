@@ -1,9 +1,4 @@
-import {
-  createEmbeddedPlatform,
-  type EmbeddedOptions,
-  type RequestSummary,
-} from "@mupt-ai/dari-gateway";
-import { HttpError } from "@mupt-ai/dari-gateway/http/errors";
+import { HttpError, type RequestSummary, type StrictGatewayOptions } from "@mupt-ai/dari-gateway";
 import { dariEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo, CredentialSecret } from "../db/credentials.js";
 import type { DariLinkGrants } from "./dari-link/link.js";
@@ -28,7 +23,7 @@ export interface GatewayUsage {
 }
 
 export interface SelfBenchGatewayDeps
-  extends Pick<EmbeddedOptions<TrialKey>, "modelConfig" | "modelPrice" | "servedModelCost"> {
+  extends Pick<StrictGatewayOptions<TrialKey>, "modelConfig" | "modelPrice" | "servedModelCost"> {
   readonly secret: string;
   readonly credentials: {
     find(
@@ -59,18 +54,14 @@ export interface SelfBenchGatewayDeps
   readonly captureError: (error: unknown) => void;
 }
 
-export function selfBenchPlatform(deps: SelfBenchGatewayDeps) {
-  return createEmbeddedPlatform(selfBenchOptions(deps));
-}
-
 /** Only signed trial keys grant models. Endpoint approval and attribution stay in SelfBench. */
-export function selfBenchOptions(deps: SelfBenchGatewayDeps): EmbeddedOptions<TrialKey> {
+export function selfBenchOptions(deps: SelfBenchGatewayDeps): StrictGatewayOptions<TrialKey> {
   return {
     routerId: "selfbench",
     ...(deps.modelConfig && { modelConfig: deps.modelConfig }),
     ...(deps.modelPrice && { modelPrice: deps.modelPrice }),
     ...(deps.servedModelCost && { servedModelCost: deps.servedModelCost }),
-    authorize(token) {
+    resolveGrant({ token }) {
       const key = readTrialKey(token, deps.secret);
       if (!key)
         throw new HttpError(401, "Invalid or expired SelfBench gateway key.", "invalid_api_key");

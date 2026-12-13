@@ -10,8 +10,10 @@ import {
   nativePricing,
   type ThinkingLevel,
 } from "../contracts/models.js";
-import { BEDROCK, bedrockModelId, bedrockPricing } from "./bedrock.js";
 import {
+  BEDROCK,
+  bedrockModelId,
+  bedrockPricing,
   type GatewayId,
   gatewayIds,
   gatewayModelId,
