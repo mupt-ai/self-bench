@@ -1,20 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { HttpError } from "@mupt-ai/dari-gateway/http/errors";
+import { HttpError } from "@mupt-ai/dari-gateway";
 import type { CredentialInfo } from "../../src/db/credentials.js";
-import {
-  type SelfBenchGatewayDeps,
-  selfBenchPlatform,
-  withManagedModel,
-} from "../../src/gateway/platform.js";
+import { type SelfBenchGatewayDeps, withManagedModel } from "../../src/gateway/platform.js";
 import {
   MANAGED_MODEL_CREDENTIAL,
   readTrialKey,
   signTrialKey,
 } from "../../src/gateway/trial-key.js";
+import { selfBenchPlatform } from "../support/gateway-platform.js";
 
 // The platform a trial key resolves to: which model and credential it pins, how it is priced,
 // and what it refuses. The route and its wire behaviour are covered in gateway.test.ts.
 
+const trialScope = { organizationId: "7", routerId: "selfbench" };
 const SECRET = "s".repeat(40);
 const CREDENTIAL = "8d6b2c4e-1f3a-4b5c-9d7e-0a1b2c3d4e5f";
 const MODEL = "openrouter/acme/model-a";
@@ -144,12 +142,17 @@ describe("the platform a trial key resolves to", () => {
         cost: { input: 0, output: 0 },
       },
     });
-    expect(await allowed.resolveProviderCredential({ apiKey, model: "custom/acme-coder" })).toEqual(
-      {
-        apiKey: "byok-secret",
-        baseUrl: "https://approved.example/v1",
-      },
-    );
+    expect(
+      await allowed.resolveProviderCredential({
+        ...trialScope,
+        provider: "custom",
+        apiKey,
+        model: "custom/acme-coder",
+      }),
+    ).toEqual({
+      apiKey: "byok-secret",
+      baseUrl: "https://approved.example/v1",
+    });
     const refused = platform(credential("custom", "https://internal.example/v1"));
     await expect(refused.resolveRouter({ apiKey })).rejects.toMatchObject({ status: 403 });
   });
@@ -187,7 +190,7 @@ describe("the platform a trial key resolves to", () => {
     ]);
   });
 
-  test("a judge's key calls any model of its provider on the judge's credential, and only that", async () => {
+  test("a judge's key serves only catalog models of its provider on the judge's credential", async () => {
     const keys: Record<string, string> = { [CREDENTIAL]: "solver-key", [JUDGE]: "judge-key" };
     const gateway = platform(credential("openai"), {
       credentials: {
@@ -200,14 +203,21 @@ describe("the platform a trial key resolves to", () => {
       enabled_models: [],
       strict: true,
       strict_providers: ["anthropic"],
-      model_fallback_enabled: false,
+      lease_context_enabled: false,
     });
     expect(
-      await gateway.resolveProviderCredential({ apiKey, model: "anthropic/claude-x" }),
+      await gateway.resolveProviderCredential({
+        ...trialScope,
+        provider: "anthropic",
+        apiKey,
+        model: "anthropic/claude-sonnet-5-5",
+      }),
     ).toEqual({ apiKey: "judge-key" });
-    // Not another provider's models, and not the model under test: that is the solver key's alone.
-    for (const model of ["openai/gpt-x", "openai/gpt-y"])
-      await expect(gateway.resolveProviderCredential({ apiKey, model })).rejects.toMatchObject({
+    // Neither a different provider nor a made-up model under the approved provider.
+    for (const model of ["openai/gpt-6-luna", "anthropic/claude-x"])
+      await expect(
+        gateway.resolveProviderCredential({ ...trialScope, provider: "anthropic", apiKey, model }),
+      ).rejects.toMatchObject({
         status: 401,
       });
     // A key serves the model under test or a judge, never both, and a solver names both parts.
@@ -231,7 +241,12 @@ describe("the platform a trial key resolves to", () => {
     const claude = platform({ ...credential("anthropic"), auth: "claude-login" } as never);
     const apiKey = trialKey({ model: "anthropic/claude-x" });
     await expect(
-      claude.resolveProviderCredential({ apiKey, model: "anthropic/claude-x" }),
+      claude.resolveProviderCredential({
+        ...trialScope,
+        provider: "anthropic",
+        apiKey,
+        model: "anthropic/claude-x",
+      }),
     ).rejects.toThrow("The trial's credential");
   });
 

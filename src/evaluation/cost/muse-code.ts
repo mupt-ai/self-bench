@@ -1,5 +1,5 @@
+import { type RequestUsage, requestsCost } from "@mupt-ai/dari-gateway/models";
 import { findModel, nativePricing } from "../../contracts/models.js";
-import { type RequestUsage, requestsCost } from "../../gateway/request-cost.js";
 import { isCount, record } from "../trials/output.js";
 import type { TokenUsage } from "../types.js";
 

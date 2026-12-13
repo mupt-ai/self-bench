@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { findModel } from "../src/contracts/models.js";
 import { subagentRefusal, subagentSupport } from "../src/evaluation/subagents.js";
-import { type GatewayUsage, selfBenchPlatform } from "../src/gateway/platform.js";
+import type { GatewayUsage } from "../src/gateway/platform.js";
 import { harnessIds } from "../src/gateway/routing.js";
 import { readTrialKey, signTrialKey } from "../src/gateway/trial-key.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
+import { selfBenchPlatform } from "./support/gateway-platform.js";
 import { testKey } from "./support/test-key.js";
 
 const secret = "s".repeat(40);
@@ -42,11 +43,12 @@ test("subagent authorization is exact, uses its own credential, and stays solver
   expect(router.strict).toBe(true);
   expect(router.strict_providers).toBeUndefined();
   expect(router.model_prices?.[model]).toEqual({ input: 1, output: 2 });
-  expect(await platform.resolveProviderCredential({ apiKey, model })).toEqual({
+  const scope = { apiKey, provider: "openrouter", organizationId: "7", routerId: "selfbench" };
+  expect(await platform.resolveProviderCredential({ ...scope, model })).toEqual({
     apiKey: `${child}-secret`,
   });
   await expect(
-    platform.resolveProviderCredential({ apiKey, model: "openrouter/other" }),
+    platform.resolveProviderCredential({ ...scope, model: "openrouter/other" }),
   ).rejects.toMatchObject({ status: 401 });
   platform.recordRequest?.({
     summary: {

@@ -1,4 +1,13 @@
-import type { GatewayId } from "../gateway/registry.js";
+import {
+  type GatewayId,
+  type ModelPricing,
+  type PromptTiers,
+  ratesPricing as priceRates,
+  type Rates,
+  type RateTier,
+} from "@mupt-ai/dari-gateway/models";
+
+export type { ModelPricing, PromptTiers, Rates } from "@mupt-ai/dari-gateway/models";
 
 /**
  * The one model catalog. Task generation (authoring and verification) and evaluation offer the
@@ -26,51 +35,6 @@ export type ThinkingLevel = (typeof thinkingLevels)[number];
 
 /** A model id as a provider or gateway spells it, or as someone types one in. */
 export const modelIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
-
-/** [input, output, cache read, cache write] in $ per million tokens. */
-export type Rates = readonly [number, number, number, number];
-
-/**
- * Rates a provider charges instead once a request's prompt reaches `from` tokens. They price the
- * whole request: its input, cache reads and writes, and output.
- */
-export interface RateTier {
-  readonly from: number;
-  readonly rates: Rates;
-}
-
-/** What a provider charges by prompt size beyond its base rates. */
-export interface PromptTiers {
-  /** Long-context tiers, in ascending `from` order. */
-  readonly longContext?: readonly RateTier[];
-  /** The smallest prompt it charges rates for that are not recorded here. */
-  readonly unpricedFrom?: number;
-}
-
-/** A long-context tier as a run records its pricing. */
-interface TierPricing {
-  from: number;
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
-
-export interface ModelPricing {
-  /** The largest prompt the rates cover; past it the provider charges rates not recorded here. */
-  maxInputTokens?: number;
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-  /**
-   * The rates for longer prompts, in ascending `from` order: a request whose prompt reaches a
-   * tier's `from` is billed whole at that tier's rates.
-   */
-  longContext?: TierPricing[];
-  source: string;
-  asOf: string;
-}
 
 export interface Model {
   /** The vendor's model id, or a short slug for gateway-only models. */
@@ -256,32 +220,12 @@ export function longContextOf(model: Model | undefined): PromptTiers {
  * catalog's reference rates. Past `tiers.unpricedFrom` the provider charges rates not recorded.
  */
 export function ratesPricing(
-  [input, output, cacheRead, cacheWrite]: Rates,
+  rates: Rates,
   source: string,
   asOf = RATES_AS_OF,
-  { longContext = [], unpricedFrom }: PromptTiers = {},
+  tiers?: PromptTiers,
 ): ModelPricing {
-  const tiers = longContext.filter((tier) => !unpricedFrom || tier.from < unpricedFrom);
-  return {
-    input,
-    output,
-    cacheRead,
-    cacheWrite,
-    source,
-    asOf,
-    ...(tiers.length
-      ? {
-          longContext: tiers.map(({ from, rates }) => ({
-            from,
-            input: rates[0],
-            output: rates[1],
-            cacheRead: rates[2],
-            cacheWrite: rates[3],
-          })),
-        }
-      : {}),
-    ...(unpricedFrom ? { maxInputTokens: unpricedFrom - 1 } : {}),
-  };
+  return priceRates(rates, source, asOf, tiers);
 }
 
 export type CatalogProvider =

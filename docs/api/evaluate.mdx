@@ -68,4 +68,6 @@ The trial's key serves exactly its two models. Its cost, tokens, and model check
 
 ## Model Costs
 
-Trials call their model through SelfBench's gateway, which uses the workspace credential and records each call's cost: the provider's own charge where it reports one, else the model's list price. A trial with an unpriced call shows its cost as incomplete. The credential never reaches the agent, which gets a short-lived key for its one model, or for its two with a [subagent model](#subagent-models).
+Trials using model API keys call their model through SelfBench's gateway, which uses the workspace credential and records each call's cost: the provider's own charge where it reports one, else the model's list price. A trial with an unpriced call shows its cost as incomplete. The credential never reaches the agent, which gets a short-lived key for its one model, or for its two with a [subagent model](#subagent-models).
+
+With [Dari Link](/concepts/credentials), the trial calls Dari directly with a scoped child token. SelfBench reads usage by trial tag and reports it at list price. A linked judge's calls go through SelfBench with a separate tag and don't count toward the model under test's cost.

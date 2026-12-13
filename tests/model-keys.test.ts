@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { HttpError as GatewayHttpError } from "@mupt-ai/dari-gateway/http/errors";
+import { HttpError as GatewayHttpError } from "@mupt-ai/dari-gateway";
 import { eq } from "drizzle-orm";
 import { verifiedKey } from "../src/api/model-keys.js";
 import { credentialSchema } from "../src/db/credentials.js";

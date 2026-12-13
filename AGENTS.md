@@ -21,7 +21,7 @@
 ## Model Vendors
 
 - Every model vendor has one color and one display name, in `VENDOR_COLORS` and `VENDOR_NAMES` in `src/public/vendors.ts`. Both results charts (the selfbench.dev repository page and the app's Results page), the public tables, and the link preview images the server draws use them, so a vendor looks the same everywhere.
-- When a new vendor becomes available, whether through a new direct provider or through a gateway in `src/gateway/` (whose model names start with the vendor, as in `z-ai/glm-5.3`), add it to both. Vendors are keyed as OpenRouter spells them; a gateway that spells one differently maps it in its `vendorAliases`. An unlisted vendor falls back to the grey that Custom uses and to its raw id. Pick a hue that stays distinct from the other vendors in both light and dark mode.
+- When a new vendor becomes available, whether through a new direct provider or through a gateway in `@mupt-ai/dari-gateway/models` (whose model names start with the vendor, as in `z-ai/glm-5.3`), add it to both. Vendors are keyed as OpenRouter spells them; a gateway that spells one differently maps it in its `vendorAliases`. An unlisted vendor falls back to the grey that Custom uses and to its raw id. Pick a hue that stays distinct from the other vendors in both light and dark mode.
 
 ## Public Site
 
@@ -92,5 +92,6 @@ All of it is built from the released lines on every request, so a release or wit
 
 ## Model Gateways
 
-- Gateways (one key for every vendor's models: OpenRouter, Vercel AI Gateway) are registered in `gateways` in `src/gateway/registry.ts`. A gateway's id is its credential kind and Pi's provider name for it. Evaluation routes, Harbor trials, generation, the credential editor, and access labels all read that registry, so a new gateway needs a registry entry (and a `harbor_gateway.py` Pi adapter when Harbor does not pass Pi the gateway's key variable, as for Vercel).
+- Gateway metadata, model listings, pricing, and provider transports live in `@mupt-ai/dari-gateway`. `src/gateway/registry.ts` shares its browser-safe `/models` registry with the server's live catalog. Add new providers in the SDK, then update SelfBench's vendor labels and any Harbor adapter needed to pass the gateway's key variable to Pi.
+- `src/gateway/mount.ts` uses `serveNode` from `@mupt-ai/dari-gateway/node` for both API and standalone mounts. `createGateway(selfBenchOptions(deps))` returns the Fetch handler (`gateway.fetch`); `resolveGrant({ token })` verifies trial keys, `credential` reads the vault, and `onUsage` attributes spend. Link judges use `forward` instead; linked agents use `child` and call Dari directly. Never expose the grant to the sandbox.
 - Generation and evaluation share `src/gateway/catalog.ts`, `routing.ts`, and `link-routes.ts`. Keep these browser-safe. Only server processes load provider listings and prices through `live-catalog.ts`.

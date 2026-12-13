@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { bedrockVendor, setBedrockModels } from "../src/gateway/bedrock.js";
 import { evaluationCatalog } from "../src/gateway/catalog.js";
+import { bedrockVendor, setBedrockModels } from "../src/gateway/registry.js";
 import { modelRoutes, openHarnesses, routeFor } from "../src/gateway/routing.js";
 import { vendorName } from "../src/public/vendors.js";
 

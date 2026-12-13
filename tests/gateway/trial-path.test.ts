@@ -147,6 +147,37 @@ describe("a real trial's path through the gateway", () => {
     });
   }
 
+  test("two mounted gateways keep concurrent streams, vaults and spend separate", async () => {
+    // Both mounts trust the same signing key. Only the originating vault has the credential.
+    const other = await startTrialApi();
+    try {
+      const first = api.trialFor("claude-code", "anthropic", "first-mount").trial;
+      const second = other.trialFor("claude-code", "anthropic", "second-mount").trial;
+      api.upstream.calls.length = 0;
+      await Promise.all(
+        [first, second].map(async (trial) => {
+          const response = await messages(trial.child, trial.model);
+          expect(response.status).toBe(200);
+          expect(await response.text()).toContain(
+            `served by ${native(CREDENTIALS.anthropic.model)}`,
+          );
+        }),
+      );
+      for (const [mount, tag] of [
+        [api, "first-mount"],
+        [other, "second-mount"],
+      ] as const) {
+        expect(mount.upstream.calls).toHaveLength(1);
+        expect(await mount.usageRows(tag, 1)).toEqual([
+          expect.objectContaining({ credentialId: mount.ids.anthropic, status: "completed" }),
+        ]);
+        expect(mount.failures).toEqual([]);
+      }
+    } finally {
+      await other.close();
+    }
+  });
+
   // Codex asks for a reasoning summary unless GatewayCodex configures it otherwise.
   test("Codex's reasoning summary is served", async () => {
     const { trial } = api.trialFor("codex", "openai", "trial-codex-defaults-openai");

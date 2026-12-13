@@ -1,5 +1,9 @@
 import { LinkError, type LinkKeep } from "@mupt-ai/dari-gateway/link/client";
-import { type LinkConnectionStore, linkConnection } from "@mupt-ai/dari-gateway/link/connection";
+import {
+  createLink,
+  type LinkAppOptions,
+  type LinkConnectionStore,
+} from "@mupt-ai/dari-gateway/link/connection";
 import type { TokenUsage } from "../../contracts/evaluation.js";
 import type { Vault } from "../../db/vault.js";
 import type { GatewayConnection } from "../connection.js";
@@ -12,7 +16,7 @@ const KEEPS: readonly LinkKeep[] = ["app", "dari", "device"];
 /** Dari Link's redirect URI, reached only when the popup lost its opener (credentials.ts). */
 export const DARI_LINK_CALLBACK_PATH = "/api/dari-link/callback";
 
-export type DariLinkApp = Parameters<typeof linkConnection>[0] & {
+export type DariLinkApp = LinkAppOptions & {
   readonly redirectUri?: string;
   readonly keep?: readonly LinkKeep[];
 };
@@ -58,10 +62,7 @@ function dariLinkKeep(setting: string | undefined): LinkKeep[] | undefined {
 export const DARI_JUDGE_TAG = "judge-trial";
 
 /** Bind the SDK to SelfBench's encrypted credential and row lock. */
-export type DariLinkGrants = (
-  orgId: number,
-  credentialId: string,
-) => ReturnType<typeof linkConnection>;
+export type DariLinkGrants = ReturnType<typeof dariLinkGrants>;
 type Credentials = Pick<Vault["credentials"], "secret" | "renew">;
 
 /** Both approvals and refreshes must apply to the latest encrypted row. */
@@ -85,13 +86,11 @@ export function linkStore(
   };
 }
 
-export function dariLinkGrants(
-  credentials: Credentials,
-  app: DariLinkApp | undefined,
-): DariLinkGrants {
-  return async (orgId, id) => {
-    if (!app) throw new LinkError("not_configured", "Dari Link is not configured here", 503);
-    return linkConnection(app, linkStore(credentials, orgId, id));
+export function dariLinkGrants(credentials: Credentials, app: DariLinkApp | undefined) {
+  const link = app && createLink(app);
+  return async (orgId: number, id: string) => {
+    if (!link) throw new LinkError("not_configured", "Dari Link is not configured here", 503);
+    return link.connection(linkStore(credentials, orgId, id));
   };
 }
 

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { CredentialInfo } from "../../src/db/credentials.js";
 import { judgeCredentialRefusal } from "../../src/evaluation/trials/judge.js";
-import { selfBenchPlatform } from "../../src/gateway/platform.js";
 import { signTrialKey } from "../../src/gateway/trial-key.js";
+import { selfBenchPlatform } from "../support/gateway-platform.js";
 
 // How the gateway signs a trial's Amazon Bedrock calls with the org's credential: a Bedrock API
 // key as a bearer at its region's endpoint, access keys and roles as the router's provider_auth.
@@ -29,9 +29,17 @@ const solverKey = signTrialKey(
   SECRET,
 );
 
+const solverRequest = {
+  apiKey: solverKey,
+  model: MODEL,
+  provider: "amazon-bedrock",
+  organizationId: "7",
+  routerId: "selfbench",
+};
+
 test("a Bedrock API key calls its own region's endpoint as a bearer", async () => {
   const bedrock = platform({ region: "eu-west-1", apiKey: "ABSKexample" });
-  expect(await bedrock.resolveProviderCredential({ apiKey: solverKey, model: MODEL })).toEqual({
+  expect(await bedrock.resolveProviderCredential(solverRequest)).toEqual({
     apiKey: "ABSKexample",
     baseUrl: "https://bedrock-runtime.eu-west-1.amazonaws.com",
   });
@@ -55,9 +63,33 @@ test("Bedrock access keys sign every call as the router's AWS identity", async (
   });
   expect(router.enabled_models).toEqual([MODEL]);
   // No bearer: the gateway signs with provider_auth instead.
-  expect(
-    await bedrock.resolveProviderCredential({ apiKey: solverKey, model: MODEL }),
-  ).toBeUndefined();
+  expect(await bedrock.resolveProviderCredential(solverRequest)).toBeUndefined();
+});
+
+test("the SDK refuses separate Bedrock signing identities on one trial", async () => {
+  const bedrock = platform({
+    region: "us-east-1",
+    roleArn: "arn:aws:iam::123456789012:role/SelfBench",
+    externalId: "selfbench-7",
+  });
+  const apiKey = signTrialKey(
+    {
+      orgId: 7,
+      credentialId: CREDENTIAL,
+      model: MODEL,
+      subagent: {
+        model: "amazon-bedrock/global.anthropic.claude-sonnet-5-5",
+        credentialId: "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9",
+      },
+      tags: {},
+      expiresAt: Date.now() + 60_000,
+    },
+    SECRET,
+  );
+  await expect(bedrock.resolveRouter({ apiKey })).rejects.toMatchObject({
+    status: 400,
+    message: "Signed Bedrock models must share one credential.",
+  });
 });
 
 test("a task's judge calls any Bedrock model with a Bedrock role", async () => {

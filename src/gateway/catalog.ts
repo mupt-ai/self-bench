@@ -1,3 +1,4 @@
+import { mergeGatewayModels } from "@mupt-ai/dari-gateway/models";
 import type { Harness } from "../contracts/harnesses.js";
 import {
   type CatalogProvider,
@@ -9,18 +10,17 @@ import {
   nativePricing,
   type ThinkingLevel,
 } from "../contracts/models.js";
-import { BEDROCK, bedrockModelId, bedrockPricing } from "./bedrock.js";
 import {
-  catalogModelId,
+  BEDROCK,
+  bedrockModelId,
+  bedrockPricing,
   type GatewayId,
   gatewayIds,
   gatewayModelId,
   gatewayPricing,
-  gatewayServes,
   gateways,
   isGateway,
-  type ListedModel,
-  listedModels,
+  registry,
 } from "./registry.js";
 
 export { catalogVersion } from "../contracts/models.js";
@@ -96,94 +96,61 @@ export const catalog: CatalogModel[] = models.map((model) => {
  */
 export function evaluationCatalog(): CatalogModel[] {
   const curated = new Map(
-    catalog.map((model) => [findModel(model.id)?.openRouter ?? model.id, served(model)]),
+    catalog.map((model) => [findModel(model.id)?.openRouter ?? model.id, model]),
   );
-  const ownLevels = new Set(catalog.filter((model) => model.thinking).map((model) => model.id));
-  const merged = new Map<string, CatalogModel>();
-  /** Catalog ids by name, for a model a later gateway lists under an id of its own. */
-  const named = new Map<string, string[]>();
-  for (const [id, model] of curated) addName(named, model.label, id);
-  for (const gateway of gatewayIds) {
-    const listed = listedModels(gateway);
-    const exact = new Set(listed.map((entry) => catalogModelId(gateway, entry.id)));
-    // A vendor's name, as this gateway lists it: "mistralai/mistral large 4".
-    const vendorName = (entry: ListedModel) =>
-      `${catalogModelId(gateway, entry.id).split("/")[0]}/${nameKey(entry.label)}`;
-    const names = new Map<string, number>();
-    for (const entry of listed)
-      names.set(vendorName(entry), (names.get(vendorName(entry)) ?? 0) + 1);
-    // A curated model's route here, by the id this gateway gives it. A vendor alias can read that
-    // id as another catalog id: Vercel's meta is OpenRouter's meta-llama, but its Muse is meta's.
-    const routed = new Map(
-      [...curated, ...merged].flatMap(([key, model]) => {
-        const route = model.gateways?.[gateway];
-        return route ? [[route, key] as const] : [];
-      }),
-    );
-    for (const entry of listed) {
-      let id = catalogModelId(gateway, entry.id);
-      const claimed = routed.get(entry.id);
-      if (!merged.has(id) && !curated.has(id) && claimed) id = claimed;
-      // A name stands for one model only where it is unambiguous: this gateway lists the vendor's
-      // name once, and exactly one other model of that vendor and name, which this gateway does
-      // not list by id, awaits a route here. Otherwise listing order would pick the pair.
-      else if (!merged.has(id) && !curated.has(id) && names.get(vendorName(entry)) === 1) {
-        const entryVendors = vendors({ [gateway]: entry.id });
-        const [twin, ...others] = (named.get(nameKey(entry.label)) ?? []).filter((candidate) => {
-          const routes = (merged.get(candidate) ?? curated.get(candidate))?.gateways ?? {};
-          return (
-            !routes[gateway] &&
-            !exact.has(candidate) &&
-            [...vendors(routes)].some((vendor) => entryVendors.has(vendor))
-          );
-        });
-        if (twin && others.length === 0) id = twin;
-      }
-      const known = merged.get(id) ?? curated.get(id);
-      curated.delete(id);
-      const model: CatalogModel = {
-        ...(known ?? {
-          id,
-          provider: gateway,
-          model: entry.id,
-          label: entry.label,
-          harnesses: ["pi"],
-          source: gateways[gateway].modelPage(entry.id),
-        }),
-        gateways: { ...known?.gateways, [gateway]: entry.id },
+  const routes = mergeGatewayModels(
+    registry,
+    [...curated].map(([id, model]) => ({
+      id,
+      label: model.label,
+      gateways: model.gateways ?? {},
+    })),
+  );
+  const entries = routes.map(({ id, label, gateways: served, listings }) => {
+    const known = curated.get(id);
+    const first = listings.entries().next().value;
+    let model: CatalogModel;
+    if (known) model = { ...known, gateways: served };
+    else {
+      if (!first) throw new Error(`Missing gateway for ${id}`);
+      const [provider, entry] = first;
+      model = {
+        id,
+        label,
+        provider,
+        model: entry.id,
+        harnesses: ["pi"],
+        source: gateways[provider].modelPage(entry.id),
+        gateways: served,
       };
-      if (!ownLevels.has(model.id)) {
-        const levels = entry.thinking ? [...entry.thinking] : [];
-        model.gatewayThinking = { ...known?.gatewayThinking, [gateway]: levels };
-        const shown = known?.thinking ?? (levels.length ? levels : undefined);
-        if (shown) model.thinking = shown;
-      }
-      if (!known) addName(named, entry.label, id);
-      merged.set(id, model);
     }
-  }
-  return [dariRouter, ...[...merged, ...curated].map(([id, model]) => onBedrock(id, model))];
+    if (!known?.thinking) {
+      for (const [gateway, entry] of listings) {
+        const levels = [...(entry.thinking ?? [])];
+        model.gatewayThinking ??= {};
+        model.gatewayThinking[gateway] = levels;
+        if (levels.length) model.thinking ??= levels;
+      }
+    }
+    return onBedrock(id, model);
+  });
+  return [dariRouter, ...entries];
 }
 
-/** The catalog by id, as of the gateway listings it was built from. */
-let indexed:
-  | { listings: readonly (readonly ListedModel[])[]; models: Map<string, CatalogModel> }
-  | undefined;
+let indexed: { revision: number; models: Map<string, CatalogModel> } | undefined;
 
-/** The catalog's model by id, curated or listed by a gateway; never the Dari Router. */
+/** Cache lookups until the gateway or Bedrock listings change. */
 export function catalogModel(id: string): CatalogModel | undefined {
-  // Building the catalog merges every listing, and generation stages and usage rows look models up
-  // often, so it is rebuilt only when a refresh replaces a listing.
-  const listings = gatewayIds.map(listedModels);
-  if (!indexed || listings.some((listing, index) => listing !== indexed?.listings[index]))
+  if (indexed?.revision !== registry.revision) {
     indexed = {
-      listings,
+      revision: registry.revision,
       models: new Map(
         evaluationCatalog()
           .filter((model) => model.provider !== "dari")
           .map((model) => [model.id, model]),
       ),
     };
+  }
   return indexed.models.get(id);
 }
 
@@ -195,40 +162,6 @@ function onBedrock(id: string, model: CatalogModel): CatalogModel {
   const vendor = findModel(model.id)?.vendor;
   const bedrock = (vendor && bedrockModelId(`${vendor}/${model.id}`)) || bedrockModelId(id);
   return bedrock ? { ...model, bedrock } : model;
-}
-
-/** A name as gateways spell it either way: "Qwen3-14B" is "Qwen3 14B". */
-function nameKey(label: string): string {
-  return label
-    .toLowerCase()
-    .replace(/[\s_-]+/g, " ")
-    .trim();
-}
-
-function addName(named: Map<string, string[]>, label: string, id: string): void {
-  const key = nameKey(label);
-  named.set(key, [...(named.get(key) ?? []), id]);
-}
-
-/**
- * The vendors a model's gateway ids name, as each gateway spells them and as the catalog does:
- * a vendor alias can stand for more than one of OpenRouter's vendors ("meta" and "meta-llama").
- */
-function vendors(routes: Partial<Record<GatewayId, string>>): Set<string> {
-  return new Set(
-    Object.entries(routes).flatMap(([gateway, id]) =>
-      [id, catalogModelId(gateway as GatewayId, id)].map((name) => name.split("/")[0] ?? ""),
-    ),
-  );
-}
-
-/** A curated model with routes only on the gateways that serve it. */
-function served(model: CatalogModel): CatalogModel {
-  const routes = gatewayIds.flatMap((gateway) => {
-    const id = model.gateways?.[gateway];
-    return id && gatewayServes(gateway, id) ? [[gateway, id] as const] : [];
-  });
-  return { ...model, gateways: Object.fromEntries(routes) };
 }
 
 /** Reference pricing for catalog model `id` on `provider`, which names it `model`. */

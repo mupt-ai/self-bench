@@ -122,10 +122,10 @@ const makeKey = (overrides: Partial<TrialKey> = {}) =>
     SECRET,
   );
 
-const chat = (key: string) =>
+const chat = (key: string, headers: Record<string, string> = {}) =>
   fetch(`${apiUrl}/gateway/v1/chat/completions`, {
     method: "POST",
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...headers },
     body: JSON.stringify({
       model: `dari/model/${MODEL}`,
       stream: true,
@@ -151,7 +151,13 @@ test("gateway enforces hard per-trial, per-run, and per-org monthly spend caps w
   expect(first.status).toBe(200);
   await first.text();
   await waitForSpend(10, "run-trial/0", 0.5);
-  const blockedTrial = await chat(trialKey);
+  // A client may repeat the same key, but cannot supply a different key for policy checks.
+  const otherKey = makeKey({ orgId: 20 });
+  expect((await chat(trialKey, { "x-api-key": otherKey })).status).toBe(401);
+  expect((await chat(trialKey, { "x-goog-api-key": otherKey })).status).toBe(401);
+  const malformed = await chat(trialKey, { authorization: "Basic invalid", "x-api-key": trialKey });
+  expect(malformed.status).toBe(401);
+  const blockedTrial = await chat(trialKey, { "x-api-key": trialKey });
   expect(blockedTrial.status).toBe(402);
   expect(await blockedTrial.json()).toMatchObject({
     error: { code: "spend_cap_exceeded", message: expect.stringContaining("trial spent") },

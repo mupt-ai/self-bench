@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { setBedrockModels } from "../src/gateway/bedrock.js";
 import {
   type CatalogModel,
   catalog,
@@ -10,6 +9,7 @@ import {
   type GatewayId,
   gatewayIds,
   type ListedModel,
+  setBedrockModels,
   setGatewayListing,
 } from "../src/gateway/registry.js";
 import {
