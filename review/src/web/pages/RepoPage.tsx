@@ -1,4 +1,4 @@
-import { GitBranch, LockKeyhole, NotebookPen, Plus } from "lucide-react";
+import { GitBranch, LockKeyhole, Plus } from "lucide-react";
 import React from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { isEvalName } from "../../../../src/contracts/evals";
@@ -179,46 +179,17 @@ function RepoTasksPage() {
           )
         }
       >
-        <div className="flex flex-wrap items-center gap-2">
-          {evalScope ? (
-            <Link
-              className={buttonStyles.primary}
-              to={`${repoPagePath(fullName)}/add-task`}
-              onClick={(event) => {
-                if (deleting) event.preventDefault();
-              }}
-              aria-disabled={deleting}
-            >
-              <Plus aria-hidden="true" />
-              Add Custom Task
-            </Link>
-          ) : (
-            <>
-              <Link
-                className={buttonStyles.primary}
-                to={`${repoPagePath(fullName)}/add-prs`}
-                onClick={(event) => {
-                  if (deleting) event.preventDefault();
-                }}
-                aria-disabled={deleting}
-              >
-                <Plus aria-hidden="true" />
-                Add PRs
-              </Link>
-              <Link
-                className={buttonStyles.secondary}
-                to={`${repoPagePath(fullName)}/add-task`}
-                onClick={(event) => {
-                  if (deleting) event.preventDefault();
-                }}
-                aria-disabled={deleting}
-              >
-                <NotebookPen aria-hidden="true" />
-                Add Custom Task
-              </Link>
-            </>
-          )}
-        </div>
+        <Link
+          className={buttonStyles.primary}
+          to={`${repoPagePath(fullName)}/${evalScope ? "add-task" : "add-prs"}`}
+          onClick={(event) => {
+            if (deleting) event.preventDefault();
+          }}
+          aria-disabled={deleting}
+        >
+          <Plus aria-hidden="true" />
+          {evalScope ? "Add Custom Task" : "Add PRs"}
+        </Link>
       </PageHeader>
       {error && tasks !== null && <Notice className="mb-4">{error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">

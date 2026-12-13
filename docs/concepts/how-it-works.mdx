@@ -41,10 +41,7 @@ Start one with **Generate Batch → Features**, the default. Leave the feature b
 
 ## Custom Tasks
 
-A custom task starts from a description instead of a PR.
-
-- A **repository custom task** starts from the repository at a commit you choose (a SHA, a branch, or `HEAD`). It is pinned to that commit and can be released with its repository.
-- A **workspace custom task** lives in a **custom benchmark**, a collection of your own tasks with no repository behind it. The author writes the starting files, and the tests read only what the agent leaves in `/app`. Custom benchmarks are never released.
+A custom task starts from a description instead of a PR. It lives in a **custom benchmark**, a collection of your own tasks with no repository behind it. The author writes the starting files, and the tests read only what the agent leaves in `/app`. Custom benchmarks are never released.
 
 A **greenfield task** is a workspace custom task where the agent builds a whole app from an empty workspace. See [Greenfield Tasks](#greenfield-tasks).
 

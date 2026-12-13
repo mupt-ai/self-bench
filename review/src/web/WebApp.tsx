@@ -127,9 +127,18 @@ export function WebApp() {
                     <Route path="releases" element={<BenchmarkReleasesPage />} />
                   </Route>
                   <Route path="repos/:owner/:name" element={<RepoLayout />}>
+                    <Route path="add-task" element={<Navigate to=".." replace />} />
+                    <Route path="add-scenario" element={<Navigate to=".." replace />} />
+                    <Route path="add-workspace-scenario" element={<Navigate to=".." replace />} />
                     {repoRoutes()}
                   </Route>
                   <Route path="custom/:name" element={<RepoLayout />}>
+                    <Route path="add-task" element={<AddScenarioPage />} />
+                    <Route path="add-scenario" element={<Navigate to="../add-task" replace />} />
+                    <Route
+                      path="add-workspace-scenario"
+                      element={<Navigate to="../add-task" replace />}
+                    />
                     {repoRoutes()}
                   </Route>
                   <Route path="repos/:owner/:name/tasks/:runId/:taskId" element={<TaskPage />} />
@@ -162,9 +171,6 @@ function repoRoutes() {
       <Route path="batches" element={<BatchesPage />} />
       <Route path="batches/:batchId" element={<BatchPage />} />
       <Route path="add-prs" element={<AddPrPage />} />
-      <Route path="add-task" element={<AddScenarioPage />} />
-      <Route path="add-scenario" element={<Navigate to="../add-task" replace />} />
-      <Route path="add-workspace-scenario" element={<Navigate to="../add-task" replace />} />
       <Route path="evaluations" element={<EvaluationPage />} />
       <Route path="results" element={<EvaluationPage />} />
       <Route path="releases" element={<ReleasesPage />} />

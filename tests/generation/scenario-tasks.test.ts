@@ -80,32 +80,7 @@ test("an API key starts a scenario task with its attachments, and no GitHub read
   expect(provenance.messages).toEqual([{ role: "user", content: SCENARIO.scenario }]);
 });
 
-test("a repository scenario starts from the commit its branch resolves to", async () => {
-  const { site, key, started } = await boot();
-  const post = (commit: string) =>
-    site.request(`${REPO}/tasks/from-scenario`, {
-      method: "POST",
-      headers: key,
-      body: JSON.stringify({ ...SCENARIO, commit }),
-    });
-  const unknown = await post("no-such-branch");
-  expect(unknown.status).toBe(422);
-  expect((await unknown.json()).error).toContain("no-such-branch");
-  expect(started).toHaveLength(0);
-
-  expect((await post("HEAD")).status).toBe(201);
-  const head = "c".repeat(40);
-  expect(started).toHaveLength(1);
-  const input = started[0]?.input;
-  expect(input?.candidate).toMatchObject({ kind: "scenario", baseCommit: head });
-  // The run clones the resolved commit, so a later push to the branch changes nothing.
-  expect(input?.run.repository).toEqual({
-    url: "https://github.example/Mupt-AI/self-bench",
-    commit: head,
-  });
-});
-
-test("a workspace scenario belongs to an eval, and a repository's scenario to a commit", async () => {
+test("only custom benchmarks accept scenarios, and only repositories accept PRs", async () => {
   const { site, headers, key, started } = await boot();
   const post = (path: string, body: object) =>
     site.request(`${path}/tasks/from-scenario`, {
@@ -113,9 +88,9 @@ test("a workspace scenario belongs to an eval, and a repository's scenario to a 
       headers: key,
       body: JSON.stringify({ ...SCENARIO, ...body }),
     });
-  const workspaceOnRepo = await post(REPO, {});
-  expect(workspaceOnRepo.status).toBe(400);
-  expect((await workspaceOnRepo.json()).error).toContain("belongs to an eval");
+  for (const body of [{}, { commit: "HEAD" }, { greenfield: true }]) {
+    expect((await post(REPO, body)).status).toBe(409);
+  }
   expect((await post(EVAL, { commit: "HEAD" })).status).toBe(400);
   // An eval has no pull requests to add.
   const pr = await site.request(`${EVAL}/tasks/from-pr`, {
@@ -155,10 +130,6 @@ test("a greenfield task builds an app from nothing in an eval, and stays greenfi
       headers: key,
       body: JSON.stringify({ ...SCENARIO, attachments: [], greenfield: true }),
     });
-  const onRepo = await post(REPO);
-  expect(onRepo.status).toBe(400);
-  expect((await onRepo.json()).error).toContain("greenfield task");
-  expect(started).toHaveLength(0);
 
   expect((await post(EVAL)).status).toBe(201);
   const candidate = started[0]?.input?.candidate as ScenarioCandidate;

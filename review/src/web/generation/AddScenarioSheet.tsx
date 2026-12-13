@@ -15,30 +15,18 @@ import { GenerationSteps } from "./GenerationSteps";
 import { addScenario, type ScenarioInput } from "./task-start-api";
 import { useGenerationSettings } from "./useGenerationSettings";
 
-/** Where the agent starts: the repository at a commit, or files the author writes. */
-type ScenarioStart = "repository" | "workspace";
-
 /** In a custom benchmark: files to work on, or an app to build from nothing. */
 type WorkspaceKind = "files" | "greenfield";
 
 export interface AddScenarioSheetProps {
   org: SiteOrg;
   fullName: string;
-  start: ScenarioStart;
   onClose: () => void;
   onComplete: () => void;
 }
 
 const COPY = {
-  repository: {
-    heading: "Add Custom Task",
-    about:
-      "Describe a change to make in this repository, ideally one an agent got wrong. The agent starts from the repository at the commit you choose; the author writes the instruction, a reference implementation, and hidden tests.",
-    titlePlaceholder: "Personalised Dashboard on Cache Components",
-    scenarioPlaceholder:
-      "For example: our team dashboard awaits all its data at the top of the page, so it blocks for two seconds. Enable Cache Components and make it load fast, without leaking one member's data to another.",
-  },
-  workspace: {
+  files: {
     heading: "Add Custom Task",
     about:
       "Describe a task an agent should handle, ideally one it got wrong, with any real files from it. The author builds the files the agent starts with, the instruction, and hidden tests that check the outcome.",
@@ -56,26 +44,14 @@ const COPY = {
   },
 } as const;
 
-/**
- * A described scenario becomes one task, verified as a PR's is. A repository scenario starts the
- * agent from the repository at a commit; a workspace scenario's author writes the files it starts
- * with.
- */
-export function AddScenarioSheet({
-  org,
-  fullName,
-  start,
-  onClose,
-  onComplete,
-}: AddScenarioSheetProps) {
+export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScenarioSheetProps) {
   const [kind, setKind] = React.useState<WorkspaceKind>("files");
-  const greenfield = start === "workspace" && kind === "greenfield";
-  const copy = COPY[greenfield ? "greenfield" : start];
+  const greenfield = kind === "greenfield";
+  const copy = COPY[kind];
   const [step, setStep] = React.useState<1 | 2>(1);
   const generation = useGenerationSettings(org.login, fullName);
   const { settings, valid } = generation;
   const [title, setTitle] = React.useState("");
-  const [commit, setCommit] = React.useState("");
   const [scenario, setScenario] = React.useState("");
   const [difficulty, setDifficulty] = React.useState<ScenarioInput["difficulty"]>("medium");
   const [files, setFiles] = React.useState<File[]>([]);
@@ -102,8 +78,6 @@ export function AddScenarioSheet({
           scenario: scenario.trim(),
           difficulty,
           attachments,
-          // GitHub resolves HEAD to the default branch's latest commit.
-          ...(start === "repository" ? { commit: commit.trim() || "HEAD" } : {}),
           ...(greenfield ? { greenfield: true } : {}),
         },
         settings,
@@ -148,41 +122,22 @@ export function AddScenarioSheet({
                     onChange={(event) => setTitle(event.target.value)}
                   />
                 </label>
-                {start === "workspace" && (
-                  <label htmlFor="scenario-kind" className={fieldStyles}>
-                    <span className="flex items-center gap-1.5">
-                      Task Kind
-                      <InfoTooltip label="Files to Work On: the author writes the files the agent starts with. Greenfield App: the agent builds an app from an empty workspace, in the stack its harness names." />
-                    </span>
-                    <Select
-                      id="scenario-kind"
-                      aria-label="Task Kind"
-                      value={kind}
-                      disabled={busy}
-                      onChange={(event) => setKind(event.target.value as WorkspaceKind)}
-                    >
-                      <option value="files">Files to Work On</option>
-                      <option value="greenfield">Greenfield App</option>
-                    </Select>
-                  </label>
-                )}
-                {start === "repository" && (
-                  <label htmlFor="scenario-commit" className={fieldStyles}>
-                    <span className="flex items-center gap-1.5">
-                      Commit
-                      <InfoTooltip label="A commit SHA or branch the agent starts from. Leave it blank for the default branch's latest commit. The task is pinned to the commit it resolves to." />
-                    </span>
-                    <Input
-                      id="scenario-commit"
-                      aria-label="Commit"
-                      className="font-mono"
-                      placeholder="Default Branch"
-                      value={commit}
-                      disabled={busy}
-                      onChange={(event) => setCommit(event.target.value)}
-                    />
-                  </label>
-                )}
+                <label htmlFor="scenario-kind" className={fieldStyles}>
+                  <span className="flex items-center gap-1.5">
+                    Task Kind
+                    <InfoTooltip label="Files to Work On: the author writes the files the agent starts with. Greenfield App: the agent builds an app from an empty workspace, in the stack its harness names." />
+                  </span>
+                  <Select
+                    id="scenario-kind"
+                    aria-label="Task Kind"
+                    value={kind}
+                    disabled={busy}
+                    onChange={(event) => setKind(event.target.value as WorkspaceKind)}
+                  >
+                    <option value="files">Files to Work On</option>
+                    <option value="greenfield">Greenfield App</option>
+                  </Select>
+                </label>
               </div>
               <label htmlFor="scenario-text" className={fieldStyles}>
                 <span className="flex items-center gap-1.5">
