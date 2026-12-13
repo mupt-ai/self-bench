@@ -31,8 +31,9 @@ export async function replaceTaskRoute(
   } catch {
     return [404, { error: "Task not found" }];
   }
+  // The stored row says where the benchmark came from; a registry dataset stays as published.
   if (benchmark.ref !== PRIVATE_IMPORT_REF)
-    return [409, { error: "Only privately imported benchmarks can have tasks replaced" }];
+    return [409, { error: "Public Harbor registry benchmarks are read-only" }];
   if (benchmark.status !== "ready") return [409, { error: "This benchmark isn't ready" }];
   if (!(await store.tasks(benchmark.id)).some((task) => task.taskId === taskId))
     return [404, { error: "Task not found" }];

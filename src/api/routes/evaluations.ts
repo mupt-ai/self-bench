@@ -30,6 +30,7 @@ import { type CustomerExportRegistry, customerExportRoute } from "./customer-exp
 import { EVALUATIONS_PATH, handleScopedEvaluations } from "./evaluation-scope.js";
 import { groupRoutes } from "./groups.js";
 import { memberRoutes } from "./members.js";
+import { repoTaskReplaceRoute } from "./repo-task-replace.js";
 import { savedHarnessRoutes } from "./saved-harnesses.js";
 
 /** A repository's evaluations: what follows it is EVALUATIONS_PATH. */
@@ -121,6 +122,7 @@ export function createEvaluationRoutes(options: EvaluationRoutesOptions) {
       if (await memberRoutes(options, request, url, response, user)) return true;
       if (await benchmarkRoutes(options, request, url, response, user)) return true;
       if (await groupRoutes(options, privateNow, request, url, response, user)) return true;
+      if (await repoTaskReplaceRoute(options, request, url, response, user)) return true;
       const repoMatch = repoRoute.exec(url.pathname);
       const path = repoMatch?.[4] ? EVALUATIONS_PATH.exec(repoMatch[4]) : null;
       if (repoMatch?.[1] && repoMatch[2] && repoMatch[3] && path) {

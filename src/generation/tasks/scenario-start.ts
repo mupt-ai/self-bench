@@ -84,6 +84,23 @@ export const scenarioKeys = (runId: string, candidateId: string) => ({
   attachments: `runs/${runId}/input/attachments.tar.gz`,
 });
 
+/** Gives run `runId` the request or scenario `task` was written from, for a revision to read. */
+export async function copyTaskSource(
+  artifacts: ArtifactStore,
+  task: { readonly runId: string; readonly candidateId: string },
+  runId: string,
+): Promise<void> {
+  const from = scenarioKeys(task.runId, task.candidateId);
+  const to = scenarioKeys(runId, task.candidateId);
+  for (const [name, type] of [
+    ["candidate", "application/json"],
+    ["attachments", "application/gzip"],
+  ] as const) {
+    const bytes = await artifacts.getByKey(from[name]);
+    if (bytes) await artifacts.put(to[name], bytes, type);
+  }
+}
+
 /**
  * Stores the scenario as the pipeline expects a PR's provenance, and packs its attachments in one
  * tarball the author unpacks. The candidate it returns starts a task's workflow.

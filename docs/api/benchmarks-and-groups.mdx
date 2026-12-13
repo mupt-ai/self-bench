@@ -24,7 +24,9 @@ A public benchmark or group is a [scope](/api/overview#conventions) for evaluati
 | `POST /api/orgs/{org}/benchmarks` | `{ reference: "org/name" or "org/name@ref" }`; without `@ref`, `latest` |
 | `POST /api/orgs/{org}/groups` | `{ name, slug, description?, repositoryIds }` |
 
-## Replace a Private Task
+## Replace a Task
+
+Any benchmark's task can be replaced, except a public Harbor registry dataset's: those stay as published and answer `409`. A private import's task is replaced here; a custom or repo benchmark's at [its own address](/api/review#replace-a-task), with the same upload.
 
 `PUT /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks/{taskId}` swaps one task of a privately imported benchmark for a new version, without importing the dataset again. `taskId` is the id `GET …/tasks` returns, such as `golf-bench/swing-001`; send its slash as is or as `%2F`.
 
@@ -52,7 +54,7 @@ done
 | `400` | Not a regular .tar.gz, a required file is missing, the name doesn't match, or the task can't be frozen |
 | `403` | A `read` API key, or a browser request from another origin |
 | `404` | No such benchmark or task |
-| `409` | Not a private import, not ready, unfinished runs (cancel them first), or an interrupted upload |
+| `409` | A public Harbor registry dataset, not ready, unfinished runs (cancel them first), or an interrupted upload |
 | `413` | A chunk over 8 MiB, or the task unpacks past its size limit |
 | `415` | Not `application/gzip` |
 | `429` | Another import or replacement is finishing on that server; retry the last chunk |

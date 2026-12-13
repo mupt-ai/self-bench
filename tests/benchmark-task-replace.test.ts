@@ -31,7 +31,7 @@ const dataset = () => {
 const task = (name: string, instruction = "Write goodbye.txt.\n") =>
   gzipTar(publishedTask(name, { "instruction.md": instruction }).files);
 
-test("one private task is replaced through an API key in chunks, leaving the others and old bundle", async () => {
+test("a private import's task is replaced through an API key in chunks, leaving the others and old bundle", async () => {
   const f = await evaluationServer(memoryVault());
   const base = `${f.benchmarks}/local/sample`;
   const store = createBenchmarkStore(f.db);
@@ -105,7 +105,7 @@ test("one private task is replaced through an API key in chunks, leaving the oth
   }
 });
 
-test("replacing is refused for registry benchmarks and while runs are unfinished", async () => {
+test("public Harbor registry benchmarks stay read-only, and replacing waits for unfinished runs", async () => {
   const f = await evaluationServer(memoryVault());
   const store = createBenchmarkStore(f.db);
   const put = (path: string, body: Buffer) =>
@@ -115,15 +115,30 @@ test("replacing is refused for registry benchmarks and while runs are unfinished
       body: new Uint8Array(body),
     });
   try {
-    const { benchmark } = await store.start({
-      orgId: f.repo.orgId,
-      name: "reg/data",
-      ref: "latest",
-      addedBy: f.user.id,
-      strandedBefore: new Date(0),
-    });
-    await store.finish(benchmark.id, [{ runId: "r", taskId: "reg/one", bundleKey: "k" }]);
-    expect((await put("reg/data/tasks/reg/one", await task("reg/one"))).status).toBe(409);
+    // Public Harbor datasets, whether following `latest` or pinned, are refused by the route and
+    // by the store's own guard on the stored ref, even one named like a custom benchmark.
+    await f.repos.createEval({ orgId: f.repo.orgId, slug: "shadow", createdBy: f.user.id });
+    for (const [name, ref] of [
+      ["reg/data", "latest"],
+      ["evals/shadow", "latest"],
+      ["reg/pinned", `sha256:${"a".repeat(64)}`],
+    ] as const) {
+      const { benchmark } = await store.start({
+        orgId: f.repo.orgId,
+        name,
+        ref,
+        addedBy: f.user.id,
+        strandedBefore: new Date(0),
+      });
+      const entry = { runId: "r", taskId: "reg/one", bundleKey: "k" };
+      await store.finish(benchmark.id, [entry]);
+      const refused = await put(`${name}/tasks/reg/one`, await task("reg/one"));
+      expect(refused.status).toBe(409);
+      expect((await refused.json()).error).toBe("Public Harbor registry benchmarks are read-only");
+      expect(await store.replaceTask(benchmark.id, { ...entry, bundleKey: "other" })).toBeFalse();
+      expect(await store.tasks(benchmark.id)).toEqual([entry]);
+    }
+    expect(await f.artifacts.list("harbor-uploads")).toEqual([]);
     expect((await put("nope/none/tasks/a/b", await task("a/b"))).status).toBe(404);
 
     expect(

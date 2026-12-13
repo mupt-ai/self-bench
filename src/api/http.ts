@@ -174,7 +174,9 @@ export function trustedMutation(
     request.headers["content-type"] === "application/gzip" &&
     ((request.method === "POST" && IMPORT_ROUTE.test(request.url ?? "")) ||
       (request.method === "PUT" &&
-        /^\/api\/orgs\/[^/?]+\/benchmarks\/[^/?]+\/[^/?]+\/tasks\/[^?]+$/.test(request.url ?? "")))
+        /^\/api\/orgs\/[^/?]+\/(?:benchmarks|repos)\/[^/?]+\/[^/?]+\/tasks\/[^?]+$/.test(
+          request.url ?? "",
+        )))
   )
     return true;
   const hasBody =
