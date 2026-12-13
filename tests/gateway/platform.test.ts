@@ -200,7 +200,7 @@ describe("the platform a trial key resolves to", () => {
       enabled_models: [],
       strict: true,
       strict_providers: ["anthropic"],
-      model_fallback_enabled: false,
+      lease_context_enabled: false,
     });
     expect(
       await gateway.resolveProviderCredential({ apiKey, model: "anthropic/claude-x" }),

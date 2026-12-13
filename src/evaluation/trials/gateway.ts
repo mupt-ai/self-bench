@@ -1,10 +1,10 @@
+import { endpointModel } from "@mupt-ai/dari-gateway";
 import type { AgentContract, AgentProtocol } from "../../contracts/agent-contract.js";
 import { builtinHarnesses, harnessProtocol, isBuiltinHarness } from "../../contracts/harnesses.js";
 import type { ThinkingLevel } from "../../contracts/models.js";
 import type { GatewayConnection } from "../../gateway/connection.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
 import { catalogEntry } from "../../gateway/live-catalog.js";
-import { registryModel } from "../../gateway/model-config.js";
 import { gateways } from "../../gateway/registry.js";
 import { thinkingArguments } from "../../gateway/routing.js";
 import type { CustomEndpointApi, PinnedThinking, TrialKey } from "../../gateway/trial-key.js";
@@ -64,7 +64,7 @@ export function endpointPicksEffort(
   const provider = input.credentials?.provider;
   if (provider === "dari") return true;
   if (provider !== "custom") return false;
-  return harness === "codex" || (!!endpoint && !!registryModel(endpoint, gatewayModelId(input)));
+  return harness === "codex" || (!!endpoint && !!endpointModel(endpoint, gatewayModelId(input)));
 }
 
 /** The model name a gateway trial's requests carry, which the gateway serves exactly. */

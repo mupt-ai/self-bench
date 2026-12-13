@@ -10,7 +10,7 @@ import {
 
 // A trial's agent may reach only its model. Tools the provider runs itself (hosted web search and
 // fetch, remote MCP servers) would reach the web from outside the sandbox, so the gateway takes
-// them out of every call before the provider sees it (src/gateway/provider-tools.ts), whatever the
+// them out of every call before the provider sees it (withoutProviderNetworkTools), whatever the
 // harness was configured to send.
 
 const FUNCTION = { type: "function", name: "shell", parameters: { type: "object" } };

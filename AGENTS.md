@@ -92,5 +92,5 @@ All of it is built from the released lines on every request, so a release or wit
 
 ## Model Gateways
 
-- Gateways (one key for every vendor's models: OpenRouter, Vercel AI Gateway) are registered in `gateways` in `src/gateway/registry.ts`. A gateway's id is its credential kind and Pi's provider name for it. Evaluation routes, Harbor trials, generation, the credential editor, and access labels all read that registry, so a new gateway needs a registry entry (and a `harbor_gateway.py` Pi adapter when Harbor does not pass Pi the gateway's key variable, as for Vercel).
+- Gateway metadata, model listings, pricing, and provider transports live in `@mupt-ai/dari-gateway`. `src/gateway/registry.ts` shares its browser-safe `/models` registry with the server's live catalog. Add new providers in the SDK, then update SelfBench's vendor labels and any Harbor adapter needed to pass the gateway's key variable to Pi.
 - Generation and evaluation share `src/gateway/catalog.ts`, `routing.ts`, and `link-routes.ts`. Keep these browser-safe. Only server processes load provider listings and prices through `live-catalog.ts`.
