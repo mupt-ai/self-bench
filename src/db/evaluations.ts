@@ -17,6 +17,7 @@ import {
   writeTrialOutput,
 } from "./evaluation-rows.js";
 import { evaluations, trials } from "./evaluation-schema.js";
+import { hasUnfinishedEvaluations } from "./evaluation-status.js";
 import { createTrialOperations } from "./evaluation-trials.js";
 import {
   bumpRevision,
@@ -104,6 +105,9 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
         return saved?.revision ?? run.revision;
       });
     },
+
+    hasUnfinished: (scope: EvaluationScope, ids: string[]) =>
+      hasUnfinishedEvaluations(db, artifacts, scope, ids),
 
     async get(scope: EvaluationScope, id: string, { includeOutput = true } = {}) {
       await ensureImported(scope, id);

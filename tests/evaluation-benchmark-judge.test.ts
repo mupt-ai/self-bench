@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { fakeHarborRegistry, harborTaskToml, publishedTask } from "./support/harbor-registry.js";
@@ -18,7 +19,8 @@ const judged = publishedTask(
 
 test("a benchmark graded by an LLM judge runs with the judge credential the user picks", async () => {
   const harbor = fakeHarborRegistry({ "law/lab@latest": [judged] });
-  const fixture = await evaluationServer(memoryVault(), { registryFetch: harbor.fetch });
+  const vault = memoryVault();
+  const fixture = await evaluationServer(vault, { registryFetch: harbor.fetch });
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
   try {
     const credential = async (kind: string) => {
@@ -85,6 +87,44 @@ test("a benchmark graded by an LLM judge runs with the judge credential the user
     expect((await deletion.json()).error).toBe(
       "Credential is needed by an active or pending batch",
     );
+    if (!input?.batchId) throw new Error("Expected a started batch");
+    const batch = await vault.batches.find(input.batchId);
+    if (!batch) throw new Error("Expected a saved batch");
+    const run = initialEvaluation(input, "Test Model");
+    await saveEvaluation(fixture.artifacts, { ...run, status: "running" });
+    const activeDeletion = await fixture.request(
+      `/api/orgs/avyay/credentials/${anthropic}/delete`,
+      post({}),
+    );
+    expect(activeDeletion.status).toBe(400);
+    expect(await activeDeletion.json()).toEqual({
+      error: "Credential is needed by an active or pending batch",
+    });
+    await saveEvaluation(fixture.artifacts, { ...run, status: "completed" });
+    // A credential reused across completed batches can be removed without a round trip per run.
+    for (let index = 0; index < 128; index++) {
+      const batchId = crypto.randomUUID();
+      const historical = { ...input, id: crypto.randomUUID(), batchId };
+      await vault.batches.insert({ ...batch, id: batchId, inputs: [historical] });
+      await saveEvaluation(fixture.artifacts, {
+        ...initialEvaluation(historical, "Test Model"),
+        status: "completed",
+      });
+    }
+    const reads = spyOn(fixture.db, "select");
+    try {
+      const removed = await fixture.request(
+        `/api/orgs/avyay/credentials/${anthropic}/delete`,
+        post({}),
+      );
+      expect(removed.status).toBe(200);
+      expect(reads.mock.calls.length).toBeLessThan(12);
+    } finally {
+      reads.mockRestore();
+    }
+    const refreshed = await fixture.request("/api/orgs/avyay/credentials");
+    expect(JSON.stringify(await refreshed.json())).not.toContain(anthropic);
+
     expect(input?.tasks[0]?.judge).toEqual({
       variables: ["ANTHROPIC_API_KEY"],
       required: ["ANTHROPIC_API_KEY"],
