@@ -11,8 +11,9 @@ import type { BenchmarkPoint } from "./benchmark";
 import { ChartConfigurations, useChosen } from "./ChartConfigurations";
 import { ParetoChart } from "./ParetoChart";
 import { type AcceptedTask, useRepoRuns } from "./RepoRuns";
-import { type ChartOption, chartOptions, chosenOptions, configurationPoint } from "./results-chart";
+import { chartOptions, chosenOptions, configurationPoint } from "./results-chart";
 import { type Configuration, configurationsOf } from "./results-model";
+import { hasScalarScore } from "./results-scores";
 
 /**
  * Until the accepted tasks load, or if they can't, the tasks some configuration has a usable
@@ -37,7 +38,7 @@ function tasksRun(configurations: readonly Configuration[]): AcceptedTask[] {
  * The configurations the chart can plot, and the accepted tasks, by key, they are plotted over.
  * Only the Results page shows the chart; elsewhere there are none.
  */
-export function useChartOptions(): { url: string; tasks: string[]; options: ChartOption[] } {
+export function useChartOptions() {
   const { url, runs, credentials, accepted, onResults } = useRepoRuns();
   const configurations = useMemo(() => configurationsOf(runs, credentials), [runs, credentials]);
   const tasks = useMemo(
@@ -48,7 +49,7 @@ export function useChartOptions(): { url: string; tasks: string[]; options: Char
     () => (onResults ? chartOptions(configurations, tasks) : []),
     [onResults, configurations, tasks],
   );
-  return { url, tasks, options };
+  return { url, tasks, options, showScores: runs.some((run) => run.trials.some(hasScalarScore)) };
 }
 
 const WIDTH = 132;
@@ -128,7 +129,7 @@ export function ChartPreview({
   /** The header's card, or on a phone, where the card has no room, a plain Chart button. */
   variant?: "card" | "button";
 }) {
-  const { url, tasks, options } = useChartOptions();
+  const { url, tasks, options, showScores } = useChartOptions();
   const navigate = useNavigate();
   const close = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -150,7 +151,7 @@ export function ChartPreview({
     : !cohort.length
       ? "They share no accepted task with a usable result. Untick one or switch to Fixed Cohort."
       : cohortMode === "fixed"
-        ? `Fixed cohort of ${plural(cohort.length, "accepted task")}. Partial runs keep their denominator fixed so they never shift other models.${points.some((point) => point.cost <= 0) ? " Settings with no recorded spend sit at $0.00." : ""}`
+        ? `Fixed cohort of ${plural(cohort.length, "accepted task")}.${showScores ? "" : " Partial runs keep their denominator fixed so they never shift other models."}${points.some((point) => point.cost <= 0) ? " Settings with no recorded spend sit at $0.00." : ""}`
         : `Exploratory intersection: ${plural(cohort.length, "accepted task")} all chosen configurations graded.${points.some((point) => point.cost <= 0) ? " Settings with no recorded spend sit at $0.00." : ""}`;
   return (
     <>
@@ -172,7 +173,15 @@ export function ChartPreview({
           title="Open Chart"
           onClick={() => setOpen(true)}
         >
-          <MiniChart points={points.filter((point) => point.cost > 0)} />
+          <MiniChart
+            points={points
+              .filter((point) => point.cost > 0)
+              .map((point) =>
+                showScores && point.meanScore !== undefined
+                  ? { ...point, accuracy: point.meanScore * 100 }
+                  : point,
+              )}
+          />
           {/* Centered against the chart, so the space above and below the text is the same. */}
           <span className="flex shrink-0 flex-col justify-center gap-1 whitespace-nowrap">
             <span className="text-xs leading-4 font-medium text-foreground">Chart</span>
@@ -246,6 +255,7 @@ export function ChartPreview({
             {points.length ? (
               <ParetoChart
                 points={points}
+                showScores={showScores}
                 showTitle={false}
                 onSelect={(runId, point) => {
                   setOpen(false);

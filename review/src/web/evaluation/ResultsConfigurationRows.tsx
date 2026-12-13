@@ -3,6 +3,7 @@ import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { EvaluationRun } from "./api";
 import { dollars } from "./benchmark";
 import type { AcceptedTask } from "./RepoRuns";
+import { ResultMetric } from "./ResultScores";
 import { BatchHeading, ResultGroupRows, startersOf } from "./ResultsBatchRows";
 import { resultStates } from "./ResultsFilters";
 import { ConfigurationName, NoValue, ResultsStatus } from "./ResultsMarks";
@@ -26,6 +27,7 @@ const flipped = <T,>(list: readonly T[], item: T) =>
  */
 export function ConfigurationRows({
   configuration,
+  showScores = false,
   accepted,
   view,
   setView,
@@ -37,6 +39,7 @@ export function ConfigurationRows({
   onRetryStarted,
 }: {
   configuration: Configuration;
+  showScores?: boolean;
   /** Accepted tasks for the configuration's coverage count. */
   accepted: readonly AcceptedTask[] | undefined;
   view: ResultsView;
@@ -106,11 +109,11 @@ export function ConfigurationRows({
           counts={withMissing(configuration.counts, missing)}
         />
         <td className="text-right tabular-nums">
-          {configuration.passRate === undefined ? (
-            <NoValue width={3} />
-          ) : (
-            `${configuration.passRate.toFixed(0)}%`
-          )}
+          <ResultMetric
+            totals={configuration}
+            total={configuration.latest.length + missing.length}
+            showScores={showScores}
+          />
           {blocked && <span className="block text-xs text-muted-foreground">{blocked}</span>}
         </td>
         <td className="text-right tabular-nums">
@@ -144,6 +147,7 @@ export function ConfigurationRows({
               name={`the ${momentLabel(batch.createdAt)} Run`}
               heading={<BatchHeading batch={batch} />}
               results={batch.results}
+              showScores={showScores}
               run={batch.results[0]?.run}
               {...(baseUrl ? { baseUrl } : {})}
               {...(pages ? { pages } : {})}

@@ -18,12 +18,12 @@ test("an explicit Harbor concurrency is validated and otherwise left to the work
     SELFBENCH_HARBOR_ENVIRONMENT: "modal",
     SELFBENCH_ACTIVITY_CONCURRENCY: "100",
   };
-  expect(loadWorkerConfig({ ...base, SELFBENCH_HARBOR_CONCURRENCY: "10" }).harborConcurrency).toBe(
-    10,
+  expect(loadWorkerConfig({ ...base, SELFBENCH_HARBOR_CONCURRENCY: "100" }).harborConcurrency).toBe(
+    100,
   );
   expect(loadWorkerConfig(base).harborConcurrency).toBeUndefined();
   expect(() => loadWorkerConfig({ ...base, SELFBENCH_HARBOR_CONCURRENCY: "0" })).toThrow();
-  expect(() => loadWorkerConfig({ ...base, SELFBENCH_HARBOR_CONCURRENCY: "11" })).toThrow();
+  expect(() => loadWorkerConfig({ ...base, SELFBENCH_HARBOR_CONCURRENCY: "101" })).toThrow();
 });
 
 test("a worker polls both queues and stops at once unless its role and grace are set", () => {

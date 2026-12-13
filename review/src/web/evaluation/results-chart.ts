@@ -2,6 +2,7 @@ import { eligibleTrial } from "../../../../src/evaluation/eligible";
 import { scoreCohort, type TrialAttempt } from "../../../../src/evaluation/scoring";
 import type { BenchmarkPoint } from "./benchmark";
 import type { Configuration, TaskResult } from "./results-model";
+import { summarizeScores } from "./results-scores";
 import { trialParam } from "./results-view";
 
 /**
@@ -96,6 +97,9 @@ export function configurationPoint(
       (createdByRun.get(right) ?? "").localeCompare(createdByRun.get(left) ?? "") ||
       right.localeCompare(left),
   );
+  const { mean } = summarizeScores(
+    scored.attempts.flatMap(({ task }) => eligible.get(task)?.trial ?? []),
+  );
   const firstAttempt = scored.attempts.length === 1 ? scored.attempts[0] : undefined;
   const single = firstAttempt ? eligible.get(firstAttempt.task) : undefined;
   return {
@@ -110,6 +114,7 @@ export function configurationPoint(
     thinking: configuration.thinking ?? "default",
     harness: configuration.harness,
     accuracy: scored.accuracy,
+    ...(mean !== undefined ? { meanScore: mean } : {}),
     cost: scored.costPerTaskUsd,
     ...(scored.minutesPerTask !== undefined ? { minutes: scored.minutesPerTask } : {}),
     tasks: scored.cohort,

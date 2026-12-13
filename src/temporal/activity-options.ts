@@ -6,7 +6,7 @@ import { type ActivityOptions, workflowInfo } from "@temporalio/workflow";
  *
  * - the workflow's own queue: workflow tasks, database records, and sandbox hand-offs (an activity
  *   that starts a remote sandbox, waits for its callback, or reads what it reported), all light;
- * - `<queue>-harbor`: one Harbor process each (~300 MiB of Python plus a task on disk), on workers
+ * - `<queue>-harbor`: native trial, image preparation and grading activities on workers
  *   sized to memory (SELFBENCH_HARBOR_CONCURRENCY) that KEDA scales on this queue's backlog.
  *
  * Capacity is not an option here: an activity refused at a sandbox account's or model key's limit
@@ -64,7 +64,7 @@ export function task(preset: Preset): ActivityOptions {
   return options(preset);
 }
 
-/** One Harbor process on the Harbor queue; call it inside the workflow, which names the queue. */
+/** One activity on the Harbor queue; call it inside the workflow, which names the queue. */
 export function harbor(preset: Preset & { readonly heartbeat: string }): ActivityOptions {
   return { ...options(preset), taskQueue: harborQueue(workflowInfo().taskQueue) };
 }

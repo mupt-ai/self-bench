@@ -1,7 +1,8 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 import { Readable } from "node:stream";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gunzip, gzipSync } from "node:zlib";
 import { extract, pack } from "tar-stream";
 import { shellQuote } from "../../lib/util.js";
 import type { TaskEnvironment } from "./types.js";
@@ -58,13 +59,45 @@ function safeTarget(root: string, name: string): string | undefined {
   return resolved;
 }
 
+// A burst of finished sandboxes must not expand every archive in memory at once. Hold the
+// permit through disk writes, not just decompression: tar entries still reference the buffer.
+const decompress = promisify(gunzip);
+function permits(available: number) {
+  const waiting: Array<() => void> = [];
+  return async (run: () => Promise<void>): Promise<void> => {
+    if (available > 0) available--;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      await run();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else available++;
+    }
+  };
+}
+
+// Providers return entire archives. Bound compressed buffers too, with room to overlap
+// network reads and extraction. Never hold a permit while the sandbox produces its archive.
+const withDownload = permits(4);
+const withExtraction = permits(2);
+
 /** Extracts a gzipped tar buffer into `localDir`, rejecting path traversal and symlinks. */
 export async function extractTarGz(
   compressed: Buffer,
   localDir: string,
   maxBytes = DEFAULT_MAX_BYTES,
 ): Promise<void> {
-  const tar = gunzipSync(compressed, { maxOutputLength: maxBytes + 1024 * 1024 });
+  await withExtraction(async () => {
+    const tar = await decompress(compressed, {
+      chunkSize: 256 * 1024,
+      maxOutputLength: maxBytes + 1024 * 1024,
+    });
+    await extractTar(tar, localDir, maxBytes);
+  });
+}
+
+async function extractTar(tar: Buffer, localDir: string, maxBytes: number): Promise<void> {
   await mkdir(localDir, { recursive: true });
   let totalBytes = 0;
   let files = 0;
@@ -97,7 +130,15 @@ export async function extractTarGz(
           return;
         }
         mkdir(dirname(target), { recursive: true })
-          .then(() => writeFile(target, Buffer.concat(chunks), { mode: header.mode ?? 0o644 }))
+          .then(() =>
+            writeFile(
+              target,
+              chunks.length === 1 && chunks[0] ? chunks[0] : Buffer.concat(chunks),
+              {
+                mode: header.mode ?? 0o644,
+              },
+            ),
+          )
           .then(() => next(), next);
       });
     });
@@ -145,9 +186,10 @@ export async function downloadDirectoryViaTar(
     throw new Error(`Failed to archive ${remoteDir}: ${check.stderr || check.stdout}`);
   }
   try {
-    const bytes = await env.readFile(remoteTar);
-    if (!bytes) return;
-    await extractTarGz(bytes, localDir, maxBytes);
+    await withDownload(async () => {
+      const bytes = await env.readFile(remoteTar);
+      if (bytes) await extractTarGz(bytes, localDir, maxBytes);
+    });
   } finally {
     await env.exec(`rm -f ${shellQuote(remoteTar)}`, { user: "root" }).catch(() => undefined);
   }

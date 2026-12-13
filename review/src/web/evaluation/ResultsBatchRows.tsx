@@ -6,6 +6,7 @@ import type { EvaluationRun } from "./api";
 import { dollars } from "./benchmark";
 import { CancelEvaluation } from "./CancelEvaluation";
 import { DeleteRun } from "./DeleteRun";
+import { ResultMetric } from "./ResultScores";
 import { OutcomeFilter } from "./ResultsFilters";
 import { NoValue, ResultsStatus } from "./ResultsMarks";
 import { DoneCell, sortedEntries, TaskHeadings, TaskRow, taskEntries } from "./ResultsTaskRows";
@@ -47,6 +48,7 @@ export function ResultGroupRows({
   name,
   heading,
   results,
+  showScores = false,
   statusOf,
   open,
   shown,
@@ -66,6 +68,7 @@ export function ResultGroupRows({
   name: string;
   heading: ReactNode;
   results: readonly TaskResult[];
+  showScores?: boolean;
   /** What the status circle reads, when more than the results: tasks being run again, say. */
   statusOf?: readonly TaskResult[];
   open: boolean;
@@ -120,7 +123,7 @@ export function ResultGroupRows({
         <td className="truncate text-xs text-muted-foreground">{startersOf(results)}</td>
         <DoneCell finished={totals.finished} total={results.length} counts={totals.counts} />
         <td className="text-right tabular-nums">
-          {totals.passRate === undefined ? <NoValue width={3} /> : `${totals.passRate.toFixed(0)}%`}
+          <ResultMetric totals={totals} total={results.length} showScores={showScores} />
           {blocked && <span className="block text-xs text-muted-foreground">{blocked}</span>}
         </td>
         <td className="text-right tabular-nums">
@@ -197,9 +200,9 @@ export function ResultGroupRows({
               />
             </td>
           </tr>
-          <TaskHeadings sort={sort} onSort={onSort} />
+          <TaskHeadings showScores={showScores} sort={sort} onSort={onSort} />
           {tasks.map((entry) => (
-            <TaskRow key={entry.key} entry={entry} onOpen={onOpenTask} />
+            <TaskRow key={entry.key} entry={entry} showScores={showScores} onOpen={onOpenTask} />
           ))}
         </>
       )}

@@ -5,6 +5,7 @@ import {
 } from "../primitives/ResultsMatrix";
 import type { Configuration, TaskResult } from "./results-model";
 import { configurationColor, configurationDetail } from "./results-presentation";
+import { formatScore, gradedScore } from "./results-scores";
 
 export interface OutcomeGridTask {
   key: string;
@@ -98,11 +99,13 @@ function attemptToOpen(attempts: readonly TaskResult[]): TaskResult | undefined 
 export function TaskOutcomeGrid({
   configurations: listed,
   tasks: given,
+  showScores = false,
   onOpenTask,
   onOpenAudit,
 }: {
   configurations: readonly Configuration[];
   tasks: readonly OutcomeGridTask[];
+  showScores?: boolean;
   onOpenTask(result: TaskResult): void;
   /** Opens a task's own dialog, from its column's tick. */
   onOpenAudit(task: OutcomeGridTask): void;
@@ -127,6 +130,9 @@ export function TaskOutcomeGrid({
       ),
     false,
   );
+  const counted = new Map(
+    listed.map(({ key, latest }) => [key, new Map(latest.map((result) => [result.task, result]))]),
+  );
   const rows: ResultsMatrixRow[] = configurations.map((configuration) => ({
     id: configuration.key,
     label: configuration.label,
@@ -137,6 +143,7 @@ export function TaskOutcomeGrid({
   return (
     <ResultsMatrix
       titled={false}
+      scoreShades={showScores}
       rows={rows}
       tasks={tasks.map((task) => {
         const number = prNumber(task.id);
@@ -161,16 +168,30 @@ export function TaskOutcomeGrid({
         cellOf(attempts.get(configurationKey)?.get(taskKey) ?? [])
       }
       renderBox={({ rowId, task, className, label, children }) => {
-        const result = attemptToOpen(attempts.get(rowId)?.get(task.id) ?? []);
+        const result = showScores
+          ? counted.get(rowId)?.get(task.id)
+          : attemptToOpen(attempts.get(rowId)?.get(task.id) ?? []);
+        const score = showScores && result ? gradedScore(result.trial) : undefined;
+        const ungraded = showScores && score === undefined && result?.trial.status === "completed";
+        const cellLabel = score === undefined ? label : `${label}, Score ${formatScore(score)}`;
         return (
           <button
             type="button"
-            aria-label={label}
-            title={label}
-            className={`cursor-pointer ${className}`}
+            aria-label={cellLabel}
+            title={cellLabel}
+            className={`cursor-pointer ${className}${score === undefined ? "" : " hover:brightness-125"}${ungraded ? " text-muted-foreground" : ""}`}
+            style={
+              score === undefined
+                ? ungraded
+                  ? { backgroundColor: "var(--card)" }
+                  : undefined
+                : {
+                    backgroundColor: `color-mix(in oklab, var(--brand) ${score * 100}%, color-mix(in oklab, var(--foreground) 20%, var(--card)))`,
+                  }
+            }
             onClick={() => result && onOpenTask(result)}
           >
-            {children}
+            {score === undefined ? (ungraded ? "·" : children) : null}
           </button>
         );
       }}
