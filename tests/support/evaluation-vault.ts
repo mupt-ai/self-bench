@@ -64,7 +64,9 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
     async renew(orgId, id, change) {
       const row = live(orgId, id);
       const value = row && change(row.secret?.value);
-      if (row && value !== undefined) row.secret = { value };
+      if (!row || value === undefined) return false;
+      row.secret = { value };
+      return true;
     },
     async create(orgId, draft, env, id = crypto.randomUUID()) {
       const parsed = credentialSchema.parse(draft);

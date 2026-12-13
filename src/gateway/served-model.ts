@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { RequestSummary } from "@mupt-ai/dari-gateway";
+import { isRecord } from "../lib/util.js";
 import type { GatewayUsage, SelfBenchGatewayDeps } from "./platform.js";
 
 /**
@@ -31,16 +32,6 @@ export function withServedModel<T>(
   return current.run({ ...options }, run);
 }
 
-/** The model the current gateway request's provider response named, if any. */
-function servedModel(): string | undefined {
-  return current.getStore()?.model;
-}
-
-/** The price the current gateway request's provider response reported, if it reported one. */
-function reportedServedCost(): number | undefined {
-  return current.getStore()?.cost;
-}
-
 /**
  * A custom endpoint's call at the price its response reported (Ramp's usage.cost), else at the
  * list rates of the model its response named (`provider`'s, for an endpoint that is one in Pi's
@@ -51,9 +42,8 @@ export function servedCost(
   summary: RequestSummary,
   provider: string | undefined,
 ): Pick<GatewayUsage, "costUsd" | "costSource"> {
-  const reported = reportedServedCost();
+  const { model, cost: reported } = current.getStore() ?? {};
   if (reported !== undefined) return { costUsd: reported, costSource: "provider" };
-  const model = servedModel();
   const tokens = {
     input: summary.input_tokens ?? 0,
     output: summary.output_tokens ?? 0,
@@ -78,9 +68,8 @@ function tapFetch(): void {
       const store = current.getStore();
       const body = store?.adaptiveThinking ? adaptiveThinking(init?.body) : undefined;
       const response = await inner(input, body === undefined ? init : { ...init, body });
-      const served = current.getStore();
-      if (!served || !response.body) return response;
-      return new Response(response.body.pipeThrough(modelReader(served)), {
+      if (!store || !response.body) return response;
+      return new Response(response.body.pipeThrough(modelReader(store)), {
         status: response.status,
         statusText: response.statusText,
         headers: response.headers,
@@ -99,10 +88,18 @@ function modelReader(served: Served): TransformStream<Uint8Array, Uint8Array> {
     const text = line.startsWith("data:") ? line.slice(5).trim() : line.trim();
     if (!text.startsWith("{") || !(text.includes('"model"') || text.includes('"cost"'))) return;
     try {
-      const frame = JSON.parse(text);
-      const model = namedModel(frame);
+      const frame: unknown = JSON.parse(text);
+      if (!isRecord(frame)) return;
+      // Chat Completions reports at the top level; Responses and Messages nest these fields.
+      let model: string | undefined;
+      let cost: number | undefined;
+      for (const part of [frame, frame.response, frame.message]) {
+        if (!isRecord(part)) continue;
+        if (typeof part.model === "string" && part.model) model ??= part.model;
+        const value = isRecord(part.usage) ? part.usage.cost : undefined;
+        if (typeof value === "number" && Number.isFinite(value) && value >= 0) cost ??= value;
+      }
       if (model) served.model = model;
-      const cost = reportedCost(frame);
       if (cost !== undefined) served.cost = cost;
     } catch {
       // Not a JSON frame: nothing to read.
@@ -124,22 +121,6 @@ function modelReader(served: Served): TransformStream<Uint8Array, Uint8Array> {
       consume(decoder.decode(), true);
     },
   });
-}
-
-/**
- * The model a response or stream frame names: at its top (Chat Completions, a whole Messages
- * reply), or in the response (Responses events) or message (Messages `message_start`) it carries.
- */
-function namedModel(frame: unknown): string | undefined {
-  if (!frame || typeof frame !== "object") return undefined;
-  const { model, response, message } = frame as Record<string, unknown>;
-  for (const candidate of [model, field(response), field(message)])
-    if (typeof candidate === "string" && candidate) return candidate;
-  return undefined;
-}
-
-function field(value: unknown, name: string = "model"): unknown {
-  return value && typeof value === "object" ? (value as Record<string, unknown>)[name] : undefined;
 }
 
 /** The thinking effort Pi's budget for each level stands for (its DEFAULT_THINKING_BUDGETS). */
@@ -172,21 +153,4 @@ function adaptiveThinking(body: BodyInit | null | undefined): string | undefined
   } catch {
     return undefined;
   }
-}
-
-/**
- * The price a frame reports for its call: `usage.cost` at the top of a Chat Completions chunk, or
- * in a Responses event's response, or a Messages message. Undefined when none is reported.
- */
-function reportedCost(frame: unknown): number | undefined {
-  if (!frame || typeof frame !== "object") return undefined;
-  const { usage, response, message } = frame as Record<string, unknown>;
-  for (const candidate of [usage, field(response, "usage"), field(message, "usage")]) {
-    const cost =
-      candidate && typeof candidate === "object"
-        ? (candidate as { cost?: unknown }).cost
-        : undefined;
-    if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) return cost;
-  }
-  return undefined;
 }

@@ -12,29 +12,23 @@ export async function dariLinkStatus(
     const now = await (await grants(orgId, credentialId)).grant();
     return {
       manageUrl: now.manageUrl,
-      plans: now.plans.map((reported) => {
-        const { id, kind, title, plan, account_email, state, available_at, usage } = reported;
-        // Who keeps the plan's sign-in, and why it cannot serve: gateways before keep modes omit them.
-        const { kept_by, device, reason } = reported as Partial<typeof reported>;
-        // Gateways after dari-mono #1368 add an API key's monthly limit; older ones leave it out.
-        const { spent_usd, monthly_limit_usd, limit_resets_at } = reported;
-        return {
-          id,
-          kind,
-          title,
-          plan,
-          account_email,
-          state,
-          available_at,
-          usage,
-          ...(kept_by ? { kept_by } : {}),
-          ...(device ? { device } : {}),
-          ...(reason ? { reason } : {}),
-          ...(spent_usd === undefined ? {} : { spent_usd }),
-          ...(monthly_limit_usd === undefined ? {} : { monthly_limit_usd }),
-          ...(limit_resets_at === undefined ? {} : { limit_resets_at }),
-        };
-      }),
+      // Only expose the fields used by the credentials page, never the whole grant.
+      plans: now.plans.map((plan) => ({
+        id: plan.id,
+        kind: plan.kind,
+        title: plan.title,
+        plan: plan.plan,
+        account_email: plan.account_email,
+        state: plan.state,
+        available_at: plan.available_at,
+        usage: plan.usage,
+        ...(plan.kept_by && { kept_by: plan.kept_by }),
+        ...(plan.device && { device: plan.device }),
+        ...(plan.reason && { reason: plan.reason }),
+        spent_usd: plan.spent_usd,
+        monthly_limit_usd: plan.monthly_limit_usd,
+        limit_resets_at: plan.limit_resets_at,
+      })),
     };
   } catch (error) {
     if (!(error instanceof LinkError)) throw error;

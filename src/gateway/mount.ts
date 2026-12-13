@@ -3,12 +3,13 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { createPrioritySelectorBackend, createRequestHandler } from "@mupt-ai/dari-gateway";
+import { errorResponse, HttpError } from "@mupt-ai/dari-gateway/http/errors";
 import { isRecord } from "../lib/util.js";
 import { GATEWAY_PATH } from "./connection.js";
 import { DARI_LINK_JUDGE, forwardDariJudge } from "./dari-link/judge.js";
 import { type SelfBenchGatewayDeps, selfBenchPlatform } from "./platform.js";
 import { withoutProviderTools } from "./provider-tools.js";
-import { decodedBody, UnreadableBodyError } from "./request-body.js";
+import { decodedBody } from "./request-body.js";
 import { withServedModel } from "./served-model.js";
 import { readTrialKey, type TrialKey } from "./trial-key.js";
 
@@ -56,55 +57,44 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
     target.search = url.search;
     const abort = new AbortController();
     response.on("close", () => abort.abort());
-    const hasBody = request.method !== "GET" && request.method !== "HEAD";
-    const headers = Object.entries(request.headers).flatMap(([name, value]) =>
-      value === undefined ? [] : (Array.isArray(value) ? value : [value]).map((v) => [name, v]),
-    ) as [string, string][];
-    const answer =
-      key?.judge?.provider === DARI_LINK_JUDGE
-        ? // A judge on a Dari connection is answered by the user's Dari (dari-link/judge.ts).
-          await forwardDariJudge(
-            deps.dariLink,
-            { ...key, judge: key.judge },
-            {
-              path: `${target.pathname}${target.search}`,
-              method: request.method ?? "GET",
-              headers,
-              body: hasBody ? Buffer.concat(await request.toArray()) : undefined,
-              signal: abort.signal,
-            },
-          )
-        : await answerHere(request, target, key, hasBody, headers, abort.signal);
+    const answer = await answerCall(request, target, key, abort.signal);
     response.writeHead(answer.status, Object.fromEntries(answer.headers));
     if (!answer.body) response.end();
     else await pipeline(Readable.fromWeb(answer.body as unknown as NodeReadableStream), response);
   }
 
-  async function answerHere(
+  async function answerCall(
     request: IncomingMessage,
     target: URL,
     key: TrialKey | undefined,
-    hasBody: boolean,
-    headers: [string, string][],
     signal: AbortSignal,
   ) {
+    const hasBody = request.method !== "GET" && request.method !== "HEAD";
+    const headers = Object.entries(request.headers).flatMap(([name, value]) =>
+      value === undefined ? [] : (Array.isArray(value) ? value : [value]).map((v) => [name, v]),
+    ) as [string, string][];
     let body: Buffer | string | undefined;
     if (hasBody) {
       try {
         body = callBody(await decodedBody(request), key);
       } catch (error) {
-        return unreadable(error);
+        return errorResponse(
+          error instanceof HttpError
+            ? error
+            : new HttpError(400, "Request body could not be decoded.", "invalid_request_error"),
+        );
       }
     }
-    return await handle(
-      new Request(target, {
-        method: request.method,
-        // The body goes on decoded (request-body.ts): its old encoding and length no longer hold.
-        headers: hasBody ? headers.filter(([name]) => !REWRITTEN.has(name.toLowerCase())) : headers,
-        ...(hasBody ? { body, duplex: "half" } : {}),
-        signal,
-      } as RequestInit),
-    );
+    const call = new Request(target, {
+      method: request.method,
+      // The body goes on decoded (request-body.ts): its old encoding and length no longer hold.
+      headers: hasBody ? headers.filter(([name]) => !REWRITTEN.has(name.toLowerCase())) : headers,
+      ...(hasBody ? { body, duplex: "half" } : {}),
+      signal,
+    } as RequestInit);
+    return key?.judge?.provider === DARI_LINK_JUDGE
+      ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call)
+      : handle(call);
   }
 }
 
@@ -126,20 +116,15 @@ function callBody(raw: Buffer, key: TrialKey | undefined): Buffer | string {
   if (!isRecord(payload)) return raw;
   // Judges too: an agent holding a judge's key could otherwise ask for search through it.
   let served = key?.webTools ? payload : withoutProviderTools(payload);
-  if (key?.judge) served = judgeBody(served, key.judge.provider);
+  // Link resolves model aliases against the grant, not a single provider.
+  if (key?.judge && key.judge.provider !== DARI_LINK_JUDGE)
+    served = judgeBody(served, key.judge.provider);
   else if (
     key?.endpointEffort ||
     (key?.subagent && served.model === `dari/model/${key.subagent.model}`)
   )
     served = withoutEffort(served);
   return served === payload ? raw : JSON.stringify(served);
-}
-
-function unreadable(error: unknown): Response {
-  const status = error instanceof UnreadableBodyError ? error.status : 400;
-  const message =
-    error instanceof UnreadableBodyError ? error.message : "Request body could not be decoded.";
-  return Response.json({ error: { type: "invalid_request_error", message } }, { status });
 }
 
 /**

@@ -209,11 +209,13 @@ export function createCredentialStore(db: Database, key: string) {
     },
     /** Swaps a Dari Link connection's value under a row lock: `change` returns it, or undefined. */
     async renew(orgId: number, id: string, change: (value?: string) => string | undefined) {
-      await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         const [row] = await tx.select().from(credentials).where(live(orgId, id)).for("update");
         const value = row && change(open(row)?.value);
         const secret = value === undefined ? undefined : seal(id, { value });
-        if (secret) await tx.update(credentials).set({ secret }).where(live(orgId, id));
+        if (!secret) return false;
+        await tx.update(credentials).set({ secret }).where(live(orgId, id));
+        return true;
       });
     },
     /** Soft delete: the row stays for history, the secret is erased. */

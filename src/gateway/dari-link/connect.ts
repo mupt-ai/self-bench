@@ -5,19 +5,10 @@ import { CHATGPT_SIGN_IN_MAX_SANDBOXES } from "../../contracts/config/execution-
 import { credentialSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
-import { DARI_API_KEY, dariLinkRequest, readDariLinkSecret } from "./connection.js";
-import { DARI_LINK_KEEP, type DariLinkApp } from "./link.js";
+import { DARI_API_KEY, readDariLinkSecret } from "./connection.js";
+import { type DariLinkApp, linkStore } from "./link.js";
 
-// Connect with Dari, through Dari's Link client: the server makes a link token, the browser's
-// `DariLink.open` hands SelfBench a code, and `connectLink` redeems it as a confidential client. The
-// workspace's one Dari credential seals the grant's refresh token and the provider sign-ins
-// SelfBench keeps, which come back once, with the code.
-
-/**
- * A link token for the browser's `DariLink.open`. With the workspace's connection already made, it
- * opens on that grant (update mode), where the user adds or removes plans and the grant keeps its
- * id; Dari starts a fresh connection itself when it no longer has that grant.
- */
+/** A saved grant opens in update mode; Dari starts fresh if it was revoked. */
 export async function dariLinkToken(
   vault: Vault,
   orgId: number,
@@ -25,12 +16,16 @@ export async function dariLinkToken(
 ): Promise<{ gatewayUrl: string; linkToken: string }> {
   if (!app.redirectUri) throw new RecordStoreError(503, "Dari Link has no redirect URI here.");
   const current = await currentConnection(vault, orgId);
-  const { keep = DARI_LINK_KEEP, ...client } = app;
+  const { keep = ["app"], ...client } = app;
   const options = {
     ...client,
     redirectUri: app.redirectUri,
-    plans: dariLinkRequest.plans,
-    purposes: { any_app: dariLinkRequest.purposes.any_app },
+    // Ask only for plans. New API keys are stored in SelfBench directly.
+    plans: ["anthropic_claude_code", "openai_codex", "meta_muse", "opencode_go"],
+    purposes: {
+      any_app:
+        "Runs Pi, Codex, Claude Code and other agents on your repository's SelfBench benchmark tasks.",
+    },
     keep: [...keep],
   };
   const grantId = current?.secret?.grant.grantId;
@@ -51,8 +46,8 @@ async function currentConnection(vault: Vault, orgId: number) {
     (credential) => credential.auth === "dari-link",
   );
   if (!current) return undefined;
-  const value = (await vault.credentials.secret(orgId, current.id))?.value;
-  return { credential: current, secret: value ? readDariLinkSecret(value) : undefined };
+  const store = linkStore(vault.credentials, orgId, current.id);
+  return { credential: current, store, secret: await store.load() };
 }
 
 /** `Dari · a@example.com`: the run picker lists credentials by name. */
@@ -63,12 +58,7 @@ function credentialName(grant: LinkConnectionSecret["grant"]): string {
   return `Dari${which ? ` · ${which}` : ""}`.slice(0, 80);
 }
 
-/**
- * Redeems the popup's code and saves the grant as the workspace's one Dari connection (a
- * credential of kind `dari-link`). Connecting again puts the grant on that same credential, so runs
- * and pickers that name it keep working: the same grant (update mode) keeps the sign-ins SelfBench
- * holds and adds the new plans'; a new grant replaces them, and the grant it replaced ends on Dari.
- */
+/** Keep the workspace credential id stable when the user changes plans. */
 export async function connectDari(
   vault: Vault,
   orgId: number,
@@ -98,20 +88,13 @@ export async function connectDari(
             ? { maxSandboxes: CHATGPT_SIGN_IN_MAX_SANDBOXES }
             : {}),
         });
-        if (!current) {
+        if (!connected) {
           const created = await vault.credentials.create(orgId, draft, {}, randomUUID());
           saved = { id: created.id, name: created.name };
           return;
         }
-        let updated = false;
         try {
-          await vault.credentials.renew(orgId, current.id, (value) => {
-            const stored = value ? readDariLinkSecret(value) : undefined;
-            if (!stored) return undefined;
-            const next = apply(stored);
-            updated = true;
-            return JSON.stringify(next);
-          });
+          await connected.store.update(apply);
         } catch (error) {
           if (error instanceof LinkError) throw error;
           if (connected.secret?.grant.grantId === secret.grant.grantId)
@@ -121,16 +104,13 @@ export async function connectDari(
             );
           throw error;
         }
-        if (!updated)
-          throw new RecordStoreError(
-            404,
-            "The Dari connection was deleted. Connect with Dari again.",
-          );
-        saved = { id: current.id, name: draft.name, maxSandboxes: draft.maxSandboxes };
+        saved = { id: connected.credential.id, name: draft.name, maxSandboxes: draft.maxSandboxes };
       },
     );
   } catch (error) {
     if (!(error instanceof LinkError)) throw error;
+    if (error.code === "not_linked")
+      throw new RecordStoreError(404, "The Dari connection was deleted. Connect with Dari again.");
     if (error.code === "connection_changed")
       throw new RecordStoreError(
         409,

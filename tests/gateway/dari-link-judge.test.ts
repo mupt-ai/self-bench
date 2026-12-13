@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { gzipSync } from "node:zlib";
 import { resolveLinkModel } from "@mupt-ai/dari-gateway/link/models";
 import { judgeEnvironment } from "../../src/evaluation/trials/judge.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
@@ -86,6 +87,41 @@ describe("Dari Link judge", () => {
     }
   });
 
+  test("a Link judge decodes and filters tools before handing the model to the SDK", async () => {
+    const bodies: string[] = [];
+    const gateway = await judgeGateway(async (org, id) => ({
+      ...(await link.grants(org, id)),
+      async forward(_path, call) {
+        bodies.push(call.body);
+        return Response.json({});
+      },
+    }));
+    try {
+      const judge = gatewayConnection(gateway.url, SECRET, {
+        orgId: link.orgId,
+        judge: { credentialId, provider: "dari-link" },
+        tags: { trial: "filter" },
+      });
+      const payload = {
+        model: "gpt-6.1-sol",
+        tools: [{ type: "web_search_preview" }, { type: "function", name: "local" }],
+      };
+      const send = (encoding: string) =>
+        fetch(`${judge.openAiBase}/responses`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${judge.key}`, "content-encoding": encoding },
+          body: new Uint8Array(gzipSync(JSON.stringify(payload))),
+        });
+      expect((await send("gzip")).status).toBe(200);
+      expect((await send("unknown")).status).toBe(415);
+      expect(bodies.map((body) => JSON.parse(body))).toEqual([
+        { model: payload.model, tools: [payload.tools[1]] },
+      ]);
+    } finally {
+      await gateway.close();
+    }
+  });
+
   test("a judge's model the connection does not serve is refused with Dari's reason", async () => {
     const gateway = await judgeGateway();
     try {
@@ -109,12 +145,12 @@ describe("Dari Link judge", () => {
   });
 
   /** SelfBench's gateway, as the API mounts it, with the stub's app as its Dari Link. */
-  async function judgeGateway() {
+  async function judgeGateway(dariLink = link.grants) {
     const route = gatewayRoute({
       secret: SECRET,
       credentials: link.vault.credentials,
       endpoint: (endpoint) => endpoint,
-      dariLink: link.grants,
+      dariLink,
       recordUsage: () => undefined,
       captureError: (error) => {
         throw error;

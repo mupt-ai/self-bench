@@ -102,23 +102,6 @@ export function linkedModel(
     : undefined;
 }
 
-const purpose = "on your repository's SelfBench benchmark tasks.";
-/**
- * What Connect with Dari asks Dari for: the subscriptions SelfBench runs (a Claude plan serves
- * only Claude Code and a Muse plan only Muse Code; ChatGPT and OpenCode Go plans serve any app),
- * and what it does with each. Provider API keys are saved in SelfBench itself and never go through
- * Dari; a connection made before that may still hold one, and keeps serving it.
- */
-export const dariLinkRequest = {
-  clients: ["claude_code", "codex", "muse_code"],
-  plans: ["anthropic_claude_code", "openai_codex", "meta_muse", "opencode_go"],
-  purposes: {
-    claude_code: `Runs Claude Code ${purpose}`,
-    muse_code: `Runs Muse Code ${purpose}`,
-    any_app: `Runs Pi, Codex, Claude Code and other agents ${purpose}`,
-  },
-};
-
 /** What `DariLink.open` needs in the browser: nothing secret. */
 export interface DariLinkBrowserConfig {
   readonly gatewayUrl: string;
