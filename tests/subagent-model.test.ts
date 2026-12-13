@@ -43,11 +43,12 @@ test("subagent authorization is exact, uses its own credential, and stays solver
   expect(router.strict).toBe(true);
   expect(router.strict_providers).toBeUndefined();
   expect(router.model_prices?.[model]).toEqual({ input: 1, output: 2 });
-  expect(await platform.resolveProviderCredential({ apiKey, model })).toEqual({
+  const scope = { apiKey, provider: "openrouter", organizationId: "7", routerId: "selfbench" };
+  expect(await platform.resolveProviderCredential({ ...scope, model })).toEqual({
     apiKey: `${child}-secret`,
   });
   await expect(
-    platform.resolveProviderCredential({ apiKey, model: "openrouter/other" }),
+    platform.resolveProviderCredential({ ...scope, model: "openrouter/other" }),
   ).rejects.toMatchObject({ status: 401 });
   platform.recordRequest?.({
     summary: {

@@ -12,6 +12,7 @@ import { selfBenchPlatform } from "../support/gateway-platform.js";
 // The platform a trial key resolves to: which model and credential it pins, how it is priced,
 // and what it refuses. The route and its wire behaviour are covered in gateway.test.ts.
 
+const trialScope = { organizationId: "7", routerId: "selfbench" };
 const SECRET = "s".repeat(40);
 const CREDENTIAL = "8d6b2c4e-1f3a-4b5c-9d7e-0a1b2c3d4e5f";
 const MODEL = "openrouter/acme/model-a";
@@ -141,12 +142,17 @@ describe("the platform a trial key resolves to", () => {
         cost: { input: 0, output: 0 },
       },
     });
-    expect(await allowed.resolveProviderCredential({ apiKey, model: "custom/acme-coder" })).toEqual(
-      {
-        apiKey: "byok-secret",
-        baseUrl: "https://approved.example/v1",
-      },
-    );
+    expect(
+      await allowed.resolveProviderCredential({
+        ...trialScope,
+        provider: "custom",
+        apiKey,
+        model: "custom/acme-coder",
+      }),
+    ).toEqual({
+      apiKey: "byok-secret",
+      baseUrl: "https://approved.example/v1",
+    });
     const refused = platform(credential("custom", "https://internal.example/v1"));
     await expect(refused.resolveRouter({ apiKey })).rejects.toMatchObject({ status: 403 });
   });
@@ -200,11 +206,18 @@ describe("the platform a trial key resolves to", () => {
       lease_context_enabled: false,
     });
     expect(
-      await gateway.resolveProviderCredential({ apiKey, model: "anthropic/claude-sonnet-5-5" }),
+      await gateway.resolveProviderCredential({
+        ...trialScope,
+        provider: "anthropic",
+        apiKey,
+        model: "anthropic/claude-sonnet-5-5",
+      }),
     ).toEqual({ apiKey: "judge-key" });
     // Neither a different provider nor a made-up model under the approved provider.
     for (const model of ["openai/gpt-6-luna", "anthropic/claude-x"])
-      await expect(gateway.resolveProviderCredential({ apiKey, model })).rejects.toMatchObject({
+      await expect(
+        gateway.resolveProviderCredential({ ...trialScope, provider: "anthropic", apiKey, model }),
+      ).rejects.toMatchObject({
         status: 401,
       });
     // A key serves the model under test or a judge, never both, and a solver names both parts.
@@ -228,7 +241,12 @@ describe("the platform a trial key resolves to", () => {
     const claude = platform({ ...credential("anthropic"), auth: "claude-login" } as never);
     const apiKey = trialKey({ model: "anthropic/claude-x" });
     await expect(
-      claude.resolveProviderCredential({ apiKey, model: "anthropic/claude-x" }),
+      claude.resolveProviderCredential({
+        ...trialScope,
+        provider: "anthropic",
+        apiKey,
+        model: "anthropic/claude-x",
+      }),
     ).rejects.toThrow("The trial's credential");
   });
 

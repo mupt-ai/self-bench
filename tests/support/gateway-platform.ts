@@ -3,6 +3,5 @@ import { type SelfBenchGatewayDeps, selfBenchOptions } from "../../src/gateway/p
 
 // Inspect the resolved provider config without sending traffic to a real provider (e.g. AWS).
 export function selfBenchPlatform(deps: SelfBenchGatewayDeps) {
-  const { resolveGrant, ...options } = selfBenchOptions(deps);
-  return createEmbeddedPlatform({ ...options, authorize: (token) => resolveGrant({ token }) });
+  return createEmbeddedPlatform(selfBenchOptions(deps));
 }

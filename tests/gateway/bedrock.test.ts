@@ -29,9 +29,17 @@ const solverKey = signTrialKey(
   SECRET,
 );
 
+const solverRequest = {
+  apiKey: solverKey,
+  model: MODEL,
+  provider: "amazon-bedrock",
+  organizationId: "7",
+  routerId: "selfbench",
+};
+
 test("a Bedrock API key calls its own region's endpoint as a bearer", async () => {
   const bedrock = platform({ region: "eu-west-1", apiKey: "ABSKexample" });
-  expect(await bedrock.resolveProviderCredential({ apiKey: solverKey, model: MODEL })).toEqual({
+  expect(await bedrock.resolveProviderCredential(solverRequest)).toEqual({
     apiKey: "ABSKexample",
     baseUrl: "https://bedrock-runtime.eu-west-1.amazonaws.com",
   });
@@ -55,9 +63,7 @@ test("Bedrock access keys sign every call as the router's AWS identity", async (
   });
   expect(router.enabled_models).toEqual([MODEL]);
   // No bearer: the gateway signs with provider_auth instead.
-  expect(
-    await bedrock.resolveProviderCredential({ apiKey: solverKey, model: MODEL }),
-  ).toBeUndefined();
+  expect(await bedrock.resolveProviderCredential(solverRequest)).toBeUndefined();
 });
 
 test("a task's judge calls any Bedrock model with a Bedrock role", async () => {
