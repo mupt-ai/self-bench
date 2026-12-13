@@ -1,5 +1,7 @@
+import type { RequestSummary } from "@mupt-ai/dari-gateway";
 import type { TokenUsage } from "../contracts/evaluation.js";
 import type { ModelPricing } from "../contracts/models.js";
+import type { SelfBenchGatewayDeps } from "./platform.js";
 
 /** Anthropic bills one-hour cache writes at twice the input rate, five-minute ones at 1.25×. */
 const HOUR_CACHE_WRITE_MULTIPLIER = 2;
@@ -60,4 +62,23 @@ export function requestsCost(
   for (const [rates, tier] of tiers)
     cost += referenceCost(rates, sumUsage(tier.usage), tier.hourCacheWrite);
   return cost;
+}
+
+export function servedCost(
+  summary: RequestSummary,
+  price: SelfBenchGatewayDeps["servedModelCost"],
+  provider?: string,
+) {
+  const tokens = {
+    input: summary.input_tokens ?? 0,
+    output: summary.output_tokens ?? 0,
+    cacheRead: summary.cache_read_tokens ?? 0,
+    cacheWrite: summary.cache_write_tokens ?? 0,
+  };
+  const costUsd = summary.served_model
+    ? price?.(summary.served_model, tokens, provider)
+    : undefined;
+  return costUsd === undefined
+    ? { costUsd: null, costSource: null }
+    : { costUsd, costSource: "pricing" as const };
 }

@@ -10,7 +10,6 @@ import { DARI_LINK_JUDGE, forwardDariJudge } from "./dari-link/judge.js";
 import { type SelfBenchGatewayDeps, selfBenchPlatform } from "./platform.js";
 import { withoutProviderTools } from "./provider-tools.js";
 import { decodedBody } from "./request-body.js";
-import { withServedModel } from "./served-model.js";
 import { readTrialKey, type TrialKey } from "./trial-key.js";
 
 /**
@@ -27,11 +26,7 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
     if (url.pathname !== GATEWAY_PATH && !url.pathname.startsWith(`${GATEWAY_PATH}/`)) return false;
     const token = request.headers["x-api-key"] ?? request.headers.authorization?.slice(7) ?? "";
     const key = readTrialKey(String(token), deps.secret);
-    // The whole exchange, through the stream's end when the call is recorded, reads the model the
-    // provider's response names; a custom Messages endpoint gets adaptive thinking (served-model.ts).
-    await withServedModel(() => serve(request, url, response, key), {
-      adaptiveThinking: key?.api === "anthropic-messages",
-    });
+    await serve(request, url, response, key);
     return true;
   };
 

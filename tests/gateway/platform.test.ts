@@ -133,6 +133,8 @@ describe("the platform a trial key resolves to", () => {
     expect((await allowed.resolveRouter({ apiKey })).model_configs).toEqual({
       "custom/acme-coder": {
         provider: "custom",
+        provider_reports_usage: true,
+        adaptive_thinking: false,
         native_model_id: "acme-coder",
         api: "openai-completions",
         base_url: "https://approved.example/v1",

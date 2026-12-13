@@ -67,6 +67,8 @@ function customModelConfig(
     };
   return {
     provider: "custom",
+    provider_reports_usage: true,
+    adaptive_thinking: key.api === "anthropic-messages",
     native_model_id: native,
     api: key.api ?? "openai-completions",
     base_url: customBaseUrl(deps, endpoint, key),
