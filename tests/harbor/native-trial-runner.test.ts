@@ -152,8 +152,17 @@ describe("native trial runner & verifier", () => {
       const taskDir = join(root, "task");
       const jobsDir = join(root, "jobs");
       await writeTask(taskDir, true);
+      const config = join(taskDir, "task.toml");
+      await Bun.write(
+        config,
+        'artifacts = ["/opt/selfbench/agent.patch", "/opt/selfbench/agent-base"]\n' +
+          (await readFile(config, "utf8")),
+      );
       const solveFake = createFakeTaskEnv({
-        files: { "/logs/artifacts/opt/selfbench/agent.patch": "diff --git a/a b/a\n" },
+        files: {
+          "/opt/selfbench/agent.patch": "",
+          "/opt/selfbench/agent-base": "setup\nsnapshot\n",
+        },
       });
       const solved = await runNativeTrial({
         taskPath: taskDir,
@@ -185,6 +194,9 @@ describe("native trial runner & verifier", () => {
       expect(gradeFake.starts[0]?.uploads.some((u) => u.remoteDir === "/logs/artifacts")).toBe(
         true,
       );
+      const files = gradeFake.starts[0]?.writes;
+      expect(files?.get("/opt/selfbench/agent.patch")?.length).toBe(0);
+      expect(files?.get("/opt/selfbench/agent-base")?.toString()).toBe("setup\nsnapshot\n");
       expect(graded.result.verifier_result).toEqual({ rewards: { reward: 1 } });
     } finally {
       await rm(root, { recursive: true, force: true });
