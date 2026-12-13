@@ -20,6 +20,7 @@ export async function forwardDariJudge(
     const grant = await grants(key.orgId, key.judge.credentialId);
     const { pathname, search } = new URL(call.url);
     return await grant.forward(pathname + search, {
+      // LinkConnection.forward copies only accept and the two Anthropic version/beta headers.
       headers: call.headers,
       signal: call.signal,
       body: await call.text(),

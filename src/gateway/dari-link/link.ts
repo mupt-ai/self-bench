@@ -125,6 +125,7 @@ export async function dariLinkConnection(
   const { orgId, credentialId, tags, ...model } = trial;
   const grant = await grants(orgId, credentialId);
   const { openAiBase, anthropicBase, host, accessToken } = await grant.child({
+    // LinkConnection.child applies linkRequestName, the same conversion Pi uses.
     models: [model],
     expiresIn: 43_200,
     tags,

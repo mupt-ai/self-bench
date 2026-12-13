@@ -173,7 +173,12 @@ describe("Dari Link", () => {
 
   test("a generation stage gets a child token and Pi's models.json naming Dari", async () => {
     const model = `dari/model/${GPT}`;
-    const stage = await generationDariLink(link.grants, {
+    const granted: string[] = [];
+    const grants = link.observeRequests(async (request) => {
+      const params = new URLSearchParams(await request.text());
+      granted.push(...params.getAll("model"));
+    });
+    const stage = await generationDariLink(grants, {
       orgId: link.orgId,
       credentialId,
       runId: "run-dari",
@@ -181,6 +186,7 @@ describe("Dari Link", () => {
       model,
       reasoning: "low",
     });
+    expect(granted).toEqual([model]);
     const pi = JSON.parse(stage.piModels.models) as {
       providers: Record<string, { baseUrl: string; models: { id: string }[] }>;
     };

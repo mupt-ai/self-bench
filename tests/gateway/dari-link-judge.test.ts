@@ -32,7 +32,13 @@ describe("Dari Link judge", () => {
   });
 
   test("a judge on the connection reaches Dari for the model it names, through SelfBench's gateway", async () => {
-    const gateway = await judgeGateway();
+    const forwarded: Headers[] = [];
+    const gateway = await judgeGateway(
+      link.observeRequests((request) => {
+        if (new URL(request.url).pathname === "/v1/chat/completions")
+          forwarded.push(request.headers);
+      }),
+    );
     try {
       const tag = `run-judge/${crypto.randomUUID()}`;
       const judge = judgeEnvironment(
@@ -43,6 +49,7 @@ describe("Dari Link judge", () => {
         }),
       );
       // The judge holds only its SelfBench key; the grant stays with the gateway.
+      if (!judge.OPENAI_API_KEY) throw new Error("Missing judge key");
       expect(judge.OPENAI_API_KEY).toStartWith("sbk_");
       // A judge names its model as OpenAI's API would, or with its vendor, in either protocol.
       for (const model of ["gpt-6.1-sol", GPT, GPT.toUpperCase()]) {
@@ -55,6 +62,9 @@ describe("Dari Link judge", () => {
         method: "POST",
         headers: {
           authorization: `Bearer ${judge.OPENAI_API_KEY}`,
+          "x-api-key": judge.OPENAI_API_KEY,
+          cookie: "session=private",
+          "x-dari-tags": "trial=forged",
           "content-type": "application/json",
         },
         body: JSON.stringify({
@@ -64,6 +74,11 @@ describe("Dari Link judge", () => {
       });
       await chat.text();
       expect(chat.status).toBe(200);
+      expect(forwarded).toHaveLength(1);
+      const headers = new Headers(forwarded[0]);
+      expect(headers.get("authorization")).not.toContain(judge.OPENAI_API_KEY);
+      for (const name of ["cookie", "x-api-key", "host"]) expect(headers.has(name)).toBe(false);
+      expect(headers.get("x-dari-tags")).not.toContain("forged");
       // Dari's usage of the judge's calls is recorded as a judge's, apart from the trial's own.
       const rows: GatewayUsage[] = [];
       for (let attempt = 0; attempt < 50 && rows.length === 0; attempt += 1) {
