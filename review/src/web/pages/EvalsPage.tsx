@@ -10,24 +10,25 @@ import {
   formatAgo,
   type RepoTaskCounts,
 } from "../api";
+import { HarborHeader } from "../benchmarks/HarborHeader";
 import { createEval } from "../evals-api";
 import { repoPagePath } from "../paths";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, fieldStyles, Input, Notice, PageFrame, PageHeader } from "../primitives/ui";
+import { Button, fieldStyles, Input, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { AddScopeButton, ScopeCard } from "../shell/ScopeCard";
 import { useOrg } from "../shell/SiteLayout";
 
 /**
  * Evals: the workspace's own collections of workspace scenarios, with no repository behind them.
- * Each has a dataset, Run, and Results, at /repos/evals/<slug>.
+ * Each has a dataset, Run, and Results, at /custom/<slug>.
  */
 export function EvalsPage() {
   const { org } = useOrg();
   const navigate = useNavigate();
-  useDocumentTitle(`Custom Benchmarks · ${org.login}`);
+  useDocumentTitle(`Built Here · Harbor Benchmarks · ${org.login}`);
   const [evals, setEvals] = React.useState<ConnectedRepo[]>();
   const [counts, setCounts] = React.useState<Record<string, RepoTaskCounts>>({});
   const [error, setError] = React.useState("");
@@ -56,12 +57,9 @@ export function EvalsPage() {
   };
   return (
     <PageFrame>
-      <PageHeader
-        title="Custom Benchmarks"
-        description="Benchmarks built from tasks you describe."
-      />
+      <HarborHeader />
       {error && <Notice className="mb-4">{error}</Notice>}
-      {!evals && !error && <CardGridSkeleton label="Loading Custom Benchmarks" />}
+      {!evals && !error && <CardGridSkeleton label="Loading Workspace Benchmarks" />}
       {evals && (
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {evals.map((entry) => {
@@ -94,7 +92,7 @@ export function EvalsPage() {
             );
           })}
           <li>
-            <AddScopeButton label="New Eval" onClick={() => setCreating(true)} />
+            <AddScopeButton label="New Benchmark" onClick={() => setCreating(true)} />
           </li>
         </ul>
       )}
@@ -153,7 +151,7 @@ function NewEvalDialog({
         }}
       >
         <DialogHeader
-          title="New Eval"
+          title="New Benchmark"
           titleId="new-eval-title"
           onClose={onClose}
           closeRef={closeButton}
@@ -183,7 +181,7 @@ function NewEvalDialog({
         </DialogBody>
         <DialogFooter className="justify-end">
           <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-            {busy ? "Creating…" : "Create Eval"}
+            {busy ? "Creating…" : "Create Benchmark"}
           </Button>
         </DialogFooter>
       </form>
