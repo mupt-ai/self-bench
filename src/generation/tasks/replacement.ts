@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
-import { tasks } from "../../db/schema.js";
+import { tasks, taskVariants } from "../../db/schema.js";
 import { tombstone } from "./deletion.js";
 
 /** The uploaded version of a task: the run that holds its bundle, and who uploaded it. */
@@ -15,7 +15,8 @@ export interface TaskReplacement {
  * its results never mix with the old version's. It keeps the task's name, source and tier, and the
  * approval, now the uploader's. The old row is deleted as a person's deletion is, which keeps its
  * bundle and trials. The new version runs on its own Dockerfiles: the old images hold the old
- * files. False when the task is no longer there or approved.
+ * files. False when the task is no longer there or approved, or an environment is checking it: a
+ * check reserves its variant under a share lock on the task, so none can start once this has it.
  */
 export function replaceTaskRow(
   db: Database,
@@ -37,6 +38,12 @@ export function replaceTaskRow(
       )
       .for("update");
     if (!task) return false;
+    const [checking] = await tx
+      .select({ id: taskVariants.id })
+      .from(taskVariants)
+      .where(and(eq(taskVariants.parentId, id), eq(taskVariants.pipelineStatus, "in_progress")))
+      .limit(1);
+    if (checking) return false;
     await tombstone(tx, id, at);
     await tx.insert(tasks).values({
       repoId: task.repoId,

@@ -214,6 +214,10 @@ test("replacing waits for unfinished runs and environment checks", async () => {
     startedBy: f.user.id,
   });
   expect(await refusal()).toContain("environment checks");
+  // A check that started while the upload was being frozen still holds the swap off.
+  const version = { runId: "upload-late", bundleKey: "late", userId: f.user.id };
+  expect(await f.tasks.replace(old.id, version)).toBe(false);
+  expect(await f.tasks.find(f.repo.id, "run-old", "fix-rows")).toEqual(old);
   const credential = async (kind: string) =>
     (
       await (
