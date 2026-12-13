@@ -3,7 +3,7 @@ import { abortStartedResponse, sendApiError, sendJson } from "../api/http.js";
 import { openDatabase } from "../db/client.js";
 import { createVault } from "../db/vault.js";
 import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
-import { keepGatewaysFresh } from "../model-gateways/catalog.js";
+import { keepGatewaysFresh } from "./live-catalog.js";
 import { selfBenchGateway } from "./serve.js";
 
 /**

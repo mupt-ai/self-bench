@@ -4,13 +4,13 @@ import { savedHarnessSchema } from "../../contracts/saved-harnesses.js";
 import { HarnessNameTaken } from "../../db/saved-harnesses.js";
 import type { User } from "../../db/users.js";
 import { pinAgentContract } from "../../evaluation/agent-contract.js";
-import { type CatalogModel, evaluationCatalog } from "../../evaluation/catalog.js";
-import { modelHarnesses, modelRoutes } from "../../evaluation/models.js";
 import {
   providerServesSubagent,
   subagentSupport,
   subagentThinkingLevels,
 } from "../../evaluation/subagents.js";
+import { type CatalogModel, evaluationCatalog } from "../../gateway/catalog.js";
+import { modelHarnesses, modelRoutes } from "../../gateway/routing.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";

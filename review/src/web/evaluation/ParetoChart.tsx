@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { harnessLabels } from "../../../../src/evaluation/models";
+import { harnessLabels } from "../../../../src/gateway/routing";
 import {
   CHART_VIEWS,
   type ChartView,

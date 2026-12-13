@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { gatewayIds } from "../model-gateways/index.js";
-import { piModelsSchema } from "../model-gateways/pi-models.js";
+import { piModelsSchema } from "../gateway/pi-models.js";
+import { gatewayIds } from "../gateway/registry.js";
 import { sandboxImageIssue } from "../sandbox/runtime-image-rules.js";
 import {
   type ExecutionBackend,

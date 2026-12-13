@@ -100,3 +100,15 @@ variable "task_images" {
   type    = bool
   default = false
 }
+
+variable "generation_workers" {
+  description = "Give generation its own GKE workers and move evaluation to a dedicated queue. Keep the old combined queues staffed until all previous workflows have finished."
+  type = object({
+    workflow_replicas    = number
+    activity_concurrency = number
+    harbor_max_replicas  = number
+    harbor_slots         = optional(number, 10)
+    drain_combined       = optional(bool, true)
+  })
+  default = null
+}

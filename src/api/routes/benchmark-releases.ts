@@ -1,12 +1,12 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
+import { evaluationTaskKey } from "../../contracts/evaluation.js";
 import { PRIVATE_IMPORT_REF } from "../../contracts/harbor-registry.js";
 import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { Database } from "../../db/client.js";
 import type { ReleaseStore } from "../../db/releases.js";
-import { catalogVersion } from "../../evaluation/catalog.js";
-import { evaluationTaskKey } from "../../evaluation/models.js";
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
+import { catalogVersion } from "../../gateway/catalog.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { BENCHMARKS } from "../../public/paths.js";
 import type { ReleaseTask } from "../../public/release-rule.js";

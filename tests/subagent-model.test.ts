@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { findModel } from "../src/contracts/models.js";
-import { harnessIds } from "../src/evaluation/models.js";
 import { subagentRefusal, subagentSupport } from "../src/evaluation/subagents.js";
 import { type GatewayUsage, selfBenchPlatform } from "../src/gateway/platform.js";
+import { harnessIds } from "../src/gateway/routing.js";
 import { readTrialKey, signTrialKey } from "../src/gateway/trial-key.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { testKey } from "./support/test-key.js";

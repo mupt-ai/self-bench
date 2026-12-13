@@ -1,7 +1,7 @@
 import { isValidReward, trialPassed, trialScore } from "../contracts/scoring.js";
+import type { Harness } from "../gateway/routing.js";
 import { costTotal } from "./cost/total.js";
 import { eligibleTrial } from "./eligible.js";
-import type { Harness } from "./models.js";
 import { trialMinutes } from "./trials/attempt-minutes.js";
 import type { EvaluationRun, EvaluationTrial } from "./types.js";
 

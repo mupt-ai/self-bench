@@ -29,6 +29,7 @@
     // These exports are registration interfaces for the external loaders.
     "src/temporal/workflows.ts": ["exports"],
     "src/evaluation/workflow.ts": ["exports"],
+    "src/evaluation/workflows.ts": ["exports"],
     "src/generation/workflows.ts": ["exports"],
     "src/generation/extensions/{authoring,discovery,reviewer}.ts": ["exports"]
   }

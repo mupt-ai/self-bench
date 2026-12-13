@@ -1,8 +1,8 @@
 import type { ThinkingLevel } from "../contracts/models.js";
 import type { CredentialInfo } from "../db/credentials.js";
 import type { TaskRecord } from "../db/tasks.js";
-import type { Harness } from "../evaluation/models.js";
 import type { EvaluationInput, EvaluationTrial } from "../evaluation/types.js";
+import type { Harness } from "../gateway/routing.js";
 
 /**
  * What selfbench.dev reads, as the server writes it: the one definition of the public shapes,

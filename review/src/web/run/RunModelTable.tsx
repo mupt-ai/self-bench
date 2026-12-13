@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { RunBatchSelection } from "../../../../src/evaluation/batches/create";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { evaluationRequestId } from "../evaluation/api";
 import type { SavedHarness } from "../harnesses/harness-api";
 import { Notice } from "../primitives/ui";

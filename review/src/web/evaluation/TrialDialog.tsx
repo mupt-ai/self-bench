@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findModel } from "../../../../src/contracts/models";
 import type { LiveTrial } from "../../../../src/contracts/trial-activity";
-import { harnessLabel } from "../../../../src/evaluation/models";
 import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
+import { harnessLabel } from "../../../../src/gateway/routing";
 import { Dialog, DialogHeader } from "../primitives/Dialog";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import { Notice } from "../primitives/ui";

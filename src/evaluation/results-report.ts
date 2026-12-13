@@ -1,7 +1,8 @@
+import { evaluationTaskKey } from "../contracts/evaluation.js";
 import { trialPassed, trialScore } from "../contracts/scoring.js";
+import type { Harness } from "../gateway/routing.js";
 import type { SettingResults } from "../public/release-results.js";
 import { costTotal } from "./cost/total.js";
-import { evaluationTaskKey, type Harness } from "./models.js";
 import type { SummaryTask } from "./summaries/model-summary.js";
 import { configurationName } from "./summaries/model-summary-material.js";
 

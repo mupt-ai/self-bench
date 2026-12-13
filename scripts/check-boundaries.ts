@@ -4,18 +4,14 @@ import { Glob } from "bun";
 /** Which folders of `src` the files of `from` may never import, types included. */
 const rules = [
   {
-    from: [
-      "evaluation",
-      "gateway",
-      "harnesses",
-      "sandbox",
-      "artifacts",
-      "public",
-      "registry",
-      "model-gateways",
-    ],
+    from: ["evaluation", "gateway", "harnesses", "sandbox", "artifacts", "public", "registry"],
     never: ["generation"],
     why: "evaluations run without generation; move what both need to one of these folders or to contracts/ or lib/",
+  },
+  {
+    from: ["generation", "gateway"],
+    never: ["evaluation"],
+    why: "generation runs without evaluation; keep shared model routing in gateway/",
   },
   {
     from: ["contracts", "lib"],

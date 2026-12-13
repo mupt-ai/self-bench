@@ -1,11 +1,8 @@
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { RunBatchSelection } from "../../../../src/evaluation/batches/create";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { thinkingOptions } from "../../../../src/evaluation/models";
-import {
-  credentialRoute,
-  linkedCatalogModels,
-} from "../../../../src/evaluation/trials/link-routes";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
+import { credentialRoute, linkedCatalogModels } from "../../../../src/gateway/link-routes";
+import { thinkingOptions } from "../../../../src/gateway/routing";
 import { type Coverage, setupCoverage } from "../setup/readiness";
 import { credentialRunsAll, customModel, hasDuplicateModelSelections } from "./model-selection";
 import { sandboxCredentialFor } from "./run-draft";

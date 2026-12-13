@@ -1,57 +1,22 @@
-import {
-  childToken,
-  type LinkCredentialsStorage,
-  LinkError,
-  type LinkKeep,
-  usage,
-} from "@mupt-ai/dari-gateway/link/client";
-import { decodeCredentials, encodeCredentials } from "@mupt-ai/dari-gateway/link/credentials";
+import { LinkError, type LinkKeep } from "@mupt-ai/dari-gateway/link/client";
+import { type LinkConnectionStore, linkConnection } from "@mupt-ai/dari-gateway/link/connection";
+import type { TokenUsage } from "../../contracts/evaluation.js";
 import type { Vault } from "../../db/vault.js";
-import type { TokenUsage } from "../../evaluation/types.js";
 import type { GatewayConnection } from "../connection.js";
 import type { GatewayUsage } from "../platform.js";
-import {
-  type DariLinkSecret,
-  dariModelId,
-  dariRequestName,
-  readDariLinkSecret,
-} from "./connection.js";
+import { dariModelId, readDariLinkSecret } from "./connection.js";
 
-// SelfBench as a Dari Link app (connecting is connect.ts): a Dari credential seals the grant's
-// refresh token, with the provider sign-ins SelfBench keeps. Every call takes that token and those
-// sign-ins; Dari refuses a revoked grant, a plan at its limit, or a model the grant cannot serve,
-// and SelfBench shows Dari's error.
-
-/**
- * Who keeps each plan's and key's provider sign-in: SelfBench itself, so a run never waits on the
- * user's computer being on. Dari offers a user's plans kept in any listed mode, so only `app` here
- * makes the user sign in to each plan in the popup, for SelfBench, rather than share one their
- * computer or Dari keeps. `SELFBENCH_DARI_LINK_KEEP` (`app,dari`, say) lists others in order, for a
- * deployment that must serve while Dari has turned app-kept sign-ins off.
- */
-export const DARI_LINK_KEEP: readonly LinkKeep[] = ["app"];
+// Keep sign-ins here by default so unattended runs don't depend on the user's device.
 const KEEPS: readonly LinkKeep[] = ["app", "dari", "device"];
 
 /** Dari Link's redirect URI, reached only when the popup lost its opener (credentials.ts). */
 export const DARI_LINK_CALLBACK_PATH = "/api/dari-link/callback";
 
-/** SelfBench as a Dari Link app: the Link client's settings. */
-export interface DariLinkApp {
-  readonly gatewayUrl: string;
-  readonly clientId: string;
-  readonly clientSecret: string;
-  /** The API's callback, registered with the app; the worker, which sends no one to Dari, has none. */
+export type DariLinkApp = Parameters<typeof linkConnection>[0] & {
   readonly redirectUri?: string;
-  /** Who keeps a new plan's sign-in, in order; DARI_LINK_KEEP when unset. */
   readonly keep?: readonly LinkKeep[];
-}
+};
 
-/**
- * SelfBench's registration as a confidential Dari Link app, from `SELFBENCH_DARI_LINK_URL`,
- * `SELFBENCH_DARI_LINK_CLIENT_ID` and `SELFBENCH_DARI_LINK_CLIENT_SECRET`; undefined turns Dari
- * Link off. The redirect URI is the public URL's callback, or `SELFBENCH_DARI_LINK_REDIRECT_URI`
- * when registered otherwise (hosted Dari takes only https or localhost ones).
- */
 export function dariLinkApp(env: NodeJS.ProcessEnv): DariLinkApp | undefined {
   const gatewayUrl = env.SELFBENCH_DARI_LINK_URL?.trim().replace(/\/+$/, "");
   const clientId = env.SELFBENCH_DARI_LINK_CLIENT_ID?.trim();
@@ -86,90 +51,47 @@ function dariLinkKeep(setting: string | undefined): LinkKeep[] | undefined {
   return keep.length ? keep : undefined;
 }
 
-type KeptMap = ReturnType<typeof decodeCredentials>;
-/** A bundle's sign-ins by plan id; none for no bundle, undefined for one that does not read. */
-function keptMap(bundle: string | undefined): KeptMap | undefined {
-  try {
-    return bundle ? decodeCredentials(bundle) : {};
-  } catch {
-    return undefined;
-  }
-}
-const expiry = (entry: KeptMap[string] | undefined) =>
-  entry && "expires_at" in entry ? Date.parse(entry.expires_at) : Number.NaN;
-
-/**
- * Two bundles of kept sign-ins (`dcr_`) as one. Without `planIds`, `next` is a refresh's: its plans
- * each keep whichever sign-in expires later, so a rotation another process saved first is never put
- * back to an older token. With `planIds` (the grant's plans now), `next` is a code exchange's, the
- * new plans' sign-ins: they go on top of those held for plans still on the grant, so a plan removed
- * in the popup leaves with its sign-in. A bundle that does not read gives way to `next`.
- */
-export function mergeKept(
-  stored: string | undefined,
-  next: string | undefined,
-  planIds?: ReadonlySet<string>,
-): string | undefined {
-  const old = keptMap(stored);
-  const fresh = keptMap(next);
-  if (!old || !fresh) return next;
-  const merged: KeptMap = {};
-  if (planIds) {
-    for (const [id, entry] of [...Object.entries(old), ...Object.entries(fresh)])
-      if (planIds.has(id)) merged[id] = entry;
-  } else {
-    for (const [id, entry] of Object.entries(fresh))
-      merged[id] = expiry(old[id]) > expiry(entry) ? (old[id] ?? entry) : entry;
-  }
-  return Object.keys(merged).length ? encodeCredentials(merged) : undefined;
-}
-
 /**
  * The Dari tag an LLM judge's calls carry for their trial (judge.ts): never `trial`, which the
  * trial's own calls on the same connection carry and are read back by.
  */
 export const DARI_JUDGE_TAG = "judge-trial";
 
-/**
- * A Dari credential's grant as the Link client's calls take it: the refresh token, and the
- * provider sign-ins SelfBench keeps, which the client sends on each call and saves back here when
- * Dari refreshes them.
- */
+/** Bind the SDK to SelfBench's encrypted credential and row lock. */
 export type DariLinkGrants = (
   orgId: number,
   credentialId: string,
-) => Promise<DariLinkApp & { refreshToken: string; credentials: LinkCredentialsStorage }>;
+) => ReturnType<typeof linkConnection>;
+type Credentials = Pick<Vault["credentials"], "secret" | "renew">;
+
+/** Both approvals and refreshes must apply to the latest encrypted row. */
+export function linkStore(
+  credentials: Credentials,
+  orgId: number,
+  id: string,
+): LinkConnectionStore {
+  return {
+    async load() {
+      const value = (await credentials.secret(orgId, id))?.value;
+      return value ? readDariLinkSecret(value) : undefined;
+    },
+    async update(change) {
+      const updated = await credentials.renew(orgId, id, (value) => {
+        const current = value ? readDariLinkSecret(value) : undefined;
+        if (current) return JSON.stringify(change(current));
+      });
+      if (!updated) throw new LinkError("not_linked", "The Dari connection is gone", 401);
+    },
+  };
+}
 
 export function dariLinkGrants(
-  credentials: Pick<Vault["credentials"], "secret" | "renew">,
+  credentials: Credentials,
   app: DariLinkApp | undefined,
 ): DariLinkGrants {
-  const read = async (orgId: number, credentialId: string) => {
-    const value = (await credentials.secret(orgId, credentialId))?.value;
-    return value ? readDariLinkSecret(value) : undefined;
-  };
-  return async (orgId, credentialId) => {
+  return async (orgId, id) => {
     if (!app) throw new LinkError("not_configured", "Dari Link is not configured here", 503);
-    const secret = await read(orgId, credentialId);
-    if (!secret) throw new LinkError("not_linked", "The Dari connection is gone", 401);
-    const { refreshToken, grant } = secret;
-    return {
-      ...app,
-      refreshToken,
-      credentials: {
-        // Read on every call: another process may have refreshed them since.
-        load: async () => (await read(orgId, credentialId))?.credentials,
-        // Under the row's lock, merged with what is stored now, so two refreshes keep both.
-        save: (bundle) =>
-          credentials.renew(orgId, credentialId, (value) => {
-            const now = value ? readDariLinkSecret(value) : undefined;
-            // Connecting again put another grant here; its sign-ins are not this grant's to replace.
-            if (now?.grant.grantId !== grant.grantId) return undefined;
-            const kept = mergeKept(now.credentials, bundle) ?? bundle;
-            return JSON.stringify({ ...now, credentials: kept } satisfies DariLinkSecret);
-          }),
-      },
-    };
+    return linkConnection(app, linkStore(credentials, orgId, id));
   };
 }
 
@@ -200,24 +122,15 @@ export async function dariLinkConnection(
     tags: Readonly<Record<string, string>>;
   },
 ): Promise<GatewayConnection> {
-  const grant = await grants(trial.orgId, trial.credentialId);
-  const child = await childToken({
-    ...grant,
-    models: [
-      {
-        model: dariRequestName(trial.model),
-        ...(trial.thinking ? { thinking: trial.thinking } : {}),
-      },
-    ],
+  const { orgId, credentialId, tags, ...model } = trial;
+  const grant = await grants(orgId, credentialId);
+  const { openAiBase, anthropicBase, host, accessToken } = await grant.child({
+    // LinkConnection.child applies linkRequestName, the same conversion Pi uses.
+    models: [model],
     expiresIn: 43_200,
-    tags: { ...trial.tags },
+    tags,
   });
-  return {
-    openAiBase: `${grant.gatewayUrl}/v1`,
-    anthropicBase: grant.gatewayUrl,
-    key: child.accessToken,
-    host: new URL(grant.gatewayUrl).hostname,
-  };
+  return { openAiBase, anthropicBase, host, key: accessToken };
 }
 
 /**
@@ -241,8 +154,7 @@ export async function recordDariLinkUsage(
 ): Promise<void> {
   const { orgId, credentialId, judge } = trial;
   const tags = judge ? { ...trial.tags, judge: "true" } : trial.tags;
-  const report = await usage({
-    ...(await grants(orgId, credentialId)),
+  const report = await (await grants(orgId, credentialId)).usage({
     tags: { [judge ? DARI_JUDGE_TAG : "trial"]: tags.trial ?? "" },
   });
   for (const entry of report.byModel) {

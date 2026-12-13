@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
 import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { credentialSchema } from "../src/db/credentials.js";
-import { catalog } from "../src/evaluation/catalog.js";
 import { credentialExecution } from "../src/evaluation/execution.js";
-import { harnessIds, modelRoutes, openHarnesses, routeFor } from "../src/evaluation/models.js";
 import {
   allowedHosts,
   gatewayModelId,
@@ -13,7 +11,9 @@ import {
   trialRoute,
 } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
-import { isGateway } from "../src/model-gateways/index.js";
+import { catalog } from "../src/gateway/catalog.js";
+import { isGateway } from "../src/gateway/registry.js";
+import { harnessIds, modelRoutes, openHarnesses, routeFor } from "../src/gateway/routing.js";
 import { credentialedInput } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 

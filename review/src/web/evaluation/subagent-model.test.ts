@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { catalog } from "../../../../src/evaluation/catalog";
+import { catalog } from "../../../../src/gateway/catalog";
 import { resultsBySetting } from "../../../../src/public/release-results";
 import { hasModelSelection } from "../run/model-selection";
 import { credentials, NOW, passed, run } from "./results-fixture";

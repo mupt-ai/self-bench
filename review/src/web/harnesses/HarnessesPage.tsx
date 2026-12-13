@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import React from "react";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { formatAgo } from "../api";
 import { Button, DataTable, EmptyState, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { runCredentials } from "../run/run-readiness";

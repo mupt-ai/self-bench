@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { rowHarnessOptions } from "./row-harness-options";
 
 test("a Meta key runs every harness, and Claude via Dari only Claude Code", () => {

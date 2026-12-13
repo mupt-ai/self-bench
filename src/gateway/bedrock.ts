@@ -1,12 +1,12 @@
 import { type ModelPricing, ratesPricing } from "../contracts/models.js";
-import type { ListedRates } from "./index.js";
+import type { ListedRates } from "./registry.js";
 
 /**
  * Amazon Bedrock: a provider of several vendors' models that a trial reaches through SelfBench's
  * gateway, signed with the org's own AWS credential (a Bedrock API key, an access key pair, or a
  * role SelfBench assumes). `amazon-bedrock` is both its credential kind and the gateway's provider
  * id. Server processes load its models and list prices from @mupt-ai/dari-gateway's catalog
- * (catalog.ts); the browser reads a model's Bedrock id from the API (CatalogModel.bedrock).
+ * (live-catalog.ts); the browser reads a model's Bedrock id from the API (CatalogModel.bedrock).
  */
 export const BEDROCK = "amazon-bedrock";
 

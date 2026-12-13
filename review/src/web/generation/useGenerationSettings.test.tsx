@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { catalog } from "../../../../src/evaluation/catalog";
+import { catalog } from "../../../../src/gateway/catalog";
 import { installGlobals } from "../../test-globals";
 import { useGenerationSettings } from "./useGenerationSettings";
 

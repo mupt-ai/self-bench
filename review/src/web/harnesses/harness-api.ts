@@ -1,6 +1,6 @@
 import type { SavedHarnessDraft } from "../../../../src/contracts/saved-harnesses";
 import type { SavedHarness } from "../../../../src/db/saved-harnesses";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { requestJson } from "../api";
 
 export type { SavedHarness };

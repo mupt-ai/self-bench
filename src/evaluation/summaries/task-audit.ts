@@ -2,7 +2,7 @@ import { expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { type EvaluationScope, scopeOf, scopePath } from "../../contracts/evaluation-scope.js";
 import { trialPassed, trialScore } from "../../contracts/scoring.js";
-import { harnessLabel } from "../models.js";
+import { harnessLabel } from "../../gateway/routing.js";
 import { listRuns } from "../run-list.js";
 import { evaluationPrefix, getEvaluation, live } from "../store.js";
 import { redactOutput } from "../trials/output.js";

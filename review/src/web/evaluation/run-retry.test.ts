@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { runBatchSchema } from "../../../../src/evaluation/batches/create";
-import { dariRouter } from "../../../../src/evaluation/catalog";
 import { initialEvaluation } from "../../../../src/evaluation/store";
 import type { EvaluationRun } from "../../../../src/evaluation/types";
+import { dariRouter } from "../../../../src/gateway/catalog";
 import { evaluationInput } from "../../../../tests/support/evaluation-fixture";
 import { retryModelCredentials, retrySandboxes, retrySelection } from "./run-retry";
 

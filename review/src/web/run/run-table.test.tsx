@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { thinkingLevels } from "../../../../src/contracts/models";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { CredentialEditor } from "../credentials/CredentialEditor";
 import { CredentialGroup } from "../credentials/CredentialGroup";
 import { thinkingLabel } from "../evaluation/run-presentation";

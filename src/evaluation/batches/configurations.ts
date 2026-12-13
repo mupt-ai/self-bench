@@ -1,8 +1,8 @@
 import type { SubagentThinking } from "../../contracts/conditions.js";
 import type { CredentialInfo } from "../../db/credentials.js";
+import type { CatalogModel } from "../../gateway/catalog.js";
+import { defaultThinking, type Harness, routeFor } from "../../gateway/routing.js";
 import { BadRequestError } from "../../lib/http-error.js";
-import type { CatalogModel } from "../catalog.js";
-import { defaultThinking, type Harness, routeFor } from "../models.js";
 import { routerPart, subagentPart } from "../setting.js";
 import { subagentCredentials, subagentRefusal, subagentThinkingLevels } from "../subagents.js";
 import type { EvaluationRun, SubagentModel } from "../types.js";

@@ -9,8 +9,8 @@ import {
   isBuiltinHarness,
 } from "../contracts/harnesses.js";
 import type { ThinkingLevel } from "../contracts/models.js";
-import { type GatewayId, gatewayIds, gatewayModelId, isGateway } from "../model-gateways/index.js";
 import { type CatalogModel, withReferencePricing } from "./catalog.js";
+import { type GatewayId, gatewayIds, gatewayModelId, isGateway } from "./registry.js";
 
 export { type BuiltinHarness, type Harness, harnessIds, harnessLabel, harnessLabels };
 
@@ -20,10 +20,6 @@ export const harnessOptions = harnessIds.map((id) => ({ id, label: harnessLabels
 export const openHarnesses: BuiltinHarness[] = harnessIds.filter(
   (id) => !builtinHarnesses[id].exclusiveProvider,
 );
-
-export function evaluationTaskKey(runId: string, taskId: string): string {
-  return JSON.stringify([runId, taskId]);
-}
 
 /**
  * Whether a provider credential can drive a harness speaking `protocol` (built-in or BYO contract).

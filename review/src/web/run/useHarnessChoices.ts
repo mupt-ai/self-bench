@@ -1,6 +1,6 @@
 import React from "react";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { listEnvironments } from "../environments/environment-api";
 import { listHarnesses } from "../harnesses/harness-api";
 import type { HarnessChoices } from "./run-harnesses";

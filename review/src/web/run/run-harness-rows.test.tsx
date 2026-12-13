@@ -3,7 +3,7 @@ import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
-import { catalog } from "../../../../src/evaluation/catalog";
+import { catalog } from "../../../../src/gateway/catalog";
 import { hasDuplicateModelSelections } from "./model-selection";
 import { RunModelTable } from "./RunModelTable";
 import { codexOnly, delegating, inBrowser, key, row, skills } from "./run-harness-fixture";

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { catalog } from "../../../../src/evaluation/catalog";
+import { catalog } from "../../../../src/gateway/catalog";
 import { RunExecution, runBlocker } from "./RunExecution";
 import { sandboxCredentialFor } from "./run-draft";
 import { selectionReady } from "./run-readiness";

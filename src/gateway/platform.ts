@@ -7,9 +7,9 @@ import type {
   ResolvedRouter,
 } from "@mupt-ai/dari-gateway";
 import { HttpError } from "@mupt-ai/dari-gateway/http/errors";
+import type { TokenUsage } from "../contracts/evaluation.js";
 import { dariEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo, CredentialSecret } from "../db/credentials.js";
-import type { TokenUsage } from "../evaluation/types.js";
 import { bedrockCredentialAuth, bedrockProviderAuth } from "./bedrock-auth.js";
 import type { DariLinkGrants } from "./dari-link/link.js";
 import {
@@ -19,8 +19,8 @@ import {
   modelConfig,
   registryModel,
 } from "./model-config.js";
+import { servedCost } from "./request-cost.js";
 import { routerTables, subagentRouterModel } from "./router-models.js";
-import { servedCost } from "./served-model.js";
 import { judgeCredential, readTrialKey, solverCredential, type TrialKey } from "./trial-key.js";
 
 export { withManagedModel } from "./managed-model.js";
@@ -69,9 +69,8 @@ export interface SelfBenchGatewayDeps {
    */
   readonly modelPrice?: (model: string) => GatewayModelPrice | undefined;
   /**
-   * What a custom endpoint's call cost at the list rates of the model its response says served it
-   * (served-model.ts): the endpoint reports no price, and may be a router serving each call from a
-   * different model. Undefined when no catalog prices that model, which leaves the call unpriced.
+   * List price for the model that answered when a custom router reports no cost.
+   * Undefined when no catalog prices that model.
    */
   readonly servedModelCost?: (
     model: string,
@@ -251,7 +250,7 @@ export function selfBenchPlatform(deps: SelfBenchGatewayDeps): SelfBenchPlatform
       // A custom endpoint's call is priced by the model that served it, unless it said its price.
       const cost =
         key.customEndpoint && model === key.model && summary.cost_source !== "provider"
-          ? servedCost(deps.servedModelCost, summary, key.customEndpoint.provider)
+          ? servedCost(summary, deps.servedModelCost, key.customEndpoint.provider)
           : { costUsd: summary.total_cost_usd, costSource: summary.cost_source };
       try {
         deps.recordUsage({

@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { revoke } from "@mupt-ai/dari-gateway/link/client";
-import { decodeCredentials, encodeCredentials } from "@mupt-ai/dari-gateway/link/credentials";
+import { decodeCredentials } from "@mupt-ai/dari-gateway/link/credentials";
 import { gatewayTrial } from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
 import { connectDari } from "../../src/gateway/dari-link/connect.js";
 import { readDariLinkSecret } from "../../src/gateway/dari-link/connection.js";
-import { dariLinkApp, dariLinkConnection, mergeKept } from "../../src/gateway/dari-link/link.js";
+import { dariLinkApp, dariLinkConnection } from "../../src/gateway/dari-link/link.js";
 import { GPT, startDariLink } from "../support/dari-link.js";
 import { responses } from "../support/gateway-trial-api.js";
 
@@ -140,6 +140,8 @@ test("a connect another one finished before leaves that one's grant in place", a
       `${token.gatewayUrl}/v1/link/authorize?link_token=${encodeURIComponent(token.linkToken)}&response_mode=web_message`,
     );
     const store = link.vault.credentials;
+    const original = await link.grants(link.orgId, id);
+    expect((await original.grant()).grantId).toBeTruthy();
     // Another Connect with Dari saves its grant just before this one does.
     const other = (value?: string) =>
       JSON.stringify({
@@ -162,6 +164,9 @@ test("a connect another one finished before leaves that one's grant in place", a
     ).rejects.toThrow("Another Connect with Dari finished first");
     const kept = readDariLinkSecret((await store.secret(link.orgId, id))?.value ?? "");
     expect(kept?.grant.grantId).toBe("grant-other");
+    // An in-flight call on the old grant cannot load the replacement grant’s sign-ins.
+    expect(kept?.credentials).toStartWith("dcr_");
+    await expect(original.grant()).rejects.toMatchObject({ code: "not_linked" });
     // Nor does it rename the winner's connection.
     expect((await store.find(link.orgId, id))?.name).toBe("Dari · winner");
   } finally {
@@ -217,38 +222,6 @@ test("a connection deleted while the user was in the popup ends the new grant", 
 }, 60_000);
 
 describe("kept sign-ins", () => {
-  const plan = (token: string, expires: string) => ({
-    kind: "openai_codex" as const,
-    access_token: token,
-    refresh_token: `r-${token}`,
-    expires_at: expires,
-  });
-  const early = "2026-12-10T10:00:00.000Z";
-  const late = "2026-12-10T20:00:00.000Z";
-
-  test("a save keeps whichever sign-in expires later, and drops plans Dari dropped", () => {
-    const stored = encodeCredentials({ a: plan("newer", late), gone: plan("x", late) });
-    const next = encodeCredentials({ a: plan("older", early), b: plan("b", early) });
-    expect(decodeCredentials(mergeKept(stored, next) ?? "")).toEqual({
-      a: plan("newer", late),
-      b: plan("b", early),
-    });
-  });
-
-  test("a code exchange adds the new plans' sign-ins to those held for plans still on the grant", () => {
-    const stored = encodeCredentials({ a: plan("a", late), removed: plan("r", late) });
-    const added = encodeCredentials({ b: plan("b", early) });
-    const onGrant = new Set(["a", "b"]);
-    expect(Object.keys(decodeCredentials(mergeKept(stored, added, onGrant) ?? ""))).toEqual([
-      "a",
-      "b",
-    ]);
-    expect(Object.keys(decodeCredentials(mergeKept(stored, undefined, onGrant) ?? ""))).toEqual([
-      "a",
-    ]);
-    expect(mergeKept(stored, undefined, new Set())).toBeUndefined();
-  });
-
   test("SELFBENCH_DARI_LINK_KEEP reads modes in any case and leaves out unknown ones", () => {
     const env = {
       SELFBENCH_DARI_LINK_URL: "https://routing.dari.test",

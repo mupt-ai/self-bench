@@ -14,7 +14,6 @@ import {
   pinAgentContract,
 } from "../src/evaluation/agent-contract.js";
 import { runCondition } from "../src/evaluation/conditions.js";
-import { protocolSupportedByProvider, routeSupportsHarness } from "../src/evaluation/models.js";
 import {
   customEndpointApi,
   gatewayTrial,
@@ -22,6 +21,7 @@ import {
 } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
+import { protocolSupportedByProvider, routeSupportsHarness } from "../src/gateway/routing.js";
 import {
   loadVerifiedContract,
   runContractAgent,

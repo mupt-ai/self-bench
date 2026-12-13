@@ -6,8 +6,8 @@ import {
 } from "../../../../src/contracts/harness-options";
 import { isSubagentConfigurable, supportsSkills } from "../../../../src/contracts/harnesses";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { harnessIds, harnessLabel, harnessLabels } from "../../../../src/evaluation/models";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
+import { harnessIds, harnessLabel, harnessLabels } from "../../../../src/gateway/routing";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, Input, Notice, Select } from "../primitives/ui";

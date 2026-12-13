@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { managedHarborEnvironment, managedOffer } from "../../contracts/config/managed.js";
+import { evaluationTaskKey, hostedSandboxes } from "../../contracts/evaluation.js";
 import { sameScope } from "../../contracts/evaluation-scope.js";
 import { harborAgentOptions } from "../../contracts/harbor-agent-options.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
@@ -17,17 +18,11 @@ import {
 } from "../../evaluation/batches/create.js";
 import { runBatchProgress } from "../../evaluation/batches/progress.js";
 import { cancelEvaluation, cancelRunBatch, deleteEvaluation } from "../../evaluation/cancel.js";
-import {
-  catalogVersion,
-  evaluationCatalog,
-  hostedSandboxes,
-  withReferencePricing,
-} from "../../evaluation/catalog.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
-import { evaluationTaskKey } from "../../evaluation/models.js";
 import { listRuns } from "../../evaluation/run-list.js";
 import { runScope, scopedRun, scopedRuns } from "../../evaluation/scoped-runs.js";
 import { evaluationPrefix, getEvaluation, live } from "../../evaluation/store.js";
+import { catalogVersion, evaluationCatalog, withReferencePricing } from "../../gateway/catalog.js";
 import { HttpError } from "../../lib/http-error.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { offeredSandboxes } from "../../sandbox/local-docker.js";

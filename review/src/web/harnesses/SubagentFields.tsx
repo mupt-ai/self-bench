@@ -1,8 +1,8 @@
 import type { SubagentThinking } from "../../../../src/contracts/conditions";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/evaluation/catalog";
-import { defaultThinking, type Harness } from "../../../../src/evaluation/models";
 import { subagentCredentials, subagentThinkingLevels } from "../../../../src/evaluation/subagents";
+import type { CatalogModel } from "../../../../src/gateway/catalog";
+import { defaultThinking, type Harness } from "../../../../src/gateway/routing";
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, Select } from "../primitives/ui";

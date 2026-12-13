@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { catalog } from "../../../../src/evaluation/catalog";
+import { catalog } from "../../../../src/gateway/catalog";
 import type { RunDraft } from "./RunExecution";
 import {
   codexOnly,

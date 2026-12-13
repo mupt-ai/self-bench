@@ -1,5 +1,5 @@
 import { conditionHarness } from "../../../../src/contracts/conditions";
-import { harnessLabel } from "../../../../src/evaluation/models";
+import { harnessLabel } from "../../../../src/gateway/routing";
 import type { SavedHarness } from "./harness-api";
 
 /**

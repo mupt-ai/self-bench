@@ -8,9 +8,9 @@ import {
   dariRefusal,
   recordDariLinkUsage,
 } from "../../src/gateway/dari-link/link.js";
+import { servedModelCost } from "../../src/gateway/live-catalog.js";
 import type { GatewayUsage } from "../../src/gateway/platform.js";
 import { generationDariLink } from "../../src/generation/settings/dari-link.js";
-import { servedModelCost } from "../../src/model-gateways/catalog.js";
 import { CLAUDE, GPT, startDariLink } from "../support/dari-link.js";
 import { responses } from "../support/gateway-trial-api.js";
 
@@ -173,7 +173,12 @@ describe("Dari Link", () => {
 
   test("a generation stage gets a child token and Pi's models.json naming Dari", async () => {
     const model = `dari/model/${GPT}`;
-    const stage = await generationDariLink(link.grants, {
+    const granted: string[] = [];
+    const grants = link.observeRequests(async (request) => {
+      const params = new URLSearchParams(await request.text());
+      granted.push(...params.getAll("model"));
+    });
+    const stage = await generationDariLink(grants, {
       orgId: link.orgId,
       credentialId,
       runId: "run-dari",
@@ -181,6 +186,7 @@ describe("Dari Link", () => {
       model,
       reasoning: "low",
     });
+    expect(granted).toEqual([model]);
     const pi = JSON.parse(stage.piModels.models) as {
       providers: Record<string, { baseUrl: string; models: { id: string }[] }>;
     };

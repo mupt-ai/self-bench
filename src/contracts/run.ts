@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { gatewayIds } from "../model-gateways/index.js";
-import { piModelsSchema } from "../model-gateways/pi-models.js";
+import { piModelsSchema } from "../gateway/pi-models.js";
+import { gatewayIds } from "../gateway/registry.js";
 import { artifactRefSchema, commitSchema, repositoryRefSchema } from "./common.js";
 import { MAX_CANDIDATES_PER_RUN, MAX_FOCUS_LENGTH } from "./config/execution-limits.js";
 import { EXECUTION_BACKENDS, HARBOR_ENVIRONMENTS } from "./config/providers.js";

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { RunBatchDraft } from "../src/evaluation/batches/create.js";
 import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
-import { setGatewayListing } from "../src/model-gateways/index.js";
+import { setGatewayListing } from "../src/gateway/registry.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { testKey } from "./support/test-key.js";
 

@@ -5,8 +5,8 @@ import {
   explanationSelectionSchema,
   headerSecrets,
 } from "../src/evaluation/summaries/explanation-model.js";
-import { refreshGateway } from "../src/model-gateways/catalog.js";
-import { setGatewayListing } from "../src/model-gateways/index.js";
+import { refreshGateway } from "../src/gateway/live-catalog.js";
+import { setGatewayListing } from "../src/gateway/registry.js";
 
 const key = (
   kind: CredentialInfo["kind"],

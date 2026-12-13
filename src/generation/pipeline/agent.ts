@@ -1,7 +1,7 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { ArtifactRef, RunRequest } from "../../contracts/index.js";
+import { type PiModelsFiles, piModelsFiles } from "../../gateway/pi-models.js";
 import { loadPiModelAuth, piModelAuthSecrets } from "../../harnesses/pi/model-auth.js";
-import { type PiModelsFiles, piModelsFiles } from "../../model-gateways/pi-models.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { SandboxExecutor, SandboxFile } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";

@@ -1,4 +1,4 @@
-import { harnessLabels } from "../../../../src/evaluation/models";
+import { harnessLabels } from "../../../../src/gateway/routing";
 import { vendorName } from "../../public-site/format";
 import type { Configuration } from "./results-model";
 import type { Order } from "./results-view";

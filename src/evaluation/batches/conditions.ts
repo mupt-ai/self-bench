@@ -1,9 +1,9 @@
 import { conditionRunsOn, MAX_PAIRS, type RunBatchCondition } from "../../contracts/conditions.js";
 import type { SavedHarness } from "../../db/saved-harnesses.js";
+import type { Harness } from "../../gateway/routing.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { conditionUnmatched, type RunCondition, runCondition } from "../conditions.js";
 import type { EvaluationDataset } from "../dataset.js";
-import type { Harness } from "../models.js";
 import type { EvaluationInput } from "../types.js";
 
 /** One thing a batch runs every configuration under: the baseline, or a pair. */

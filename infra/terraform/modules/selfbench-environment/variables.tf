@@ -205,3 +205,21 @@ variable "harbor_worker_max_replicas" {
   type        = number
   default     = 20
 }
+
+variable "generation_workers" {
+  description = "Give generation its own GKE workers and move evaluation to a dedicated queue. Keep the old combined queues staffed until all previous workflows have finished."
+  type = object({
+    workflow_replicas    = number
+    activity_concurrency = number
+    harbor_max_replicas  = number
+    harbor_slots         = optional(number, 10)
+    drain_combined       = optional(bool, true)
+  })
+  default = null
+  validation {
+    condition = var.generation_workers == null ? true : (var.gke_workers && alltrue([
+      for n in [var.generation_workers.workflow_replicas, var.generation_workers.activity_concurrency, var.generation_workers.harbor_max_replicas, var.generation_workers.harbor_slots] : n >= 1 && n == floor(n)
+    ]) && var.generation_workers.activity_concurrency <= 100 && var.generation_workers.harbor_slots <= 10)
+    error_message = "Split workers require GKE, positive whole counts, at most 100 activity slots and at most 10 Harbor slots per pod."
+  }
+}

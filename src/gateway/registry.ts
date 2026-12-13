@@ -2,7 +2,7 @@
  * Model gateways: one key that reaches every vendor's models. Each serves the catalog's models
  * under its own ids, which the catalog spells as OpenRouter does (catalogModelId, gatewayModelId).
  * Server processes load each gateway's live models and list prices from @mupt-ai/dari-gateway's
- * catalog (refresh.ts); until then, and in the browser, only curated models route through them,
+ * catalog (live-catalog.ts); until then, and in the browser, only curated models route through them,
  * at reference rates.
  */
 import {

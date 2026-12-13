@@ -2,15 +2,13 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "@temporalio/worker";
 import { createArtifactStore } from "../artifacts/index.js";
 import { loadWorkerConfig } from "../contracts/config/index.js";
-import { workerProcessSettings } from "../contracts/config/worker.js";
+import { workerProcessSettings, workerTarget } from "../contracts/config/worker.js";
 import { openDatabase } from "../db/client.js";
 import { withEvaluationStore } from "../db/evaluations.js";
 import { createVault } from "../db/vault.js";
-import { evaluationWorkerActivities } from "../evaluation/worker.js";
 import { dariLinkApp, dariLinkGrants } from "../gateway/dari-link/link.js";
-import { generationWorkerActivities } from "../generation/worker.js";
+import { keepGatewaysFresh } from "../gateway/live-catalog.js";
 import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
-import { keepGatewaysFresh } from "../model-gateways/catalog.js";
 import { checkSandboxBackends } from "../sandbox/index.js";
 import { removeEmptyModalCredentialOverrides } from "../sandbox/providers/modal/auth.js";
 import { activityErrorInterceptor } from "./activity-errors.js";
@@ -21,19 +19,14 @@ import { idleTracker } from "./idle-exit.js";
 import type { WorkerContext } from "./worker-context.js";
 import { resolveHarborConcurrency } from "./worker-memory.js";
 
-/**
- * The worker: generation and evaluation workflows and their sandbox activities on the configured
- * task queue, plus the Harbor activities on a sibling queue. Each Harbor activity hosts a
- * ~300 MiB Python client, so that queue's concurrency is sized to memory. `SELFBENCH_WORKER_ROLE`
- * limits a process to one queue so each can scale on its own backlog. Both queues run both sides'
- * activities, which src/evaluation/worker.ts and src/generation/worker.ts register.
- */
+// Local workers run both workloads. Split workers only load their own activity factory and bundle.
 initSentry("worker");
 removeEmptyModalCredentialOverrides();
 const config = loadWorkerConfig();
 const { role, shutdownGraceMs, idleExitMs } = workerProcessSettings(process.env);
+const { workload, taskQueue } = workerTarget(process.env, config.temporal.taskQueue);
 await checkSandboxBackends(config);
-// Managed usage is billed at OpenRouter's live list prices; see model-gateways/refresh.ts.
+// Managed usage is billed at OpenRouter's live list prices; see gateway/live-catalog.ts.
 await keepGatewaysFresh().ready;
 
 const connection = await connectTemporalWorker(config.temporal);
@@ -64,8 +57,15 @@ const context: WorkerContext = {
   ...(secret && url ? { sandboxApi: { secret, url } } : {}),
   stopping: stopping.signal,
 };
-const evaluation = evaluationWorkerActivities(context);
-const generation = generationWorkerActivities(context);
+const evaluation =
+  workload === "generation"
+    ? undefined
+    : (await import("../evaluation/worker.js")).evaluationWorkerActivities(context);
+const generation =
+  workload === "evaluation"
+    ? undefined
+    : (await import("../generation/worker.js")).generationWorkerActivities(context);
+const bundle = workload === "combined" ? "./workflows.js" : `../${workload}/workflows.js`;
 const harborConcurrency = resolveHarborConcurrency(config.harborConcurrency);
 const idle = idleTracker();
 const workers = await Promise.all([
@@ -75,9 +75,9 @@ const workers = await Promise.all([
         Worker.create({
           connection,
           namespace: config.temporal.namespace,
-          taskQueue: config.temporal.taskQueue,
-          workflowsPath: fileURLToPath(new URL("./workflows.js", import.meta.url)),
-          activities: { ...evaluation.workflows, ...generation.workflows },
+          taskQueue,
+          workflowsPath: fileURLToPath(new URL(bundle, import.meta.url)),
+          activities: { ...evaluation?.workflows, ...generation?.workflows },
           maxConcurrentActivityTaskExecutions: config.activityConcurrency,
           interceptors: {
             activity: [activityEventInterceptor(), activityErrorInterceptor(), idle.interceptor],
@@ -91,8 +91,8 @@ const workers = await Promise.all([
         Worker.create({
           connection,
           namespace: config.temporal.namespace,
-          taskQueue: harborQueue(config.temporal.taskQueue),
-          activities: { ...evaluation.harbor, ...generation.harbor },
+          taskQueue: harborQueue(taskQueue),
+          activities: { ...evaluation?.harbor, ...generation?.harbor },
           maxConcurrentActivityTaskExecutions: harborConcurrency,
           interceptors: { activity: [activityErrorInterceptor(), idle.interceptor] },
           shutdownGraceTime: shutdownGraceMs,
@@ -104,7 +104,7 @@ const slots = [
   ...(role === "workflows" ? [] : [`Harbor concurrency ${harborConcurrency}`]),
 ];
 console.log(
-  `SelfBench ${role} worker polling ${config.temporal.namespace}/${config.temporal.taskQueue} with ${slots.join(" and ")}`,
+  `SelfBench ${workload} ${role} worker polling ${config.temporal.namespace}/${taskQueue} with ${slots.join(" and ")}`,
 );
 if (idleExitMs) {
   // A job-style worker stops polling once idle, or after a day so it drains well inside
@@ -113,7 +113,9 @@ if (idleExitMs) {
   const check = setInterval(() => {
     if (idle.idleForMs() < idleExitMs && Date.now() - startedAt < 24 * 60 * 60 * 1000) return;
     clearInterval(check);
-    console.log(`SelfBench ${role} worker stopping: idle or retired, draining in-flight work`);
+    console.log(
+      `SelfBench ${workload} ${role} worker stopping: idle or retired, draining in-flight work`,
+    );
     for (const worker of workers) worker.shutdown();
   }, 30_000);
 }

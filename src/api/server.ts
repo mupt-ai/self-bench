@@ -59,7 +59,12 @@ export async function startApi(
   const batches =
     site?.generationBatches ??
     (localDatabase
-      ? createGenerationBatches(localDatabase.db, client, artifacts, config.temporal.taskQueue)
+      ? createGenerationBatches(
+          localDatabase.db,
+          client,
+          artifacts,
+          process.env.SELFBENCH_GENERATION_TASK_QUEUE ?? config.temporal.taskQueue,
+        )
       : undefined);
   const database = site?.database ?? localDatabase;
   // Sandbox providers and customer exports pull task images through here from any configured OCI registry.

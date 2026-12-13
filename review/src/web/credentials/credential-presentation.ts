@@ -1,5 +1,5 @@
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import { gatewayIds, gateways } from "../../../../src/model-gateways/index";
+import { gatewayIds, gateways } from "../../../../src/gateway/registry";
 
 export const providers = [
   { id: "dari", label: "Dari" },

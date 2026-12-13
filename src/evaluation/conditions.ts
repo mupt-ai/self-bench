@@ -9,8 +9,8 @@ import {
 import type { RunCondition } from "../contracts/evaluation.js";
 import { canonicalOptions, harnessOptionArguments } from "../contracts/harness-options.js";
 import { harnessLabel, isSubagentConfigurable, supportsSkills } from "../contracts/harnesses.js";
+import type { Harness } from "../gateway/routing.js";
 import { pinAgentContract } from "./agent-contract.js";
-import type { Harness } from "./models.js";
 
 export type { RunCondition };
 

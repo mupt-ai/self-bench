@@ -1,10 +1,10 @@
 import type { CredentialInfo } from "../../db/credentials.js";
-import { type CatalogModel, catalogModel } from "../../evaluation/catalog.js";
-import { modelRoutes, routeFor } from "../../evaluation/models.js";
-import { credentialRoute, linkedOnly } from "../../evaluation/trials/link-routes.js";
+import { type CatalogModel, catalogModel } from "../../gateway/catalog.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
+import { credentialRoute, linkedOnly } from "../../gateway/link-routes.js";
+import { type GatewayId, isGateway } from "../../gateway/registry.js";
+import { modelRoutes, routeFor } from "../../gateway/routing.js";
 import { BadRequestError } from "../../lib/http-error.js";
-import { type GatewayId, isGateway } from "../../model-gateways/index.js";
 
 /** The credential a generation model runs on: a stored key, or a Dari connection (`dari-link`). */
 export type GenerationCredential = Pick<CredentialInfo, "kind" | "auth" | "linkModels">;

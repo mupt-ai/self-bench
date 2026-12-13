@@ -39,3 +39,19 @@ export function workerProcessSettings(environment: NodeJS.ProcessEnv): WorkerPro
       : {}),
   };
 }
+
+/** The workload selects the registered handlers; the role selects which queues to poll. */
+export function workerTarget(env: NodeJS.ProcessEnv, fallback: string) {
+  const workload = z
+    .enum(["combined", "evaluation", "generation"])
+    .default("combined")
+    .parse(env.SELFBENCH_WORKER_WORKLOAD);
+  if (workload === "combined") return { workload, taskQueue: fallback };
+  const evaluation = env.SELFBENCH_EVAL_TASK_QUEUE ?? fallback;
+  const generation = env.SELFBENCH_GENERATION_TASK_QUEUE ?? fallback;
+  const queues = [evaluation, generation, `${evaluation}-harbor`, `${generation}-harbor`];
+  if (!evaluation.trim() || !generation.trim() || new Set(queues).size !== queues.length) {
+    throw new Error("Split workers need distinct evaluation, generation and Harbor queues");
+  }
+  return { workload, taskQueue: workload === "evaluation" ? evaluation : generation };
+}

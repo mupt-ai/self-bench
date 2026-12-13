@@ -11,7 +11,7 @@
         "@daytonaio/sdk": "0.227.3",
         "@earendil-works/pi-coding-agent": "0.84.0",
         "@google-cloud/storage": "^7.22.0",
-        "@mupt-ai/dari-gateway": "1.0.430",
+        "@mupt-ai/dari-gateway": "1.0.439",
         "@resvg/resvg-js": "2.6.2",
         "@sentry/node": "^11.1.0",
         "@sinclair/typebox": "0.34.41",
@@ -389,13 +389,13 @@
 
     "@mistralai/mistralai": ["@mistralai/mistralai@2.2.6", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.40.0", "ws": "^8.18.0", "zod": "^3.25.0 || ^4.0.0", "zod-to-json-schema": "^3.25.0" }, "peerDependencies": { "@opentelemetry/api": "^1.9.0" }, "optionalPeers": ["@opentelemetry/api"] }, "sha512-W8pX7zHxjJvMIpw8JMxeJEleapXX0Q9NPszdNzqkM3MIEoIGPObdodujj+WHteXEvGfaP/AMwlNyRfEzSY6dQQ=="],
 
-    "@mupt-ai/dari-gateway": ["@mupt-ai/dari-gateway@1.0.430", "", { "dependencies": { "@aws-crypto/sha256-js": "5.2.0", "@aws-sdk/client-sts": "3.1063.0", "@aws-sdk/credential-provider-node": "3.972.95", "@mupt-ai/dari-router": "1.0.430", "@mupt-ai/pi-ai": "1.5.2-mupt.3", "@smithy/signature-v4": "5.7.5" }, "bin": { "dari-gateway": "dist/self_host/main.js", "dari-gateway-stub": "dist/self_host/stub_main.js" } }, "sha512-MH/wmCbdY/GPK6lIF5hW6zvnPve7ISYMPcBwc1zEKSTCbZxjAWdo+aeJRzo3hLvMh6w2937uhkGWpwlhN5bQ3A=="],
+    "@mupt-ai/dari-gateway": ["@mupt-ai/dari-gateway@1.0.439", "", { "dependencies": { "@aws-crypto/sha256-js": "5.2.0", "@aws-sdk/client-sts": "3.1063.0", "@aws-sdk/credential-provider-node": "3.972.95", "@mupt-ai/dari-router": "1.0.439", "@mupt-ai/pi-ai": "1.5.2-mupt.4", "@smithy/signature-v4": "5.7.5" }, "bin": { "dari-gateway": "dist/self_host/main.js", "dari-gateway-stub": "dist/self_host/stub_main.js" } }, "sha512-4/KbnxfOtV/773YAN9Z+aiRQCQKtZlUT5+RXq8+mqdY0nqcKjYOdangfO86ZB8ggs/5wUoMUJaQVpPxeYJLIEA=="],
 
     "@mupt-ai/dari-pareto": ["@mupt-ai/dari-pareto@0.7.0", "", { "peerDependencies": { "react": ">=18 <20", "react-dom": ">=18 <20" }, "optionalPeers": ["react-dom"] }, "sha512-5N38vHzXqQjRKWTkWK0EyBQZ7yEf+FHSDilp2A8/6A13nR13m7E77k2uYt5g+U8U18nPnycBTEQQJjg7aoU23A=="],
 
-    "@mupt-ai/dari-router": ["@mupt-ai/dari-router@1.0.430", "", {}, "sha512-37OLF4P4eXJDE/09KUOcAyyMHLQpRZteIo0J8g9jnPpEJ7Ng1w13SLVmyQWSsaGUgOMKvDoDLgxgF18BVa/cmA=="],
+    "@mupt-ai/dari-router": ["@mupt-ai/dari-router@1.0.439", "", {}, "sha512-ELyj2iGKIknvCTcYurTenhJfcBnlpQv6yoD4EsngwuFXTaJBvb1e4EZvlSz4JlkF3kIsexJDmluXeO4A77f83g=="],
 
-    "@mupt-ai/pi-ai": ["@mupt-ai/pi-ai@1.5.2-mupt.3", "", { "dependencies": { "@anthropic-ai/sdk": "0.129.0", "@aws-sdk/client-bedrock-runtime": "3.1127.0", "@earendil-works/pi-schema": "1.5.2", "@earendil-works/pi-telemetry": "1.5.2", "@google/genai": "2.32.0", "@smithy/node-http-handler": "4.12.1", "http-proxy-agent": "9.1.0", "https-proxy-agent": "9.1.0", "openai": "7.19.0", "partial-json": "0.1.7" }, "bin": { "pi-ai": "dist/cli.js" } }, "sha512-zqRUch1dVOcKEOGkqO0OYKLt59yvAWiYxEvE2Q+RTE8ibKjMGPYeDcr/AGr2OiMmHHkbqh4+SUbowSxUfqRnig=="],
+    "@mupt-ai/pi-ai": ["@mupt-ai/pi-ai@1.5.2-mupt.4", "", { "dependencies": { "@anthropic-ai/sdk": "0.129.0", "@aws-sdk/client-bedrock-runtime": "3.1127.0", "@earendil-works/pi-schema": "1.5.2", "@earendil-works/pi-telemetry": "1.5.2", "@google/genai": "2.32.0", "@smithy/node-http-handler": "4.12.1", "http-proxy-agent": "9.1.0", "https-proxy-agent": "9.1.0", "openai": "7.19.0", "partial-json": "0.1.7" }, "bin": { "pi-ai": "dist/cli.js" } }, "sha512-pXJ2fjupJ269uChCQLRrIQ5wiFHzNB3HNPE1ViOHiCPYp0XrD0JDQs1p/I6o8ERsW+Kgezgb9S5wQqvQ5yzX5Q=="],
 
     "@napi-rs/lzma-linux-x64-gnu": ["@napi-rs/lzma-linux-x64-gnu@1.5.1", "", { "os": "linux", "cpu": "x64" }, "sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ=="],
 

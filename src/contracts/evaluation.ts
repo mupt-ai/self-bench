@@ -1,25 +1,14 @@
-import type { GatewayId } from "../model-gateways/index.js";
 import type { AgentContract } from "./agent-contract.js";
 import type { SubagentThinking } from "./conditions.js";
 import type { EvaluationBlocked } from "./evaluation-guard.js";
 import type { EvaluationScope } from "./evaluation-scope.js";
 import type { HarnessOptions } from "./harness-options.js";
 import type { Harness } from "./harnesses.js";
-import type { ModelPricing, ThinkingLevel } from "./models.js";
+import type { CatalogProvider, ModelPricing, ThinkingLevel } from "./models.js";
 import type { ResourceRequest } from "./resources.js";
 import type { TrialRubric } from "./scoring.js";
 import type { TaskImages } from "./task.js";
 import type { TrialActivity } from "./trial-activity.js";
-
-export type CatalogProvider =
-  | "openai"
-  | "anthropic"
-  | "meta"
-  | "amazon-bedrock"
-  | GatewayId
-  | "dari"
-  | "custom"
-  | "dari-link"; // A Dari Link connection: its route's `model` is Dari's id, `provider/model`.
 
 /**
  * An API key (a model provider's or gateway's, a sandbox's, or a custom endpoint's), which
@@ -295,3 +284,11 @@ export interface EvaluationRun extends Omit<EvaluationInput, "tasks"> {
   sourceRepository?: string;
   deletedBy?: string;
 }
+
+export function evaluationTaskKey(runId: string, taskId: string): string {
+  return JSON.stringify([runId, taskId]);
+}
+
+export const hostedSandboxes = ["e2b", "modal", "daytona", "vercel"] as const;
+/** What a batch may run on: a cloud provider, or the worker's own Docker where it is allowed. */
+export type EvaluationSandboxChoice = "docker" | (typeof hostedSandboxes)[number];

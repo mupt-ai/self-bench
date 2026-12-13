@@ -3,12 +3,12 @@ import { builtinHarnesses, harnessProtocol, isBuiltinHarness } from "../../contr
 import type { ThinkingLevel } from "../../contracts/models.js";
 import type { GatewayConnection } from "../../gateway/connection.js";
 import { dariRequestName } from "../../gateway/dari-link/connection.js";
+import { catalogEntry } from "../../gateway/live-catalog.js";
 import { registryModel } from "../../gateway/model-config.js";
+import { gateways } from "../../gateway/registry.js";
+import { thinkingArguments } from "../../gateway/routing.js";
 import type { CustomEndpointApi, PinnedThinking, TrialKey } from "../../gateway/trial-key.js";
-import { catalogEntry } from "../../model-gateways/catalog.js";
-import { gateways } from "../../model-gateways/index.js";
 import { isDariRun } from "../cost/dari/cost.js";
-import { thinkingArguments } from "../models.js";
 import type { EvaluationInput, EvaluationRun, Harness } from "../types.js";
 import { refuseTrial } from "./refusal.js";
 

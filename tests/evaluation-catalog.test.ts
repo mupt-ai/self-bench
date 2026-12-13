@@ -1,24 +1,24 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { setBedrockModels } from "../src/gateway/bedrock.js";
 import {
   type CatalogModel,
   catalog,
   evaluationCatalog as fullEvaluationCatalog,
   withReferencePricing,
-} from "../src/evaluation/catalog.js";
+} from "../src/gateway/catalog.js";
+import {
+  type GatewayId,
+  gatewayIds,
+  type ListedModel,
+  setGatewayListing,
+} from "../src/gateway/registry.js";
 import {
   defaultThinking,
   modelRoutes,
   openHarnesses,
   routeFor,
   thinkingOptions,
-} from "../src/evaluation/models.js";
-import { setBedrockModels } from "../src/model-gateways/bedrock.js";
-import {
-  type GatewayId,
-  gatewayIds,
-  type ListedModel,
-  setGatewayListing,
-} from "../src/model-gateways/index.js";
+} from "../src/gateway/routing.js";
 
 // These tests cover the gateway catalog; Dari is a separate built-in direct route.
 const evaluationCatalog = () =>

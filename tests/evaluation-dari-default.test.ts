@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
 import { dariEndpoint } from "../src/db/credential-endpoints.js";
 import { credentialSchema } from "../src/db/credentials.js";
-import { dariRouter, evaluationCatalog } from "../src/evaluation/catalog.js";
 import { isDariRun } from "../src/evaluation/cost/dari/cost.js";
-import { routeFor } from "../src/evaluation/models.js";
 import { initialEvaluation } from "../src/evaluation/store.js";
 import {
   customEndpointApi,
@@ -12,6 +10,8 @@ import {
   trialRoute,
 } from "../src/evaluation/trials/gateway.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
+import { dariRouter, evaluationCatalog } from "../src/gateway/catalog.js";
+import { routeFor } from "../src/gateway/routing.js";
 
 test("a cleared endpoint field saves no endpoint, so a Dari credential runs the default router", () => {
   expect(

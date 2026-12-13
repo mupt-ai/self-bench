@@ -1,6 +1,7 @@
+import { evaluationTaskKey } from "../../../../src/contracts/evaluation";
 import { dariRouterId } from "../../../../src/db/credential-endpoints";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import { evaluationTaskKey, harnessLabel } from "../../../../src/evaluation/models";
+import { harnessLabel } from "../../../../src/gateway/routing";
 import type { EvaluationRun, Harness } from "./api";
 import { thinkingLabel } from "./run-presentation";
 import { conditionFields, type RetrySelection } from "./run-retry";

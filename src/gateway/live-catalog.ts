@@ -1,10 +1,9 @@
 import { type CatalogModel, type CatalogModelPrice, listModelCatalog } from "@mupt-ai/dari-gateway";
 import { pi } from "@mupt-ai/dari-gateway/providers/pi";
+import type { TokenUsage } from "../contracts/evaluation.js";
 import { modelIdPattern, type RateTier, ratesPricing } from "../contracts/models.js";
-import { requestsCost } from "../evaluation/cost/requests.js";
-import type { TokenUsage } from "../evaluation/types.js";
-import type { GatewayModelConfig, GatewayModelPrice } from "../gateway/platform.js";
 import { BEDROCK, setBedrockModels } from "./bedrock.js";
+import type { GatewayModelConfig, GatewayModelPrice } from "./platform.js";
 import {
   type GatewayId,
   type GatewayListing,
@@ -14,7 +13,8 @@ import {
   type ListedRates,
   type PiModel,
   setGatewayListing,
-} from "./index.js";
+} from "./registry.js";
+import { requestsCost } from "./request-cost.js";
 
 /**
  * The models SelfBench offers and prices, from @mupt-ai/dari-gateway's catalog: each gateway's

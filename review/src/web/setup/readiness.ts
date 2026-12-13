@@ -1,7 +1,8 @@
 import { HOSTED_EXECUTION_BACKENDS } from "../../../../src/contracts/config/providers";
+import { hostedSandboxes } from "../../../../src/contracts/evaluation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import { catalog, hostedSandboxes } from "../../../../src/evaluation/catalog";
-import { linkedCatalogModels } from "../../../../src/evaluation/trials/link-routes";
+import { catalog } from "../../../../src/gateway/catalog";
+import { linkedCatalogModels } from "../../../../src/gateway/link-routes";
 import { generationCredentialRuns } from "../../../../src/generation/settings/models";
 import { isSandbox } from "../credentials/credential-presentation";
 

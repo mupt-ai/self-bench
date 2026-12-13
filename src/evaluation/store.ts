@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import { evaluationArtifactPrefix, RepeatSpendError } from "../db/evaluation-rows.js";
-import { dariRouter } from "./catalog.js";
+import { dariRouter } from "../gateway/catalog.js";
 import type { EvaluationInput, EvaluationRun } from "./types.js";
 
 export { RepeatSpendError };

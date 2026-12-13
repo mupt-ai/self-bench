@@ -69,7 +69,19 @@ export async function startDariLink(
   const remove = (id: string) =>
     server.request(`${CREDENTIALS}/${id}/delete`, { method: "POST", body: "{}" });
 
+  // Inspect what the installed SDK sends to the stub, not the inputs to its helpers.
+  function observeRequests(inspect: (request: Request) => Promise<void> | void) {
+    return dariLinkGrants(vault.credentials, {
+      ...app,
+      fetch: (async (input, init) => {
+        await inspect(new Request(input, init));
+        return fetch(input, init);
+      }) as typeof fetch,
+    });
+  }
+
   return {
+    observeRequests,
     dari,
     app,
     vault,

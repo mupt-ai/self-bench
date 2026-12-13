@@ -13,11 +13,11 @@ import {
 } from "../../src/evaluation/trials/gateway.js";
 import type { EvaluationInput, EvaluationRun, Harness } from "../../src/evaluation/types.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
+import { gatewayModelPrice, listedModelConfig } from "../../src/gateway/live-catalog.js";
 import { gatewayRoute } from "../../src/gateway/mount.js";
 import type { SelfBenchGatewayDeps } from "../../src/gateway/platform.js";
 import type { PinnedThinking, TrialJudge } from "../../src/gateway/trial-key.js";
 import { createGatewayUsageStore } from "../../src/gateway/usage-store.js";
-import { gatewayModelPrice, listedModelConfig } from "../../src/model-gateways/catalog.js";
 import { startUpstream, VAULT_SECRETS } from "./gateway-upstream.js";
 import { testDatabase } from "./test-database.js";
 

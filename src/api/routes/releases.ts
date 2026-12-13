@@ -3,8 +3,8 @@ import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { Database } from "../../db/client.js";
 import type { ReleaseLine, ReleaseStore } from "../../db/releases.js";
 import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
-import { catalogVersion } from "../../evaluation/catalog.js";
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
+import { catalogVersion } from "../../gateway/catalog.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import {
   type GitHubRepository,
