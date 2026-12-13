@@ -184,7 +184,7 @@ describe("the platform a trial key resolves to", () => {
     ]);
   });
 
-  test("a judge's key calls any model of its provider on the judge's credential, and only that", async () => {
+  test("a judge's key serves only catalog models of its provider on the judge's credential", async () => {
     const keys: Record<string, string> = { [CREDENTIAL]: "solver-key", [JUDGE]: "judge-key" };
     const gateway = platform(credential("openai"), {
       credentials: {
@@ -200,10 +200,10 @@ describe("the platform a trial key resolves to", () => {
       lease_context_enabled: false,
     });
     expect(
-      await gateway.resolveProviderCredential({ apiKey, model: "anthropic/claude-x" }),
+      await gateway.resolveProviderCredential({ apiKey, model: "anthropic/claude-sonnet-5-5" }),
     ).toEqual({ apiKey: "judge-key" });
-    // Not another provider's models, and not the model under test: that is the solver key's alone.
-    for (const model of ["openai/gpt-x", "openai/gpt-y"])
+    // Neither a different provider nor a made-up model under the approved provider.
+    for (const model of ["openai/gpt-6-luna", "anthropic/claude-x"])
       await expect(gateway.resolveProviderCredential({ apiKey, model })).rejects.toMatchObject({
         status: 401,
       });

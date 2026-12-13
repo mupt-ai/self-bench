@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { createLinkToken, LinkError, revoke } from "@mupt-ai/dari-gateway/link/client";
-import { connectLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link/connection";
+import { LinkError } from "@mupt-ai/dari-gateway/link/client";
+import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link/connection";
 import { CHATGPT_SIGN_IN_MAX_SANDBOXES } from "../../contracts/config/execution-limits.js";
 import { credentialSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
@@ -16,9 +16,8 @@ export async function dariLinkToken(
 ): Promise<{ gatewayUrl: string; linkToken: string }> {
   if (!app.redirectUri) throw new RecordStoreError(503, "Dari Link has no redirect URI here.");
   const current = await currentConnection(vault, orgId);
-  const { keep = ["app"], ...client } = app;
+  const { keep = ["app"] } = app;
   const options = {
-    ...client,
     redirectUri: app.redirectUri,
     // Ask only for plans. New API keys are stored in SelfBench directly.
     plans: ["anthropic_claude_code", "openai_codex", "meta_muse", "opencode_go"],
@@ -30,7 +29,10 @@ export async function dariLinkToken(
   };
   const grantId = current?.secret?.grant.grantId;
   try {
-    const { linkToken } = await createLinkToken({ ...options, ...(grantId ? { grantId } : {}) });
+    const { linkToken } = await createLink(app).createToken({
+      ...options,
+      ...(grantId ? { grantId } : {}),
+    });
     return { gatewayUrl: app.gatewayUrl, linkToken };
   } catch (error) {
     throw new RecordStoreError(
@@ -70,8 +72,7 @@ export async function connectDari(
   const current = connected?.credential;
   let saved: { id: string; name: string; maxSandboxes?: number | undefined } | undefined;
   try {
-    await connectLink(
-      app,
+    await createLink(app).connect(
       {
         code: approved.code,
         redirectUri: app.redirectUri,
@@ -142,5 +143,5 @@ export async function revokeDari(
   value: string,
 ): Promise<void> {
   const secret = readDariLinkSecret(value);
-  if (app && secret) await revoke({ ...app, token: secret.refreshToken });
+  if (app && secret) await createLink(app).revoke(secret);
 }
