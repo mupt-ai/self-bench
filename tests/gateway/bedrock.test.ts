@@ -66,6 +66,32 @@ test("Bedrock access keys sign every call as the router's AWS identity", async (
   expect(await bedrock.resolveProviderCredential(solverRequest)).toBeUndefined();
 });
 
+test("the SDK refuses separate Bedrock signing identities on one trial", async () => {
+  const bedrock = platform({
+    region: "us-east-1",
+    roleArn: "arn:aws:iam::123456789012:role/SelfBench",
+    externalId: "selfbench-7",
+  });
+  const apiKey = signTrialKey(
+    {
+      orgId: 7,
+      credentialId: CREDENTIAL,
+      model: MODEL,
+      subagent: {
+        model: "amazon-bedrock/global.anthropic.claude-sonnet-5-5",
+        credentialId: "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9",
+      },
+      tags: {},
+      expiresAt: Date.now() + 60_000,
+    },
+    SECRET,
+  );
+  await expect(bedrock.resolveRouter({ apiKey })).rejects.toMatchObject({
+    status: 400,
+    message: "Signed Bedrock models must share one credential.",
+  });
+});
+
 test("a task's judge calls any Bedrock model with a Bedrock role", async () => {
   expect(
     judgeCredentialRefusal({ kind: "amazon-bedrock", auth: "api-key" } as CredentialInfo),

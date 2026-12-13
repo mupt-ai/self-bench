@@ -18,19 +18,17 @@ import { readTrialKey, type TrialKey } from "./trial-key.js";
 export function gatewayRoute(deps: SelfBenchGatewayDeps) {
   const gateway = createGateway(selfBenchOptions(deps));
   return async (request: IncomingMessage, url: URL, response: ServerResponse): Promise<boolean> => {
-    const { authorization, "x-api-key": apiKey, "x-goog-api-key": googleKey } = request.headers;
-    const token = authorization ? /^Bearer\s+(\S+)/i.exec(authorization)?.[1] : apiKey || googleKey;
-    const key = readTrialKey(String(token), deps.secret);
+    const key = requestKey(request.headers, deps.secret);
     return serveNode(request, response, {
       url,
       mountPath: GATEWAY_PATH,
       beforeRequest: async () => {
-        if (!authorization && apiKey && googleKey && apiKey !== googleKey)
+        if (!key)
           return Response.json(
-            { error: { message: "Conflicting gateway keys." } },
+            { error: { message: "Missing, invalid or conflicting gateway key." } },
             { status: 401 },
           );
-        const refused = key && (await deps.checkSpendCap?.(key));
+        const refused = await deps.checkSpendCap?.(key);
         if (refused)
           return Response.json(
             { error: { type: "spend_cap_exceeded", code: "spend_cap_exceeded", message: refused } },
@@ -44,6 +42,17 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
           : gateway.fetch(call),
     });
   };
+}
+
+// Policy and protocol handlers must see the same signed key. Some SDKs repeat it.
+function requestKey(headers: IncomingMessage["headers"], secret: string) {
+  const { authorization, "x-api-key": apiKey, "x-goog-api-key": googleKey } = headers;
+  const bearer =
+    authorization === undefined ? undefined : /^Bearer\s+(\S+)$/i.exec(authorization)?.[1];
+  if (authorization !== undefined && !bearer) return;
+  const tokens = new Set([bearer, apiKey, googleKey].filter((value) => value !== undefined));
+  const [token] = tokens;
+  if (tokens.size === 1 && typeof token === "string") return readTrialKey(token, secret);
 }
 
 function callBody(payload: Record<string, unknown>, key: TrialKey | undefined) {
