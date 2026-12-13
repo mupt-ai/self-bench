@@ -1,4 +1,5 @@
 import {
+  type GatewayId,
   type ModelPricing,
   type PromptTiers,
   ratesPricing as priceRates,
@@ -7,8 +8,6 @@ import {
 } from "@mupt-ai/dari-gateway/models";
 
 export type { ModelPricing, PromptTiers, Rates } from "@mupt-ai/dari-gateway/models";
-
-import type { GatewayId } from "../gateway/registry.js";
 
 /**
  * The one model catalog. Task generation (authoring and verification) and evaluation offer the
