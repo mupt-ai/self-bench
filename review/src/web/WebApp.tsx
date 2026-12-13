@@ -128,6 +128,8 @@ export function WebApp() {
                   </Route>
                   <Route path="repos/:owner/:name" element={<RepoLayout />}>
                     <Route path="add-task" element={<Navigate to=".." replace />} />
+                    <Route path="add-scenario" element={<Navigate to=".." replace />} />
+                    <Route path="add-workspace-scenario" element={<Navigate to=".." replace />} />
                     {repoRoutes()}
                   </Route>
                   <Route path="custom/:name" element={<RepoLayout />}>
