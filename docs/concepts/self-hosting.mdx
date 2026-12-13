@@ -6,6 +6,26 @@ icon: "server"
 
 SelfBench runs on standard PostgreSQL, S3-compatible or local object storage, and self-hosted open-source Temporal — no Temporal Cloud, GCP services, Stripe, or external SaaS are required.
 
+## Model Gateway
+
+The API serves `/gateway` by default. You don't need a separate Dari account or service to run trials with your own provider keys. For independent scaling, enable `gateway.enabled` in Helm and route `/gateway` and its subpaths to the gateway service. The chart does this when `ingress.enabled` is also on. Keep the same public hostname and share the database, credential encryption key and sandbox signing secret with the API. The API runs database migrations.
+
+```mermaid
+flowchart LR
+    Trial[Trial agent] -->|Signed trial key| Mount[SelfBench /gateway]
+    Mount -->|Approved model| SDK[Dari SDK in SelfBench]
+    SDK --> Provider[Model provider]
+    Linked[Linked trial or generation stage] -->|Scoped child token| Dari[Dari gateway]
+    Judge[Linked judge] -->|Separate judge key| Mount
+    Mount -->|Link forward| Dari
+```
+
+### Optional Dari Link Setup
+
+1. Register SelfBench as a confidential Link app on your Dari gateway. Register the callback at your public SelfBench origin plus `/api/dari-link/callback`. If you override it with `SELFBENCH_DARI_LINK_REDIRECT_URI`, register that exact URI instead.
+2. Set `SELFBENCH_DARI_LINK_URL`, `SELFBENCH_DARI_LINK_CLIENT_ID` and `SELFBENCH_DARI_LINK_CLIENT_SECRET` on the API and workers. Set them on a separate gateway service too if judges use Link. Keep the client secret out of browsers and sandboxes.
+3. In **Settings → Credentials**, choose **Connect with Dari**. Linked trial agents and generation stages need network access to the Dari gateway. They receive a child token, not the connection's refresh token. See [Credentials](/concepts/credentials) for storage options.
+
 ## Kubernetes (AWS EKS or On-Premises)
 
 Use the portable Helm chart in [`infra/helm/selfbench`](https://github.com/mupt-ai/self-bench/tree/main/infra/helm/selfbench) on any CNCF Kubernetes cluster:

@@ -93,4 +93,5 @@ All of it is built from the released lines on every request, so a release or wit
 ## Model Gateways
 
 - Gateway metadata, model listings, pricing, and provider transports live in `@mupt-ai/dari-gateway`. `src/gateway/registry.ts` shares its browser-safe `/models` registry with the server's live catalog. Add new providers in the SDK, then update SelfBench's vendor labels and any Harbor adapter needed to pass the gateway's key variable to Pi.
+- `src/gateway/mount.ts` uses `serveNode` from `@mupt-ai/dari-gateway/node` for both API and standalone mounts. `createGateway(selfBenchOptions(deps))` returns the Fetch handler (`gateway.fetch`); `resolveGrant({ token })` verifies trial keys, `credential` reads the vault, and `onUsage` attributes spend. Link judges use `forward` instead; linked agents use `child` and call Dari directly. Never expose the grant to the sandbox.
 - Generation and evaluation share `src/gateway/catalog.ts`, `routing.ts`, and `link-routes.ts`. Keep these browser-safe. Only server processes load provider listings and prices through `live-catalog.ts`.
