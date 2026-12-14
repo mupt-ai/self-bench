@@ -142,7 +142,8 @@ export async function gradeTrial(
     await updateEvaluation(store, input, input.id, (latest) => {
       if (options.signal?.aborted) return false;
       const current = latest.trials[index];
-      if (!current) return false;
+      // A purge (purgeTrials) may have deleted the archive while this graded; its rows stay purged.
+      if (!current?.solverArchiveKey) return false;
       current.rewards = graded.rewards;
       if (graded.rubric) current.rubric = graded.rubric;
       else delete current.rubric;
@@ -174,7 +175,7 @@ export async function gradeTrial(
     if (existing.status === "completed") throw failure;
     await updateEvaluation(store, input, input.id, (latest) => {
       const current = latest.trials[index];
-      if (!current || current.status === "completed") return false;
+      if (!current?.solverArchiveKey || current.status === "completed") return false;
       current.status = "failed";
       current.error = failure.message;
       current.finishedAt ??= new Date().toISOString();
