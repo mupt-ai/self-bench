@@ -145,7 +145,7 @@ function TaskPageContent() {
             items={[
               isEvalName(fullName)
                 ? { label: "Harbor Benchmarks", to: "/custom" }
-                : { label: "Repo Benchmarks", to: "/repos" },
+                : { label: "Repositories", to: "/repos" },
               {
                 label: fullName,
                 to: queue?.backLabel === "Dataset" ? queue.back : repoPagePath(fullName),

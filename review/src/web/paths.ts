@@ -2,7 +2,7 @@ import { useParams } from "react-router";
 import { EVAL_OWNER } from "../../../src/contracts/evals";
 
 /**
- * The app's addresses for its three kinds of benchmark: Repo Benchmarks under `/repos`, Public
+ * The app's addresses for its three kinds of benchmark: Repositories under `/repos`, Public
  * Benchmarks under `/public`, and Custom Benchmarks under `/custom`. A custom benchmark is stored
  * as a repository owned by `evals`, but its pages live at `/custom/<name>`.
  */

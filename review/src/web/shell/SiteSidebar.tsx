@@ -64,10 +64,13 @@ function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
       items: [
         {
           // Repositories and groups of repositories, mined from coding repos.
-          label: "Repo Benchmarks",
+          label: "Repositories",
           to: "/repos",
           icon: FolderGit2,
-          active: (path) => path.startsWith("/repos") || path.startsWith("/groups"),
+          active: (path) =>
+            path.startsWith("/repos") ||
+            path.startsWith("/groups") ||
+            /^\/docs-checks\/?$/.test(path),
         },
         {
           label: "Harbor Benchmarks",

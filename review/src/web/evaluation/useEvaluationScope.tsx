@@ -49,7 +49,7 @@ export function useEvaluationScope(): EvaluationScope {
       url: groupsUrl(org.login, slug, "/evaluations"),
       pages: `/groups/${slug}`,
       label: slug,
-      parent: { label: "Repo Benchmarks", to: "/groups" },
+      parent: { label: "Repositories", to: "/groups" },
     };
   return benchmark
     ? {
@@ -68,6 +68,6 @@ export function useEvaluationScope(): EvaluationScope {
         // An eval's pages are a repository's, but it is listed under Harbor Benchmarks.
         parent: isEvalName(full)
           ? { label: "Harbor Benchmarks", to: "/custom" }
-          : { label: "Repo Benchmarks", to: "/repos" },
+          : { label: "Repositories", to: "/repos" },
       };
 }
