@@ -1,6 +1,7 @@
+import { Trash2 } from "lucide-react";
 import React from "react";
 import { ConfirmDialog } from "../primitives/ConfirmDialog";
-import { Button } from "../primitives/ui";
+import { InfoTooltip } from "../primitives/tooltip";
 import { type EvaluationRun, evaluationRequest } from "./api";
 
 /**
@@ -21,7 +22,16 @@ export function DeleteRun({
   const [open, setOpen] = React.useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Delete Run</Button>
+      <InfoTooltip label="Delete Run" side="left">
+        <button
+          type="button"
+          aria-label="Delete Run"
+          className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => setOpen(true)}
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+        </button>
+      </InfoTooltip>
       {open && (
         <ConfirmDialog
           title="Delete Run?"

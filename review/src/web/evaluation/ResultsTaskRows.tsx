@@ -121,6 +121,7 @@ export function TaskHeadings({
       <td className="text-right">
         <SortHeading label="Cost" by="cost" sort={sort} onSort={onSort} />
       </td>
+      <td />
     </tr>
   );
 }
@@ -226,6 +227,7 @@ export function TaskRow({
           dollars(result.trial.apiCostUsd)
         )}
       </td>
+      <td />
     </tr>
   );
 }

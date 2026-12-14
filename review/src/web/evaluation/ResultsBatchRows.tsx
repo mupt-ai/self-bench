@@ -19,17 +19,18 @@ import type { Sort } from "./results-view";
 
 /** A run's heading: when it started, linking to its expanded table row, and its route. */
 export function BatchHeading({ batch }: { batch: Batch }) {
+  const route = batch.source ? `${batch.route} · from ${batch.source}` : batch.route;
   return (
     <>
       <Link
-        className="group/run inline-flex shrink-0 items-center gap-1.5 font-medium"
+        className="shrink-0 rounded-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         to={`?run=${encodeURIComponent(batch.id)}`}
         title="Show Run"
       >
         {momentLabel(batch.createdAt)}
       </Link>
-      <span className="truncate text-muted-foreground">
-        {batch.source ? `${batch.route} · from ${batch.source}` : batch.route}
+      <span className="min-w-0 max-w-full truncate text-muted-foreground" title={route}>
+        {route}
       </span>
     </>
   );
@@ -100,7 +101,7 @@ export function ResultGroupRows({
   );
   return (
     <>
-      <tr className="bg-muted/30" data-run-id={run?.id}>
+      <tr className="bg-background" data-run-id={run?.id}>
         <td className={cn("relative", BATCH_INDENT)}>
           <Toggle
             open={open}
@@ -110,21 +111,10 @@ export function ResultGroupRows({
             onToggle={onToggle}
           />
           <Elbow />
-          <span className="block min-w-0">
-            <span className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-              {heading}
-              {run && !run.sourceRepository && baseUrl && onChanged && (
-                <DeleteRun
-                  endpoint={`${baseUrl}/${encodeURIComponent(run.id)}/delete`}
-                  live={live}
-                  onDeleted={onChanged}
-                />
-              )}
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {outcomeSummary(results)}
-            </span>
-          </span>
+          <div className="space-y-0.5 text-xs tabular-nums">
+            <div className="flex flex-wrap items-baseline gap-x-2">{heading}</div>
+            <div className="whitespace-normal text-muted-foreground">{outcomeSummary(results)}</div>
+          </div>
         </td>
         <td>
           <ResultsStatus results={statusOf ?? results} />
@@ -138,13 +128,23 @@ export function ResultGroupRows({
         <td className="text-right tabular-nums">
           {totals.costPerTask === undefined ? <NoValue width={6} /> : dollars(totals.costPerTask)}
         </td>
+        {/* Keep the action reachable on narrow screens while the metrics scroll. */}
+        <td className="sticky right-0 bg-background px-2! py-1! text-center shadow-[-1px_0_var(--border)]">
+          {run && !run.sourceRepository && baseUrl && onChanged && (
+            <DeleteRun
+              endpoint={`${baseUrl}/${encodeURIComponent(run.id)}/delete`}
+              live={live}
+              onDeleted={onChanged}
+            />
+          )}
+        </td>
       </tr>
       {open && (
         <>
           {run && (run.error || run.blocked || (baseUrl && onChanged)) && (
             <tr>
-              <td colSpan={6} className={TASK_INDENT}>
-                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <td colSpan={7} className={cn(TASK_INDENT, "whitespace-normal!")}>
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm [overflow-wrap:anywhere]">
                   <span className={run.blocked ? "text-destructive" : "text-muted-foreground"}>
                     {run.blocked
                       ? `Blocked: ${run.blocked.reason}${
@@ -194,7 +194,7 @@ export function ResultGroupRows({
             </tr>
           )}
           <tr>
-            <td colSpan={6} className={cn("relative", TASK_INDENT)}>
+            <td colSpan={7} className={cn("relative", TASK_INDENT)}>
               <OutcomeFilter
                 outcomes={entries.map((entry) => entry.outcome)}
                 selected={shown}

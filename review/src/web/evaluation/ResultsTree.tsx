@@ -6,7 +6,7 @@ import { cn } from "../primitives/cn";
  * batches has an elbow from under that chevron into its own, so they read as its children.
  */
 export const CONFIGURATION_CHEVRON = 20;
-export const BATCH_CHEVRON = 36;
+export const BATCH_CHEVRON = 40;
 /** Where a batch's text starts, past its chevron. */
 export const BATCH_INDENT = "pl-[56px]!";
 /** Where a task's text starts: past its result circle, under the batch's chevron. */
@@ -33,7 +33,7 @@ export function Toggle({
   return (
     <button
       type="button"
-      className="absolute inset-y-0 left-0 text-muted-foreground hover:bg-accent hover:text-foreground"
+      className="absolute inset-y-0 left-0 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       style={{ width: chevron + 12 }}
       aria-expanded={open}
       aria-label={label}
@@ -62,10 +62,10 @@ const ELBOW_INSET = 8;
 export function Elbow() {
   return (
     <span
-      className="pointer-events-none absolute rounded-bl-[6px] border-b border-l border-foreground/40"
+      className="pointer-events-none absolute rounded-bl-[6px] border-b border-l border-foreground/25"
       style={{
         left: CONFIGURATION_CHEVRON - 0.75,
-        width: BATCH_CHEVRON - CONFIGURATION_CHEVRON - 6,
+        width: BATCH_CHEVRON - CONFIGURATION_CHEVRON - 9,
         // From the row's top padding, not its edge, down to the chevron's middle.
         top: ELBOW_INSET,
         height: `calc(50% + 0.75px - ${ELBOW_INSET}px)`,
