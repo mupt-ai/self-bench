@@ -5,6 +5,7 @@ import { vendorName } from "../../public-site/format";
 import type { EvaluationRun } from "./api";
 import { at, credentials, errored, NOW, passed, run, type TrialSpec } from "./results-fixture";
 import { configurationsOf } from "./results-model";
+import { configurationDetail } from "./results-presentation";
 
 /**
  * One catalog model reached four ways: its provider's API key, OpenRouter, a ChatGPT sign-in, and a
@@ -140,6 +141,78 @@ test("a model a Dari plan resells is that model, by its vendor, as runs saved by
       model: { name: configuration?.modelName ?? "" },
     }),
   ).toBe("Z.ai");
+});
+
+test("a model only a Dari connection served is shown by its name over its unchanged details", () => {
+  // As the API gives the run: by the name the run recorded, or Dari's name for a run from before.
+  const [configuration, ...rest] = configurationsOf(
+    [
+      viaDari(
+        "terra",
+        {
+          model: "openai/gpt-6.1-terra",
+          modelName: "dari-link/openai/gpt-6.1-terra",
+          modelLabel: "GPT-6.1 Terra",
+        },
+        [passed("task-1")],
+      ),
+    ],
+    credentials,
+    NOW,
+  );
+  expect(rest).toEqual([]);
+  expect(configuration).toMatchObject({
+    label: "GPT-6.1 Terra",
+    // Its identity and route stay Dari's ids.
+    modelName: "dari-link/openai/gpt-6.1-terra",
+  });
+  expect(configuration?.key).toBe(JSON.stringify(["openai/gpt-6.1-terra", "codex", "high"]));
+  expect(configuration && configurationDetail(configuration)).toBe(
+    "high · Codex · OpenAI via Dari",
+  );
+});
+
+test("a Dari connection's route is never a model's name, even for a model no catalog knows", () => {
+  // Runs recorded the route as their label before they recorded the connection's name for it.
+  const [vendor, plan] = ["openai/gpt-9-nova", "opencode-go/mimo-v9"].map((id) => {
+    const [configuration] = configurationsOf(
+      [viaDari(id, { model: id, modelName: `dari-link/${id}`, modelLabel: `dari-link/${id}` }, [])],
+      credentials,
+      NOW,
+    );
+    return configuration?.label;
+  });
+  expect([vendor, plan]).toEqual(["gpt-9-nova", "mimo-v9"]);
+});
+
+test("runs off a Dari connection keep the labels they recorded", () => {
+  const [custom] = configurationsOf(
+    [run("a", { credential: "gpu-a" }, [passed("task-1")])],
+    credentials,
+    NOW,
+  );
+  expect(custom?.label).toBe("llama-70b");
+  const [listed] = configurationsOf(
+    [
+      run(
+        "router",
+        {
+          model: "acme/coder-9",
+          modelName: "openrouter/acme/coder-9",
+          modelLabel: "acme/coder-9",
+          credentials: {
+            modelCredentialId: "managed-model",
+            sandboxCredentialId: "modal",
+            provider: "openrouter",
+          },
+        },
+        [passed("task-1")],
+      ),
+    ],
+    credentials,
+    NOW,
+  );
+  expect(listed?.label).toBe("acme/coder-9");
 });
 
 test("custom endpoints serving one model name are one configuration, each run with its host", () => {

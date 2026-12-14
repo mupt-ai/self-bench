@@ -1,6 +1,7 @@
 import { findModel, type Model, models, type ThinkingLevel } from "../contracts/models.js";
 import { findListedModel, isGateway } from "../gateway/registry.js";
 import type { Harness } from "../gateway/routing.js";
+import { recordedModelLabel } from "./model-label.js";
 import type { EvaluationInput, EvaluationRun, SubagentModel } from "./types.js";
 
 /**
@@ -92,7 +93,8 @@ export function settingOf(run: EvaluationRun, harness: Harness): Setting | undef
     // The default router keeps the key Dari settings always had; each named one is its own.
     ...(router ? [routerPart(router)] : []),
   ];
-  const base = typed ?? catalog?.label ?? findListedModel(run.model)?.label ?? run.modelLabel;
+  const base =
+    typed ?? catalog?.label ?? findListedModel(run.model)?.label ?? recordedModelLabel(run);
   // A level the condition picked for its subagents is part of its id, so of the key; the label
   // says it, since a setting at another level is named for the same two models.
   const level = condition?.subagent?.thinking;

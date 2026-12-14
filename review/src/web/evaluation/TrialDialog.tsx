@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findModel } from "../../../../src/contracts/models";
 import type { LiveTrial } from "../../../../src/contracts/trial-activity";
+import { recordedModelLabel } from "../../../../src/evaluation/model-label";
 import { trialMinutes } from "../../../../src/evaluation/trials/attempt-minutes";
 import { harnessLabel } from "../../../../src/gateway/routing";
 import { Dialog, DialogHeader } from "../primitives/Dialog";
@@ -47,7 +48,7 @@ export const isRevisablePages = (pages: string) =>
 /** The model's catalog name, or a custom endpoint's typed name, as the table names it. */
 function modelName(run: EvaluationRun): string {
   if (run.model === "custom") return run.modelName.replace(/^openai\//, "");
-  return findModel(run.model)?.label ?? run.modelLabel;
+  return findModel(run.model)?.label ?? recordedModelLabel(run);
 }
 
 /**

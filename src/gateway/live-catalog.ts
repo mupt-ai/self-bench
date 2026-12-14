@@ -1,5 +1,5 @@
 import { createLiveCatalog } from "@mupt-ai/dari-gateway";
-import { registry } from "./registry.js";
+import { registry, setDariModelNames } from "./registry.js";
 
 // Bare ids are resolved only against vendors we support directly.
 const live = await createLiveCatalog({ registry, providers: ["openai", "anthropic", "meta"] });
@@ -10,6 +10,7 @@ export const {
   listedModelConfig,
   refreshGateway,
 } = live;
+setDariModelNames((id) => live.catalogEntry(id)?.name);
 
 /**
  * When true (`SELFBENCH_OFFLINE_CATALOG=true`), server processes keep only the bundled model
