@@ -134,11 +134,16 @@ export async function dariLinkConnection(
 export function dariUnavailable(error: unknown): boolean {
   if (error instanceof LinkError) return [429, 500, 502, 503, 504].includes(error.status);
   if (!(error instanceof Error) || error.name === "AbortError") return false;
+  // Node reports ECONNRESET and the like; Bun reports ConnectionRefused and ConnectionClosed.
   const code = (error as { code?: unknown }).code;
   return (
     (typeof code === "string" &&
-      /^(ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|ConnectionClosed|UND_ERR_)/.test(code)) ||
-    /socket connection was closed|socket hang up|fetch failed/i.test(error.message)
+      /^(ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|ConnectionRefused|ConnectionClosed|UND_ERR_)/.test(
+        code,
+      )) ||
+    /socket connection was closed|socket hang up|fetch failed|unable to connect/i.test(
+      error.message,
+    )
   );
 }
 

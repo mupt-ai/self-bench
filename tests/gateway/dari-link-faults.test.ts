@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { AddressInfo } from "node:net";
+import { createServer } from "node:net";
 import { LinkError } from "@mupt-ai/dari-gateway/link/client";
 import { forwardDariJudge } from "../../src/gateway/dari-link/judge.js";
 import {
@@ -93,6 +95,18 @@ describe("Dari Link faults", () => {
     expect((error as LinkError).code).toBe("grant_revoked");
     expect(calls).toHaveLength(1);
     expect(rows).toHaveLength(0);
+  });
+
+  test("the failures Bun's own fetch reports, refused and reset, count as transient", async () => {
+    const refused = await fetch("http://127.0.0.1:1/").catch((error: unknown) => error);
+    const reset = createServer((socket) => socket.destroy()).listen(0);
+    const port = (reset.address() as AddressInfo).port;
+    const dropped = await fetch(`http://127.0.0.1:${port}/`, { method: "POST", body: "{}" }).catch(
+      (error: unknown) => error,
+    );
+    reset.close();
+    expect(dariUnavailable(refused)).toBe(true);
+    expect(dariUnavailable(dropped)).toBe(true);
   });
 
   test("only unavailability and dropped connections count as transient", () => {
