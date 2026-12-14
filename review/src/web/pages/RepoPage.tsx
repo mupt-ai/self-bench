@@ -144,7 +144,8 @@ function RepoTasksPage() {
         <p className="mb-4 text-base text-destructive">
           {evalScope ? (
             <>
-              {fullName} is not an eval in {org.login}. <Link to="/custom">Back to Evals</Link>
+              {fullName} is not an eval in {org.login}.{" "}
+              <Link to="/custom">Back to Custom Benchmarks</Link>
             </>
           ) : (
             <>
