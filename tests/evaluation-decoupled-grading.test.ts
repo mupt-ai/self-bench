@@ -150,6 +150,33 @@ test("verifier crash preserves solver artifacts so re-grade succeeds without re-
   expect(preserved?.trials[0]?.rewards).toEqual({ reward: 1 });
 });
 
+test("a grade that finishes after its solver archive was purged leaves the trial purged", async () => {
+  const { store, input, vault } = await runnerFixture(separateToml);
+  await startEvaluation(store, input);
+  const fake = createFakeTaskEnv({
+    onStart: (opts, files) => {
+      if (opts.source.taskName.endsWith("-verifier"))
+        files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
+      else files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+    },
+    onExec: async (cmd) => {
+      // A purge (purgeTrials) commits while the verifier runs.
+      if (cmd.includes("/tests/test.sh"))
+        await updateEvaluation(store, input, input.id, (run) => {
+          delete run.trials[0]?.solverArchiveKey;
+        });
+      return { stdout: "", stderr: "", exitCode: 0 };
+    },
+  });
+  const options = { env: {}, vault, gateway: testGateway(), taskEnvFactory: fake.factory };
+  expect((await executeTrial(store, input, 0, options)).needsGrading).toBe(true);
+  await gradeTrial(store, input, 0, options);
+  const trial = (await getEvaluation(store, input, input.id))?.trials[0];
+  expect(trial?.solverArchiveKey).toBeUndefined();
+  expect(trial?.gradedAt).toBeUndefined();
+  expect(trial?.rewards).toEqual({});
+});
+
 test("verifier timeout during regrade records reward 0 and verifierTimedOut", async () => {
   const { store, input, vault } = await runnerFixture(separateToml);
   const fake = createFakeTaskEnv({

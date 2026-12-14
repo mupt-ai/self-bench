@@ -5,6 +5,7 @@ import type { EvaluationBlocked } from "../contracts/evaluation-guard.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { TrialActivity } from "../contracts/trial-activity.js";
 import type { Database } from "./client.js";
+import { createPurgeOperations } from "./evaluation-purge.js";
 import {
   evaluationFromRows,
   RepeatSpendError,
@@ -33,6 +34,7 @@ export function createTrialOperations(
   ensureImported: (scope: EvaluationScope, id: string) => Promise<void>,
 ) {
   return {
+    ...createPurgeOperations(db, artifacts, ensureImported),
     async claimTrial(
       scope: EvaluationScope,
       id: string,

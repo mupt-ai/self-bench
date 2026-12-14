@@ -79,7 +79,7 @@ export interface EvaluationRoutesOptions {
    * pages that changed.
    */
   publicLines?: {
-    store: Pick<ReleaseStore, "withdrawLine">;
+    store: Pick<ReleaseStore, "withdrawLine" | "usesEvaluations">;
     changed?: (paths: string[]) => void;
   };
   vault?: Vault;

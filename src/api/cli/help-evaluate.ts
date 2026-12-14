@@ -135,6 +135,12 @@ export const EVALUATE: Group = {
         { name: "cancel", args: `ID ${S}`, summary: "Cancel a run" },
         { name: "delete", args: `ID ${S}`, summary: "Delete a run" },
         {
+          name: "purge",
+          args: S,
+          summary: "Delete the stored files of results hidden by replaced or deleted tasks",
+          flags: [["--apply", "delete them; without it, only report what would go"]],
+        },
+        {
           name: "models",
           args: S,
           summary: "List models a run can use",

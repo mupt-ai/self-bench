@@ -127,6 +127,22 @@ export function createReleaseStore(db: Database, options: { now?: () => Date } =
   const asLines = (rows: readonly ReleaseRow<LinePayload>[]): PublishedLine[] =>
     rows.map((row) => ({ release: published(row as ReleaseRow), endorsed: false }));
   return {
+    /**
+     * Which of an org's evaluations some release's private detail names, withdrawn ones included:
+     * a release finds its trials by evaluation and position, so their files must stay.
+     */
+    async usesEvaluations(orgId: number, ids: readonly string[]): Promise<Set<string>> {
+      const used = new Set<string>();
+      for (const id of ids) {
+        const [row] = await db
+          .select({ id: releases.id })
+          .from(releases)
+          .where(and(eq(releases.orgId, orgId), sql`strpos(${releases.detail}::text, ${id}) > 0`))
+          .limit(1);
+        if (row) used.add(id);
+      }
+      return used;
+    },
     /** Every row of the line, newest first, withdrawn ones included. */
     async list<Payload extends LinePayload = ReleasePayload>(
       line: AnyLine,
