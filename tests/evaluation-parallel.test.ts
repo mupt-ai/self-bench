@@ -13,7 +13,10 @@ import { credentialedInput } from "./support/evaluation-fixture.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { stubPiBootstrap } from "./support/stub-pi-bootstrap.js";
 import { type TestDatabase, testDatabase } from "./support/test-database.js";
+
+stubPiBootstrap();
 
 const gateway = testGateway();
 let database: TestDatabase;
