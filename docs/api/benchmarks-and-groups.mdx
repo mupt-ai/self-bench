@@ -54,9 +54,11 @@ done
 | `400` | Not a regular .tar.gz, a required file is missing, the name doesn't match, or the task can't be frozen |
 | `403` | A `read` API key, or a browser request from another origin |
 | `404` | No such benchmark or task |
-| `409` | A public Harbor registry dataset, not ready, unfinished runs (cancel them first), or an interrupted upload |
+| `409` | A public Harbor registry dataset, not ready, unfinished runs (cancel them first), an interrupted upload, or the task has scored results and `dropResults=true` wasn't sent |
 | `413` | A chunk over 8 MiB, or the task unpacks past its size limit |
 | `415` | Not `application/gzip` |
 | `429` | Another import or replacement is finishing on that server; retry the last chunk |
 
 Every other task is left as it was. The replaced task's old bundle is kept, since earlier runs' trials still read it; its new `runId` (from the new digest) separates new results from old ones.
+
+**Replacing drops the task's results.** The old version's trials leave the benchmark's runs and Results, and the new version starts unscored. Releases already published keep theirs. When the task has scored (passed or failed) results, the first request answers `409 {"error": "…", "scoredResults": 12}` before anything uploads; send every chunk to `…/tasks/{taskId}?dropResults=true` to go ahead.
