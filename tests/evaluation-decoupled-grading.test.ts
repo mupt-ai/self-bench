@@ -4,11 +4,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { regradeEvaluation } from "../src/api/routes/regrade.js";
+import { loadWorkerConfig } from "../src/contracts/config/index.js";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
 import { startEvaluation } from "../src/evaluation/lifecycle.js";
 import { getEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import { gradeTrial } from "../src/evaluation/trials/grade.js";
 import { executeTrial } from "../src/evaluation/trials/runner.js";
+import { evaluationWorkerActivities } from "../src/evaluation/worker.js";
 import { taskToml } from "../src/generation/task/render.js";
 import { VerifierTimeoutError } from "../src/harnesses/native/verifier.js";
 import { testGateway } from "./support/evaluation-gateway.js";
@@ -169,6 +171,18 @@ test("verifier timeout during regrade records reward 0 and verifierTimedOut", as
   expect(run?.status).toBe("completed");
   expect(run?.trials[0]?.verifierTimedOut).toBe(true);
   expect(run?.trials[0]?.rewards).toEqual({ reward: 0 });
+});
+
+test("the worker polling the Harbor queue can grade solver trials", async () => {
+  const { store } = await runnerFixture(separateToml);
+  const { harbor, workflows } = evaluationWorkerActivities({
+    artifacts: store,
+    config: loadWorkerConfig({}),
+    stopping: new AbortController().signal,
+  });
+
+  expect(harbor).toHaveProperty("gradeSolverTrial", expect.any(Function));
+  expect(workflows).not.toHaveProperty("gradeSolverTrial");
 });
 
 test("regrade route dispatches regradable trials and rejects trials without solver archives", async () => {
