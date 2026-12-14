@@ -60,15 +60,12 @@ async function stageMuslLibraries(
   }
   // The sandbox upload carries regular files, not symlinks.
   await copyFile(join(lib, "libstdc++.so.6.0.34"), join(lib, "libstdc++.so.6"));
-  // Node's loader needs its own libraries; child commands keep the task's search path.
-  await writeFile(
-    join(stage, "restore-library-path.cjs"),
-    `
-const original = process.env.SELFBENCH_PI_LIBRARY_PATH;
-if (original) process.env.LD_LIBRARY_PATH = original;
-else delete process.env.LD_LIBRARY_PATH;
-delete process.env.SELFBENCH_PI_LIBRARY_PATH;
-`,
+  // Embed the search path in the staged binary so forks keep working without
+  // changing the library environment of shell commands Pi launches.
+  await runCommand(
+    "patchelf",
+    ["--force-rpath", "--set-rpath", "$ORIGIN/../lib", join(stage, "bin", "node")],
+    options,
   );
 }
 
@@ -203,11 +200,7 @@ export async function preparePi(ctx: AgentRunContext): Promise<string> {
     { ...commandOptions, ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
   );
 
-  const node = shellQuote(`${remote}/bin/node`);
-  const cli = shellQuote(`${remote}/node_modules/${name}/${cliPath}`);
-  const entry = musl
-    ? `SELFBENCH_PI_LIBRARY_PATH="${"${LD_LIBRARY_PATH-}"}" LD_LIBRARY_PATH=${shellQuote(`${remote}/lib`)} ${node} --require ${shellQuote(`${remote}/restore-library-path.cjs`)} ${cli}`
-    : `${node} ${cli}`;
+  const entry = `${shellQuote(`${remote}/bin/node`)} ${shellQuote(`${remote}/node_modules/${name}/${cliPath}`)}`;
   await execChecked(ctx.env, `${entry} --version`, {
     ...commandOptions,
     ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
