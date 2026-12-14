@@ -10,6 +10,9 @@ import {
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { stubPiBootstrap } from "./support/stub-pi-bootstrap.js";
+
+stubPiBootstrap();
 
 test("Dari runner persists response prices without transcript or telemetry lookup", async () => {
   const { store, input, vault } = await runnerFixture();

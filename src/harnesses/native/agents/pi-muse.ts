@@ -3,16 +3,8 @@ import { fileURLToPath } from "node:url";
 import type { TrialAction } from "../../../contracts/trial-activity.js";
 import { isRecord, shellQuote } from "../../../lib/util.js";
 import type { TaskEnvironment } from "../../../sandbox/task-env/types.js";
-import {
-  ensureSystemDeps,
-  execChecked,
-  nvmNodeInstallSnippet,
-  retryInstall,
-  uploadSkills,
-} from "../agent-setup.js";
+import { ensureSystemDeps, execChecked, retryInstall, uploadSkills } from "../agent-setup.js";
 
-const CURRENT_PI_PACKAGE = "@earendil-works/pi-coding-agent";
-const LEGACY_PI_PACKAGE = "@mariozechner/pi-coding-agent";
 const REMOTE_PI_CONFIG_DIR = "/tmp/harbor-pi-agent";
 const REMOTE_DARI_CAPTURE = "/logs/agent/dari_capture.cjs";
 const REMOTE_DARI_BILLING = "/logs/agent/dari-billing.jsonl";
@@ -32,15 +24,6 @@ export interface AgentRunContext {
   readonly onLog?: (line: string) => void;
 }
 
-function piPackageName(version: string | undefined): string {
-  if (!version) return CURRENT_PI_PACKAGE;
-  const parts = version.split(".").map((p) => Number.parseInt(p, 10));
-  if (parts.length >= 2 && (parts[0] ?? 0) === 0 && (parts[1] ?? 0) < 74) {
-    return LEGACY_PI_PACKAGE;
-  }
-  return CURRENT_PI_PACKAGE;
-}
-
 function splitModel(model: string | undefined): { provider: string; modelId: string } {
   if (!model || !model.includes("/")) {
     throw new Error("Pi model name must be in the format provider/model_name");
@@ -58,28 +41,9 @@ function dariCaptureAssetPath(): string {
 /** Runs Pi (`GatewayPi` or `DariPi`) inside the task environment. */
 export async function runPiAgent(
   ctx: AgentRunContext,
+  entry: string,
   options: { readonly dariCapture?: boolean } = {},
 ): Promise<void> {
-  const version = typeof ctx.kwargs.version === "string" ? ctx.kwargs.version : undefined;
-  const pkg = piPackageName(version);
-  const spec = version ? `${pkg}@${version}` : `${pkg}@latest`;
-
-  await retryInstall(
-    async () => {
-      await ensureSystemDeps(ctx.env, ["curl", "bash"], ctx.signal);
-      await execChecked(
-        ctx.env,
-        `set -euo pipefail; ${nvmNodeInstallSnippet()} && npm install -g --ignore-scripts ${shellQuote(spec)} && pi --version`,
-        {
-          ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-          label: "install pi",
-        },
-      );
-    },
-    { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
-  );
-
   const { provider: rawProvider, modelId } = splitModel(ctx.model);
   const baseUrl = ctx.processEnv.OPENAI_BASE_URL?.trim() || ctx.processEnv.OPENAI_API_BASE?.trim();
   const apiKey = ctx.processEnv.OPENAI_API_KEY?.trim();
@@ -152,9 +116,8 @@ export async function runPiAgent(
   await execChecked(
     ctx.env,
     [
-      "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi;",
       "mkdir -p /logs/agent/pi/sessions;",
-      `${piEnvPrefix}pi --print --mode json --session-dir /logs/agent/pi/sessions`,
+      `${piEnvPrefix}${entry} --print --mode json --session-dir /logs/agent/pi/sessions`,
       `--provider ${shellQuote(provider)} --model ${shellQuote(modelId)}`,
       `${flagStr}-- ${shellQuote(ctx.instruction)}`,
       `2>&1 </dev/null | grep -v '"type":"message_update"' | stdbuf -oL tee /logs/agent/pi.txt`,

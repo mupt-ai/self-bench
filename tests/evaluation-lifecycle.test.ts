@@ -11,7 +11,10 @@ import { credentialedInput, evaluationInput } from "./support/evaluation-fixture
 import { runEvaluation } from "./support/evaluation-run.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { stubPiBootstrap } from "./support/stub-pi-bootstrap.js";
 import { type TestDatabase, testDatabase } from "./support/test-database.js";
+
+stubPiBootstrap();
 
 let database: TestDatabase;
 beforeAll(async () => {

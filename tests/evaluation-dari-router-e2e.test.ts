@@ -13,6 +13,9 @@ import { runCommand } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { stubPiBootstrap } from "./support/stub-pi-bootstrap.js";
+
+stubPiBootstrap();
 
 const ROUTER = "https://routing.dari.dev/rtr_e2e0c8cbf46cab1b325ec0";
 
