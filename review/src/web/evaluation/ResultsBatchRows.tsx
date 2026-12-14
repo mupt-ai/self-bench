@@ -129,7 +129,7 @@ export function ResultGroupRows({
           {totals.costPerTask === undefined ? <NoValue width={6} /> : dollars(totals.costPerTask)}
         </td>
         {/* Keep the action reachable on narrow screens while the metrics scroll. */}
-        <td className="sticky right-0 bg-background px-2! py-1! text-center shadow-[-1px_0_var(--border)]">
+        <td className="sticky right-0 bg-background px-2! py-1! shadow-[-1px_0_var(--border)]">
           {run && !run.sourceRepository && baseUrl && onChanged && (
             <DeleteRun
               endpoint={`${baseUrl}/${encodeURIComponent(run.id)}/delete`}
