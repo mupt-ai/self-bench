@@ -19,17 +19,25 @@ export function RepositoryList({
   stats,
   onDisconnect,
   onConnect,
+  linkTo = (repo) => repoPagePath(repo.fullName),
 }: {
   repos: ConnectedRepo[];
   stats: Record<string, RepoStats>;
   onDisconnect(repo: ConnectedRepo): void;
   onConnect(): void;
+  /** Where a repository's box opens; its PR benchmark unless a tab opens something else. */
+  linkTo?(repo: ConnectedRepo): string;
 }) {
   return (
     <ul className={grid}>
       {repos.map((repo) => (
         <li key={repo.fullName}>
-          <RepositoryCard repo={repo} stats={stats[repo.fullName]} onDisconnect={onDisconnect} />
+          <RepositoryCard
+            repo={repo}
+            stats={stats[repo.fullName]}
+            to={linkTo(repo)}
+            onDisconnect={onDisconnect}
+          />
         </li>
       ))}
       <li>
@@ -66,16 +74,18 @@ export function GroupCardList({
 function RepositoryCard({
   repo,
   stats,
+  to,
   onDisconnect,
 }: {
   repo: ConnectedRepo;
   stats?: RepoStats;
+  to: string;
   onDisconnect(repo: ConnectedRepo): void;
 }) {
   return (
     <ScopeCard
       name={repo.fullName}
-      to={repoPagePath(repo.fullName)}
+      to={to}
       icon={<OwnerAvatar owner={repo.fullName.split("/")[0] ?? ""} />}
       details={[
         <span key="branch" className="font-mono">

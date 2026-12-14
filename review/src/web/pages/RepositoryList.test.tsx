@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../test-globals";
-import { DocsChecksSetup } from "./DocsChecksSetup";
+import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
 import { GroupCardList, RepositoryList } from "./RepositoryList";
 import { ReposPage } from "./ReposPage";
 
@@ -117,7 +117,9 @@ test("Repositories exposes PR benchmarks, docs checks, and groups at their own U
   const docs = reposPageAt("/docs-checks");
   expect(activeTab(docs)).toBe("Docs Checks");
   expect(docs).not.toContain("New Group");
-  expect(docs).not.toContain("Connect Public Repo");
+  // Docs Checks connects the same repositories as PR Benchmarks, with the same header actions.
+  expect(docs).toContain("Connect Public Repo");
+  expect(docs).toContain("Connect My Repo");
   expect(repos).toContain("Connect My Repo");
   expect(repos).not.toContain("New Group");
 
@@ -173,4 +175,31 @@ test("selecting a custom benchmark changes the task source, not the GitHub repo"
     uninstall();
     await browser.happyDOM.close();
   }
+});
+
+test("Docs Checks shows PR Benchmarks' repository boxes, each opening its setup", () => {
+  const render = (repos: (typeof repo)[], path = "/docs-checks") =>
+    renderToStaticMarkup(
+      <MemoryRouter initialEntries={[path]}>
+        <DocsChecksSetup org="example" repos={repos} custom={[]} onConnect={() => {}} />
+      </MemoryRouter>,
+    );
+  const prBenchmarks = (repos: (typeof repo)[]) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <RepositoryList repos={repos} stats={{}} onDisconnect={() => {}} onConnect={() => {}} />
+      </MemoryRouter>,
+    );
+  // No repository: exactly PR Benchmarks' box to connect one, from the same connection.
+  expect(render([])).toBe(prBenchmarks([]));
+  const other = { ...repo, fullName: "example/docs" };
+  const two = render([repo, other]);
+  expect(two).toContain('aria-label="Connect a Repository"');
+  expect(two).toContain(`href="${docsChecksPath("example/docs").replaceAll("&", "&amp;")}"`);
+  expect(two).not.toContain("Set Up Docs Checks");
+  const opened = render([repo, other], docsChecksPath("example/docs"));
+  expect(opened).toContain("Set Up Docs Checks for");
+  expect(opened).toContain(
+    "dari-docs init --org &#x27;example&#x27; --repo &#x27;example/docs&#x27;",
+  );
 });
