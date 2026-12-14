@@ -28,7 +28,7 @@ import { useOrg } from "../shell/SiteLayout";
 export function EvalsPage() {
   const { org } = useOrg();
   const navigate = useNavigate();
-  useDocumentTitle(`Built Here · Harbor Benchmarks · ${org.login}`);
+  useDocumentTitle(`Custom Benchmarks · Harbor Benchmarks · ${org.login}`);
   const [evals, setEvals] = React.useState<ConnectedRepo[]>();
   const [counts, setCounts] = React.useState<Record<string, RepoTaskCounts>>({});
   const [error, setError] = React.useState("");
@@ -59,7 +59,7 @@ export function EvalsPage() {
     <PageFrame>
       <HarborHeader />
       {error && <Notice className="mb-4">{error}</Notice>}
-      {!evals && !error && <CardGridSkeleton label="Loading Workspace Benchmarks" />}
+      {!evals && !error && <CardGridSkeleton label="Loading Custom Benchmarks" />}
       {evals && (
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {evals.map((entry) => {
@@ -161,7 +161,7 @@ function NewEvalDialog({
           <label htmlFor="eval-name" className={fieldStyles}>
             <span className="flex items-center gap-1.5">
               Name
-              <InfoTooltip label="A collection of workspace custom tasks with no repository behind it, such as the tasks one capability or product area should handle. It gets its own dataset, Run, and Results." />
+              <InfoTooltip label="A collection of tasks you describe, including greenfield tasks. Unlike Repo Benchmarks, these tasks do not come from merged pull requests." />
             </span>
             <Input
               id="eval-name"

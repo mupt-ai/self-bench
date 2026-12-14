@@ -7,7 +7,7 @@ export function HarborHeader({ children }: { children?: ReactNode }) {
     <>
       <PageHeader
         title="Harbor Benchmarks"
-        description="Run benchmarks from Harbor’s registry, import a private dataset, or build your own."
+        description="Run benchmarks from Harbor’s registry, import a private dataset, or create a custom benchmark from tasks you describe."
       >
         {children}
       </PageHeader>
@@ -19,7 +19,7 @@ export function HarborHeader({ children }: { children?: ReactNode }) {
           Registry & Imports
         </NavLink>
         <NavLink to="/custom" end>
-          Built Here
+          Custom Benchmarks
         </NavLink>
       </nav>
     </>
