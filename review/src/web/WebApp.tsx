@@ -92,6 +92,7 @@ export function WebApp() {
                 <Route element={<RequireUser />}>
                   <Route index element={<Navigate to="/repos" replace />} />
                   <Route path="repos" element={<ReposPage />} />
+                  <Route path="docs-checks" element={<ReposPage view="docs" />} />
                   <Route path="settings/credentials" element={<CredentialsPage />} />
                   <Route path="settings/api-keys" element={<ApiKeysPage />} />
                   <Route path="settings/members" element={<MembersPage />} />

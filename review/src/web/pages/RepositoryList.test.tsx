@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
+import { Window } from "happy-dom";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { installGlobals } from "../../test-globals";
+import { DocsChecksSetup } from "./DocsChecksSetup";
 import { GroupCardList, RepositoryList } from "./RepositoryList";
 import { ReposPage } from "./ReposPage";
 
@@ -56,7 +61,7 @@ const group = {
   updatedBy: "example",
 };
 
-test("the Repositories tab lists only repositories, without groups or a new group card", () => {
+test("the PR Benchmarks tab lists only repositories, without groups or a new group card", () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
       <RepositoryList repos={[repo]} stats={{}} onDisconnect={() => {}} onConnect={() => {}} />
@@ -91,6 +96,7 @@ function reposPageAt(path: string) {
       <Routes>
         <Route element={<Outlet context={{ org: { login: "example" }, orgs: [] }} />}>
           <Route path="/repos" element={<ReposPage />} />
+          <Route path="/docs-checks" element={<ReposPage view="docs" />} />
           <Route path="/groups" element={<ReposPage view="groups" />} />
         </Route>
       </Routes>
@@ -98,17 +104,20 @@ function reposPageAt(path: string) {
   );
 }
 
-const activeTab = (html: string) => html.match(/<a[^>]*class="active"[^>]*>([A-Za-z]+)/)?.[1];
+const activeTab = (html: string) => html.match(/<a[^>]*aria-current="page"[^>]*>([A-Za-z ]+)/)?.[1];
 
-test("Repo Benchmarks splits repositories and groups into tabs at /repos and /groups", () => {
+test("Repositories exposes PR benchmarks, docs checks, and groups at their own URLs", () => {
   const repos = reposPageAt("/repos");
-  expect(repos).toContain('aria-label="Repo Benchmark Views"');
+  expect(repos).toContain('aria-label="Repository Views"');
   expect(repos).toContain('href="/repos"');
   expect(repos).toContain('href="/groups"');
-  expect(activeTab(repos)).toBe("Repositories");
-  // The header's description is in view under it, not in a tooltip.
-  expect(repos).toContain("Benchmarks mined from repositories available to example.");
-  expect(repos).not.toContain('aria-label="Benchmarks mined');
+  expect(activeTab(repos)).toBe("PR Benchmarks");
+  expect(repos).toContain('href="/docs-checks"');
+
+  const docs = reposPageAt("/docs-checks");
+  expect(activeTab(docs)).toBe("Docs Checks");
+  expect(docs).not.toContain("New Group");
+  expect(docs).not.toContain("Connect Public Repo");
   expect(repos).toContain("Connect My Repo");
   expect(repos).not.toContain("New Group");
 
@@ -117,4 +126,51 @@ test("Repo Benchmarks splits repositories and groups into tabs at /repos and /gr
   expect(groups).toContain("New Group");
   expect(groups).not.toContain("Connect My Repo");
   expect(groups).toContain('aria-label="Loading Groups"');
+});
+
+test("selecting a custom benchmark changes the task source, not the GitHub repo", async () => {
+  const browser = new Window();
+  const uninstall = installGlobals({
+    window: browser,
+    document: browser.document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <MemoryRouter>
+          <DocsChecksSetup
+            org="example"
+            repos={[repo]}
+            custom={[{ ...repo, kind: "eval", fullName: "evals/quickstart" }]}
+            onConnect={() => {}}
+          />
+        </MemoryRouter>,
+      ),
+    );
+    expect(container.querySelector("pre")?.textContent).toBe(
+      "dari-docs init --org 'example' --repo 'example/repo'",
+    );
+    const source = browser.document.querySelector("#docs-task-source");
+    if (!(source instanceof browser.HTMLSelectElement))
+      throw new Error("Missing task source picker");
+    await act(async () => {
+      source.value = "evals/quickstart";
+      source.dispatchEvent(new browser.Event("change", { bubbles: true }));
+    });
+    expect(container.querySelector("pre")?.textContent).toBe(
+      "dari-docs init --org 'example' --repo 'example/repo' --benchmark 'quickstart'",
+    );
+    expect(container.querySelector('a[href="/custom/quickstart"]')?.textContent).toBe("quickstart");
+    expect(
+      container.querySelector('a[href="https://github.com/example/repo/actions"]')?.textContent,
+    ).toBe("View GitHub Actions");
+  } finally {
+    await act(async () => root.unmount());
+    uninstall();
+    await browser.happyDOM.close();
+  }
 });

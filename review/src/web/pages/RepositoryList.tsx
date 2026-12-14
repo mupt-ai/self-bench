@@ -13,7 +13,7 @@ export interface RepoStats {
 
 const grid = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
 
-/** The Repositories tab of Repo Benchmarks: the connected repositories, then a card to connect one. */
+/** The PR Benchmarks tab of Repositories: the connected repositories, then a card to connect one. */
 export function RepositoryList({
   repos,
   stats,
@@ -39,7 +39,7 @@ export function RepositoryList({
   );
 }
 
-/** The Groups tab of Repo Benchmarks: the workspace's repository groups, then a card to make one. */
+/** The Groups tab of Repositories: the workspace's repository groups, then a card to make one. */
 export function GroupCardList({
   groups,
   onRemoveGroup,

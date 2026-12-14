@@ -21,9 +21,12 @@ import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { ConnectRepoSheet } from "./ConnectRepoSheet";
+import { DocsChecksSetup } from "./DocsChecksSetup";
 import { GroupCardList, type RepoStats, RepositoryList } from "./RepositoryList";
 
-type Repos = { status: "loading" } | { status: "ok"; repos: ConnectedRepo[] };
+type Repos =
+  | { status: "loading" }
+  | { status: "ok"; repos: ConnectedRepo[]; custom: ConnectedRepo[] };
 
 function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
   if (!counts) return { tasks: 0, needsReview: 0 };
@@ -34,18 +37,14 @@ function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
   };
 }
 
-/** The two tabs of Repo Benchmarks, each at its own address. */
-export type ReposView = "repositories" | "groups";
+type ReposView = "repositories" | "docs" | "groups";
 
 const VIEWS: Record<ReposView, { path: string; label: string }> = {
-  repositories: { path: "/repos", label: "Repositories" },
+  repositories: { path: "/repos", label: "PR Benchmarks" },
+  docs: { path: "/docs-checks", label: "Docs Checks" },
   groups: { path: "/groups", label: "Groups" },
 };
 
-/**
- * Repo Benchmarks: the workspace's connected repositories on one tab (`/repos`) and its groups on
- * another (`/groups`). A group is evaluated like one repository over all its members' approved tasks.
- */
 export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const { org } = useOrg();
   const navigate = useNavigate();
@@ -53,12 +52,12 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const [repos, setRepos] = React.useState<Repos>({ status: "loading" });
   const [groups, setGroups] = React.useState<GroupList>();
   // Each tab shows only its own list's errors, so a failed groups request never blanks Repositories.
-  const [errors, setErrors] = React.useState<Record<ReposView, string | null>>({
+  const [errors, setErrors] = React.useState<Record<Exclude<ReposView, "docs">, string | null>>({
     repositories: null,
     groups: null,
   });
   const fail = React.useCallback(
-    (tab: ReposView, cause: Error) =>
+    (tab: Exclude<ReposView, "docs">, cause: Error) =>
       setErrors((current) => ({ ...current, [tab]: cause.message })),
     [],
   );
@@ -95,8 +94,11 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     fetchConnectedRepos(org.login).then(
       (found) => {
         if (cancelled) return;
-        // Evals have their own page.
-        setRepos({ status: "ok", repos: found.filter((repo) => repo.kind !== "eval") });
+        setRepos({
+          status: "ok",
+          repos: found.filter((repo) => repo.kind === "github"),
+          custom: found.filter((repo) => repo.kind === "eval"),
+        });
         fetchTaskCounts(org.login).then(
           (counts) =>
             !cancelled &&
@@ -120,7 +122,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const onConnected = React.useCallback(
     (repo: ConnectedRepo) => {
       setRepos((current) =>
-        current.status === "ok" ? { status: "ok", repos: [repo, ...current.repos] } : current,
+        current.status === "ok" ? { ...current, repos: [repo, ...current.repos] } : current,
       );
       setConnecting(null);
       void reloadGroups();
@@ -133,7 +135,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       () => {
         setRepos((current) =>
           current.status === "ok"
-            ? { status: "ok", repos: current.repos.filter((r) => r.fullName !== repo.fullName) }
+            ? { ...current, repos: current.repos.filter((r) => r.fullName !== repo.fullName) }
             : current,
         );
         void reloadGroups();
@@ -150,15 +152,19 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     repos.status === "ok" ? repos.repos.map((r) => r.fullName.toLowerCase()) : [],
   );
 
-  const error = errors[view];
+  const error = errors[view === "docs" ? "repositories" : view];
 
   return (
     <PageFrame>
       <PageHeader
-        title="Repo Benchmarks"
+        title="Repositories"
         // An element, not a string, so the description shows under the header instead of in a
         // tooltip: a page header keeps its description in view.
-        description={<span>{`Benchmarks mined from repositories available to ${org.login}.`}</span>}
+        description={
+          <span>
+            Benchmark agents on merged PRs or check whether a docs change helps them complete tasks.
+          </span>
+        }
       >
         {view === "repositories" ? (
           <>
@@ -171,7 +177,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
               Connect My Repo
             </Button>
           </>
-        ) : (
+        ) : view === "groups" ? (
           // The picker needs the groups' repository list, so New Group waits for it to load.
           <Button
             size="small"
@@ -182,11 +188,12 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
             <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
             New Group
           </Button>
-        )}
+        ) : null}
       </PageHeader>
       <ReposTabs
         counts={{
           repositories: repos.status === "ok" ? repos.repos.length : undefined,
+          docs: undefined,
           groups: groups?.groups.length,
         }}
       />
@@ -197,6 +204,17 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
             repos={repos.repos}
             stats={stats}
             onDisconnect={disconnect}
+            onConnect={() => setConnecting("mine")}
+          />
+        ) : (
+          !error && <CardGridSkeleton label="Loading Repositories" />
+        ))}
+      {view === "docs" &&
+        (repos.status === "ok" ? (
+          <DocsChecksSetup
+            org={org.login}
+            repos={repos.repos}
+            custom={repos.custom}
             onConnect={() => setConnecting("mine")}
           />
         ) : (
@@ -233,12 +251,11 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   );
 }
 
-/** Repositories | Groups, underlined like a scope's section tabs, each with its count once loaded. */
 function ReposTabs({ counts }: { counts: Record<ReposView, number | undefined> }) {
   return (
     <nav
       className="mb-6 flex gap-6 overflow-x-auto border-b border-border [&_a]:flex [&_a]:shrink-0 [&_a]:items-center [&_a]:gap-2 [&_a]:border-b-2 [&_a]:border-transparent [&_a]:py-3 [&_a]:text-sm [&_a]:font-medium [&_a]:text-muted-foreground [&_a:hover]:text-foreground [&_a.active]:border-foreground [&_a.active]:text-foreground"
-      aria-label="Repo Benchmark Views"
+      aria-label="Repository Views"
     >
       {(Object.keys(VIEWS) as ReposView[]).map((each) => (
         <NavLink key={each} to={VIEWS[each].path} end>

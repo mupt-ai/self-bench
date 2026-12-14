@@ -32,7 +32,7 @@ test("sidebar exposes labeled navigation and credentials", () => {
   expect(links).toHaveLength(8);
   expect(html).toContain('aria-label="Members"');
   expect(html).toContain('aria-label="Workspace Navigation"');
-  expect(html).toContain('aria-label="Repo Benchmarks"');
+  expect(html).toContain('aria-label="Repositories"');
   expect(html).not.toContain('aria-label="Custom Benchmarks"');
   expect(html).toContain('aria-label="Harbor Benchmarks"');
   expect(html).toContain(">Harbor Benchmarks</span>");
@@ -52,7 +52,7 @@ test("sidebar exposes labeled navigation and credentials", () => {
 
 test("sidebar sorts its pages into named sections, in order", () => {
   const html = renderSidebar("/");
-  const order = ["Benchmarks", "Repo Benchmarks", "Harbor Benchmarks"]
+  const order = ["Benchmarks", "Repositories", "Harbor Benchmarks"]
     .concat(["Agents", "Harnesses", "Credentials"])
     .concat(["Workspace", "Members", "API Keys", "Billing"])
     .map((label) => html.indexOf(`>${label}</`));
@@ -100,6 +100,7 @@ test("sidebar supports the compact icon mode", () => {
 test("sidebar preserves active navigation across repository and settings routes", () => {
   for (const [path, href] of [
     ["/repos", "/repos"],
+    ["/docs-checks", "/repos"],
     ["/repos/example-account/example-repo", "/repos"],
     ["/public/terminal-bench/terminal-bench-2", "/public"],
     ["/custom", "/public"],
@@ -109,7 +110,7 @@ test("sidebar preserves active navigation across repository and settings routes"
     ["/settings/members", "/settings/members"],
     ["/settings/billing", "/settings/billing"],
     ["/harnesses", "/harnesses"],
-    // Groups are part of Repo Benchmarks.
+    // Groups are part of Repositories.
     ["/groups/python-web/results", "/repos"],
   ]) {
     const html = renderSidebar(path);
