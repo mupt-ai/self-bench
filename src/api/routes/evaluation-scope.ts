@@ -31,6 +31,7 @@ import { auditTaskRoute } from "./audit-task.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { explainTrial } from "./explain-trial.js";
 import { modelSummariesRoute } from "./model-summaries.js";
+import { purgeResultsRoute } from "./purge-results.js";
 import { regradeEvaluation } from "./regrade.js";
 import { resultsRoute } from "./results.js";
 import { resumeEvaluationRoute } from "./resume-evaluation.js";
@@ -44,11 +45,12 @@ const SECTIONS = new Set([
   "summaries",
   "results",
   "exports",
+  "purge",
 ]);
 
 /** Path under a repository or benchmark's evaluations: sections, runs, artifacts, and actions. */
 export const EVALUATIONS_PATH =
-  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|download|revoke))?$/;
+  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|purge|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|download|revoke))?$/;
 
 /** A request under a repository's evaluations or a benchmark's. */
 export interface ScopedRequest {
@@ -100,6 +102,11 @@ export async function handleScopedEvaluations(
       user,
       env,
     });
+    request.resume();
+    return;
+  }
+  if (section === "purge" && !id && !action) {
+    await purgeResultsRoute(options, request, url, response, { scope, orgId, dataset, user });
     request.resume();
     return;
   }

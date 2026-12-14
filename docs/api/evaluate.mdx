@@ -17,6 +17,7 @@ CLI: [Evaluate](/cli/evaluate).
 | `GET` | `{scope}/evaluations` · `/{id}` | Evaluations, with every trial |
 | `GET` | `{scope}/evaluations/{id}/artifacts?name=…` | A file a trial's agent left |
 | `POST` | `{scope}/evaluations/{id}/cancel` · `/delete` | Stop or delete one |
+| `POST` | `{scope}/evaluations/purge` | [Delete the files of hidden results](#purge-hidden-results); dry run unless `?apply=true` |
 
 ## Request Body
 
@@ -71,3 +72,17 @@ The trial's key serves exactly its two models. Its cost, tokens, and model check
 Trials using model API keys call their model through SelfBench's gateway, which uses the workspace credential and records each call's cost: the provider's own charge where it reports one, else the model's list price. A trial with an unpriced call shows its cost as incomplete. The credential never reaches the agent, which gets a short-lived key for its one model, or for its two with a [subagent model](#subagent-models).
 
 With [Dari Link](/concepts/credentials), the trial calls Dari directly with a scoped child token. SelfBench reads usage by trial tag and reports it at list price. A linked judge's calls go through SelfBench with a separate tag and don't count toward the model under test's cost.
+
+## Purge Hidden Results
+
+Replacing or deleting a task hides its old trials from runs and Results but keeps their files. `POST {scope}/evaluations/purge` deletes those files (logs, transcripts, artifacts, solver archives) from finished runs. It can't be undone.
+
+- Without `?apply=true` it only reports: `{ "applied": false, "runs": 2, "trials": 14, "keptForReleases": 3 }`.
+- Runs that any release names, withdrawn ones included, are skipped (`keptForReleases`), since a release finds its trials by run and position.
+- The trials' rows stay, so no position moves; they just have no files. Results are unchanged, and re-grading them isn't possible.
+- Only a scope's own runs are purged; a group's member runs are purged in their repository.
+
+```bash
+sbench run purge --public golf-bench/my-bench          # report
+sbench run purge --public golf-bench/my-bench --apply  # delete
+```

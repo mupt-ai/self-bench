@@ -135,10 +135,20 @@ export async function runBatchCommand(args: string[]): Promise<void> {
   print(values, reply, () => runBatchView(reply as unknown as Batch));
 }
 
-/** `run list|show|cancel|delete|regrade ID`: one model's runs of the tasks. */
+interface PurgeReply {
+  applied: boolean;
+  runs: number;
+  trials: number;
+  keptForReleases: number;
+}
+
+/** `run list|show|cancel|delete|regrade ID`, `run purge`: one model's runs of the tasks. */
 async function evaluationCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
-  const { values, positionals } = parse(rest, { trial: { type: "string", multiple: true } });
+  const { values, positionals } = parse(rest, {
+    trial: { type: "string", multiple: true },
+    apply: { type: "boolean" },
+  });
   const base = `${scopePath(values)}/evaluations`;
   if (action === "list") {
     const reply = await requestJson(base);
@@ -161,6 +171,14 @@ async function evaluationCommand(args: string[]): Promise<void> {
       ]),
     );
   }
+  if (action === "purge") {
+    const reply = await requestJson(`${base}/purge${values.apply ? "?apply=true" : ""}`, "POST");
+    return print(values, reply, () => {
+      const { applied, runs, trials, keptForReleases } = reply as unknown as PurgeReply;
+      const kept = keptForReleases ? ` ${keptForReleases} in runs a release uses were kept.` : "";
+      return `${applied ? "Deleted" : "Would delete"} the files of ${trials} hidden trials in ${runs} runs.${kept}${applied || !trials ? "" : " Run again with --apply to delete them."}`;
+    });
+  }
   const path = `${base}/${encodeURIComponent(positional(positionals, 0, "evaluation ID"))}`;
   if (action === "show") return print(values, await requestJson(path));
   if (action === "cancel" || action === "delete")
@@ -173,7 +191,9 @@ async function evaluationCommand(args: string[]): Promise<void> {
     const body = trials.length > 0 ? { trials } : {};
     return print(values, await requestJson(`${path}/regrade`, "POST", body));
   }
-  throw new Error("usage: sbench run create|list S | run show|cancel|delete|regrade ID S");
+  throw new Error(
+    "usage: sbench run create|list S | run show|cancel|delete|regrade ID S | run purge S",
+  );
 }
 
 /** `results`: each configuration's score on the tasks results count on. */
