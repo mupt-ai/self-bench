@@ -15,15 +15,15 @@ const NODE_SHA256 = {
   "arm64-musl": "60bb95ef0d6f6af7335841377060ff4a2f100450620fc06dd61b2578de506903",
 };
 
-const ALPINE_GCC_VERSION = "14.2.0-r6";
+const ALPINE_GCC_VERSION = "15.2.0-r2";
 const ALPINE_GCC = {
   x86_64: {
-    libgcc: "04f3467bc967e705221a843fe4d3de5850db826e571686e0c0ed453d38cb5c59",
-    "libstdc++": "939f7c99898f3e8154207a17f4acbe8bc40437e1bb1b43f5525620ca9e452a2e",
+    libgcc: "4279d14cbf43311312d3a7d43619f4c15ede2e46d5608ba421ed157ded57c700",
+    "libstdc++": "d4be2967a06d78b499f5e136323f4ebe51ad367b381933b3369539499c4f5752",
   },
   aarch64: {
-    libgcc: "ba1835eec3ad8a120efd3d5020e561d53553a0513763a08f509e3ce6d4baa9ca",
-    "libstdc++": "0d2f054057a4f932e985a129eccb79908b40964185139a0a609aed3032aba064",
+    libgcc: "eaaafda78fde1c904e1741680ddea91649f051e29a343152c8a4327605704b0f",
+    "libstdc++": "10d72e25f6fcc0f3d9fdd801c9bdaed81d6e836aa2b65b63f25d2d97f860a7d1",
   },
 };
 
@@ -37,10 +37,10 @@ async function stageMuslLibraries(
   await mkdir(lib);
   for (const [pkg, file] of [
     ["libgcc", "libgcc_s.so.1"],
-    ["libstdc++", "libstdc++.so.6.0.33"],
+    ["libstdc++", "libstdc++.so.6.0.34"],
   ] as const) {
     const apk = join(root, pkg + ".apk");
-    const url = `https://dl-cdn.alpinelinux.org/alpine/v3.22/main/${arch}/${pkg}-${ALPINE_GCC_VERSION}.apk`;
+    const url = `https://dl-cdn.alpinelinux.org/alpine/v3.23/main/${arch}/${pkg}-${ALPINE_GCC_VERSION}.apk`;
     await runCommand("curl", ["-fsS", "--proto", "=https", "-o", apk, url], {
       ...options,
       timeoutMs: 90_000,
@@ -59,7 +59,17 @@ async function stageMuslLibraries(
     );
   }
   // The sandbox upload carries regular files, not symlinks.
-  await copyFile(join(lib, "libstdc++.so.6.0.33"), join(lib, "libstdc++.so.6"));
+  await copyFile(join(lib, "libstdc++.so.6.0.34"), join(lib, "libstdc++.so.6"));
+  // Node's loader needs its own libraries; child commands keep the task's search path.
+  await writeFile(
+    join(stage, "restore-library-path.cjs"),
+    `
+const original = process.env.SELFBENCH_PI_LIBRARY_PATH;
+if (original) process.env.LD_LIBRARY_PATH = original;
+else delete process.env.LD_LIBRARY_PATH;
+delete process.env.SELFBENCH_PI_LIBRARY_PATH;
+`,
+  );
 }
 
 function piSpec(requested: unknown): { name: string; version: string } {
@@ -193,8 +203,11 @@ export async function preparePi(ctx: AgentRunContext): Promise<string> {
     { ...commandOptions, ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
   );
 
-  const libraryPath = musl ? `LD_LIBRARY_PATH=${shellQuote(`${remote}/lib`)} ` : "";
-  const entry = `${libraryPath}${shellQuote(`${remote}/bin/node`)} ${shellQuote(`${remote}/node_modules/${name}/${cliPath}`)}`;
+  const node = shellQuote(`${remote}/bin/node`);
+  const cli = shellQuote(`${remote}/node_modules/${name}/${cliPath}`);
+  const entry = musl
+    ? `SELFBENCH_PI_LIBRARY_PATH="${"${LD_LIBRARY_PATH-}"}" LD_LIBRARY_PATH=${shellQuote(`${remote}/lib`)} ${node} --require ${shellQuote(`${remote}/restore-library-path.cjs`)} ${cli}`
+    : `${node} ${cli}`;
   await execChecked(ctx.env, `${entry} --version`, {
     ...commandOptions,
     ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
