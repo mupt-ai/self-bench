@@ -15,11 +15,13 @@ type LinkPlanKind = "anthropic_claude_code" | "openai_codex";
  * subscription, no paid call), and SelfBench's API with the stub's registered app as its Dari Link,
  * sharing the plans kept by Dari.
  */
-export async function startDariLink(options: { linkPlans?: LinkPlanKind[] } = {}) {
+export async function startDariLink(
+  options: { linkPlans?: LinkPlanKind[]; models?: string[] } = {},
+) {
   const dari = await startStubGateway({
     linkPlans: options.linkPlans ?? ["anthropic_claude_code", "openai_codex"],
     keys: ["openrouter"],
-    models: [CLAUDE, GPT],
+    models: options.models ?? [CLAUDE, GPT],
     redirectUri: "https://selfbench.test/api/dari-link/callback",
   });
   const app = dari.app;

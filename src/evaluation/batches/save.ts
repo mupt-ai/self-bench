@@ -243,6 +243,8 @@ export async function saveRunBatch(
           ...(group.condition ? { condition: group.condition } : {}),
           model: model.id,
           modelName,
+          // A Dari connection's route is no name for people; its name for the model is.
+          ...(route.provider === "dari-link" ? { modelLabel: model.label } : {}),
           thinking,
           ...(group.subagent ? { subagent: group.subagent } : {}),
           ...(router ? { router } : {}),

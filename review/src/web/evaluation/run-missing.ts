@@ -1,6 +1,7 @@
 import { evaluationTaskKey } from "../../../../src/contracts/evaluation";
 import { dariRouterId } from "../../../../src/db/credential-endpoints";
 import type { CredentialInfo } from "../../../../src/db/credentials";
+import { recordedModelLabel } from "../../../../src/evaluation/model-label";
 import { harnessLabel } from "../../../../src/gateway/routing";
 import type { EvaluationRun, Harness } from "./api";
 import { thinkingLabel } from "./run-presentation";
@@ -101,7 +102,7 @@ export function missingWork(
         ...(router ? { router: { id: router.id, name: router.name } } : {}),
         harness,
         label: [
-          router ? `${run.modelLabel} (${router.name})` : run.modelLabel,
+          router ? `${recordedModelLabel(run)} (${router.name})` : recordedModelLabel(run),
           harnessLabel(harness),
           ...(run.thinking ? [thinkingLabel(run.thinking)] : []),
         ].join(" · "),

@@ -132,6 +132,12 @@ export interface EvaluationInput extends EvaluationScope {
   createdAt: string;
   model: string;
   modelName: string;
+  /**
+   * The model's name for people, when its route doesn't say it: a Dari connection's name for a
+   * model it serves (`GPT-6.1 Terra` for `dari-link/openai/gpt-6.1-terra`). Otherwise the run is
+   * labelled by its model name.
+   */
+  modelLabel?: string;
   thinking?: ThinkingLevel;
   /** The run condition its trials ran under (conditions.ts); none for the tasks as they are. */
   condition?: RunCondition;

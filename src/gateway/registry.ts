@@ -43,3 +43,15 @@ export function gatewayPricing(
       ratesPricing(reference, gateways[gateway].modelPage(id), undefined, referenceTiers))
   );
 }
+
+let dariNames: (id: string) => string | undefined = () => undefined;
+
+/**
+ * Dari's name for a model by Dari's id (`GPT-6.1 Terra` for `openai/gpt-6.1-terra`). Server processes
+ * know Dari's catalog (live-catalog.ts); the browser knows none, and shows the names the API gives.
+ */
+export const dariModelName = (id: string): string | undefined => dariNames(id);
+
+export function setDariModelNames(names: (id: string) => string | undefined): void {
+  dariNames = names;
+}

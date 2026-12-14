@@ -19,6 +19,7 @@ import {
 import { runBatchProgress } from "../../evaluation/batches/progress.js";
 import { cancelEvaluation, cancelRunBatch, deleteEvaluation } from "../../evaluation/cancel.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
+import { withRecordedModelLabel } from "../../evaluation/model-label.js";
 import { listRuns } from "../../evaluation/run-list.js";
 import { runScope, scopedRun, scopedRuns } from "../../evaluation/scoped-runs.js";
 import { evaluationPrefix, getEvaluation, live } from "../../evaluation/store.js";
@@ -257,7 +258,7 @@ export async function handleScopedEvaluations(
     if (activity) await sendTrialActivity(response, url, dataset, run);
     else if (!run) sendJson(response, 404, { error: "Evaluation not found" });
     else if (id === "artifacts") await sendArtifact(artifacts, run, url, response);
-    else if (!id) sendJson(response, 200, run);
+    else if (!id) sendJson(response, 200, withRecordedModelLabel(run));
     else sendJson(response, 404, { error: "Not found" });
   } else {
     const have = /^(?:W\/)?"([^"]+)"$/.exec(request.headers["if-none-match"] ?? "")?.[1];
@@ -268,7 +269,7 @@ export async function handleScopedEvaluations(
       : listed.tag;
     const runs = tag === have ? undefined : (visible?.runs ?? listed.runs);
     response.setHeader("etag", `"${tag}"`);
-    if (runs) sendJson(response, 200, { runs: runs.filter(live) });
+    if (runs) sendJson(response, 200, { runs: runs.filter(live).map(withRecordedModelLabel) });
     else response.writeHead(304).end();
   }
 }

@@ -235,3 +235,33 @@ test("a run from before routers were recorded groups with newer runs on the same
     { catalogId: "dari/routing", credentialId: "jev-key", thinking: "high", harnesses: ["pi"] },
   ]);
 });
+
+test("a setting a Dari connection ran is named for its model, not the connection's route", () => {
+  const work = missingWork(
+    [
+      run(
+        "openai/gpt-9-nova",
+        "codex",
+        { t1: "completed" },
+        {
+          modelName: "dari-link/openai/gpt-9-nova",
+          modelLabel: "dari-link/openai/gpt-9-nova",
+          credentials: {
+            modelCredentialId: "dari",
+            sandboxCredentialId: "sandbox",
+            provider: "dari-link",
+            auth: "dari-link",
+          },
+        },
+      ),
+    ],
+    tasks,
+    [...credentials, { id: "dari", kind: "dari-link" as const }],
+    newId,
+  );
+  expect(work?.settings).toEqual([
+    { label: "gpt-9-nova · Codex · high", harness: "codex", missing: 2 },
+  ]);
+  // Its selection still names Dari's id, which the connection serves it by.
+  expect(work?.selections[0]?.models[0]?.catalogId).toBe("openai/gpt-9-nova");
+});

@@ -30,7 +30,8 @@ export function initialEvaluation(input: EvaluationInput, modelLabel: string): E
         ),
       )
       .digest("hex"),
-    modelLabel: input.credentials?.provider === "dari" ? dariRouter.label : modelLabel,
+    modelLabel:
+      input.credentials?.provider === "dari" ? dariRouter.label : (input.modelLabel ?? modelLabel),
     status: "queued",
     trials: tasks.flatMap((task) =>
       input.harnesses.map((harness) => ({
