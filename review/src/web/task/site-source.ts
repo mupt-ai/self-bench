@@ -64,6 +64,7 @@ export function siteTaskSource(org: string, fullName: string, task: TaskItem): T
     rows: [rowFor(task)],
     artifacts,
     loadBundle,
+    bundleVideoUrl: (key, video) => `${runBase}/bundle?${new URLSearchParams({ key, video })}`,
     readArtifact: (key, options) =>
       api.text(
         `${runBase}/artifacts?key=${encodeURIComponent(key)}${

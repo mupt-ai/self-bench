@@ -15,6 +15,7 @@ import { BENCHMARKS } from "../../public/paths.js";
 import { readBody } from "../http.js";
 import { replaceTaskRoute, TASK_PATH } from "./benchmark-task-replace.js";
 import { receiveBenchmark } from "./benchmark-upload.js";
+import { serveBundleVideo } from "./bundle-video.js";
 import { EVALUATIONS_PATH, handleScopedEvaluations } from "./evaluation-scope.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openOrgScope, type Reply, unfinishedRuns } from "./org-scope.js";
@@ -91,6 +92,14 @@ export async function benchmarkRoutes(
 
   const benchmark = await store.find(tenant.id, name);
   if (!benchmark) return send([404, { error: "Benchmark not found" }]);
+  const video = url.searchParams.get("video");
+  if (rest === "/task-files" && request.method === "GET" && video !== null) {
+    const wanted = url.searchParams.get("task");
+    const task = (await store.tasks(benchmark.id)).find((entry) => entry.taskId === wanted);
+    if (!task) return send([404, { error: "Task not found" }]);
+    await serveBundleVideo(request, response, options.artifacts, task.bundleKey, video);
+    return true;
+  }
   const replacing = TASK_PATH.exec(rest);
   if (replacing?.[1])
     return send(

@@ -64,6 +64,10 @@ export async function fetchBenchmarkTasks(org: string, name: string): Promise<Be
     .tasks;
 }
 
+export function benchmarkVideoUrl(org: string, name: string, task: string, video: string): string {
+  return `${benchmarksPath(org)}/${name}/task-files?${new URLSearchParams({ task, video })}`;
+}
+
 /** One task's files, as frozen when the benchmark was added. */
 export function benchmarkTaskFiles(org: string, name: string, taskId: string): Promise<TaskFiles> {
   return requestJson<TaskFiles>(

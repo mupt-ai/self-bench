@@ -9,7 +9,7 @@ import { Breadcrumbs } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { TaskView } from "../task/TaskView";
-import { benchmarkTaskFiles } from "./api";
+import { benchmarkTaskFiles, benchmarkVideoUrl } from "./api";
 
 /**
  * One benchmark task in the repository task view: its files as frozen when the benchmark was
@@ -63,6 +63,7 @@ function benchmarkTaskSource(org: string, fullName: string, taskId: string): Tas
     rows: [{ id: taskId, name: taskId }],
     artifacts,
     loadBundle: files,
+    bundleVideoUrl: (_, path) => benchmarkVideoUrl(org, fullName, taskId, path),
     loadFiles: files,
   };
 }
