@@ -123,6 +123,7 @@ export function ConfigurationRows({
             dollars(configuration.costPerTask)
           )}
         </td>
+        <td className="sticky right-0 bg-card shadow-[-1px_0_var(--border)]" />
       </tr>
       {open && accepted && baseUrl && pages && (
         <RunMissing
@@ -159,7 +160,7 @@ export function ConfigurationRows({
           ))}
       {open && earlier > 0 && (
         <tr className="bg-muted/30">
-          <td colSpan={6} className={`relative ${BATCH_INDENT}`}>
+          <td colSpan={7} className={`relative ${BATCH_INDENT}`}>
             <Elbow />
             <button
               type="button"

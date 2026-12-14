@@ -119,11 +119,10 @@ test("a blocked live run shows Blocked status, explicit reason, and Resume Run b
     // Deletion is discoverable on the run row without expanding its task list.
     await act(async () => runToggle?.click());
     const row = container.querySelector('tr[data-run-id="blocked-1"]');
-    const remove = [...(row?.querySelectorAll("button") ?? [])].find(
-      (button) => button.textContent === "Delete Run",
-    );
+    const remove = row?.querySelector<HTMLButtonElement>('button[aria-label="Delete Run"]');
     if (!remove) throw new Error("Missing Delete Run action");
     await act(async () => remove.click());
+    expect(calls).toHaveLength(1); // Opening the icon only requests confirmation.
     const confirm = [...(document.querySelector("dialog")?.querySelectorAll("button") ?? [])].find(
       (button) => button.textContent === "Delete Run",
     );
