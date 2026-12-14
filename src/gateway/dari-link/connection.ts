@@ -36,10 +36,15 @@ export function readDariLinkSecret(value: string): DariLinkSecret | undefined {
   }
 }
 
+/** Older grants remain readable for replacement and revocation, never inference. */
+export function isCloudLink(secret: DariLinkSecret): boolean {
+  return !secret.credentials && secret.grant.plans.every((plan) => plan.kept_by === "dari");
+}
+
 /** What a sealed Dari connection serves: the Run page offers these. */
 export function linkModelsOf(value: string | undefined): DariLinkModels | undefined {
   const secret = value ? readDariLinkSecret(value) : undefined;
-  return secret && grantModels(secret.grant);
+  return secret && isCloudLink(secret) ? grantModels(secret.grant) : undefined;
 }
 
 /**

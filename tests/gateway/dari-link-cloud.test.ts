@@ -1,25 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { revoke } from "@mupt-ai/dari-gateway/link/client";
-import { decodeCredentials } from "@mupt-ai/dari-gateway/link/credentials";
-import { gatewayTrial } from "../../src/evaluation/trials/gateway.js";
-import type { EvaluationInput } from "../../src/evaluation/types.js";
 import { connectDari } from "../../src/gateway/dari-link/connect.js";
 import { readDariLinkSecret } from "../../src/gateway/dari-link/connection.js";
-import { dariLinkApp, dariLinkConnection } from "../../src/gateway/dari-link/link.js";
+import { dariLinkConnection } from "../../src/gateway/dari-link/link.js";
 import { GPT, startDariLink } from "../support/dari-link.js";
-import { responses } from "../support/gateway-trial-api.js";
 
-// SelfBench keeps the plans' sign-ins (`keep: "app"`, its default): the user signs in to the plan in
-// Dari's popup, Dari hands SelfBench the provider tokens once at code exchange, SelfBench seals
-// them in the credential, and every later call sends them back; Dari refreshes an expired one and
-// SelfBench saves what it returns.
-
-describe("Dari Link with SelfBench keeping sign-ins", () => {
+describe("Dari Link cloud storage", () => {
   let link: Awaited<ReturnType<typeof startDariLink>>;
   let credentialId = "";
-  // Provider tokens this short count as expired, so the first call refreshes them.
   beforeAll(async () => {
-    link = await startDariLink({ linkPlans: ["openai_codex"], oauthTokenTtlSeconds: 30 });
+    link = await startDariLink({ linkPlans: ["openai_codex"] });
     const connected = await link.connect();
     expect(connected.status).toBe(201);
     credentialId = ((await connected.json()) as { id: string }).id;
@@ -34,62 +24,10 @@ describe("Dari Link with SelfBench keeping sign-ins", () => {
       (await link.vault.credentials.secret(link.orgId, credentialId))?.value ?? "",
     );
 
-  test("the plan's sign-in is sealed in the credential, and Dari says SelfBench keeps it", async () => {
-    const kept = await sealed();
-    expect(kept?.credentials).toStartWith("dcr_");
-    // The bundle names the grant's plans by their ids.
-    expect(Object.keys(decodeCredentials(kept?.credentials ?? ""))).toEqual(
-      kept?.grant.plans.map((plan) => plan.id) ?? [],
-    );
-    const status = (await (
-      await link.server.request(`/api/orgs/avyay/credentials/${credentialId}/dari-status`)
-    ).json()) as { plans: { title: string; kept_by?: string }[] };
-    expect(status.plans).toEqual([expect.objectContaining({ title: "ChatGPT", kept_by: "app" })]);
-  });
-
-  test("an expired sign-in is refreshed through Dari and saved, and the trial runs on it", async () => {
-    const before = (await sealed())?.credentials;
-    link.dari.setState({ oauthTokenTtlSeconds: 3600 });
-    const connection = await dariLinkConnection(link.grants, {
-      orgId: link.orgId,
-      credentialId,
-      model: GPT,
-      thinking: "low",
-      tags: { run: "run-kept", trial: "run-kept/1", harness: "codex" },
-    });
-    const after = (await sealed())?.credentials;
-    expect(after).toStartWith("dcr_");
-    expect(after).not.toBe(before);
-    const input = {
-      modelName: `dari-link/${GPT}`,
-      credentials: { provider: "dari-link", auth: "dari-link", modelCredentialId: credentialId },
-    } as EvaluationInput;
-    const env = gatewayTrial(input, "codex", GPT, {}, connection).child;
-    // The trial holds a child token only: no provider token, no refresh token.
-    expect(JSON.stringify(env)).not.toContain(after ?? "dcr_");
-    expect(env.OPENAI_API_KEY).toStartWith("dlk_ct_");
-    const response = await responses(env, GPT.replace(/^openai\//, ""));
-    await response.text();
-    expect(response.status).toBe(200);
-    expect(link.dari.calls.at(-1)).toMatchObject({ kind: "openai_codex", model: "gpt-6.1-sol" });
-  });
-
-  test("connecting again keeps the sign-ins SelfBench already holds", async () => {
-    const before = await sealed();
-    expect((await link.connect()).status).toBe(201);
-    const after = await sealed();
-    expect(after?.grant.grantId).toBe(before?.grant.grantId);
-    expect(after?.grant.plans.map((plan) => plan.kind)).toEqual(["openai_codex"]);
-    expect(Object.keys(decodeCredentials(after?.credentials ?? ""))).toEqual(
-      Object.keys(decodeCredentials(before?.credentials ?? "")),
-    );
-    const connection = await dariLinkConnection(link.grants, {
-      orgId: link.orgId,
-      credentialId,
-      model: GPT,
-      tags: {},
-    });
-    expect(connection.key).toStartWith("dlk_ct_");
+  test("Dari keeps the provider sign-in, not SelfBench", async () => {
+    const secret = await sealed();
+    expect(secret?.grant.plans.map((plan) => plan.kept_by)).toEqual(["dari"]);
+    expect(secret?.credentials).toBeUndefined();
   });
 
   test("a change Dari saved but SelfBench could not says so, and keeps the grant", async () => {
@@ -165,7 +103,7 @@ test("a connect another one finished before leaves that one's grant in place", a
     const kept = readDariLinkSecret((await store.secret(link.orgId, id))?.value ?? "");
     expect(kept?.grant.grantId).toBe("grant-other");
     // An in-flight call on the old grant cannot load the replacement grant’s sign-ins.
-    expect(kept?.credentials).toStartWith("dcr_");
+    expect(kept?.credentials).toBeUndefined();
     await expect(original.grant()).rejects.toMatchObject({ code: "not_linked" });
     // Nor does it rename the winner's connection.
     expect((await store.find(link.orgId, id))?.name).toBe("Dari · winner");
@@ -221,17 +159,34 @@ test("a connection deleted while the user was in the popup ends the new grant", 
   }
 }, 60_000);
 
-describe("kept sign-ins", () => {
-  test("SELFBENCH_DARI_LINK_KEEP reads modes in any case and leaves out unknown ones", () => {
-    const env = {
-      SELFBENCH_DARI_LINK_URL: "https://routing.dari.test",
-      SELFBENCH_DARI_LINK_CLIENT_ID: "lnk_1",
-      SELFBENCH_DARI_LINK_CLIENT_SECRET: "secret",
-    };
-    expect(dariLinkApp({ ...env, SELFBENCH_DARI_LINK_KEEP: "App, dari,devce" })?.keep).toEqual([
-      "app",
-      "dari",
-    ]);
-    expect(dariLinkApp({ ...env, SELFBENCH_DARI_LINK_KEEP: "nope" })?.keep).toBeUndefined();
-  });
-});
+test.each(["device", "app", undefined])(
+  "a legacy %s connection needs fresh cloud approval",
+  async (kept_by) => {
+    const link = await startDariLink({ linkPlans: ["openai_codex"] });
+    try {
+      const { id } = (await (await link.connect()).json()) as { id: string };
+      const store = link.vault.credentials;
+      const before = readDariLinkSecret((await store.secret(link.orgId, id))?.value ?? "");
+      if (!before) throw new Error("Missing grant");
+      await store.renew(link.orgId, id, () =>
+        JSON.stringify({
+          ...before,
+          grant: {
+            ...before.grant,
+            plans: before.grant.plans.map((plan) => ({ ...plan, kept_by })),
+          },
+        }),
+      );
+      await expect(link.grants(link.orgId, id)).rejects.toThrow(/Update Plans/);
+      const reconnected = await link.connect();
+      expect(await reconnected.json()).toMatchObject({ id });
+      const now = await (await link.grants(link.orgId, id)).grant();
+      expect(now.grantId).not.toBe(before.grant.grantId);
+      expect(now.plans.map((plan) => plan.kept_by)).toEqual(["dari"]);
+    } finally {
+      await link.server.close();
+      await link.dari.stop();
+    }
+  },
+  60_000,
+);

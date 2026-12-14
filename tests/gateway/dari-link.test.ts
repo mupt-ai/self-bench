@@ -22,7 +22,7 @@ describe("Dari Link", () => {
   let link: Awaited<ReturnType<typeof startDariLink>>;
   let credentialId = "";
   beforeAll(async () => {
-    link = await startDariLink({ keep: ["dari"] });
+    link = await startDariLink();
     const connected = await link.connect();
     expect(connected.status).toBe(201);
     credentialId = ((await connected.json()) as { id: string }).id;

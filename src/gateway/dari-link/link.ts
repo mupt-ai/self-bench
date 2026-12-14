@@ -1,4 +1,4 @@
-import { LinkError, type LinkKeep } from "@mupt-ai/dari-gateway/link/client";
+import { LinkError } from "@mupt-ai/dari-gateway/link/client";
 import {
   createLink,
   type LinkAppOptions,
@@ -8,17 +8,13 @@ import type { TokenUsage } from "../../contracts/evaluation.js";
 import type { Vault } from "../../db/vault.js";
 import type { GatewayConnection } from "../connection.js";
 import type { GatewayUsage } from "../platform.js";
-import { dariModelId, readDariLinkSecret } from "./connection.js";
-
-// Keep sign-ins here by default so unattended runs don't depend on the user's device.
-const KEEPS: readonly LinkKeep[] = ["app", "dari", "device"];
+import { dariModelId, isCloudLink, readDariLinkSecret } from "./connection.js";
 
 /** Dari Link's redirect URI, reached only when the popup lost its opener (credentials.ts). */
 export const DARI_LINK_CALLBACK_PATH = "/api/dari-link/callback";
 
 export type DariLinkApp = LinkAppOptions & {
   readonly redirectUri?: string;
-  readonly keep?: readonly LinkKeep[];
 };
 
 export function dariLinkApp(env: NodeJS.ProcessEnv): DariLinkApp | undefined {
@@ -30,29 +26,12 @@ export function dariLinkApp(env: NodeJS.ProcessEnv): DariLinkApp | undefined {
   const redirectUri =
     env.SELFBENCH_DARI_LINK_REDIRECT_URI?.trim() ||
     (publicUrl ? new URL(DARI_LINK_CALLBACK_PATH, publicUrl).toString() : undefined);
-  const keep = dariLinkKeep(env.SELFBENCH_DARI_LINK_KEEP);
   return {
     gatewayUrl,
     clientId,
     clientSecret,
     ...(redirectUri ? { redirectUri } : {}),
-    ...(keep?.length ? { keep } : {}),
   };
-}
-
-const warned = new Set<string>();
-/** `SELFBENCH_DARI_LINK_KEEP`'s modes, in order; one it does not know is left out, with a warning. */
-function dariLinkKeep(setting: string | undefined): LinkKeep[] | undefined {
-  const modes = setting?.split(",").map((mode) => mode.trim().toLowerCase()) ?? [];
-  const unknown = modes.filter((mode) => mode && !KEEPS.includes(mode as LinkKeep));
-  if (unknown.length && setting && !warned.has(setting)) {
-    warned.add(setting);
-    console.warn(
-      `SELFBENCH_DARI_LINK_KEEP ignores ${unknown.join(", ")}: modes are ${KEEPS.join(", ")}.`,
-    );
-  }
-  const keep = modes.filter((mode): mode is LinkKeep => KEEPS.includes(mode as LinkKeep));
-  return keep.length ? keep : undefined;
 }
 
 /**
@@ -90,7 +69,20 @@ export function dariLinkGrants(credentials: Credentials, app: DariLinkApp | unde
   const link = app && createLink(app);
   return async (orgId: number, id: string) => {
     if (!link) throw new LinkError("not_configured", "Dari Link is not configured here", 503);
-    return link.connection(linkStore(credentials, orgId, id));
+    const store = linkStore(credentials, orgId, id);
+    return link.connection({
+      ...store,
+      async load() {
+        const secret = await store.load();
+        if (secret && !isCloudLink(secret))
+          throw new LinkError(
+            "cloud_required",
+            "Choose Update Plans to reconnect with credentials kept by Dari.",
+            403,
+          );
+        return secret;
+      },
+    });
   };
 }
 
@@ -98,6 +90,7 @@ export function dariLinkGrants(credentials: Credentials, app: DariLinkApp | unde
 export function dariRefusal(error: unknown): string | undefined {
   if (!(error instanceof LinkError)) return undefined;
   if (error.code === "not_configured") return "Dari Link is not configured on this worker.";
+  if (error.code === "cloud_required") return error.message;
   if (error.unlinked)
     return "This Dari connection was revoked or expired. Connect again under Credentials.";
   return error.status === 400 || error.status === 403

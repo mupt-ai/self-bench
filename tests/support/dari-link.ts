@@ -1,4 +1,3 @@
-import type { LinkKeep } from "@mupt-ai/dari-gateway/link/client";
 import { startStubGateway } from "@mupt-ai/dari-gateway/self_host/stub_gateway";
 import type { CredentialInfo } from "../../src/db/credentials.js";
 import { dariLinkGrants } from "../../src/gateway/dari-link/link.js";
@@ -14,24 +13,16 @@ type LinkPlanKind = "anthropic_claude_code" | "openai_codex";
 /**
  * Dari's stub gateway on stand-in plans (a Claude plan and a ChatGPT plan, an OpenRouter key: no
  * subscription, no paid call), and SelfBench's API with the stub's registered app as its Dari Link,
- * keeping sign-ins as `keep` says. With `dari`, the user shares the plans Dari already keeps; with
- * SelfBench's default, `app`, the user signs in to the first of `linkPlans` in the popup.
+ * sharing the plans kept by Dari.
  */
-export async function startDariLink(
-  options: {
-    keep?: readonly LinkKeep[];
-    linkPlans?: LinkPlanKind[];
-    oauthTokenTtlSeconds?: number;
-  } = {},
-) {
+export async function startDariLink(options: { linkPlans?: LinkPlanKind[] } = {}) {
   const dari = await startStubGateway({
     linkPlans: options.linkPlans ?? ["anthropic_claude_code", "openai_codex"],
     keys: ["openrouter"],
     models: [CLAUDE, GPT],
     redirectUri: "https://selfbench.test/api/dari-link/callback",
-    ...(options.oauthTokenTtlSeconds ? { oauthTokenTtlSeconds: options.oauthTokenTtlSeconds } : {}),
   });
-  const app = { ...dari.app, ...(options.keep ? { keep: options.keep } : {}) };
+  const app = dari.app;
   const vault = memoryVault();
   const server = await evaluationServer(vault, { dariLinkApp: app });
   const [org] = await server.users.orgsFor(server.user.id);
