@@ -166,7 +166,8 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
           </span>
         }
       >
-        {view === "repositories" ? (
+        {view !== "groups" ? (
+          // Docs Checks runs on the same connected repositories, so it connects them the same way.
           <>
             <Button size="small" onClick={() => setConnecting("public")}>
               <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
@@ -177,7 +178,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
               Connect My Repo
             </Button>
           </>
-        ) : view === "groups" ? (
+        ) : (
           // The picker needs the groups' repository list, so New Group waits for it to load.
           <Button
             size="small"
@@ -188,12 +189,12 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
             <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
             New Group
           </Button>
-        ) : null}
+        )}
       </PageHeader>
       <ReposTabs
         counts={{
           repositories: repos.status === "ok" ? repos.repos.length : undefined,
-          docs: undefined,
+          docs: repos.status === "ok" ? repos.repos.length : undefined,
           groups: groups?.groups.length,
         }}
       />
@@ -215,6 +216,8 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
             org={org.login}
             repos={repos.repos}
             custom={repos.custom}
+            stats={stats}
+            onDisconnect={disconnect}
             onConnect={() => setConnecting("mine")}
           />
         ) : (
