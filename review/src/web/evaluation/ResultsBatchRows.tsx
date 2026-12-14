@@ -111,7 +111,16 @@ export function ResultGroupRows({
           />
           <Elbow />
           <span className="block min-w-0">
-            <span className="flex items-center gap-2 text-xs tabular-nums">{heading}</span>
+            <span className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+              {heading}
+              {run && !run.sourceRepository && baseUrl && onChanged && (
+                <DeleteRun
+                  endpoint={`${baseUrl}/${encodeURIComponent(run.id)}/delete`}
+                  live={live}
+                  onDeleted={onChanged}
+                />
+              )}
+            </span>
             <span className="block truncate text-xs text-muted-foreground">
               {outcomeSummary(results)}
             </span>
@@ -176,13 +185,6 @@ export function ResultGroupRows({
                           endpoint={`${baseUrl}/${encodeURIComponent(run.id)}/cancel`}
                           subject="Run"
                           onCancelled={onChanged}
-                        />
-                      )}
-                      {!run.sourceRepository && (
-                        <DeleteRun
-                          endpoint={`${baseUrl}/${encodeURIComponent(run.id)}/delete`}
-                          live={live}
-                          onDeleted={onChanged}
                         />
                       )}
                     </span>

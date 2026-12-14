@@ -211,14 +211,22 @@ function configurationOf(
   const totals = tally(latest);
   const { counts } = totals;
   const batches = batchesOf(results, routeOf);
+  // An older stalled attempt does not keep the setting blocked after a newer score replaces it.
+  // Keep genuine newer reruns visible even when an earlier usable result still counts.
+  const underway = results.filter(
+    (result) =>
+      result.replacedBy &&
+      inProgress(result) &&
+      (!result.run.blocked || result.run.createdAt >= result.replacedBy.run.createdAt),
+  );
   const configuration: Configuration = {
     ...identity,
     routes: [...new Set(batches.map((batch) => batch.route))],
     batches,
     latest,
     ...totals,
-    underway: results.filter((result) => result.replacedBy && inProgress(result)),
-    status: results.some(inProgress)
+    underway,
+    status: [...latest, ...underway].some(inProgress)
       ? "running"
       : counts.queued > 0
         ? "queued"

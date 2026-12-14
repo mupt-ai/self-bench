@@ -174,17 +174,17 @@ export function RepoRunsProvider({
     };
   }, [onResults, url, org, repo]);
   const refresh = React.useCallback((batchId: string) => refreshNow.current(batchId), []);
-  const update = React.useCallback(
-    (run: EvaluationRun) =>
-      setRuns((history) =>
-        run.deletedAt
-          ? history.filter((entry) => entry.id !== run.id)
-          : history.some((entry) => entry.id === run.id)
-            ? history.map((entry) => (entry.id === run.id ? run : entry))
-            : [run, ...history],
-      ),
-    [],
-  );
+  const update = React.useCallback((run: EvaluationRun) => {
+    setRuns((history) =>
+      run.deletedAt
+        ? history.filter((entry) => entry.id !== run.id)
+        : history.some((entry) => entry.id === run.id)
+          ? history.map((entry) => (entry.id === run.id ? run : entry))
+          : [run, ...history],
+    );
+    // Invalidate any poll that started before the deletion committed.
+    if (run.deletedAt) refreshNow.current();
+  }, []);
   const value = React.useMemo(
     () => ({
       url,
