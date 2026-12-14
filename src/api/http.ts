@@ -174,7 +174,7 @@ export function trustedMutation(
     request.headers["content-type"] === "application/gzip" &&
     ((request.method === "POST" && IMPORT_ROUTE.test(request.url ?? "")) ||
       (request.method === "PUT" &&
-        /^\/api\/orgs\/[^/?]+\/(?:benchmarks|repos)\/[^/?]+\/[^/?]+\/tasks\/[^?]+$/.test(
+        /^\/api\/orgs\/[^/?]+\/(?:benchmarks|repos)\/[^/?]+\/[^/?]+\/tasks\/[^?]+(?:\?dropResults=true)?$/.test(
           request.url ?? "",
         )))
   )

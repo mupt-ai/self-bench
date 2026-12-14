@@ -94,7 +94,7 @@ export async function benchmarkRoutes(
   const replacing = TASK_PATH.exec(rest);
   if (replacing?.[1])
     return send(
-      await replaceTaskRoute(options, store, request, benchmark, replacing[1], tenant, user),
+      await replaceTaskRoute(options, store, request, url, benchmark, replacing[1], tenant, user),
     );
   const evaluations = EVALUATIONS_PATH.exec(rest);
   if (!evaluations) return send(await member(context, benchmark, rest));
@@ -124,7 +124,9 @@ export async function benchmarkRoutes(
       login: user.login,
     },
     tenant,
-    dataset: benchmarkDataset(() => store.tasks(benchmark.id)),
+    dataset: benchmarkDataset(() => store.tasks(benchmark.id), {
+      replaceable: benchmark.ref === PRIVATE_IMPORT_REF,
+    }),
     section,
     id,
     action,

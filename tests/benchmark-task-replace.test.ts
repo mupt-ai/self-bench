@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { pack } from "tar-stream";
 import { createBenchmarkStore } from "../src/db/benchmarks.js";
-import { evaluationServer } from "./support/evaluation-fixture.js";
+import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
+import { evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { publishedTask } from "./support/harbor-registry.js";
 import { testKey } from "./support/test-key.js";
@@ -178,6 +179,52 @@ test("public Harbor registry benchmarks stay read-only, and replacing waits for 
     const busy = await put("local/sample/tasks/local/two", await task("local/two"));
     expect(busy.status).toBe(409);
     expect((await busy.json()).error).toContain("unfinished runs");
+  } finally {
+    await f.close();
+  }
+});
+
+test("replacing a scored task warns first, then drops its old results", async () => {
+  const f = await evaluationServer(memoryVault());
+  const base = `${f.benchmarks}/local/sample`;
+  const store = createBenchmarkStore(f.db);
+  try {
+    const imported = await f.request(`${f.benchmarks}/import`, {
+      method: "POST",
+      headers: { "content-type": "application/gzip" },
+      body: new Uint8Array(await dataset()),
+    });
+    const id = (await imported.json()).benchmark.id;
+    const before = await store.tasks(id);
+    const { repoId: _, ...input } = { ...evaluationInput(), tasks: before };
+    const run = initialEvaluation({ ...input, benchmarkId: id }, input.modelName);
+    run.status = "completed";
+    for (const trial of run.trials)
+      Object.assign(trial, { status: "completed", rewards: { reward: 1 } });
+    await saveEvaluation(f.artifacts, run);
+    const put = async (query = "") =>
+      f.request(`${base}/tasks/local/two${query}`, {
+        method: "PUT",
+        headers: { "content-type": "application/gzip" },
+        body: new Uint8Array(await task("local/two")),
+      });
+    const trialsShown = async () =>
+      (await (await f.request(`${base}/evaluations`)).json()).runs[0].trials.map(
+        (trial: { taskId: string }) => trial.taskId,
+      );
+    expect(await trialsShown()).toEqual(["local/one", "local/two", "local/three"]);
+
+    const warned = await put();
+    expect(warned.status).toBe(409);
+    expect(await warned.json()).toMatchObject({ scoredResults: 1 });
+    expect(await store.tasks(id)).toEqual(before);
+
+    expect((await put("?dropResults=true")).status).toBe(200);
+    expect(await trialsShown()).toEqual(["local/one", "local/three"]);
+    const results = await (await f.request(`${base}/evaluations/results`)).json();
+    expect(JSON.stringify(results)).not.toContain(before[1]?.runId ?? "missing");
+    // With the old results gone, another replacement needs no confirmation.
+    expect((await put()).status).toBe(200);
   } finally {
     await f.close();
   }

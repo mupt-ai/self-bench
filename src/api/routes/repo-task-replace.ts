@@ -1,8 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { ConnectedRepo } from "../../db/repos.js";
 import { runnable } from "../../db/task-record.js";
 import type { User } from "../../db/users.js";
 import { replaceBuiltTask } from "../../evaluation/benchmarks/replace-task.js";
+import { dropWarning, scoredResults } from "../../evaluation/trials/replaced.js";
 import { copyTaskSource } from "../../generation/tasks/scenario-start.js";
 import { HttpError } from "../../lib/http-error.js";
 import { receiveBenchmark } from "./benchmark-upload.js";
@@ -16,7 +18,8 @@ const route =
 /**
  * `PUT …/repos/<owner>/<name>/tasks/<run>/<task>`: one approved task of a custom benchmark or a
  * connected repository replaced by an uploaded .tar.gz, received in the import's chunks (202 until
- * the last one). Registry datasets are never repositories, so none can be reached here.
+ * the last one). Registry datasets are never repositories, so none can be reached here. The old
+ * version's results leave current results, so a task with scored results needs `dropResults=true`.
  */
 export async function repoTaskReplaceRoute(
   options: EvaluationRoutesOptions,
@@ -33,12 +36,13 @@ export async function repoTaskReplaceRoute(
   const { tenant, send } = opened;
   const repo = await options.repos.find(tenant.id, fullName);
   if (!repo) return send([404, { error: "Repository is not connected here" }]);
-  return send(await replace(options, request, repo, { runId, taskId }, user));
+  return send(await replace(options, request, url, repo, { runId, taskId }, user));
 }
 
 async function replace(
   options: EvaluationRoutesOptions,
   request: IncomingMessage,
+  url: URL,
   repo: ConnectedRepo,
   { runId, taskId }: { runId: string; taskId: string },
   user: User,
@@ -49,10 +53,13 @@ async function replace(
   if (!runnable(task)) return [409, { error: "Only an approved task can be replaced" }];
   if (request.headers["content-type"] !== "application/gzip")
     return [415, { error: "Choose a .tar.gz task" }];
-  if (await busy(options, repo))
+  const scopes = await scopesOf(options, repo);
+  if (await busy(options, scopes))
     return [409, { error: "Cancel this benchmark's unfinished runs before replacing a task" }];
   if ((await tasks.variants.runningChecks(repo.id, { parentId: task.id })).length)
     return [409, { error: "Wait for this task's environment checks before replacing it" }];
+  const warning = await dropWarning(url, () => scoredResults(artifacts, scopes, task));
+  if (warning) return warning;
   try {
     const upload = await receiveBenchmark(request, repo.orgId, user.id, artifacts);
     if (!upload) return [202, { pending: true }];
@@ -69,16 +76,26 @@ async function replace(
   }
 }
 
-/** Whether the repository, or a group it is in, which runs its tasks too, has unfinished runs. */
-async function busy(options: EvaluationRoutesOptions, repo: ConnectedRepo): Promise<boolean> {
+/** The repository's scope, and each group it is in, which runs its tasks too. */
+async function scopesOf(
+  options: EvaluationRoutesOptions,
+  repo: ConnectedRepo,
+): Promise<EvaluationScope[]> {
   const { githubId } = repo;
   const groups = githubId === null ? [] : ((await options.groups?.list(repo.orgId)) ?? []);
-  const scopes = [
+  return [
     { repoId: repo.id },
     ...groups
       .filter((group) => githubId !== null && group.repositoryIds.includes(githubId))
       .map((group) => ({ groupId: group.id })),
   ];
+}
+
+/** Whether any of the scopes has unfinished runs. */
+async function busy(
+  options: EvaluationRoutesOptions,
+  scopes: readonly EvaluationScope[],
+): Promise<boolean> {
   for (const scope of scopes) if (await unfinishedRuns(options, scope, "benchmark")) return true;
   return false;
 }

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { GroupStore } from "../src/db/groups.js";
 import type { ConnectedRepo } from "../src/db/repos.js";
 import { repositoryTasks } from "../src/evaluation/frozen-tasks.js";
+import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import { unpackTrialTask } from "../src/evaluation/task-bundle.js";
 import { taskToml } from "../src/generation/task/render.js";
 import { evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
@@ -257,4 +258,37 @@ test("a group's unfinished run of the repository's tasks also holds off a replac
   const response = await put(url(f.repo), await compiled());
   expect(response.status).toBe(409);
   expect((await response.json()).error).toContain("unfinished runs");
+});
+
+test("replacing a scored built task warns first, then drops its old results", async () => {
+  await approvedTask(f.repo);
+  const input = {
+    ...evaluationInput(),
+    repoId: f.repo.id,
+    tasks: [{ runId: "run-old", taskId: "fix-rows", bundleKey: OLD }],
+  };
+  const run = initialEvaluation(input, input.modelName);
+  run.status = "completed";
+  for (const trial of run.trials) Object.assign(trial, { status: "failed", error: "boom" });
+  await saveEvaluation(f.artifacts, run);
+  // An errored trial is no score, so it needs no confirmation; a scored one does.
+  const errored = await put(url(f.repo), await compiled());
+  expect(errored.status).toBe(200);
+  const { task } = await errored.json();
+
+  const next = { ...input, id: crypto.randomUUID(), tasks: [{ ...task, bundleKey: OLD }] };
+  const scored = initialEvaluation(next, next.modelName);
+  scored.status = "completed";
+  for (const trial of scored.trials)
+    Object.assign(trial, { status: "completed", rewards: { reward: 0 } });
+  await saveEvaluation(f.artifacts, scored);
+  const path = url(f.repo, `${task.runId}/fix-rows`);
+  const warned = await put(path, await compiled());
+  expect(warned.status).toBe(409);
+  expect((await warned.json()).error).toContain("1 scored result.");
+  expect((await put(`${path}?dropResults=true`, await compiled())).status).toBe(200);
+  const shown = (
+    await (await f.request(`/api/orgs/avyay/repos/${f.repo.fullName}/evaluations`)).json()
+  ).runs;
+  expect(shown.flatMap((r: { trials: unknown[] }) => r.trials)).toEqual([]);
 });

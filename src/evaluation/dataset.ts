@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { evaluationTaskKey } from "../contracts/evaluation.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { FrozenTask } from "../db/benchmarks.js";
@@ -43,8 +44,9 @@ export interface EvaluationDataset {
     tasks: readonly EvaluationTask[],
   ): Promise<{ name: string; tasks: EvaluationTask[] } | undefined>;
   /**
-   * The runs as lists show them, and a tag that changes when that view does. Only a repository
-   * edits its tasks, so only it hides trials of tasks deleted since.
+   * The runs as lists show them, and a tag that changes when that view does. Only scopes whose
+   * tasks change hide trials: a repository's of tasks deleted or replaced since, a private
+   * import's of task versions replaced since.
    */
   visible?(runs: EvaluationRun[]): Promise<{ runs: EvaluationRun[]; tag: string }>;
   /**
@@ -112,10 +114,28 @@ export function repositoryDataset(tasks: TaskStore, repoId: number): EvaluationD
 
 /**
  * A benchmark's tasks, as frozen when it was added, so every batch matches its Dataset tab,
- * task files, and judge requirements however the registry changes.
+ * task files, and judge requirements however the registry changes. A `replaceable` one (a private
+ * import) hides trials of task versions no longer in it, so a replaced task's old scores drop out.
  */
-export function benchmarkDataset(frozen: () => Promise<FrozenTask[]>): EvaluationDataset {
+export function benchmarkDataset(
+  frozen: () => Promise<FrozenTask[]>,
+  { replaceable = false } = {},
+): EvaluationDataset {
+  const visible: EvaluationDataset["visible"] = async (runs) => {
+    const keys = (await frozen()).map((task) => evaluationTaskKey(task.runId, task.taskId)).sort();
+    const current = new Set(keys);
+    return {
+      tag: createHash("sha256").update(keys.join("\n")).digest("base64url").slice(0, 16),
+      runs: runs.map((run) => ({
+        ...run,
+        trials: run.trials.filter((trial) =>
+          current.has(evaluationTaskKey(trial.runId, trial.taskId)),
+        ),
+      })),
+    };
+  };
   return {
+    ...(replaceable ? { visible } : {}),
     async options() {
       const tasks = await frozen();
       return {
