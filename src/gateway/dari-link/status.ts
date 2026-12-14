@@ -32,6 +32,7 @@ export async function dariLinkStatus(
     };
   } catch (error) {
     if (!(error instanceof LinkError)) throw error;
+    if (error.code === "cloud_required") return { error: error.message, unlinked: true };
     return {
       error:
         error.code === "not_configured"

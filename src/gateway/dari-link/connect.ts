@@ -5,10 +5,10 @@ import { CHATGPT_SIGN_IN_MAX_SANDBOXES } from "../../contracts/config/execution-
 import { credentialSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
-import { DARI_API_KEY, readDariLinkSecret } from "./connection.js";
+import { DARI_API_KEY, isCloudLink, readDariLinkSecret } from "./connection.js";
 import { type DariLinkApp, linkStore } from "./link.js";
 
-/** A saved grant opens in update mode; Dari starts fresh if it was revoked. */
+/** Update only cloud grants. Replacing a legacy grant requires fresh approval. */
 export async function dariLinkToken(
   vault: Vault,
   orgId: number,
@@ -16,7 +16,6 @@ export async function dariLinkToken(
 ): Promise<{ gatewayUrl: string; linkToken: string }> {
   if (!app.redirectUri) throw new RecordStoreError(503, "Dari Link has no redirect URI here.");
   const current = await currentConnection(vault, orgId);
-  const { keep = ["app"] } = app;
   const options = {
     redirectUri: app.redirectUri,
     // Ask only for plans. New API keys are stored in SelfBench directly.
@@ -25,9 +24,10 @@ export async function dariLinkToken(
       any_app:
         "Runs Pi, Codex, Claude Code and other agents on your repository's SelfBench benchmark tasks.",
     },
-    keep: [...keep],
+    keep: "dari" as const,
   };
-  const grantId = current?.secret?.grant.grantId;
+  const grantId =
+    current?.secret && isCloudLink(current.secret) ? current.secret.grant.grantId : undefined;
   try {
     const { linkToken } = await createLink(app).createToken({
       ...options,
@@ -80,6 +80,8 @@ export async function connectDari(
       },
       connected?.secret,
       async (secret, apply) => {
+        if (!isCloudLink(secret))
+          throw new RecordStoreError(400, "SelfBench requires credentials kept by Dari.");
         const draft = credentialSchema.parse({
           name: credentialName(secret.grant),
           kind: "dari-link",
