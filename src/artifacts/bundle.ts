@@ -6,7 +6,12 @@ import { GATE_TASK_FILE, SNAPSHOT_PATHS } from "../sandbox/gate-bundle.js";
 import type { ArtifactStore } from "./index.js";
 import { attemptSnapshot } from "./snapshot-store.js";
 import type { TaskFiles } from "./task-files.js";
-import { type BundleFile, isInlineCandidate, taskFilesFromBundle } from "./task-files.js";
+import {
+  type BundleFile,
+  isInlineCandidate,
+  taskBundlePrefix,
+  taskFilesFromBundle,
+} from "./task-files.js";
 
 /** All a bundle is read with. */
 type BundleStore = Pick<ArtifactStore, "stat" | "openReadByKey" | "getByKey">;
@@ -103,7 +108,11 @@ async function withoutSnapshots(
  * viewer shows; undefined when there is no object at `key`. Nothing touches disk: large entries
  * are skipped as they stream past, where a persistent unpacked cache once filled the API's disk.
  */
-async function readArchive(store: BundleStore, key: string): Promise<BundleFile[] | undefined> {
+async function readArchive(
+  store: BundleStore,
+  key: string,
+  keep = isInlineCandidate,
+): Promise<BundleFile[] | undefined> {
   const body = await store.openReadByKey(key);
   if (!body) return undefined;
   const archive = extract();
@@ -124,7 +133,7 @@ async function readArchive(store: BundleStore, key: string): Promise<BundleFile[
       throw new Error(`bundle repeats ${path} or has too many files`);
     }
     seen.add(path);
-    if (!isInlineCandidate(path, size)) {
+    if (!keep(path, size)) {
       entry.resume();
       files.push({ path, sizeBytes: size });
       continue;
@@ -135,6 +144,20 @@ async function readArchive(store: BundleStore, key: string): Promise<BundleFile[
   }
   await streaming;
   return files;
+}
+
+/** Read a single video on demand, never as part of the task listing. */
+export async function readBundleVideo(store: BundleStore, key: string, path: string) {
+  const type = /\.mp4$/i.test(path) ? "video/mp4" : /\.webm$/i.test(path) ? "video/webm" : null;
+  if (!type) return undefined;
+  const keep = (name: string, size: number) =>
+    size > 0 && size <= 16 * 1024 * 1024 && (name === path || name === `harbor-task/${path}`);
+  const light = await withoutSnapshots(store, key);
+  const files =
+    (light && (await readArchive(store, light.key, keep))) ?? (await readArchive(store, key, keep));
+  if (!files) return undefined;
+  const bytes = files.find((file) => file.path === taskBundlePrefix(files) + path)?.bytes;
+  return bytes ? { type, bytes } : undefined;
 }
 
 function bundlePath(name: string): string {

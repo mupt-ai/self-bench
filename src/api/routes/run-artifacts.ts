@@ -8,6 +8,7 @@ import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import { artifactContentType, isRunArtifactKey } from "../../generation/runs/artifacts.js";
 import { sendJson } from "../http.js";
+import { serveBundleVideo } from "./bundle-video.js";
 import { connectedRepo } from "./connected-repo.js";
 
 const ORG = "([A-Za-z0-9_.-]+)";
@@ -63,6 +64,16 @@ export function createRepoRunArtifactRoutes(
         (await tasks.hasRun(connected.repo.id, runId));
       if (!owned) {
         sendJson(response, 404, { error: "run not found in this repository" });
+        return true;
+      }
+      const video = url.searchParams.get("video");
+      if (kind === "bundle" && video !== null) {
+        const key = url.searchParams.get("key") ?? "";
+        if (!isRunArtifactKey(runId, key) || !key.endsWith(".tar.gz")) {
+          sendJson(response, 400, { error: "invalid bundle key" });
+        } else {
+          await serveBundleVideo(request, response, artifacts, key, video);
+        }
         return true;
       }
       await serveRunArtifact(url, response, artifacts, runId, kind);

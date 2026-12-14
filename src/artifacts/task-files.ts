@@ -1,5 +1,17 @@
 const MAX_INLINE_TEXT_BYTES = 2 * 1024 * 1024;
-const BINARY_SUFFIXES = [".gz", ".tgz", ".tar", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".pdf"];
+const BINARY_SUFFIXES = [
+  ".mp4",
+  ".webm",
+  ".gz",
+  ".tgz",
+  ".tar",
+  ".zip",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".pdf",
+];
 
 interface TaskFileEntry {
   readonly path: string;
@@ -26,7 +38,7 @@ export function isInlineCandidate(path: string, sizeBytes: number): boolean {
 
 /** Viewer files for a bundle, rooted at `harbor-task/` when the bundle wraps the task in it. */
 export function taskFilesFromBundle(files: readonly BundleFile[], taskId: string): TaskFiles {
-  const prefix = files.some((file) => file.path === "harbor-task/task.toml") ? "harbor-task/" : "";
+  const prefix = taskBundlePrefix(files);
   const entries: TaskFileEntry[] = files
     .filter((file) => file.path.startsWith(prefix))
     .map((file) => ({ ...file, path: file.path.slice(prefix.length) }))
@@ -37,6 +49,10 @@ export function taskFilesFromBundle(files: readonly BundleFile[], taskId: string
         : { path, sizeBytes },
     );
   return { taskId, files: entries };
+}
+
+export function taskBundlePrefix(files: readonly BundleFile[]): string {
+  return files.some((file) => file.path === "harbor-task/task.toml") ? "harbor-task/" : "";
 }
 
 // Directory by directory, as a recursive listing sorted per level would order them.

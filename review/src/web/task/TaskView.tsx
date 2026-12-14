@@ -152,7 +152,19 @@ export function TaskView({
         ) : tab === "pipeline" ? (
           <AgentWorkSheet source={source} row={row} />
         ) : tab === "file" ? (
-          <FileViewer key={openFile?.path ?? ""} file={openFile} />
+          <FileViewer
+            key={openFile?.path ?? ""}
+            file={openFile}
+            videoUrl={
+              openFile &&
+              loadedKey.current &&
+              /\.(mp4|webm)$/i.test(openFile.path) &&
+              (openFile.sizeBytes ?? 0) > 0 &&
+              (openFile.sizeBytes ?? 0) <= 16 * 1024 * 1024
+                ? source.bundleVideoUrl?.(loadedKey.current, openFile.path)
+                : undefined
+            }
+          />
         ) : !model ? (
           <p className={notice}>Loading files…</p>
         ) : (

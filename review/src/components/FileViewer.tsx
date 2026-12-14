@@ -36,10 +36,12 @@ const KIND_LABELS: Record<string, string> = {
 export function FileViewer({
   file,
   binary,
+  videoUrl,
 }: {
   file: OpenFile | null;
   /** What a file without text shows in its place. */
   binary?: React.ReactNode;
+  videoUrl?: string | undefined;
 }) {
   const [fullscreen, setFullscreen] = React.useState(false);
   const expand = React.useRef<HTMLButtonElement>(null);
@@ -56,7 +58,13 @@ export function FileViewer({
   if (file.error) return <p className={`${notice} !text-destructive`}>{file.error}</p>;
   const size = file.sizeBytes ?? file.text?.length ?? 0;
   let content: React.ReactNode;
-  if (file.text === undefined) {
+  if (videoUrl) {
+    content = (
+      <Block title="Video" detail={file.path} right={formatBytes(size)}>
+        <VideoPreview url={videoUrl} path={file.path} key={videoUrl} />
+      </Block>
+    );
+  } else if (file.text === undefined) {
     content = (
       <Block title="Not Shown" detail={file.path}>
         {binary ?? (
@@ -178,6 +186,37 @@ function FullScreen({
       </div>
       <div className="overflow-auto px-6 py-4 [&_pre]:p-0">{children}</div>
     </dialog>
+  );
+}
+
+function VideoPreview({ url, path }: { url: string; path: string }) {
+  const [failed, setFailed] = React.useState(false);
+  return (
+    <div className="px-4 py-3">
+      {failed ? (
+        <p role="status" className="text-muted-foreground">
+          This video couldn't be played.
+        </p>
+      ) : (
+        // biome-ignore lint/a11y/useMediaCaption: Task videos are supplied by users; no caption track is available.
+        <video
+          aria-label={path}
+          className="mx-auto max-h-[65dvh] w-full bg-background"
+          src={url}
+          controls
+          playsInline
+          preload="metadata"
+          onError={() => setFailed(true)}
+        />
+      )}
+      <a
+        className="mt-3 inline-block text-sm text-foreground underline decoration-foreground/35 underline-offset-4 hover:text-brand"
+        href={url}
+        download={path.split("/").pop()}
+      >
+        Download Video
+      </a>
+    </div>
   );
 }
 
