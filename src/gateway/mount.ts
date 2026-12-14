@@ -38,7 +38,7 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
       rewriteBody: (payload) => callBody(payload, key),
       handle: (call) =>
         key?.judge?.provider === DARI_LINK_JUDGE
-          ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call)
+          ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call, deps.captureError)
           : gateway.fetch(call),
     });
   };
