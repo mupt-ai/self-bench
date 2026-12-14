@@ -42,8 +42,22 @@ async function purgeTrials(
     const held = (await tx.select({ index: trials.trialIndex }).from(trials).where(holding)).map(
       (row) => row.index,
     );
-    if (!apply || held.length === 0) return held;
-    for (const index of held) {
+    if (!apply) return held;
+    // Every finished hidden trial is swept, not only those whose rows hold files: a grade that
+    // was in flight during an earlier purge may have written some back.
+    const finished = (
+      await tx
+        .select({ index: trials.trialIndex })
+        .from(trials)
+        .where(
+          and(
+            eq(trials.evaluationId, id),
+            inArray(trials.trialIndex, [...indices]),
+            inArray(trials.status, ["completed", "failed"]),
+          ),
+        )
+    ).map((row) => row.index);
+    for (const index of finished) {
       const listed = [
         ...(await artifacts.list(`${prefix}artifacts/${index}`)),
         ...(await artifacts.list(`${prefix}trials/${index}`)),
@@ -51,6 +65,7 @@ async function purgeTrials(
       const keys = [...listed.map((entry) => entry.key), `${prefix}solver/${index}.tar.gz`];
       for (const key of keys) await artifacts.delete(key);
     }
+    if (held.length === 0) return held;
     await tx
       .update(trials)
       .set({
