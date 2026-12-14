@@ -16,6 +16,7 @@ import {
   runSmokeAgent,
 } from "./agents/contract-gates.js";
 import { runMiniSweAgent, runTerminus2Agent } from "./agents/miniswe-terminus.js";
+import { preparePi } from "./agents/pi-bootstrap.js";
 import { type AgentRunContext, runMuseCodeAgent, runPiAgent } from "./agents/pi-muse.js";
 import { loadTask, type ParsedTask, resolveVerifierNetwork } from "./task-config.js";
 import { runVerifier, VerifierTimeoutError } from "./verifier.js";
@@ -163,10 +164,10 @@ export async function dispatchAgent(
   switch (agent) {
     case "pi":
     case "harbor_gateway:GatewayPi":
-      await runPiAgent(ctx);
+      await runPiAgent(ctx, await preparePi(ctx));
       return undefined;
     case "harbor_agents:DariPi":
-      await runPiAgent(ctx, { dariCapture: true });
+      await runPiAgent(ctx, await preparePi(ctx), { dariCapture: true });
       return undefined;
     case "codex":
     case "harbor_gateway:GatewayCodex":

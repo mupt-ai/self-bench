@@ -142,6 +142,7 @@ describe("native agent adapters", () => {
         processEnv: { OPENAI_API_KEY: "key", OPENAI_BASE_URL: "https://gw.test/v1" },
         timeoutMs: 60_000,
       },
+      "pi",
       { dariCapture: true },
     );
     const modelsJson = JSON.parse(
