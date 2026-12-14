@@ -62,7 +62,13 @@ async function purgeTrials(
         ...(await artifacts.list(`${prefix}artifacts/${index}`)),
         ...(await artifacts.list(`${prefix}trials/${index}`)),
       ];
-      const keys = [...listed.map((entry) => entry.key), `${prefix}solver/${index}.tar.gz`];
+      // Every object kept per trial: its files, output, solver archive, failure notes, and task files.
+      const single = [
+        "solver/" + index + ".tar.gz",
+        "failures/" + index + ".md",
+        "tasks/" + index + ".json",
+      ];
+      const keys = [...listed.map((entry) => entry.key), ...single.map((name) => prefix + name)];
       for (const key of keys) await artifacts.delete(key);
     }
     if (held.length === 0) return held;

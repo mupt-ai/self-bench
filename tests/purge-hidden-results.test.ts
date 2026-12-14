@@ -135,9 +135,12 @@ test("purging deletes a replaced task's files, keeps its rows, and spares runs a
     expect(await exists(other)).toEqual({ artifact: true, archive: true });
     // Files a grade in flight wrote back after the purge are swept by the next one.
     const straggler = `${keyOf(taskTwo, "artifacts")}/late.txt`;
+    const notes = `${keyOf(taskTwo, "failures")}.md`;
     await f.artifacts.put(straggler, Buffer.from("late"), "text/plain");
+    await f.artifacts.put(notes, Buffer.from("late"), "text/markdown");
     expect(await (await purge("?apply=true")).json()).toMatchObject({ runs: 0, trials: 0 });
     expect(await f.artifacts.stat(straggler)).toBeUndefined();
+    expect(await f.artifacts.stat(notes)).toBeUndefined();
     expect((await exists(other)).artifact).toBeTrue();
 
     // The row stays in place, so positions don't move, and just holds no files.
