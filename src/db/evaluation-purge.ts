@@ -3,14 +3,14 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import { evaluationArtifactPrefix } from "./evaluation-rows.js";
-import { evaluations, trials } from "./evaluation-schema.js";
-import { bumpRevision, lockEvaluation, scopeMatch } from "./evaluation-tx.js";
+import { trials } from "./evaluation-schema.js";
+import { bumpRevision, lockEvaluation } from "./evaluation-tx.js";
 
 /**
  * Deletes the logs, transcripts, artifacts and solver archive of a finished run's trials, and
  * clears the rows' pointers to them. The rows stay: releases and retries find a trial by its
  * position. Returns the positions of the trials that still held files; `apply: false` only
- * reports them. Files go first, so a failure partway leaves rows that still list the rest.
+ * reports them.
  */
 async function purgeTrials(
   db: Database,
@@ -23,36 +23,34 @@ async function purgeTrials(
 ): Promise<number[]> {
   if (indices.length === 0) return [];
   await ensureImported(scope, id);
-  const [run] = await db
-    .select({ status: evaluations.status })
-    .from(evaluations)
-    .where(and(eq(evaluations.id, id), scopeMatch(scope)));
-  if (!run || (run.status !== "completed" && run.status !== "failed")) return [];
-  const holding = and(
-    eq(trials.evaluationId, id),
-    inArray(trials.trialIndex, [...indices]),
-    inArray(trials.status, ["completed", "failed"]),
-    or(
-      isNotNull(trials.outputKey),
-      sql`${trials.artifacts} <> '[]'::jsonb`,
-      sql`${trials.metadata} ? 'solverArchiveKey'`,
-    ),
-  );
-  const held = (await db.select({ index: trials.trialIndex }).from(trials).where(holding)).map(
-    (row) => row.index,
-  );
-  if (!apply || held.length === 0) return held;
   const prefix = evaluationArtifactPrefix(scope, id);
-  for (const index of held) {
-    const listed = [
-      ...(await artifacts.list(`${prefix}artifacts/${index}`)),
-      ...(await artifacts.list(`${prefix}trials/${index}`)),
-    ];
-    const keys = [...listed.map((entry) => entry.key), `${prefix}solver/${index}.tar.gz`];
-    for (const key of keys) await artifacts.delete(key);
-  }
-  await db.transaction(async (tx) => {
-    if (!(await lockEvaluation(tx, scope, id))) return;
+  // The run stays locked from the check to the update, so nothing claims, regrades or retries
+  // these trials meanwhile. A failure rolls the rows back, and a rerun deletes the rest.
+  return db.transaction(async (tx) => {
+    const run = await lockEvaluation(tx, scope, id);
+    if (!run || (run.status !== "completed" && run.status !== "failed")) return [];
+    const holding = and(
+      eq(trials.evaluationId, id),
+      inArray(trials.trialIndex, [...indices]),
+      inArray(trials.status, ["completed", "failed"]),
+      or(
+        isNotNull(trials.outputKey),
+        sql`${trials.artifacts} <> '[]'::jsonb`,
+        sql`${trials.metadata} ? 'solverArchiveKey'`,
+      ),
+    );
+    const held = (await tx.select({ index: trials.trialIndex }).from(trials).where(holding)).map(
+      (row) => row.index,
+    );
+    if (!apply || held.length === 0) return held;
+    for (const index of held) {
+      const listed = [
+        ...(await artifacts.list(`${prefix}artifacts/${index}`)),
+        ...(await artifacts.list(`${prefix}trials/${index}`)),
+      ];
+      const keys = [...listed.map((entry) => entry.key), `${prefix}solver/${index}.tar.gz`];
+      for (const key of keys) await artifacts.delete(key);
+    }
     await tx
       .update(trials)
       .set({
@@ -62,8 +60,8 @@ async function purgeTrials(
       })
       .where(and(eq(trials.evaluationId, id), inArray(trials.trialIndex, held)));
     await bumpRevision(tx, id);
+    return held;
   });
-  return held;
 }
 
 export function createPurgeOperations(
