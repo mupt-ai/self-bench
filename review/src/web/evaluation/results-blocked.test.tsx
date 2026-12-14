@@ -8,7 +8,7 @@ import { installGlobals } from "../../test-globals";
 import type { EvaluationRun } from "./api";
 import { ResultsStatus } from "./ResultsMarks";
 import { ResultsTable } from "./ResultsTable";
-import { at, credentials, errored, NOW, run } from "./results-fixture";
+import { at, credentials, errored, NOW, passed, run } from "./results-fixture";
 import { configurationsOf } from "./results-model";
 
 const blockedRun = (): EvaluationRun =>
@@ -31,6 +31,23 @@ const blockedRun = (): EvaluationRun =>
     ],
   );
 
+test("a newer scored retry clears the configuration status without changing the blocked run", () => {
+  const blocked = blockedRun();
+  const retry = run("retry", { createdAt: at(1) }, [passed("task-1"), passed("task-2")]);
+  const [configuration] = configurationsOf([blocked, retry], credentials, NOW);
+  expect(configuration?.status).toBe("done");
+  expect(
+    renderToStaticMarkup(
+      <ResultsStatus
+        results={[...(configuration?.latest ?? []), ...(configuration?.underway ?? [])]}
+      />,
+    ),
+  ).toContain(">Done<");
+  expect(
+    renderToStaticMarkup(<ResultsStatus results={configuration?.batches[0]?.results ?? []} />),
+  ).toContain(">Blocked<");
+});
+
 test("a blocked live run shows Blocked status, explicit reason, and Resume Run button", async () => {
   const blocked = blockedRun();
   const [configuration] = configurationsOf([blocked], credentials, NOW);
@@ -51,6 +68,7 @@ test("a blocked live run shows Blocked status, explicit reason, and Resume Run b
   });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), ...(init?.method ? { method: init.method } : {}) });
+    if (String(input).endsWith("/delete")) return Response.json({ ...blocked, deletedAt: at(1) });
     const { blocked: _, ...resumed } = blocked;
     return Response.json(resumed, { status: 202 });
   }) as typeof fetch;
@@ -97,6 +115,25 @@ test("a blocked live run shows Blocked status, explicit reason, and Resume Run b
       { url: "/api/evaluations/blocked-test/blocked-1/resume", method: "POST" },
     ]);
     expect(changed?.blocked).toBeUndefined();
+
+    // Deletion is discoverable on the run row without expanding its task list.
+    await act(async () => runToggle?.click());
+    const row = container.querySelector('tr[data-run-id="blocked-1"]');
+    const remove = [...(row?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === "Delete Run",
+    );
+    if (!remove) throw new Error("Missing Delete Run action");
+    await act(async () => remove.click());
+    const confirm = [...(document.querySelector("dialog")?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === "Delete Run",
+    );
+    if (!confirm) throw new Error("Missing Delete Run confirmation");
+    await act(async () => confirm.click());
+    expect(calls.at(-1)).toEqual({
+      url: "/api/evaluations/blocked-test/blocked-1/delete",
+      method: "POST",
+    });
+    expect(changed?.deletedAt).toBe(at(1));
   } finally {
     globalThis.fetch = originalFetch;
     await act(async () => root.unmount());

@@ -163,6 +163,26 @@ test("a public benchmark is released with its tasks and trials, under /evals, ma
   expect(directory.cards[0]).toMatchObject({ benchmark: { ref: "2.0" }, defaultLine: true });
 });
 
+test("deleting a run removes it from the benchmark card count and live results", async () => {
+  const benchmarks = "/api/orgs/acme/benchmarks";
+  const evaluations = `${benchmarks}/${NAME}/evaluations`;
+  const count = async () =>
+    (await (await request(benchmarks)).json()).benchmarks.find(
+      (item: { name: string }) => item.name === NAME,
+    )?.runs;
+  const list = async () => (await (await request(evaluations)).json()).runs as { id: string }[];
+  expect(await count()).toBe(2);
+  const [first, remaining] = await list();
+  if (!first || !remaining) throw new Error("Missing fixture runs");
+  const removed = await request(`${evaluations}/${first.id}/delete`, {
+    method: "POST",
+    body: "{}",
+  });
+  expect(removed.status).toBe(200);
+  expect(await count()).toBe(1);
+  expect((await list()).map(({ id }) => id)).toEqual([remaining.id]);
+});
+
 test("deleting a public benchmark takes its results off selfbench.dev", async () => {
   expect((await request(`/api/public/results/evals/${NAME}`, {}, null)).status).toBe(200);
   const deleted = await request(`/api/orgs/acme/benchmarks/${NAME}`, { method: "DELETE" });
