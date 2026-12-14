@@ -13,6 +13,9 @@ import { runCommand } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { stubPiBootstrap } from "./support/stub-pi-bootstrap.js";
+
+stubPiBootstrap();
 
 // Real Pi CLI, response capture extension and evaluation persistence; only the model server
 // and sandbox boundary are test fixtures. No paid inference or sandbox calls.
