@@ -1,7 +1,7 @@
 import { type DocsSnapshot, docsPaths, docsScript } from "../../../../src/contracts/docs-checks";
 import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
-import { repoPath, requestJson, type TaskItem } from "../api";
+import { fetchConnectedRepos, repoPath, requestJson, type TaskItem } from "../api";
 import {
   buildEnvironment,
   createEnvironment,
@@ -28,16 +28,22 @@ export type Plan = Scope & {
 
 export async function loadDocs({ org, repo, paths }: Scope, pr?: number) {
   docsPaths(paths);
-  const { snapshots } = await requestJson<{ snapshots: DocsSnapshot[] }>(
-    `${repoPath(org, repo)}/docs-snapshots`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ paths, pr }),
-    },
-  );
+  const { snapshots, repo: canonical } = await requestJson<{
+    snapshots: DocsSnapshot[];
+    repo: string;
+  }>(`${repoPath(org, repo)}/docs-snapshots`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ paths, pr }),
+  });
   if (snapshots.length !== (pr ? 2 : 1)) throw new Error("Could not load both sides of the check.");
-  return snapshots;
+  return { snapshots, repo: canonical };
+}
+
+export async function datasetExists(org: string, dataset: string) {
+  return (await fetchConnectedRepos(org)).some(
+    (item) => item.kind === "eval" && item.fullName === dataset,
+  );
 }
 
 export async function addDocsTask(
@@ -46,11 +52,22 @@ export async function addDocsTask(
   description: string,
   signal: AbortSignal,
 ): Promise<TaskItem> {
-  const { org, repo, dataset, paths, generation } = scope;
-  const [docs] = await loadDocs(scope);
+  const { org, dataset, paths, generation } = scope;
+  const {
+    snapshots: [docs],
+    repo,
+  } = await loadDocs(scope);
   if (!docs) throw new Error("No docs found.");
   signal.throwIfAborted();
-  if (!exists) await createEval(org, dataset.slice("evals/".length));
+  if (!exists) {
+    try {
+      await createEval(org, dataset.slice("evals/".length));
+    } catch (error) {
+      // A concurrent first task may have created this dataset since the dialog opened.
+      signal.throwIfAborted();
+      if (!(await datasetExists(org, dataset))) throw error;
+    }
+  }
   signal.throwIfAborted();
   return addScenario(
     org,
@@ -119,10 +136,10 @@ export async function runCheck(
   progress: (status: string) => void,
 ) {
   const selection = settings(plan);
-  const docs = await loadDocs(plan, pr);
+  const { snapshots } = await loadDocs(plan, pr);
   progress("Preparing task environments… Keep this dialog open.");
   const environments = [];
-  for (const snapshot of docs) environments.push(await prepare(plan, snapshot, signal));
+  for (const snapshot of snapshots) environments.push(await prepare(plan, snapshot, signal));
   signal.throwIfAborted();
   progress("Starting comparison…");
   const draft: RunBatchDraft = {

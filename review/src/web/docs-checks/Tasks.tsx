@@ -1,10 +1,10 @@
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { fetchConnectedRepos, fetchTasks, type TaskItem } from "../api";
+import { fetchTasks, type TaskItem } from "../api";
 import { repoPagePath } from "../paths";
 import { Button, controlStyles } from "../primitives/ui";
-import { addDocsTask, type Scope } from "./check";
+import { addDocsTask, datasetExists, type Scope } from "./check";
 
 const states = {
   accepted: "Approved",
@@ -28,9 +28,8 @@ export function useDocsTasks(org: string, dataset: string) {
     let found = false;
     async function refresh() {
       try {
-        found ||= (await fetchConnectedRepos(org)).some(
-          (item) => item.kind === "eval" && item.fullName === dataset,
-        );
+        found ||= await datasetExists(org, dataset);
+        if (!active) return;
         const next = found ? await fetchTasks(org, dataset) : [];
         if (!active) return;
         setExists(found);
@@ -40,7 +39,10 @@ export function useDocsTasks(org: string, dataset: string) {
         if (next.some((task) => task.state === "in_progress" || task.state === "needs_review"))
           timer = window.setTimeout(refresh, 8000);
       } catch (error) {
-        if (active) setError((error as Error).message);
+        if (!active) return;
+        found = false;
+        setError((error as Error).message);
+        timer = window.setTimeout(refresh, 8000);
       }
     }
     void refresh();

@@ -141,10 +141,13 @@ export async function docsSnapshotsRoute(
       JSON.parse((await readBody(request, 16 * 1024)).toString("utf8")),
     );
     const read = async (path: string) => {
-      const res = await fetchImpl(`${options.auth.githubApiUrl}/repos/${repo.fullName}/${path}`, {
-        headers: apiHeaders(token),
-        redirect: "error",
-      });
+      const res = await fetchImpl(
+        `${options.auth.githubApiUrl}/repos/${current.fullName}/${path}`,
+        {
+          headers: apiHeaders(token),
+          redirect: "error",
+        },
+      );
       if (!res.ok)
         throw new Error(
           `GitHub could not read the docs (${res.status}). Check the paths, PR number and repository access.`,
@@ -153,7 +156,7 @@ export async function docsSnapshotsRoute(
     };
     const snapshots = await docsSnapshots(read, current.defaultBranch, docsPaths(paths), pr);
     response.setHeader("cache-control", "no-store");
-    sendJson(response, 200, { snapshots });
+    sendJson(response, 200, { snapshots, repo: current.fullName });
   } catch (error) {
     sendJson(response, 400, {
       error:

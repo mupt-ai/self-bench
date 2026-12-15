@@ -9,7 +9,7 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Di
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, Input } from "../primitives/ui";
-import { nextModelSelection } from "../run/model-selection";
+import { nextModelSelection, savedCustomModels, savedSelection } from "../run/model-selection";
 import { runCredentials } from "../run/run-readiness";
 import { Actions } from "./Actions";
 import { loadDocs, type Plan, runCheck } from "./check";
@@ -56,10 +56,13 @@ export function SetupDialog({
     } catch {}
   }, [key, paths, modelId]);
   const credentials = runCredentials(options?.credentials, options?.managed?.models);
-  const models = (options?.models ?? []).flatMap((model) => {
-    const selection = nextModelSelection(model, credentials);
-    return selection ? [{ ...model, selection }] : [];
-  });
+  const models = [...savedCustomModels(credentials), ...(options?.models ?? [])].flatMap(
+    (model) => {
+      const selection =
+        savedSelection(model, credentials) ?? nextModelSelection(model, credentials);
+      return selection?.harnesses.length ? [{ ...model, selection }] : [];
+    },
+  );
   const model = models.find((item) => item.id === modelId)?.selection;
   const tasks = data.tasks
     .filter(
@@ -85,8 +88,8 @@ export function SetupDialog({
       docsPaths(paths);
       if (workflow) {
         setStatus("Checking documentation paths…");
-        await loadDocs(plan);
-        if (!controller.signal.aborted) setActions(plan);
+        const docs = await loadDocs(plan);
+        if (!controller.signal.aborted) setActions({ ...plan, repo: docs.repo });
         return;
       }
       if (pr && !/^[1-9]\d{0,9}$/.test(pr)) throw new Error("Enter a positive PR number.");
@@ -220,7 +223,10 @@ export function SetupDialog({
             {status && <p role="status">{status}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button disabled={!plan || busy} onClick={() => start(true)}>
+            {model?.customModel && (
+              <InfoTooltip label="GitHub Actions requires a catalog model. You can run this custom model in SelfBench." />
+            )}
+            <Button disabled={!plan || busy || !!model?.customModel} onClick={() => start(true)}>
               Enable GitHub Actions
             </Button>
             <Button variant="primary" disabled={!plan || busy} onClick={() => start(false)}>

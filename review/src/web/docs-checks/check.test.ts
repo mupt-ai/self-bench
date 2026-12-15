@@ -18,14 +18,19 @@ const plan: Plan = {
     sandbox: "managed",
   },
 };
-function api(pr = false) {
+function api(pr = false, conflict = false) {
   const calls: { url: string; body: unknown }[] = [];
   const restore = installGlobals({
     fetch: (async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ url, body });
+      if (conflict && url.endsWith("/evals"))
+        return Response.json({ error: "Already exists" }, { status: 409 });
+      if (url.endsWith("/repos"))
+        return Response.json({ repos: [{ kind: "eval", fullName: plan.dataset }] });
       if (url.endsWith("/docs-snapshots"))
         return Response.json({
+          repo: "example/renamed",
           snapshots: (pr ? ["Before", "After"] : ["With Docs"]).map((name) => ({
             name,
             archive: "YQ==",
@@ -53,6 +58,18 @@ test("create a consumer scenario with docs as author reference, not a task from 
     expect(calls[2]?.body).toMatchObject({
       scenario: expect.stringContaining("independent consumer project"),
       attachments: [{ name: "docs.tar.gz", content: "YQ==" }],
+    });
+  } finally {
+    restore();
+  }
+});
+test("a concurrent creator can win the dataset race after a source rename", async () => {
+  const { calls, restore } = api(false, true);
+  try {
+    await addDocsTask(plan, false, "Send", new AbortController().signal);
+    expect(calls.at(-1)?.url).toEndWith("/evals/docs-123/tasks/from-scenario");
+    expect(calls.at(-1)?.body).toMatchObject({
+      scenario: expect.stringContaining("example/renamed"),
     });
   } finally {
     restore();
