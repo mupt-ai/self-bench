@@ -22,7 +22,7 @@ import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { ConnectRepoSheet } from "./ConnectRepoSheet";
-import { DocsChecksSetup } from "./DocsChecksSetup";
+import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
 import { GroupCardList, type RepoStats, RepositoryList } from "./RepositoryList";
 
 /**
@@ -144,6 +144,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     });
   const onConnected = (repo: ConnectedRepo) => {
     putRepo(repo);
+    if (connecting?.list === "docs-checks") navigate(docsChecksPath(repo.fullName));
     setConnecting(null);
     void reloadGroups();
   };

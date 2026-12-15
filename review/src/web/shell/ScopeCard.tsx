@@ -24,6 +24,7 @@ export interface ScopeStat {
 export function ScopeCard({
   name,
   to,
+  actionLabel,
   icon,
   details,
   stats,
@@ -35,6 +36,7 @@ export function ScopeCard({
   name: string;
   /** Where the box opens; a box with nothing to open yet (still being added) has none. */
   to?: string;
+  actionLabel?: string;
   icon: ReactNode;
   /** The line under the title, as its parts. */
   details: readonly ReactNode[];
@@ -51,7 +53,7 @@ export function ScopeCard({
     <article className="panel group relative flex h-full min-h-40 flex-col transition-colors hover:border-foreground/25 has-[a:focus-visible]:border-ring">
       {to && (
         <Link
-          aria-label={`Open ${name}`}
+          aria-label={`${actionLabel ?? "Open"} ${name}`}
           className="absolute inset-0 z-0 focus-visible:outline-none!"
           to={to}
         />
@@ -61,6 +63,11 @@ export function ScopeCard({
         <h2 className="min-w-0 flex-1 truncate font-mono text-sm font-medium transition-colors group-hover:text-brand">
           {name}
         </h2>
+        {actionLabel && (
+          <span className="shrink-0 rounded-md border border-input px-2 py-1 text-xs font-medium group-hover:bg-accent">
+            {actionLabel}
+          </span>
+        )}
         <DropdownMenu
           onOpenChange={(open) => {
             if (open) pendingRemove.current = false;
