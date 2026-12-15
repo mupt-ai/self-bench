@@ -17,7 +17,7 @@ import { TrialScoreBreakdown } from "./ResultScores";
 import { OutcomeCircle } from "./ResultsMarks";
 import { outcomeOf } from "./results-model";
 import { routeLabel, taskParts } from "./results-presentation";
-import { hasScalarScore } from "./results-scores";
+import { gradedScore, hasScalarScore } from "./results-scores";
 import { thinkingLabel } from "./run-presentation";
 import { TrialDetails } from "./TrialDetails";
 import { useFailureExplanation } from "./useFailureExplanation";
@@ -146,6 +146,7 @@ function TrialDialogContent({
       [onExplained],
     ),
   });
+  const numeric = showScores || hasScalarScore(trial);
   const task = taskParts(trial.taskId);
   const minutes = trial.finishedAt ? trialMinutes(trial) : undefined;
   return (
@@ -183,11 +184,13 @@ function TrialDialogContent({
         closeRef={close}
       />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-4 py-3 text-sm sm:px-6">
-        <OutcomeCircle
-          outcome={
-            activity ? (activity.phase === "queued" ? "queued" : "running") : outcomeOf(trial)
-          }
-        />
+        {(activity || !numeric || gradedScore(trial) === undefined) && (
+          <OutcomeCircle
+            outcome={
+              activity ? (activity.phase === "queued" ? "queued" : "running") : outcomeOf(trial)
+            }
+          />
+        )}
         {minutes !== undefined && (
           <span className="font-mono text-xs text-muted-foreground">
             {Math.max(1, Math.round(minutes))} min
@@ -217,7 +220,7 @@ function TrialDialogContent({
           </a>
         )}
       </div>
-      {!activity && (showScores || hasScalarScore(trial)) && <TrialScoreBreakdown trial={trial} />}
+      {!activity && numeric && <TrialScoreBreakdown trial={trial} />}
       <div className="min-w-0 p-4 sm:p-6">
         {explanation.offered && (
           <FailureExplanationForm

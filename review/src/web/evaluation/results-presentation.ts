@@ -121,7 +121,7 @@ export function blockedNote(results: readonly TaskResult[]): string | undefined 
 }
 
 /** "36 passed · 3 failed · 1 error": the outcomes among some results, in a fixed order. */
-export function outcomeSummary(results: readonly TaskResult[]): string {
+export function outcomeSummary(results: readonly TaskResult[], showScores = false): string {
   const words: [Outcome, string, string][] = [
     ["passed", "passed", "passed"],
     ["failed", "failed", "failed"],
@@ -135,6 +135,13 @@ export function outcomeSummary(results: readonly TaskResult[]): string {
     const count = results.filter((result) => result.outcome === outcome).length;
     return count ? [`${count} ${count === 1 ? one : many}`] : [];
   });
+  if (showScores) {
+    const scored = results.filter(
+      ({ outcome }) => outcome === "passed" || outcome === "failed",
+    ).length;
+    const other = parts.filter((part) => !/ (passed|failed)$/.test(part));
+    return [...(scored ? [`${scored} scored`] : []), ...other].join(" · ");
+  }
   return parts.join(" · ");
 }
 

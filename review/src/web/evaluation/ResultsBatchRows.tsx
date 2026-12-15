@@ -113,7 +113,9 @@ export function ResultGroupRows({
           <Elbow />
           <div className="space-y-0.5 text-xs tabular-nums">
             <div className="flex flex-wrap items-baseline gap-x-2">{heading}</div>
-            <div className="whitespace-normal text-muted-foreground">{outcomeSummary(results)}</div>
+            <div className="whitespace-normal text-muted-foreground">
+              {outcomeSummary(results, showScores)}
+            </div>
           </div>
         </td>
         <td>

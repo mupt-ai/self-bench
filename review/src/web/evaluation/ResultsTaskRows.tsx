@@ -173,14 +173,16 @@ export function TaskRow({
             ? undefined
             : result.outcome === "error"
               ? `Error: ${errorMessage(result.trial.error)}`
-              : outcomeLabels[entry.outcome]
+              : score === undefined
+                ? outcomeLabels[entry.outcome]
+                : `Score: ${formatScore(score)}`
         }
       >
         <span
           className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2"
           style={{ left: BATCH_CHEVRON }}
         >
-          <OutcomeCircle outcome={entry.outcome} bare />
+          {score === undefined && <OutcomeCircle outcome={entry.outcome} bare />}
         </span>
         <button
           type="button"
