@@ -11,36 +11,43 @@ export function capturedDocuments(steps: EvaluationTrial["steps"]) {
   for (const step of steps)
     for (const tool of step.tools) {
       if (!tool.input.includes(".md") || !tool.output) continue;
-      let input: { cmd?: string; file_path?: string; path?: string; content?: string } | null;
+      let input: {
+        cmd?: string;
+        command?: string;
+        file_path?: string;
+        path?: string;
+        content?: string;
+      } = {};
       try {
-        input = JSON.parse(tool.input);
+        input = JSON.parse(tool.input) ?? {};
       } catch {
-        continue;
+        if (tool.name !== "apply_patch") continue;
+        input = { cmd: tool.input };
       }
-      if (!input) continue;
+      const command = input.cmd ?? input.command;
       const file = input.file_path ?? input.path;
       if (typeof file === "string" && /\.md$/i.test(file)) {
         const path = pathOf(file);
         if (
           /^(write|write_file)$/i.test(tool.name) &&
           typeof input.content === "string" &&
-          !/error|failed/i.test(tool.output.slice(0, 60))
+          !/^\s*(?:error\b|failed\b)/i.test(tool.output)
         )
           put(path, input.content);
         else if (/^(write|write_file|edit|str_replace)$/i.test(tool.name)) documents.delete(path);
       }
-      if (typeof input.cmd !== "string") continue;
+      if (typeof command !== "string") continue;
       const confirmed = new Set(
         [...tool.output.matchAll(/^A (.+\.md)\r?$/gim)].map((m) => pathOf(m[1] ?? "")),
       );
-      for (const m of input.cmd.matchAll(
+      for (const m of command.matchAll(
         /^\*\*\* (Add|Update|Delete) File: ([^\r\n]+\.md)\r?\n((?:\+[^\r\n]*\r?\n)*)/gim,
       )) {
         const path = pathOf(m[2] ?? "");
         if (m[1] === "Add" && confirmed.has(path)) put(path, (m[3] ?? "").replace(/^\+/gm, ""));
         else documents.delete(path);
       }
-      for (const m of input.cmd.matchAll(/(?:>>?|\btee)\s*["']?([^\s"'<>]+\.md)\b/gi))
+      for (const m of command.matchAll(/(?:>>?|\btee)\s*["']?([^\s"'<>]+\.md)\b/gi))
         documents.delete(pathOf(m[1] ?? ""));
     }
   return [...documents].slice(-3).reverse();
