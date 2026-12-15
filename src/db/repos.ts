@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { EVAL_OWNER } from "../contracts/evals.js";
+import type { RepoList } from "../contracts/repo-lists.js";
 import type { Database } from "./client.js";
 import { repos, users } from "./schema.js";
 
@@ -20,6 +21,10 @@ export interface ConnectedRepo {
   readonly continuous: boolean;
   /** How long a solver's agent may work on each task (trialTimeouts). */
   readonly agentMinutes: number;
+  /** Listed under PR Benchmarks. */
+  readonly prBenchmark: boolean;
+  /** Listed under Docs Checks, which a repository joins apart from PR Benchmarks. */
+  readonly docsCheck: boolean;
   readonly connectedBy: { readonly id: number; readonly login: string };
   readonly connectedAt: string;
 }
@@ -31,6 +36,11 @@ export function isGitHubRepo(repo: ConnectedRepo): repo is GitHubRepo {
   return repo.kind === "github" && repo.githubId !== null;
 }
 
+/** A GitHub repository listed under PR Benchmarks, which is what a group gathers. */
+export function isPrBenchmark(repo: ConnectedRepo): repo is GitHubRepo {
+  return isGitHubRepo(repo) && repo.prBenchmark;
+}
+
 interface ConnectRepoInput {
   readonly orgId: number;
   readonly githubId: number;
@@ -38,13 +48,18 @@ interface ConnectRepoInput {
   readonly defaultBranch: string;
   readonly private: boolean;
   readonly connectedBy: number;
+  /** The list the repository joins, PR Benchmarks by default; a new row is in this one only. */
+  readonly list?: RepoList;
 }
 
 export interface RepoStore {
   /** Connected repos for one tenant, most recently connected first. */
   list(orgId: number): Promise<ConnectedRepo[]>;
   find(orgId: number, fullName: string): Promise<ConnectedRepo | undefined>;
-  /** Connects a repo, or refreshes the existing row when the GitHub id is already connected. */
+  /**
+   * Connects a repo to one list, or refreshes the existing row when the GitHub id is already
+   * connected and adds it to that list, keeping the other.
+   */
   connect(input: ConnectRepoInput): Promise<ConnectedRepo>;
   /** Creates an eval named `evals/<slug>`; undefined when the org already has one by that name. */
   createEval(input: {
@@ -52,8 +67,11 @@ export interface RepoStore {
     readonly slug: string;
     readonly createdBy: number;
   }): Promise<ConnectedRepo | undefined>;
-  /** True when a row was removed. */
-  disconnect(orgId: number, fullName: string): Promise<boolean>;
+  /**
+   * Takes a repository off one list, removing its row (and so its tasks) once no list holds it.
+   * An eval is on no list, so it is always removed. True when the repository was on that list.
+   */
+  disconnect(orgId: number, fullName: string, list?: RepoList): Promise<boolean>;
   /** Undefined when the repo is not connected to this tenant. */
   update(
     orgId: number,
@@ -87,16 +105,18 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
       const [row] = await select().where(byName(orgId, fullName));
       return row ? repoFrom(row) : undefined;
     },
-    async connect(input) {
+    async connect({ list, ...input }) {
+      const joins = list === "docs-checks" ? { docsCheck: true } : { prBenchmark: true };
       const [row] = await db
         .insert(repos)
-        .values({ ...input, connectedAt: now() })
+        .values({ ...input, prBenchmark: false, docsCheck: false, ...joins, connectedAt: now() })
         .onConflictDoUpdate({
           target: [repos.orgId, repos.githubId],
           set: {
             fullName: input.fullName,
             defaultBranch: input.defaultBranch,
             private: input.private,
+            ...joins,
           },
         })
         .returning({ id: repos.id });
@@ -124,12 +144,29 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
         .returning({ id: repos.id });
       return row ? one(row.id) : undefined;
     },
-    async disconnect(orgId, fullName) {
-      const rows = await db
-        .delete(repos)
-        .where(byName(orgId, fullName))
-        .returning({ id: repos.id });
-      return rows.length > 0;
+    async disconnect(orgId, fullName, list = "pr-benchmarks") {
+      const flag = list === "docs-checks" ? repos.docsCheck : repos.prBenchmark;
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select({ id: repos.id, kind: repos.kind, on: flag })
+          .from(repos)
+          .where(byName(orgId, fullName))
+          .for("update");
+        if (!row) return false;
+        if (row.kind === "eval") {
+          await tx.delete(repos).where(eq(repos.id, row.id));
+          return true;
+        }
+        if (!row.on) return false;
+        const [left] = await tx
+          .update(repos)
+          .set(list === "docs-checks" ? { docsCheck: false } : { prBenchmark: false })
+          .where(eq(repos.id, row.id))
+          .returning({ prBenchmark: repos.prBenchmark, docsCheck: repos.docsCheck });
+        if (left && !left.prBenchmark && !left.docsCheck)
+          await tx.delete(repos).where(eq(repos.id, row.id));
+        return true;
+      });
     },
     async update(orgId, fullName, settings) {
       const [row] = await db
@@ -153,6 +190,8 @@ function repoFrom(row: { repo: typeof repos.$inferSelect; login: string }): Conn
     private: row.repo.private,
     continuous: row.repo.continuous,
     agentMinutes: row.repo.agentMinutes,
+    prBenchmark: row.repo.prBenchmark,
+    docsCheck: row.repo.docsCheck,
     connectedBy: { id: row.repo.connectedBy, login: row.login },
     connectedAt: row.repo.connectedAt.toISOString(),
   };

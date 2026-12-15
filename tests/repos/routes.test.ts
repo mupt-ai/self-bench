@@ -160,6 +160,48 @@ describe("connected repos routes", () => {
   });
 });
 
+describe("PR Benchmarks and Docs Checks lists", () => {
+  test("a repository joins and leaves each list on its own, and goes once neither holds it", async () => {
+    const { site, headers } = await bootSignedIn({ orgs: [], repos: [{ full_name: "avyay/x" }] });
+    const connect = (list?: string) =>
+      site.request("/api/orgs/avyay/repos", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ fullName: "avyay/x", ...(list ? { list } : {}) }),
+      });
+    const leave = (list?: string) =>
+      site.request(`/api/orgs/avyay/repos/avyay/x${list ? `?list=${list}` : ""}`, {
+        method: "DELETE",
+        headers,
+      });
+    const lists = async () =>
+      (
+        (await (await site.request("/api/orgs/avyay/repos", { headers })).json()) as {
+          repos: { fullName: string; prBenchmark: boolean; docsCheck: boolean }[];
+        }
+      ).repos.map(({ fullName, prBenchmark, docsCheck }) => ({ fullName, prBenchmark, docsCheck }));
+
+    const docs = await connect("docs-checks");
+    expect(docs.status).toBe(201);
+    expect(await docs.json()).toMatchObject({ repo: { prBenchmark: false, docsCheck: true } });
+    expect((await connect("docs-checks")).status).toBe(200);
+
+    const benchmark = await connect();
+    expect(benchmark.status).toBe(201);
+    expect(await lists()).toEqual([{ fullName: "avyay/x", prBenchmark: true, docsCheck: true }]);
+
+    expect((await leave("docs-checks")).status).toBe(200);
+    expect(await lists()).toEqual([{ fullName: "avyay/x", prBenchmark: true, docsCheck: false }]);
+    expect((await leave("docs-checks")).status).toBe(404);
+
+    expect((await connect("everything")).status).toBe(400);
+    expect((await leave("everything")).status).toBe(400);
+
+    expect((await leave()).status).toBe(200);
+    expect(await lists()).toEqual([]);
+  });
+});
+
 describe("postgres repo store", () => {
   let database: TestDatabase;
   beforeAll(async () => {

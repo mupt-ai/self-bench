@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
 import { EVAL_OWNER, evalSlug, isEvalName, MAX_EVAL_NAME_LENGTH } from "../../contracts/evals.js";
+import { isRepoList, REPO_LISTS, type RepoList } from "../../contracts/repo-lists.js";
 import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
 import { track } from "../../lib/telemetry/posthog.js";
@@ -86,10 +87,16 @@ export function createConnectedRepoRoutes(
       if (list && request.method === "POST") {
         const body = JSON.parse((await readBody(request, 64 * 1024)).toString("utf8") || "{}") as {
           fullName?: unknown;
+          list?: unknown;
         };
         const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
         if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(fullName)) {
           sendJson(response, 400, { error: "fullName must be owner/name" });
+          return true;
+        }
+        const list = body.list ?? "pr-benchmarks";
+        if (!isRepoList(list)) {
+          sendJson(response, 400, { error: listError });
           return true;
         }
         if (isEvalName(fullName)) {
@@ -121,26 +128,30 @@ export function createConnectedRepoRoutes(
           });
           return true;
         }
+        // Each list is joined on its own: a repository on Docs Checks is not on PR Benchmarks
+        // until it is connected there too, and the reverse.
         const existing = await repos.find(tenant.id, found.fullName);
-        const repo =
-          existing ??
-          (await repos.connect({
-            orgId: tenant.id,
-            githubId: found.githubId,
-            fullName: found.fullName,
-            defaultBranch: found.defaultBranch,
-            private: found.private,
-            connectedBy: user.id,
-          }));
-        if (!existing)
+        const listed = existing && onList(existing, list);
+        const repo = listed
+          ? existing
+          : await repos.connect({
+              orgId: tenant.id,
+              githubId: found.githubId,
+              fullName: found.fullName,
+              defaultBranch: found.defaultBranch,
+              private: found.private,
+              connectedBy: user.id,
+              list,
+            });
+        if (!listed)
           track(
             user,
             "repo connected",
             // A private repository's name stays out of analytics.
-            { private: repo.private, ...(repo.private ? {} : { repo: repo.fullName }) },
+            { list, private: repo.private, ...(repo.private ? {} : { repo: repo.fullName }) },
             tenant,
           );
-        sendJson(response, existing ? 200 : 201, { repo: publicRepo(repo) });
+        sendJson(response, listed ? 200 : 201, { repo: publicRepo(repo) });
         return true;
       }
       if (item?.[2] && item[3] && request.method === "GET") {
@@ -171,7 +182,12 @@ export function createConnectedRepoRoutes(
         return true;
       }
       if (item?.[2] && item[3] && request.method === "DELETE") {
-        const removed = await repos.disconnect(tenant.id, `${item[2]}/${item[3]}`);
+        const list = url.searchParams.get("list") ?? "pr-benchmarks";
+        if (!isRepoList(list)) {
+          sendJson(response, 400, { error: listError });
+          return true;
+        }
+        const removed = await repos.disconnect(tenant.id, `${item[2]}/${item[3]}`, list);
         sendJson(
           response,
           removed ? 200 : 404,
@@ -184,6 +200,11 @@ export function createConnectedRepoRoutes(
   };
 }
 
+const listError = `list must be one of ${REPO_LISTS.join(", ")}`;
+
+const onList = (repo: ConnectedRepo, list: RepoList) =>
+  list === "docs-checks" ? repo.docsCheck : repo.prBenchmark;
+
 /** The browser-facing shape of a connected repo. */
 function publicRepo(repo: ConnectedRepo): {
   kind: ConnectedRepo["kind"];
@@ -192,6 +213,8 @@ function publicRepo(repo: ConnectedRepo): {
   private: boolean;
   continuous: boolean;
   agentMinutes: number;
+  prBenchmark: boolean;
+  docsCheck: boolean;
   connectedBy: string;
   connectedAt: string;
 } {
@@ -202,6 +225,8 @@ function publicRepo(repo: ConnectedRepo): {
     private: repo.private,
     continuous: repo.continuous,
     agentMinutes: repo.agentMinutes,
+    prBenchmark: repo.prBenchmark,
+    docsCheck: repo.docsCheck,
     connectedBy: repo.connectedBy.login,
     connectedAt: repo.connectedAt,
   };

@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import React from "react";
 import { NavLink, useNavigate } from "react-router";
+import type { RepoList } from "../../../../src/contracts/repo-lists";
 import {
   type ConnectedRepo,
   disconnectRepo,
@@ -24,9 +25,17 @@ import { ConnectRepoSheet } from "./ConnectRepoSheet";
 import { DocsChecksSetup } from "./DocsChecksSetup";
 import { GroupCardList, type RepoStats, RepositoryList } from "./RepositoryList";
 
+/**
+ * PR Benchmarks and Docs Checks are separate lists of the workspace's GitHub repositories: one can
+ * be on either, or both, and connecting it to one never adds it to the other.
+ */
 type Repos =
   | { status: "loading" }
-  | { status: "ok"; repos: ConnectedRepo[]; custom: ConnectedRepo[] };
+  | { status: "ok"; github: ConnectedRepo[]; custom: ConnectedRepo[] };
+
+const LIST_OF = { repositories: "pr-benchmarks", docs: "docs-checks" } as const;
+const onList = (repo: ConnectedRepo, list: RepoList) =>
+  list === "docs-checks" ? repo.docsCheck : repo.prBenchmark;
 
 function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
   if (!counts) return { tasks: 0, needsReview: 0 };
@@ -61,7 +70,10 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       setErrors((current) => ({ ...current, [tab]: cause.message })),
     [],
   );
-  const [connecting, setConnecting] = React.useState<"mine" | "public" | null>(null);
+  const [connecting, setConnecting] = React.useState<{
+    mode: "mine" | "public";
+    list: RepoList;
+  } | null>(null);
   const [creatingGroup, setCreatingGroup] = React.useState(false);
   const [stats, setStats] = React.useState<Record<string, RepoStats>>({});
   // Each groups request supersedes the ones before it, so a slow earlier response can't overwrite a later one.
@@ -96,7 +108,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         if (cancelled) return;
         setRepos({
           status: "ok",
-          repos: found.filter((repo) => repo.kind === "github"),
+          github: found.filter((repo) => repo.kind === "github"),
           custom: found.filter((repo) => repo.kind === "eval"),
         });
         fetchTaskCounts(org.login).then(
@@ -119,25 +131,31 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   }, [org.login, loadGroups, fail]);
 
   const closeSheet = React.useCallback(() => setConnecting(null), []);
-  const onConnected = React.useCallback(
-    (repo: ConnectedRepo) => {
-      setRepos((current) =>
-        current.status === "ok" ? { ...current, repos: [repo, ...current.repos] } : current,
-      );
-      setConnecting(null);
-      void reloadGroups();
-    },
-    [reloadGroups],
-  );
-  const disconnect = (repo: ConnectedRepo) => {
-    if (!window.confirm(`Disconnect ${repo.fullName}?`)) return;
-    disconnectRepo(org.login, repo.fullName).then(
+  // Puts a repository's latest row in place, or first when new, dropping it once neither list
+  // holds it: the lists share one row, so connecting to one never changes the other.
+  const putRepo = (repo: ConnectedRepo) =>
+    setRepos((current) => {
+      if (current.status !== "ok") return current;
+      const known = current.github.some((r) => r.fullName === repo.fullName);
+      const github = known
+        ? current.github.map((r) => (r.fullName === repo.fullName ? repo : r))
+        : [repo, ...current.github];
+      return { ...current, github: github.filter((r) => r.prBenchmark || r.docsCheck) };
+    });
+  const onConnected = (repo: ConnectedRepo) => {
+    putRepo(repo);
+    setConnecting(null);
+    void reloadGroups();
+  };
+  const disconnect = (list: RepoList) => (repo: ConnectedRepo) => {
+    const from = list === "docs-checks" ? "Docs Checks" : "PR Benchmarks";
+    if (!window.confirm(`Disconnect ${repo.fullName} from ${from}?`)) return;
+    disconnectRepo(org.login, repo.fullName, list).then(
       () => {
-        setRepos((current) =>
-          current.status === "ok"
-            ? { ...current, repos: current.repos.filter((r) => r.fullName !== repo.fullName) }
-            : current,
-        );
+        putRepo({
+          ...repo,
+          ...(list === "docs-checks" ? { docsCheck: false } : { prBenchmark: false }),
+        });
         void reloadGroups();
       },
       (cause: Error) => fail("repositories", cause),
@@ -148,9 +166,12 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       (deleted) => deleted && void reloadGroups(),
       (cause: Error) => fail("groups", cause),
     );
-  const connected = new Set(
-    repos.status === "ok" ? repos.repos.map((r) => r.fullName.toLowerCase()) : [],
-  );
+  const listed = (list: RepoList) =>
+    repos.status === "ok" ? repos.github.filter((repo) => onList(repo, list)) : [];
+  const prBenchmarks = listed("pr-benchmarks");
+  const docsChecks = listed("docs-checks");
+  const connect = (mode: "mine" | "public") =>
+    view !== "groups" && setConnecting({ mode, list: LIST_OF[view] });
 
   const error = errors[view === "docs" ? "repositories" : view];
 
@@ -167,13 +188,13 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         }
       >
         {view !== "groups" ? (
-          // Docs Checks runs on the same connected repositories, so it connects them the same way.
+          // Each tab connects to its own list: Docs Checks never adds to PR Benchmarks.
           <>
-            <Button size="small" onClick={() => setConnecting("public")}>
+            <Button size="small" onClick={() => connect("public")}>
               <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
               Connect Public Repo
             </Button>
-            <Button size="small" variant="primary" onClick={() => setConnecting("mine")}>
+            <Button size="small" variant="primary" onClick={() => connect("mine")}>
               <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
               Connect My Repo
             </Button>
@@ -193,8 +214,8 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       </PageHeader>
       <ReposTabs
         counts={{
-          repositories: repos.status === "ok" ? repos.repos.length : undefined,
-          docs: repos.status === "ok" ? repos.repos.length : undefined,
+          repositories: repos.status === "ok" ? prBenchmarks.length : undefined,
+          docs: repos.status === "ok" ? docsChecks.length : undefined,
           groups: groups?.groups.length,
         }}
       />
@@ -202,10 +223,10 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       {view === "repositories" &&
         (repos.status === "ok" ? (
           <RepositoryList
-            repos={repos.repos}
+            repos={prBenchmarks}
             stats={stats}
-            onDisconnect={disconnect}
-            onConnect={() => setConnecting("mine")}
+            onDisconnect={disconnect("pr-benchmarks")}
+            onConnect={() => connect("mine")}
           />
         ) : (
           !error && <CardGridSkeleton label="Loading Repositories" />
@@ -214,11 +235,11 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         (repos.status === "ok" ? (
           <DocsChecksSetup
             org={org.login}
-            repos={repos.repos}
+            repos={docsChecks}
             custom={repos.custom}
             stats={stats}
-            onDisconnect={disconnect}
-            onConnect={() => setConnecting("mine")}
+            onDisconnect={disconnect("docs-checks")}
+            onConnect={() => connect("mine")}
           />
         ) : (
           !error && <CardGridSkeleton label="Loading Repositories" />
@@ -236,8 +257,9 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       {connecting && (
         <ConnectRepoSheet
           org={org}
-          mode={connecting}
-          connected={connected}
+          mode={connecting.mode}
+          list={connecting.list}
+          connected={new Set(listed(connecting.list).map((repo) => repo.fullName.toLowerCase()))}
           onClose={closeSheet}
           onConnected={onConnected}
         />

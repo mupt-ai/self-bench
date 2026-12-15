@@ -33,6 +33,7 @@ test("connect sheet lists fetched repositories with a Connect action", async () 
         <ConnectRepoSheet
           org={{ login: "avyayv", kind: "user", role: "admin" }}
           mode="mine"
+          list="pr-benchmarks"
           connected={new Set()}
           onClose={() => undefined}
           onConnected={() => undefined}

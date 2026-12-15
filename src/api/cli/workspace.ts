@@ -38,12 +38,19 @@ export interface Repo {
   fullName: string;
   private: boolean;
   agentMinutes: number;
+  /** False for a repository only on the app's Docs Checks; absent from older servers. */
+  prBenchmark?: boolean;
 }
 
-/** The workspace's connected repositories and custom benchmarks, of one kind. */
+/**
+ * The workspace's Repo Benchmarks or custom benchmarks. A repository connected only for the app's
+ * Docs Checks is not a Repo Benchmark, so it is left out.
+ */
 export async function listRepos(values: Values, kind: Repo["kind"]): Promise<Repo[]> {
   const reply = await requestJson(`${await orgPath(values)}/repos`);
-  return (reply.repos as Repo[]).filter((repo) => repo.kind === kind);
+  return (reply.repos as Repo[]).filter(
+    (repo) => repo.kind === kind && (kind === "eval" || repo.prBenchmark !== false),
+  );
 }
 
 /** `repo show|update|disconnect` on `path`, which a repository or custom benchmark names. */

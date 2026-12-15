@@ -1,4 +1,5 @@
 import React from "react";
+import type { RepoList } from "../../../../src/contracts/repo-lists";
 import {
   type ConnectedRepo,
   connectRepo,
@@ -16,7 +17,9 @@ export interface ConnectRepoSheetProps {
   org: SiteOrg;
   /** "mine" lists the org's repositories; "public" takes an owner/name for any public repo. */
   mode: "mine" | "public";
-  /** Already connected; shown as such and not offered again. */
+  /** The list the repository joins: PR Benchmarks or Docs Checks, each kept apart. */
+  list: RepoList;
+  /** Already on that list; shown as such and not offered again. */
   connected: ReadonlySet<string>;
   onClose: () => void;
   onConnected: (repo: ConnectedRepo) => void;
@@ -31,6 +34,7 @@ type Loaded<T> =
 export function ConnectRepoSheet({
   org,
   mode,
+  list,
   connected,
   onClose,
   onConnected,
@@ -68,7 +72,7 @@ export function ConnectRepoSheet({
 
   const connect = (repo: Repo) => {
     setSubmit({ busy: true, fullName: repo.fullName });
-    connectRepo(org.login, repo.fullName).then(
+    connectRepo(org.login, repo.fullName, list).then(
       (connectedRepo) => {
         setSubmit({ busy: false });
         onConnected(connectedRepo);

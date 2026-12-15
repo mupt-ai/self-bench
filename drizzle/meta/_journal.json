@@ -22,6 +22,13 @@
       "when": 1795300000000,
       "tag": "0047_credential_key_names",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795400000000,
+      "tag": "0048_repo_lists",
+      "breakpoints": true
     }
   ]
 }
