@@ -1,0 +1,118 @@
+import { afterEach, expect, test } from "bun:test";
+import { cannedCli } from "./support/cli-replies.js";
+
+const env = { ...process.env };
+afterEach(() => {
+  process.env = { ...env };
+});
+const repos = "/api/orgs/team/repos";
+const target = `${repos}/evals/docs-123`;
+const source = {
+  kind: "github",
+  fullName: "acme/sdk",
+  docsDataset: "evals/docs-123",
+  docsGithubId: 42,
+};
+const dataset = { kind: "eval", fullName: source.docsDataset };
+const task = { runId: "scn", taskId: "use" };
+const sha = "a".repeat(40);
+const head = "b".repeat(40);
+const tree = (sha: string) => ({
+  truncated: false,
+  tree: [{ mode: "100644", path: "README.md", size: 1, sha }],
+});
+const replies: Record<string, unknown> = {
+  [`GET ${repos}`]: { repos: [source, dataset] },
+  [`GET ${repos}/acme/sdk/generation-options`]: { available: true },
+  "GET /repos/acme/sdk": { id: 42, full_name: "acme/sdk", default_branch: "main" },
+  "GET /repositories/42/git/trees/main?recursive=1": tree(sha),
+  [`GET /repositories/42/git/blobs/${sha}`]: { encoding: "base64", content: "YQ==" },
+  [`GET ${target}/tasks`]: {
+    tasks: [
+      { ...task, state: "accepted" },
+      { runId: "other", taskId: "pending", state: "needs_review" },
+    ],
+  },
+  [`GET ${target}/environments`]: { environments: [] },
+  [`POST ${target}/environments`]: { environment: { id: 1 } },
+  [`GET ${target}/environments/1`]: { tasks: [{ task, state: "accepted" }] },
+  [`POST ${target}/evaluations/batches`]: { id: "batch" },
+};
+const docs = (args: string[], extra: Record<string, unknown> = {}) =>
+  cannedCli(["docs", ...args, "--org", "team", "--repo", "acme/sdk"], { ...replies, ...extra });
+
+test("docs connect and disconnect only touch the docs list", async () => {
+  const add = await docs(["connect"], { [`POST ${repos}`]: { repo: source } });
+  expect(add.sent[0]?.body).toEqual({ fullName: "acme/sdk", list: "docs-checks" });
+  const path = `${repos}/acme/sdk?list=docs-checks`;
+  const remove = await docs(["disconnect"], { [`DELETE ${path}`]: { ok: true } });
+  expect(remove.sent).toEqual([{ method: "DELETE", path }]);
+});
+test("docs add initializes the same dataset as the web app and sends only the selected archive", async () => {
+  const result = await docs(["add", "Use the SDK"], {
+    [`GET ${repos}`]: { repos: [source] },
+    "POST /api/orgs/team/evals": { repo: dataset },
+    [`POST ${target}/tasks/from-scenario`]: { task },
+  });
+  expect(result.sent.at(-2)?.body).toEqual({ name: "docs-123" });
+  expect(result.sent.at(-1)?.body).toMatchObject({
+    title: "Use the SDK",
+    scenario: expect.stringContaining("consumer project"),
+    attachments: [{ name: "docs.tar.gz", content: expect.any(String) }],
+  });
+});
+test("docs approval and results use the scenario dataset without GitHub access", async () => {
+  const approved = await docs(["approve", "scn/use"], {
+    [`PUT ${target}/tasks/scn/use/review`]: { task },
+  });
+  expect(approved.sent.at(-1)?.body).toEqual({ decision: "approve" });
+  const results = await docs(["results"], {
+    [`GET ${target}/evaluations/results`]: { configurations: [] },
+  });
+  expect(results.printed).toEqual({ configurations: [] });
+});
+test("docs run compares only approved tasks against the baseline", async () => {
+  const result = await docs(["run", "--model", "gpt-6.1-sol", "--harness", "codex"]);
+  expect(result.sent.at(-1)?.body).toMatchObject({
+    tasks: [task],
+    baseline: true,
+    environments: [1],
+    models: [{ catalogId: "gpt-6.1-sol", harnesses: ["codex"] }],
+  });
+});
+test("docs run with a PR requests both snapshots and omits the no-docs baseline", async () => {
+  const result = await docs(["run", "--model", "gpt-6.1-sol", "--pr", "17"], {
+    "GET /repositories/42/pulls/17": { base: { sha }, head: { sha: head } },
+    [`GET /repositories/42/compare/${sha}...${head}?per_page=1`]: { merge_base_commit: { sha } },
+    [`GET /repositories/42/git/trees/${sha}?recursive=1`]: tree(sha),
+    [`GET /repositories/42/git/trees/${head}?recursive=1`]: tree(head),
+    [`GET /repositories/42/git/blobs/${head}`]: { encoding: "base64", content: "Yg==" },
+  });
+  expect(
+    result.sent
+      .filter((s) => s.method === "POST" && s.path.endsWith("/environments"))
+      .map((s) => s.body),
+  ).toMatchObject([
+    { environment: { name: expect.stringContaining("Before") } },
+    { environment: { name: expect.stringContaining("After") } },
+  ]);
+  expect(result.sent.at(-1)?.body).toMatchObject({ baseline: false, tasks: [task] });
+});
+test("docs workflow exports approved tasks without submitting a run", async () => {
+  const result = await docs(["workflow", "--model", "gpt-6.1-sol"]);
+  expect(result.sent.every((s) => s.method === "GET")).toBe(true);
+  const data = result.printed.yaml.match(/run: echo '([^']+)'/)[1];
+  expect(JSON.parse(atob(data))).toMatchObject({
+    repo: "acme/sdk",
+    tasks: ["scn/use"],
+    benchmark: "docs-123",
+  });
+});
+test("no fallback to PR tasks or a repository with a reused name", async () => {
+  await expect(
+    docs(["run", "--model", "m"], { [`GET ${target}/tasks`]: { tasks: [] } }),
+  ).rejects.toThrow("Approve");
+  await expect(
+    docs(["add", "Do something"], { "GET /repos/acme/sdk": { id: 43 } }),
+  ).rejects.toThrow("connected repository");
+});

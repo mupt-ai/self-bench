@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
-import { docsSnapshots } from "../../src/api/routes/docs-snapshots.js";
+import { docsSnapshots } from "../../src/api/docs-snapshots.js";
 import { docsPaths, docsScript } from "../../src/contracts/docs-checks.js";
 
 const base = "a".repeat(40);

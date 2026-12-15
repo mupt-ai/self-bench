@@ -1,6 +1,7 @@
 import { customCommand, publicCommand } from "./benchmarks.js";
 import { readConfig } from "./config.js";
 import { credentialCommand } from "./credentials.js";
+import { docsCommand } from "./docs.js";
 import { environmentCommand } from "./environments.js";
 import {
   catalogCommand,
@@ -32,6 +33,7 @@ const COMMANDS: Record<string, Command> = {
   whoami: whoamiCommand,
   workspace: workspaceCommand,
   repo: repoCommand,
+  docs: docsCommand,
   group: groupCommand,
   custom: customCommand,
   public: publicCommand,

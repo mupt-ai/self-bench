@@ -217,6 +217,7 @@ function publicRepo(repo: ConnectedRepo): {
   prBenchmark: boolean;
   docsCheck: boolean;
   docsDataset?: string;
+  docsGithubId?: number;
   connectedBy: string;
   connectedAt: string;
 } {
@@ -230,8 +231,9 @@ function publicRepo(repo: ConnectedRepo): {
     prBenchmark: repo.prBenchmark,
     docsCheck: repo.docsCheck,
     // Stable across renames and reconnects. A workspace scenario never clones the source repo.
-    ...(repo.docsCheck && repo.kind === "github"
+    ...(repo.docsCheck && repo.kind === "github" && repo.githubId !== null
       ? {
+          docsGithubId: repo.githubId,
           docsDataset: `${EVAL_OWNER}/docs-${sha256(`${repo.orgId}:${repo.githubId}`).slice(0, 20)}`,
         }
       : {}),

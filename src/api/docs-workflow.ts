@@ -1,5 +1,5 @@
-import { docsPaths } from "../../../../src/contracts/docs-checks";
-import { type Plan, settings } from "./check";
+import { docsPaths } from "../contracts/docs-checks.js";
+import { type Plan, settings } from "./docs-checks.js";
 
 // Pin the runner revision that separates the source repository from the scenario dataset.
 const runner = "a49ebd1350d379d773640237583aed5032175e51";

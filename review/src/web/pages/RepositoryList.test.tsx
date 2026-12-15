@@ -155,8 +155,9 @@ test("Docs Checks shows its repositories as boxes, each opening its setup", () =
   expect(two).toContain(`href="${docsChecksPath("example/docs").replaceAll("&", "&amp;")}"`);
   expect(two).not.toContain("Set Up Docs Checks");
   const opened = render([repo, other], docsChecksPath("example/docs"));
-  expect(opened).toContain("<dialog");
-  expect(opened).toContain("Set Up Docs Checks for");
+  expect(opened).not.toContain("<dialog");
+  expect(opened).not.toContain("Connect a Repository");
+  expect(opened).toContain("example/docs");
   expect(opened).toContain("Documentation Paths");
   expect(opened).toContain("Add Task");
   expect(opened).toContain("Run Check");

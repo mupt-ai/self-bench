@@ -1,10 +1,70 @@
 /** Help for the Benchmarks commands. */
 
-import { type Group, R, WRITER_FLAGS } from "./help-spec.js";
+import { type Flag, type Group, R, WRITER_FLAGS } from "./help-spec.js";
 
+const paths: Flag = [
+  "--paths FILES",
+  "comma-separated files or folders (default README.md); set GH_TOKEN for private repos",
+];
+const docsRun: Flag[] = [
+  paths,
+  ["--credential ID", "evaluation credential (default managed)"],
+  ["--harness NAME", "agent harness (default pi)"],
+  ["--author-model ID", "model for environment generation"],
+  ...WRITER_FLAGS.slice(1),
+];
 export const BENCHMARKS: Group = {
   title: "Benchmarks",
   nouns: [
+    {
+      name: "docs",
+      summary: "Check whether docs help agents use a tool in another project",
+      verbs: [
+        { name: "list", summary: "List Docs Checks repositories" },
+        { name: "connect", args: "OWNER/NAME", summary: "Connect a repository to Docs Checks" },
+        { name: "disconnect", args: "OWNER/NAME", summary: "Remove a repository from Docs Checks" },
+        {
+          name: "add",
+          args: `${R} "TASK DESCRIPTION"`,
+          summary: "Generate a consumer task",
+          flags: [paths, ...WRITER_FLAGS],
+        },
+        { name: "tasks", args: R, summary: "List consumer tasks" },
+        {
+          name: "pull",
+          args: `${R} RUN_ID/TASK_ID [DIR]`,
+          summary: "Download a task draft for review",
+        },
+        {
+          name: "revise",
+          args: `${R} RUN_ID/TASK_ID (--feedback TEXT | --feedback-file FILE)`,
+          summary: "Revise a task from feedback",
+          flags: [["--draft DIR", "your edits to start from"], ...WRITER_FLAGS],
+        },
+        ...["show", "approve", "reject", "unreview", "cancel"].map((name) => ({
+          name,
+          args: `${R} RUN_ID/TASK_ID`,
+          summary: `${name[0]?.toUpperCase()}${name.slice(1)} a docs task`,
+        })),
+        {
+          name: "run",
+          args: `${R} --model ID`,
+          summary: "Run all approved tasks with and without docs",
+          flags: [
+            ...docsRun,
+            ["--pr NUMBER", "compare docs before and after a PR instead"],
+            ["--custom-model ID", "use a custom endpoint with --credential instead of --model"],
+          ],
+        },
+        { name: "results", args: R, summary: "Show docs results" },
+        {
+          name: "workflow",
+          args: `${R} --model ID`,
+          summary: "Print the optional GitHub Actions workflow as YAML",
+          flags: docsRun,
+        },
+      ],
+    },
     {
       name: "repo",
       summary: "Repo Benchmarks: tasks from a connected repository's merged PRs",

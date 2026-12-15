@@ -1,8 +1,8 @@
 import { Link } from "react-router";
+import type { Plan } from "../../../../src/api/docs-checks";
+import { workflow } from "../../../../src/api/docs-workflow";
 import { buttonStyles } from "../primitives/ui";
 import { useGitHubUrl } from "../session";
-import type { Plan } from "./check";
-import { workflow } from "./workflow";
 
 export function Actions({ plan }: { plan: Plan }) {
   const github = useGitHubUrl();

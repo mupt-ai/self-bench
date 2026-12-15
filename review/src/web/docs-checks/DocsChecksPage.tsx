@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { approvedTasks, type Plan } from "../../../../src/api/docs-checks";
 import { docsPaths } from "../../../../src/contracts/docs-checks";
 import { AdvancedFields } from "../generation/GenerationAdvancedFields";
 import { generationSelectionProblem } from "../generation/generation-defaults";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { repoPagePath } from "../paths";
-import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, fieldStyles, Input } from "../primitives/ui";
+import { Button, buttonStyles, fieldStyles, Input, PageFrame, PageHeader } from "../primitives/ui";
 import { nextModelSelection, savedCustomModels, savedSelection } from "../run/model-selection";
 import { runCredentials } from "../run/run-readiness";
 import { Actions } from "./Actions";
-import { loadDocs, type Plan, runCheck } from "./check";
+import { loadDocs, runCheck } from "./check";
 import { Tasks, useDocsTasks } from "./Tasks";
 
 function preference(key: string, fallback: string) {
@@ -23,26 +23,22 @@ function preference(key: string, fallback: string) {
   }
 }
 
-export function SetupDialog({
+export function DocsChecksPage({
   org,
   repo,
   dataset,
-  onClose,
 }: {
   org: string;
   repo: string;
   dataset: string;
-  onClose: () => void;
 }) {
   const key = `selfbench:docs:${org}:${dataset}`;
   const [paths, setPaths] = useState(() => preference(`${key}:paths`, "README.md"));
   const [modelId, setModelId] = useState(() => preference(`${key}:model`, ""));
   const [pr, setPr] = useState("");
-  const [excluded, setExcluded] = useState<string[]>([]);
   const [actions, setActions] = useState<Plan>();
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const navigate = useNavigate();
   const generation = useGenerationSettings(org, repo);
@@ -64,21 +60,13 @@ export function SetupDialog({
     },
   );
   const model = models.find((item) => item.id === modelId)?.selection;
-  const tasks = data.tasks
-    .filter(
-      (task) => task.state === "accepted" && !excluded.includes(`${task.runId}/${task.taskId}`),
-    )
-    .map(({ runId, taskId }) => ({ runId, taskId }));
+  const tasks = approvedTasks(data.tasks);
   const scope = { org, repo, dataset, paths, generation: settings };
   const plan =
     model && tasks.length && valid && paths.trim() && !data.error
       ? { ...scope, model, tasks }
       : undefined;
   const busy = !!status;
-  const dismiss = () => {
-    if (actions) setActions(undefined);
-    else onClose();
-  };
   const start = async (workflow: boolean) => {
     if (!plan || busy) return;
     setError("");
@@ -104,51 +92,48 @@ export function SetupDialog({
   };
   const problem = options && generationSelectionProblem(settings, options);
   return (
-    <Dialog
-      initialFocus={input}
-      onDismiss={dismiss}
-      aria-labelledby="docs-checks-setup"
-      size="large"
-      className="text-[13px] leading-5 [overflow-wrap:anywhere] [&_h2]:text-balance"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) {
-          event.preventDefault();
-          dismiss();
-        }
-      }}
-    >
-      <DialogHeader
-        titleId="docs-checks-setup"
-        title={
-          actions ? (
-            "Enable GitHub Actions"
-          ) : (
-            <>
-              Set Up Docs Checks for <span className="font-mono">{repo}</span>
-            </>
-          )
-        }
-        onClose={onClose}
-      />
+    <PageFrame className="text-sm [overflow-wrap:anywhere]">
+      <Link className="mb-4 inline-block text-muted-foreground hover:text-brand" to="/docs-checks">
+        ← Docs Checks
+      </Link>
+      <PageHeader
+        title={<span className="font-mono">{repo}</span>}
+        description="See whether your docs help agents use your tool in another project."
+      >
+        {data.exists && (
+          <Link className={buttonStyles.secondary} to={`${repoPagePath(dataset)}/results`}>
+            View Results
+          </Link>
+        )}
+      </PageHeader>
       {actions ? (
-        <>
-          <DialogBody>
-            <Actions plan={actions} />
-          </DialogBody>
-          <DialogFooter>
-            <Button onClick={dismiss}>Back to Setup</Button>
-          </DialogFooter>
-        </>
+        <section className="space-y-4 border border-border bg-card p-5">
+          <h2 className="text-base font-medium">Enable GitHub Actions</h2>
+          <Actions plan={actions} />
+          <Button onClick={() => setActions(undefined)}>Back to Setup</Button>
+        </section>
       ) : (
-        <>
-          <DialogBody>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+          <Tasks
+            scope={scope}
+            data={data}
+            disabled={busy}
+            valid={valid && !!paths.trim()}
+            onBusy={(value) => setStatus(value ? "Creating task…" : "")}
+          />
+          <section
+            aria-label="Run Check"
+            className="min-w-0 space-y-4 border border-border bg-card p-4"
+          >
+            <h2 className="text-base font-medium">
+              {pr ? "Before and After PR" : "With and Without Docs"}
+            </h2>
             <label className={fieldStyles} htmlFor="docs-paths">
               <span className="flex items-center gap-1.5">
                 Documentation Paths{" "}
                 <InfoTooltip label="Separate files or folders with commas. Choose only docs to share with the task author and agents. Up to 64 files, 1 MB total, 64 KB after compression and encoding." />
               </span>
               <Input
-                ref={input}
                 className="font-mono"
                 id="docs-paths"
                 aria-label="Documentation Paths"
@@ -157,19 +142,6 @@ export function SetupDialog({
                 disabled={busy}
               />
             </label>
-            <Tasks
-              scope={scope}
-              data={data}
-              excluded={excluded}
-              toggle={(id) =>
-                setExcluded((ids) =>
-                  ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id],
-                )
-              }
-              disabled={busy}
-              valid={valid && !!paths.trim()}
-              onBusy={(value) => setStatus(value ? "Creating task…" : "")}
-            />
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
               <div className={fieldStyles}>
                 <label htmlFor="docs-model">Model</label>
@@ -209,11 +181,6 @@ export function SetupDialog({
                   />
                 </fieldset>
               </details>
-              {data.exists && (
-                <Link className="hover:text-brand" to={`${repoPagePath(dataset)}/results`}>
-                  View Results
-                </Link>
-              )}
             </div>
             {(error || generation.error || problem) && (
               <p role="alert" className="text-destructive">
@@ -221,20 +188,20 @@ export function SetupDialog({
               </p>
             )}
             {status && <p role="status">{status}</p>}
-          </DialogBody>
-          <DialogFooter>
-            {model?.customModel && (
-              <InfoTooltip label="GitHub Actions requires a catalog model. You can run this custom model in SelfBench." />
-            )}
-            <Button disabled={!plan || busy || !!model?.customModel} onClick={() => start(true)}>
-              Enable GitHub Actions
-            </Button>
-            <Button variant="primary" disabled={!plan || busy} onClick={() => start(false)}>
-              Run Check
-            </Button>
-          </DialogFooter>
-        </>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+              {model?.customModel && (
+                <InfoTooltip label="GitHub Actions requires a catalog model. You can run this custom model in SelfBench." />
+              )}
+              <Button disabled={!plan || busy || !!model?.customModel} onClick={() => start(true)}>
+                Enable GitHub Actions
+              </Button>
+              <Button variant="primary" disabled={!plan || busy} onClick={() => start(false)}>
+                Run Check{tasks.length ? ` (${tasks.length})` : ""}
+              </Button>
+            </div>
+          </section>
+        </div>
       )}
-    </Dialog>
+    </PageFrame>
   );
 }

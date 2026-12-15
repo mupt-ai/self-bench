@@ -1,6 +1,7 @@
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { ConnectedRepo } from "../api";
-import { SetupDialog } from "../docs-checks/SetupDialog";
+import { DocsChecksPage } from "../docs-checks/DocsChecksPage";
+import { PageFrame } from "../primitives/ui";
 import { type RepoStats, RepositoryList } from "./RepositoryList";
 
 export const docsChecksPath = (fullName: string) =>
@@ -19,31 +20,39 @@ export function DocsChecksSetup({
   onDisconnect?(repo: ConnectedRepo): void;
   onConnect(): void;
 }) {
-  const [search, setSearch] = useSearchParams();
+  const [search] = useSearchParams();
   const repo = repos.find(({ fullName }) => fullName === search.get("repo"));
-  return (
-    <>
-      <RepositoryList
-        repos={repos}
-        stats={Object.fromEntries(
-          repos.map((repo) => [
-            repo.fullName,
-            stats[repo.docsDataset ?? ""] ?? { tasks: 0, needsReview: 0 },
-          ]),
-        )}
-        onDisconnect={onDisconnect}
-        onConnect={onConnect}
-        setupPath={docsChecksPath}
+  if (search.has("repo")) {
+    if (!repo?.docsDataset)
+      return (
+        <PageFrame>
+          Repository not connected.{" "}
+          <Link className="text-brand" to="/docs-checks">
+            Back to Docs Checks
+          </Link>
+        </PageFrame>
+      );
+    return (
+      <DocsChecksPage
+        key={`${org}:${repo.docsDataset}`}
+        org={org}
+        repo={repo.fullName}
+        dataset={repo.docsDataset}
       />
-      {repo?.docsDataset && (
-        <SetupDialog
-          key={`${org}:${repo.docsDataset}`}
-          org={org}
-          repo={repo.fullName}
-          dataset={repo.docsDataset}
-          onClose={() => setSearch({}, { replace: true })}
-        />
+    );
+  }
+  return (
+    <RepositoryList
+      repos={repos}
+      stats={Object.fromEntries(
+        repos.map((repo) => [
+          repo.fullName,
+          stats[repo.docsDataset ?? ""] ?? { tasks: 0, needsReview: 0 },
+        ]),
       )}
-    </>
+      onDisconnect={onDisconnect}
+      onConnect={onConnect}
+      setupPath={docsChecksPath}
+    />
   );
 }

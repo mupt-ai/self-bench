@@ -56,7 +56,7 @@ const VIEWS: Record<ReposView, { path: string; label: string }> = {
 export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const { org } = useOrg();
   const navigate = useNavigate();
-  const { key } = useLocation();
+  const { key, search } = useLocation();
   useDocumentTitle(`${org.login} · SelfBench`);
   const [repos, setRepos] = React.useState<Repos>({ status: "loading" });
   const [groups, setGroups] = React.useState<GroupList>();
@@ -178,6 +178,8 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
 
   const error = errors[view === "docs" ? "repositories" : view];
 
+  if (view === "docs" && new URLSearchParams(search).has("repo") && repos.status === "ok")
+    return <DocsChecksSetup org={org.login} repos={docsChecks} onConnect={() => connect("mine")} />;
   return (
     <PageFrame>
       <PageHeader

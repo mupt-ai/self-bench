@@ -1,10 +1,11 @@
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import type { Scope } from "../../../../src/api/docs-checks";
 import { fetchTasks, type TaskItem } from "../api";
 import { repoPagePath } from "../paths";
 import { Button, controlStyles } from "../primitives/ui";
-import { addDocsTask, datasetExists, type Scope } from "./check";
+import { addDocsTask, datasetExists } from "./check";
 
 const states = {
   accepted: "Approved",
@@ -46,7 +47,10 @@ export function useDocsTasks(org: string, dataset: string) {
       }
     }
     void refresh();
+    const recheck = () => setRevision((n) => n + 1);
+    window.addEventListener("focus", recheck);
     return () => {
+      window.removeEventListener("focus", recheck);
       active = false;
       window.clearTimeout(timer);
     };
@@ -57,16 +61,12 @@ export function useDocsTasks(org: string, dataset: string) {
 export function Tasks({
   scope,
   data,
-  excluded,
-  toggle,
   disabled,
   valid,
   onBusy,
 }: {
   scope: Scope;
   data: ReturnType<typeof useDocsTasks>;
-  excluded: string[];
-  toggle: (id: string) => void;
   disabled: boolean;
   valid: boolean;
   onBusy: (busy: boolean) => void;
@@ -92,9 +92,12 @@ export function Tasks({
     }
   };
   return (
-    <section aria-label="Tasks" className="space-y-2">
+    <section
+      aria-label="Tasks"
+      className="min-w-0 divide-y divide-border border border-border bg-card [&>*]:px-4 [&>*]:py-3"
+    >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">Tasks</h3>
+        <h2 className="text-base font-medium">Tasks</h2>
         {!editing && (
           <Button size="small" disabled={disabled || !data.loaded} onClick={() => setEditing(true)}>
             <Plus className="size-3.5" />
@@ -104,23 +107,13 @@ export function Tasks({
       </div>
       {data.tasks.map((task) => (
         <div key={`${task.runId}/${task.taskId}`} className="flex items-center gap-2">
-          {task.state === "accepted" && (
-            <input
-              type="checkbox"
-              className="size-4 shrink-0 accent-brand"
-              aria-label={`Include ${task.title ?? task.taskId}`}
-              checked={!excluded.includes(`${task.runId}/${task.taskId}`)}
-              disabled={disabled}
-              onChange={() => toggle(`${task.runId}/${task.taskId}`)}
-            />
-          )}
           <Link
             className="flex min-w-0 flex-1 items-center justify-between gap-3 hover:text-brand"
             target="_blank"
             rel="noreferrer"
             to={`${repoPagePath(scope.dataset)}/tasks/${task.runId}/${task.taskId}`}
           >
-            <span className="truncate">{task.title ?? task.taskId}</span>
+            <span className="min-w-0">{task.title ?? task.taskId}</span>
             <span
               className={`shrink-0 whitespace-nowrap ${task.state === "needs_review" ? "text-brand" : "text-muted-foreground"}`}
             >
@@ -135,7 +128,7 @@ export function Tasks({
         </p>
       )}
       {editing && (
-        <>
+        <div className="space-y-2">
           <textarea
             aria-label="Task Description"
             className={`${controlStyles} h-20 resize-y py-2`}
@@ -160,7 +153,7 @@ export function Tasks({
               Generate Task
             </Button>
           </div>
-        </>
+        </div>
       )}
       {(error || data.error) && (
         <p role="alert" className="text-destructive">
