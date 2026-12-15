@@ -218,7 +218,7 @@ test("Docs Checks shows its repositories as boxes, each opening its setup", () =
   expect(opened).toContain("<dialog");
   expect(opened).toContain("Set Up Docs Checks for");
   expect(opened).toContain('href="/custom"');
-  expect(opened).toContain(
+  expect(opened.replace(/<[^>]+>/g, "")).toContain(
     "dari-docs init --org &#x27;example&#x27; --repo &#x27;example/docs&#x27;",
   );
 });

@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { EVAL_OWNER } from "../../../../src/contracts/evals";
 import type { ConnectedRepo } from "../api";
@@ -71,14 +71,12 @@ function SetupDialog({
   const [selectedBenchmark, setSelectedBenchmark] = useState("");
   const benchmark = custom.find(({ fullName }) => fullName === selectedBenchmark);
   const slug = benchmark?.fullName.slice(EVAL_OWNER.length + 1);
-  const command = [
+  const parts = [
     "dari-docs init",
-    "--org",
-    shellArg(org),
-    "--repo",
-    shellArg(repo.fullName),
-    ...(slug ? ["--benchmark", shellArg(slug)] : []),
-  ].join(" ");
+    `--org ${shellArg(org)}`,
+    `--repo ${shellArg(repo.fullName)}`,
+    ...(slug ? [`--benchmark ${shellArg(slug)}`] : []),
+  ];
 
   return (
     <Dialog
@@ -86,7 +84,7 @@ function SetupDialog({
       initialFocus={source}
       onDismiss={onClose}
       aria-labelledby="docs-checks-setup"
-      className="text-[13px] leading-5 [overflow-wrap:anywhere]"
+      className="text-[13px] leading-5 [overflow-wrap:anywhere] [&_h2]:text-balance"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -144,7 +142,7 @@ function SetupDialog({
             )}
             , sign in with <code>self-bench login</code>, then run from your checkout:
           </p>
-          <InitCommand key={command} command={command} />
+          <InitCommand key={parts.join(" ")} parts={parts} />
           <p>
             Save a{" "}
             <Link className={link} to="/settings/api-keys">
@@ -153,8 +151,8 @@ function SetupDialog({
             as the GitHub Actions secret <code>SELFBENCH_API_KEY</code>.
           </p>
           <p>
-            Commit the generated config and workflow. PRs touching the selected docs get a
-            before/after comparison from the bot.
+            Commit the generated config and workflow. The bot posts before/after results on PRs that
+            edit the selected docs.
           </p>
         </div>
       </DialogBody>
@@ -174,7 +172,7 @@ function SetupDialog({
   );
 }
 
-function InitCommand({ command }: { command: string }) {
+function InitCommand({ parts }: { parts: string[] }) {
   const [status, setStatus] = useState("");
   useEffect(() => {
     if (!status) return;
@@ -183,7 +181,7 @@ function InitCommand({ command }: { command: string }) {
   }, [status]);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(command);
+      await navigator.clipboard.writeText(parts.join(" "));
       setStatus("Copied");
     } catch {
       setStatus("Select the command and copy it manually.");
@@ -193,7 +191,14 @@ function InitCommand({ command }: { command: string }) {
     <div>
       <div className="flex items-center gap-3 rounded-md border border-border bg-background py-2 pr-2 pl-3 text-foreground">
         <pre className="min-w-0 flex-1 text-xs leading-5 whitespace-pre-wrap select-all">
-          <code>{command}</code>
+          <code>
+            {parts.map((part, index) => (
+              <Fragment key={part}>
+                {index > 0 && " "}
+                <span className="inline-block max-w-full">{part}</span>
+              </Fragment>
+            ))}
+          </code>
         </pre>
         <Button
           size="icon"
