@@ -5,6 +5,7 @@ import { EVAL_OWNER, evalSlug, isEvalName, MAX_EVAL_NAME_LENGTH } from "../../co
 import { isRepoList, REPO_LISTS, type RepoList } from "../../contracts/repo-lists.js";
 import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
+import { sha256 } from "../../lib/hash.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
@@ -215,6 +216,7 @@ function publicRepo(repo: ConnectedRepo): {
   agentMinutes: number;
   prBenchmark: boolean;
   docsCheck: boolean;
+  docsDataset?: string;
   connectedBy: string;
   connectedAt: string;
 } {
@@ -227,6 +229,12 @@ function publicRepo(repo: ConnectedRepo): {
     agentMinutes: repo.agentMinutes,
     prBenchmark: repo.prBenchmark,
     docsCheck: repo.docsCheck,
+    // Stable across renames and reconnects. A workspace scenario never clones the source repo.
+    ...(repo.docsCheck && repo.kind === "github"
+      ? {
+          docsDataset: `${EVAL_OWNER}/docs-${sha256(`${repo.orgId}:${repo.githubId}`).slice(0, 20)}`,
+        }
+      : {}),
     connectedBy: repo.connectedBy.login,
     connectedAt: repo.connectedAt,
   };

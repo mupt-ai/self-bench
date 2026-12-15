@@ -29,9 +29,7 @@ import { GroupCardList, type RepoStats, RepositoryList } from "./RepositoryList"
  * PR Benchmarks and Docs Checks are separate lists of the workspace's GitHub repositories: one can
  * be on either, or both, and connecting it to one never adds it to the other.
  */
-type Repos =
-  | { status: "loading" }
-  | { status: "ok"; github: ConnectedRepo[]; custom: ConnectedRepo[] };
+type Repos = { status: "loading" } | { status: "ok"; github: ConnectedRepo[] };
 
 const LIST_OF = { repositories: "pr-benchmarks", docs: "docs-checks" } as const;
 const onList = (repo: ConnectedRepo, list: RepoList) =>
@@ -42,6 +40,7 @@ function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
   return {
     tasks: counts.total - counts.rejected,
     needsReview: counts.needsReview,
+    approved: counts.accepted,
     ...(counts.lastPr !== undefined ? { lastPr: counts.lastPr } : {}),
   };
 }
@@ -112,7 +111,6 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         setRepos({
           status: "ok",
           github: found.filter((repo) => repo.kind === "github"),
-          custom: found.filter((repo) => repo.kind === "eval"),
         });
         fetchTaskCounts(org.login).then(
           (counts) =>
@@ -241,7 +239,6 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
           <DocsChecksSetup
             org={org.login}
             repos={docsChecks}
-            custom={repos.custom}
             stats={stats}
             onDisconnect={disconnect("docs-checks")}
             onConnect={() => connect("mine")}

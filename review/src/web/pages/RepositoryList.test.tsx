@@ -17,6 +17,7 @@ const repo = {
   continuous: false,
   prBenchmark: true,
   docsCheck: true,
+  docsDataset: "evals/docs-123",
   connectedBy: "example",
   connectedAt: "2026-09-18T00:00:00.000Z",
 };
@@ -132,72 +133,11 @@ test("Repositories exposes PR benchmarks, docs checks, and groups at their own U
   expect(groups).toContain('aria-label="Loading Groups"');
 });
 
-test("selecting a custom benchmark changes the task source, not the GitHub repo", async () => {
-  const browser = new Window();
-  const copied: string[] = [];
-  const uninstall = installGlobals({
-    HTMLElement: browser.HTMLElement,
-    navigator: { clipboard: { writeText: async (text: string) => copied.push(text) } },
-    window: browser,
-    document: browser.document,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(async () =>
-      root.render(
-        <MemoryRouter initialEntries={[docsChecksPath(repo.fullName)]}>
-          <DocsChecksSetup
-            org="example"
-            repos={[{ ...repo, prBenchmark: false }]}
-            custom={[{ ...repo, kind: "eval", fullName: "evals/quickstart" }]}
-            onConnect={() => {}}
-          />
-        </MemoryRouter>,
-      ),
-    );
-    expect(container.querySelector("pre")?.textContent).toBe(
-      "dari-docs init --org 'example' --repo 'example/repo'",
-    );
-    expect(container.querySelector('a[href="/repos/example/repo"]')).not.toBeNull();
-    const copy = async () => {
-      const button = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Copy Command"]',
-      );
-      if (!button) throw new Error("Missing copy button");
-      await act(async () => button.click());
-      expect(copied.pop()).toBe(container.querySelector("pre")?.textContent);
-    };
-    await copy();
-    const source = browser.document.querySelector("#docs-task-source");
-    if (!(source instanceof browser.HTMLSelectElement))
-      throw new Error("Missing task source picker");
-    await act(async () => {
-      source.value = "evals/quickstart";
-      source.dispatchEvent(new browser.Event("change", { bubbles: true }));
-    });
-    expect(container.querySelector("pre")?.textContent).toBe(
-      "dari-docs init --org 'example' --repo 'example/repo' --benchmark 'quickstart'",
-    );
-    await copy();
-    expect(container.querySelector('a[href="/custom/quickstart"]')?.textContent).toBe("quickstart");
-    expect(
-      container.querySelector('a[href="https://github.com/example/repo/actions"]')?.textContent,
-    ).toBe("View GitHub Actions");
-  } finally {
-    await act(async () => root.unmount());
-    uninstall();
-    await browser.happyDOM.close();
-  }
-});
-
 test("Docs Checks shows its repositories as boxes, each opening its setup", () => {
   const render = (repos: (typeof repo)[], path = "/docs-checks") =>
     renderToStaticMarkup(
       <MemoryRouter initialEntries={[path]}>
-        <DocsChecksSetup org="example" repos={repos} custom={[]} onConnect={() => {}} />
+        <DocsChecksSetup org="example" repos={repos} onConnect={() => {}} />
       </MemoryRouter>,
     );
   const prBenchmarks = (repos: (typeof repo)[]) =>
@@ -217,10 +157,12 @@ test("Docs Checks shows its repositories as boxes, each opening its setup", () =
   const opened = render([repo, other], docsChecksPath("example/docs"));
   expect(opened).toContain("<dialog");
   expect(opened).toContain("Set Up Docs Checks for");
-  expect(opened).toContain('href="/custom"');
-  expect(opened.replace(/<[^>]+>/g, "")).toContain(
-    "dari-docs init --org &#x27;example&#x27; --repo &#x27;example/docs&#x27;",
-  );
+  expect(opened).toContain("Documentation Paths");
+  expect(opened).toContain("Add Task");
+  expect(opened).toContain("Run Check");
+  expect(opened).toContain("Enable GitHub Actions");
+  expect(opened).not.toContain("Task Source");
+  expect(opened).not.toContain("dari-docs init");
 });
 
 test("PR Benchmarks and Docs Checks each list and count only their own repositories", async () => {
