@@ -134,7 +134,10 @@ test("Repositories exposes PR benchmarks, docs checks, and groups at their own U
 
 test("selecting a custom benchmark changes the task source, not the GitHub repo", async () => {
   const browser = new Window();
+  const copied: string[] = [];
   const uninstall = installGlobals({
+    HTMLElement: browser.HTMLElement,
+    navigator: { clipboard: { writeText: async (text: string) => copied.push(text) } },
     window: browser,
     document: browser.document,
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -145,10 +148,10 @@ test("selecting a custom benchmark changes the task source, not the GitHub repo"
   try {
     await act(async () =>
       root.render(
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[docsChecksPath(repo.fullName)]}>
           <DocsChecksSetup
             org="example"
-            repos={[repo]}
+            repos={[{ ...repo, prBenchmark: false }]}
             custom={[{ ...repo, kind: "eval", fullName: "evals/quickstart" }]}
             onConnect={() => {}}
           />
@@ -158,6 +161,16 @@ test("selecting a custom benchmark changes the task source, not the GitHub repo"
     expect(container.querySelector("pre")?.textContent).toBe(
       "dari-docs init --org 'example' --repo 'example/repo'",
     );
+    expect(container.querySelector('a[href="/repos/example/repo"]')).not.toBeNull();
+    const copy = async () => {
+      const button = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Copy Command"]',
+      );
+      if (!button) throw new Error("Missing copy button");
+      await act(async () => button.click());
+      expect(copied.pop()).toBe(container.querySelector("pre")?.textContent);
+    };
+    await copy();
     const source = browser.document.querySelector("#docs-task-source");
     if (!(source instanceof browser.HTMLSelectElement))
       throw new Error("Missing task source picker");
@@ -168,6 +181,7 @@ test("selecting a custom benchmark changes the task source, not the GitHub repo"
     expect(container.querySelector("pre")?.textContent).toBe(
       "dari-docs init --org 'example' --repo 'example/repo' --benchmark 'quickstart'",
     );
+    await copy();
     expect(container.querySelector('a[href="/custom/quickstart"]')?.textContent).toBe("quickstart");
     expect(
       container.querySelector('a[href="https://github.com/example/repo/actions"]')?.textContent,
@@ -195,13 +209,16 @@ test("Docs Checks shows its repositories as boxes, each opening its setup", () =
   // No repository: exactly PR Benchmarks' box to connect one.
   expect(render([])).toBe(prBenchmarks([]));
   const other = { ...repo, fullName: "example/docs" };
+  expect(render([repo])).not.toContain("<dialog");
   const two = render([repo, other]);
   expect(two).toContain('aria-label="Connect a Repository"');
   expect(two).toContain(`href="${docsChecksPath("example/docs").replaceAll("&", "&amp;")}"`);
   expect(two).not.toContain("Set Up Docs Checks");
   const opened = render([repo, other], docsChecksPath("example/docs"));
+  expect(opened).toContain("<dialog");
   expect(opened).toContain("Set Up Docs Checks for");
-  expect(opened).toContain(
+  expect(opened).toContain('href="/custom"');
+  expect(opened.replace(/<[^>]+>/g, "")).toContain(
     "dari-docs init --org &#x27;example&#x27; --repo &#x27;example/docs&#x27;",
   );
 });
@@ -247,8 +264,8 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
     await act(async () => {});
     return {
       names: () =>
-        [...container.querySelectorAll('a[aria-label^="Open "]')].map((link) =>
-          link.getAttribute("aria-label")?.slice("Open ".length),
+        [...container.querySelectorAll('a[aria-label^="Open "], a[aria-label^="Set Up "]')].map(
+          (link) => link.getAttribute("aria-label")?.replace(/^(Open|Set Up) /, ""),
         ),
       tabs: () =>
         [...container.querySelectorAll('nav[aria-label="Repository Views"] a')].map(

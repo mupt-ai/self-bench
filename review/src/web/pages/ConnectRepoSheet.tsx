@@ -22,7 +22,7 @@ export interface ConnectRepoSheetProps {
   /** Already on that list; shown as such and not offered again. */
   connected: ReadonlySet<string>;
   onClose: () => void;
-  onConnected: (repo: ConnectedRepo) => void;
+  onConnected: (repo: ConnectedRepo, sheetOpen: boolean) => void;
 }
 
 type Loaded<T> =
@@ -75,7 +75,8 @@ export function ConnectRepoSheet({
     connectRepo(org.login, repo.fullName, list).then(
       (connectedRepo) => {
         setSubmit({ busy: false });
-        onConnected(connectedRepo);
+        // After Back, update the shared lists without opening setup on the new page.
+        onConnected(connectedRepo, search.current !== null);
       },
       (error: Error) => setSubmit({ busy: false, error: error.message, fullName: repo.fullName }),
     );

@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import React from "react";
-import { NavLink, useNavigate } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
 import type { RepoList } from "../../../../src/contracts/repo-lists";
 import {
   type ConnectedRepo,
@@ -22,7 +22,7 @@ import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { ConnectRepoSheet } from "./ConnectRepoSheet";
-import { DocsChecksSetup } from "./DocsChecksSetup";
+import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
 import { GroupCardList, type RepoStats, RepositoryList } from "./RepositoryList";
 
 /**
@@ -57,6 +57,7 @@ const VIEWS: Record<ReposView, { path: string; label: string }> = {
 export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const { org } = useOrg();
   const navigate = useNavigate();
+  const { key } = useLocation();
   useDocumentTitle(`${org.login} · SelfBench`);
   const [repos, setRepos] = React.useState<Repos>({ status: "loading" });
   const [groups, setGroups] = React.useState<GroupList>();
@@ -73,7 +74,9 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const [connecting, setConnecting] = React.useState<{
     mode: "mine" | "public";
     list: RepoList;
+    key: string;
   } | null>(null);
+  if (connecting && connecting.key !== key) setConnecting(null);
   const [creatingGroup, setCreatingGroup] = React.useState(false);
   const [stats, setStats] = React.useState<Record<string, RepoStats>>({});
   // Each groups request supersedes the ones before it, so a slow earlier response can't overwrite a later one.
@@ -142,10 +145,12 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         : [repo, ...current.github];
       return { ...current, github: github.filter((r) => r.prBenchmark || r.docsCheck) };
     });
-  const onConnected = (repo: ConnectedRepo) => {
+  const onConnected = (repo: ConnectedRepo, sheetOpen: boolean) => {
     putRepo(repo);
-    setConnecting(null);
     void reloadGroups();
+    if (!sheetOpen) return;
+    if (connecting?.list === "docs-checks") navigate(docsChecksPath(repo.fullName));
+    setConnecting(null);
   };
   const disconnect = (list: RepoList) => (repo: ConnectedRepo) => {
     const from = list === "docs-checks" ? "Docs Checks" : "PR Benchmarks";
@@ -171,7 +176,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const prBenchmarks = listed("pr-benchmarks");
   const docsChecks = listed("docs-checks");
   const connect = (mode: "mine" | "public") =>
-    view !== "groups" && setConnecting({ mode, list: LIST_OF[view] });
+    view !== "groups" && setConnecting({ key, mode, list: LIST_OF[view] });
 
   const error = errors[view === "docs" ? "repositories" : view];
 
