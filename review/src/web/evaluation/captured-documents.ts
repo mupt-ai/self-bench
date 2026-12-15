@@ -31,7 +31,7 @@ export function capturedDocuments(steps: EvaluationTrial["steps"]) {
         if (
           /^(write|write_file)$/i.test(tool.name) &&
           typeof input.content === "string" &&
-          !/^\s*(?:error\b|failed\b)/i.test(tool.output)
+          !/^\s*(?:error\b|failed\b|<tool_use_error\b)/i.test(tool.output)
         )
           put(path, input.content);
         else if (/^(write|write_file|edit|str_replace)$/i.test(tool.name)) documents.delete(path);
