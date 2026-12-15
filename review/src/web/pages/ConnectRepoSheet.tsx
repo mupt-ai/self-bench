@@ -74,6 +74,8 @@ export function ConnectRepoSheet({
     setSubmit({ busy: true, fullName: repo.fullName });
     connectRepo(org.login, repo.fullName, list).then(
       (connectedRepo) => {
+        // Ignore late responses after Back unmounts the sheet; setup would navigate the user back.
+        if (!search.current) return;
         setSubmit({ busy: false });
         onConnected(connectedRepo);
       },

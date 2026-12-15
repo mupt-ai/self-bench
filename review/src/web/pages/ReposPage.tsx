@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import React from "react";
-import { NavLink, useNavigate } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
 import type { RepoList } from "../../../../src/contracts/repo-lists";
 import {
   type ConnectedRepo,
@@ -57,6 +57,7 @@ const VIEWS: Record<ReposView, { path: string; label: string }> = {
 export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const { org } = useOrg();
   const navigate = useNavigate();
+  const { key } = useLocation();
   useDocumentTitle(`${org.login} · SelfBench`);
   const [repos, setRepos] = React.useState<Repos>({ status: "loading" });
   const [groups, setGroups] = React.useState<GroupList>();
@@ -73,6 +74,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const [connecting, setConnecting] = React.useState<{
     mode: "mine" | "public";
     list: RepoList;
+    key: string;
   } | null>(null);
   const [creatingGroup, setCreatingGroup] = React.useState(false);
   const [stats, setStats] = React.useState<Record<string, RepoStats>>({});
@@ -172,7 +174,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const prBenchmarks = listed("pr-benchmarks");
   const docsChecks = listed("docs-checks");
   const connect = (mode: "mine" | "public") =>
-    view !== "groups" && setConnecting({ mode, list: LIST_OF[view] });
+    view !== "groups" && setConnecting({ key, mode, list: LIST_OF[view] });
 
   const error = errors[view === "docs" ? "repositories" : view];
 
@@ -255,7 +257,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         ) : (
           !error && <CardGridSkeleton label="Loading Groups" />
         ))}
-      {connecting && (
+      {connecting?.key === key && (
         <ConnectRepoSheet
           org={org}
           mode={connecting.mode}
