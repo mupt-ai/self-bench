@@ -1,6 +1,7 @@
 import { AGENT_MINUTES } from "../../../../src/contracts/agent-limit";
 import { findModel } from "../../../../src/contracts/models";
 import type { EvaluationTrial } from "./api";
+import { capturedDocuments } from "./captured-documents";
 import { TokenCosts } from "./TokenCosts";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -56,6 +57,7 @@ export function TrialDetails({
   artifactUrl?: (name: string) => string;
 }) {
   const artifacts = artifactUrl ? (trial.artifacts ?? []) : [];
+  const documents = artifactUrl && !active ? capturedDocuments(trial.steps) : [];
   const finalMessage = trial.steps
     .filter((step) => (step.role === "agent" || step.role === "assistant") && step.text)
     .at(-1)?.text;
@@ -86,6 +88,12 @@ export function TrialDetails({
           </p>
         </div>
       )}
+      {documents.map(([path, content]) => (
+        <section key={path} className="mb-5 border border-border bg-muted/60 p-4">
+          <h4>Written Output: {path}</h4>
+          <p className="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{content}</p>
+        </section>
+      ))}
       <TokenCosts trial={trial} />
       {!active && finalMessage && (
         <div className="my-5 border-l-2 border-foreground/30 bg-muted/60 p-4 [&_p]:text-sm [&_p]:leading-relaxed [&_p]:whitespace-pre-wrap [&_p]:wrap-anywhere">

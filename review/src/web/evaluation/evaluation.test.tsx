@@ -36,6 +36,31 @@ test("results distinguish zero rewards from missing scores and show the last sol
   expect(html).toMatch(/Why It Failed<\/h4><p[^>]*>The parser still drops trailing commas\.<\/p>/);
   expect(html).toContain("Summarized by GPT-6 Luna");
 });
+test("trial details surface captured written output", () => {
+  const trial = initialEvaluation(evaluationInput(), "Test model").trials[0];
+  if (!trial) throw new Error("Missing trial");
+  trial.steps = [
+    {
+      id: "one",
+      role: "agent",
+      text: "Saved feedback.",
+      tools: [
+        {
+          id: "patch",
+          name: "exec_command",
+          input: JSON.stringify({
+            cmd: "apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: feedback.md\n+Turn your hips before impact.\n*** End Patch\nPATCH",
+          }),
+          output: "Success. Updated the following files:\nA feedback.md\n",
+        },
+      ],
+    },
+  ];
+  const html = renderToStaticMarkup(<TrialDetails trial={trial} artifactUrl={() => "/artifact"} />);
+  expect(html).toContain("Written Output: feedback.md");
+  expect(html).toContain(">Turn your hips before impact.</p>");
+});
+
 test("only a live run offers cancellation, and every run deletion", () => {
   const run = initialEvaluation(evaluationInput(), "Test model");
   const render = () =>
