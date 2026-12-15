@@ -109,6 +109,10 @@ export const repos = pgTable(
     private: boolean("private").notNull().default(false),
     /** Opt-in: keep building tasks as pull requests merge, rather than only on demand. */
     continuous: boolean("continuous").notNull().default(false),
+    /** Listed under PR Benchmarks (contracts/repo-lists.ts). */
+    prBenchmark: boolean("pr_benchmark").notNull().default(true),
+    /** Listed under Docs Checks, apart from PR Benchmarks (contracts/repo-lists.ts). */
+    docsCheck: boolean("docs_check").notNull().default(false),
     /** How long a solver's agent may work on each task in this repo's evaluations. */
     agentMinutes: integer("agent_minutes").notNull().default(AGENT_MINUTES.default),
     connectedBy: bigint("connected_by", { mode: "number" })

@@ -2,7 +2,7 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import type { Database } from "../../db/client.js";
 import type { GroupStore, RepositoryGroup } from "../../db/groups.js";
 import type { ReleaseStore } from "../../db/releases.js";
-import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
+import { type GitHubRepo, isPrBenchmark, type RepoStore } from "../../db/repos.js";
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { track } from "../../lib/telemetry/posthog.js";
@@ -92,7 +92,7 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
     async find(tenant, slug) {
       const group = await options.groups.find(tenant.id, slug);
       if (!group) return undefined;
-      const connected = (await options.repos.list(tenant.id)).filter(isGitHubRepo);
+      const connected = (await options.repos.list(tenant.id)).filter(isPrBenchmark);
       const members = group.repositoryIds.flatMap(
         (id) => connected.find((repo) => repo.githubId === id) ?? [],
       );

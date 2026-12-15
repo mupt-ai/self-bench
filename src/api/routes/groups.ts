@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { GroupSlugTaken, type RepositoryGroup } from "../../db/groups.js";
-import { type ConnectedRepo, isGitHubRepo } from "../../db/repos.js";
+import { type ConnectedRepo, isPrBenchmark } from "../../db/repos.js";
 import { runnable } from "../../db/task-record.js";
 import type { User } from "../../db/users.js";
 import { groupDataset } from "../../evaluation/dataset.js";
@@ -64,8 +64,8 @@ export async function groupRoutes(
   if ("sent" in opened || !store) return true;
   const { tenant, send } = opened;
   const method = request.method ?? "GET";
-  // A group gathers GitHub repositories; an eval has none, so it is never a member.
-  const connected = (await options.repos.list(tenant.id)).filter(isGitHubRepo);
+  // A group gathers PR Benchmarks: an eval or a repository only on Docs Checks is never a member.
+  const connected = (await options.repos.list(tenant.id)).filter(isPrBenchmark);
   const approved = async (repo: ConnectedRepo) =>
     (await options.tasks.listForRepo(repo.id)).filter(runnable).length;
   const viewOf = async (group: RepositoryGroup): Promise<GroupView> => {

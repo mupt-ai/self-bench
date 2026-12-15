@@ -1,4 +1,5 @@
 import type { GenerationCost } from "../../../src/contracts/index";
+import type { RepoList } from "../../../src/contracts/repo-lists";
 import { checkSessionExpired } from "../session-expired";
 
 export interface Repo {
@@ -29,6 +30,9 @@ export interface ConnectedRepo {
   defaultBranch: string;
   private: boolean;
   continuous: boolean;
+  /** Whether it is on PR Benchmarks, and on Docs Checks: separate lists (contracts/repo-lists). */
+  prBenchmark: boolean;
+  docsCheck: boolean;
   connectedBy: string;
   connectedAt: string;
 }
@@ -63,29 +67,26 @@ export function fetchGitHubRepoDetail(fullName: string): Promise<RepoDetail> {
   return requestJson<RepoDetail>(`/api/github-repos/${fullName}`);
 }
 
+const reposUrl = (org: string) => `/api/orgs/${encodeURIComponent(org)}/repos`;
+
 export async function fetchConnectedRepos(org: string): Promise<ConnectedRepo[]> {
-  const body = await requestJson<{ repos: ConnectedRepo[] }>(
-    `/api/orgs/${encodeURIComponent(org)}/repos`,
-  );
-  return body.repos;
+  return (await requestJson<{ repos: ConnectedRepo[] }>(reposUrl(org))).repos;
 }
 
-export async function connectRepo(org: string, fullName: string): Promise<ConnectedRepo> {
-  const body = await requestJson<{ repo: ConnectedRepo }>(
-    `/api/orgs/${encodeURIComponent(org)}/repos`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fullName }),
-    },
-  );
+/** Adds a repository to one list, leaving the other as it was. */
+export async function connectRepo(org: string, fullName: string, list: RepoList) {
+  const body = await requestJson<{ repo: ConnectedRepo }>(reposUrl(org), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ fullName, list }),
+  });
   return body.repo;
 }
 
-export async function disconnectRepo(org: string, fullName: string): Promise<void> {
-  await requestJson<{ ok: true }>(`/api/orgs/${encodeURIComponent(org)}/repos/${fullName}`, {
-    method: "DELETE",
-  });
+/** Takes a repository off one list (its tasks go once neither holds it), or deletes an eval. */
+export async function disconnectRepo(org: string, fullName: string, list?: RepoList) {
+  const query = list ? `?${new URLSearchParams({ list })}` : "";
+  await requestJson<{ ok: true }>(`${reposUrl(org)}/${fullName}${query}`, { method: "DELETE" });
 }
 
 /** "1 task", "2 tasks". */

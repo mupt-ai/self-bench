@@ -15,8 +15,8 @@ export const docsChecksPath = (fullName: string) =>
   `/docs-checks?${new URLSearchParams({ repo: fullName })}`;
 
 /**
- * The Docs Checks tab of Repositories: the same repository boxes as PR Benchmarks, from the same
- * GitHub connection, each opening its docs checks setup below them.
+ * The Docs Checks tab of Repositories: the repositories connected for docs checks, a list of its own
+ * apart from PR Benchmarks, each box opening its docs checks setup below them.
  */
 export function DocsChecksSetup({
   org,

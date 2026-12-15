@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../test-globals";
@@ -15,6 +15,8 @@ const repo = {
   defaultBranch: "main",
   private: false,
   continuous: false,
+  prBenchmark: true,
+  docsCheck: true,
   connectedBy: "example",
   connectedAt: "2026-09-18T00:00:00.000Z",
 };
@@ -117,7 +119,7 @@ test("Repositories exposes PR benchmarks, docs checks, and groups at their own U
   const docs = reposPageAt("/docs-checks");
   expect(activeTab(docs)).toBe("Docs Checks");
   expect(docs).not.toContain("New Group");
-  // Docs Checks connects the same repositories as PR Benchmarks, with the same header actions.
+  // Docs Checks connects repositories to its own list, with the same header actions.
   expect(docs).toContain("Connect Public Repo");
   expect(docs).toContain("Connect My Repo");
   expect(repos).toContain("Connect My Repo");
@@ -177,7 +179,7 @@ test("selecting a custom benchmark changes the task source, not the GitHub repo"
   }
 });
 
-test("Docs Checks shows PR Benchmarks' repository boxes, each opening its setup", () => {
+test("Docs Checks shows its repositories as boxes, each opening its setup", () => {
   const render = (repos: (typeof repo)[], path = "/docs-checks") =>
     renderToStaticMarkup(
       <MemoryRouter initialEntries={[path]}>
@@ -190,7 +192,7 @@ test("Docs Checks shows PR Benchmarks' repository boxes, each opening its setup"
         <RepositoryList repos={repos} stats={{}} onDisconnect={() => {}} onConnect={() => {}} />
       </MemoryRouter>,
     );
-  // No repository: exactly PR Benchmarks' box to connect one, from the same connection.
+  // No repository: exactly PR Benchmarks' box to connect one.
   expect(render([])).toBe(prBenchmarks([]));
   const other = { ...repo, fullName: "example/docs" };
   const two = render([repo, other]);
@@ -202,4 +204,73 @@ test("Docs Checks shows PR Benchmarks' repository boxes, each opening its setup"
   expect(opened).toContain(
     "dari-docs init --org &#x27;example&#x27; --repo &#x27;example/docs&#x27;",
   );
+});
+
+test("PR Benchmarks and Docs Checks each list and count only their own repositories", async () => {
+  const browser = new Window();
+  const connected = [
+    { ...repo, fullName: "example/benchmark-only", docsCheck: false },
+    { ...repo, fullName: "example/benchmark-two", docsCheck: false },
+    { ...repo, fullName: "example/docs-only", prBenchmark: false },
+    { ...repo, fullName: "example/both" },
+  ];
+  const uninstall = installGlobals({
+    window: browser,
+    document: browser.document,
+    HTMLElement: browser.HTMLElement,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    fetch: (async (input: string) => {
+      const url = String(input);
+      if (url === "/api/orgs/example/repos") return Response.json({ repos: connected });
+      if (url.includes("/groups")) return Response.json({ groups: [], repositories: [] });
+      return Response.json({ counts: {} });
+    }) as unknown as typeof fetch,
+  });
+  const mounted: Root[] = [];
+  const show = async (path: string) => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    mounted.push(root);
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<Outlet context={{ org: { login: "example" }, orgs: [] }} />}>
+              <Route path="/repos" element={<ReposPage />} />
+              <Route path="/docs-checks" element={<ReposPage view="docs" />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+    return {
+      names: () =>
+        [...container.querySelectorAll('a[aria-label^="Open "]')].map((link) =>
+          link.getAttribute("aria-label")?.slice("Open ".length),
+        ),
+      tabs: () =>
+        [...container.querySelectorAll('nav[aria-label="Repository Views"] a')].map(
+          (tab) => tab.textContent,
+        ),
+    };
+  };
+  try {
+    const benchmarks = await show("/repos");
+    expect(benchmarks.names()).toEqual([
+      "example/benchmark-only",
+      "example/benchmark-two",
+      "example/both",
+    ]);
+    expect(benchmarks.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2", "Groups0"]);
+
+    const docs = await show("/docs-checks");
+    expect(docs.names()).toEqual(["example/docs-only", "example/both"]);
+    expect(docs.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2", "Groups0"]);
+  } finally {
+    for (const root of mounted) await act(async () => root.unmount());
+    uninstall();
+    await browser.happyDOM.close();
+  }
 });
