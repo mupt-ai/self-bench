@@ -48,6 +48,7 @@ export function createConnectedRepoRoutes(
 ): ConnectedRepoRoutes {
   const { config, users, repos } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const publicRepo = (repo: ConnectedRepo) => repoResponse(repo, config.githubApiUrl);
 
   return {
     async handle(request, url, response, user) {
@@ -207,7 +208,10 @@ const onList = (repo: ConnectedRepo, list: RepoList) =>
   list === "docs-checks" ? repo.docsCheck : repo.prBenchmark;
 
 /** The browser-facing shape of a connected repo. */
-function publicRepo(repo: ConnectedRepo): {
+function repoResponse(
+  repo: ConnectedRepo,
+  githubApiUrl: string,
+): {
   kind: ConnectedRepo["kind"];
   fullName: string;
   defaultBranch: string;
@@ -218,6 +222,7 @@ function publicRepo(repo: ConnectedRepo): {
   docsCheck: boolean;
   docsDataset?: string;
   docsGithubId?: number;
+  docsGithubApiUrl?: string;
   connectedBy: string;
   connectedAt: string;
 } {
@@ -234,6 +239,7 @@ function publicRepo(repo: ConnectedRepo): {
     ...(repo.docsCheck && repo.kind === "github" && repo.githubId !== null
       ? {
           docsGithubId: repo.githubId,
+          docsGithubApiUrl: githubApiUrl,
           docsDataset: `${EVAL_OWNER}/docs-${sha256(`${repo.orgId}:${repo.githubId}`).slice(0, 20)}`,
         }
       : {}),

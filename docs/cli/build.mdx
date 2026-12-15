@@ -116,7 +116,7 @@ Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files w
 
 `docs run` compares all approved tasks with and without docs. Add `--pr 17` to compare the PR's merge base and head instead. Keep the command running while SelfBench builds the environments. `--model` selects the evaluation model; `--author-model` selects the generation model. For a saved custom endpoint use `--custom-model MODEL_ID --credential CREDENTIAL_ID` instead of `--model`.
 
-`docs add`, `docs run` and `docs workflow` default to `README.md`. Pass `--paths README.md,docs/guide` each time to select other files or folders. The CLI reads GitHub directly and shares the selected files with SelfBench. For private repositories set `GH_TOKEN` or `GITHUB_TOKEN` with read access to the repository and its pull requests. Only include files intended for the task author and agents.
+`docs add`, `docs run` and `docs workflow` default to `README.md`. Pass `--paths README.md,docs/guide` each time to select other files or folders. The CLI reads GitHub directly and shares the selected files with SelfBench. For private repositories set `GH_TOKEN` or `GITHUB_TOKEN` with read access to the repository and its pull requests. On GitHub Enterprise Server, set `GITHUB_API_URL` to your trusted deployment API (for example `https://git.example.com/api/v3`) and use `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` instead. Only include files intended for the task author and agents.
 
 For optional GitHub automation, save a SelfBench API key as the `SELFBENCH_API_KEY` Actions secret. Generate and commit the workflow below. It captures the currently approved tasks and a catalog model. Regenerate it to change the selection. Without `--json`, `docs workflow` prints YAML even when piped.
 

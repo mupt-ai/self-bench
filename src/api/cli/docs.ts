@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { docsPaths } from "../../contracts/docs-checks.js";
 import { generationSettingsSchema } from "../../contracts/generation.js";
 import { approvedTasks, consumerScenario, type Plan, prepare, settings } from "../docs-checks.js";
-import { docsSnapshots } from "../docs-snapshots.js";
 import { workflow } from "../docs-workflow.js";
 import { apiOrigin, requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath, type Values } from "./args.js";
+import { readDocs } from "./docs-github.js";
 import { resultsCommand } from "./evaluations.js";
 import { GENERATION, generation } from "./generation.js";
 import { print, table } from "./output.js";
@@ -16,30 +16,8 @@ interface Source {
   fullName: string;
   docsDataset?: string;
   docsGithubId?: number;
+  docsGithubApiUrl?: string;
   kind: string;
-}
-
-// A SelfBench API key must never unlock its owner's stored GitHub OAuth token.
-// Read the connected repository by immutable GitHub ID with the caller's own access.
-async function readDocs(fullName: string, id: number, paths: string, pr?: number) {
-  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-  const root = `https://api.github.com/repositories/${id}`;
-  const read = async (path: string) => {
-    const res = await fetch(path ? `${root}/${path}` : `https://api.github.com/repos/${fullName}`, {
-      headers: token ? { authorization: `Bearer ${token}` } : {},
-      redirect: path ? "error" : "follow",
-    });
-    if (!res.ok)
-      throw new Error(
-        `GitHub returned ${res.status}. Check repository access, GH_TOKEN and the PR number.`,
-      );
-    return res.json();
-  };
-  const info = await read("");
-  if (info.id !== id || !info.full_name || !info.default_branch)
-    throw new Error("GitHub did not return the connected repository.");
-  const snapshots = await docsSnapshots(read, info.default_branch, docsPaths(paths), pr);
-  return { repo: String(info.full_name), snapshots };
 }
 
 const text = { type: "string" } as const;
@@ -159,7 +137,7 @@ export async function docsCommand(args: string[]) {
       ...positionals,
     ]);
   }
-  if (!connected.docsGithubId)
+  if (!connected.docsGithubId || !connected.docsGithubApiUrl)
     throw new Error("Update the SelfBench server to use Docs Checks from the CLI.");
   const paths = flag(values, "paths") ?? "README.md";
   docsPaths(paths);
@@ -175,7 +153,7 @@ export async function docsCommand(args: string[]) {
     const {
       repo,
       snapshots: [docs],
-    } = await readDocs(fullName, connected.docsGithubId, paths);
+    } = await readDocs(connected.docsGithubApiUrl, fullName, connected.docsGithubId, paths);
     if (!docs) throw new Error("No docs found.");
     const scenario = consumerScenario(repo, paths, positionals[0] ?? "", docs);
     if (!exists(repos)) {
@@ -198,7 +176,13 @@ export async function docsCommand(args: string[]) {
     (await requestJson(`${target}/tasks`)).tasks as Parameters<typeof approvedTasks>[0],
   );
   if (!tasks.length) throw new Error("Approve a docs task first.");
-  const { repo, snapshots } = await readDocs(fullName, connected.docsGithubId, paths, pr);
+  const { repo, snapshots } = await readDocs(
+    connected.docsGithubApiUrl,
+    fullName,
+    connected.docsGithubId,
+    paths,
+    pr,
+  );
   const plan: Plan = { org: workspace, repo, dataset, paths, generation: writer, tasks, model };
   if (action === "workflow") {
     const yaml = workflow(plan, apiOrigin());

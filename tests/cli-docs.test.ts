@@ -1,6 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { readDocs } from "../src/api/cli/docs-github.js";
 import { cannedCli } from "./support/cli-replies.js";
 
+beforeEach(() => {
+  process.env.GITHUB_API_URL = "https://api.github.com";
+});
 const env = { ...process.env };
 afterEach(() => {
   process.env = { ...env };
@@ -12,6 +16,7 @@ const source = {
   fullName: "acme/sdk",
   docsDataset: "evals/docs-123",
   docsGithubId: 42,
+  docsGithubApiUrl: "https://api.github.com",
 };
 const dataset = { kind: "eval", fullName: source.docsDataset };
 const task = { runId: "scn", taskId: "use" };
@@ -115,4 +120,34 @@ test("no fallback to PR tasks or a repository with a reused name", async () => {
   await expect(
     docs(["add", "Do something"], { "GET /repos/acme/sdk": { id: 43 } }),
   ).rejects.toThrow("connected repository");
+});
+
+test("Enterprise docs reads require a locally trusted API and keep cloud credentials separate", async () => {
+  const api = "https://git.example.com/api/v3";
+  process.env.GH_TOKEN = "cloud";
+  process.env.GH_ENTERPRISE_TOKEN = "enterprise";
+  const calls: string[] = [];
+  const spy = spyOn(globalThis, "fetch").mockImplementation((async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const url = String(input);
+    calls.push(url);
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer enterprise");
+    return Response.json(replies[`GET ${url.slice(api.length)}`]);
+  }) as typeof fetch);
+  try {
+    const read = () => readDocs(api, "acme/sdk", 42, "README.md");
+    await expect(read()).rejects.toThrow("GITHUB_API_URL");
+    expect(calls).toHaveLength(0);
+    process.env.GITHUB_API_URL = `${api}/`;
+    expect((await read()).snapshots).toHaveLength(1);
+    expect(calls).toEqual([
+      `${api}/repos/acme/sdk`,
+      `${api}/repositories/42/git/trees/main?recursive=1`,
+      `${api}/repositories/42/git/blobs/${sha}`,
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
 });
