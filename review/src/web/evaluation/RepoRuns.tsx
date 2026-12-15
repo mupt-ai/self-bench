@@ -42,11 +42,13 @@ export function useRepoRuns(): RepoRuns {
 }
 
 export function RepoRunsProvider({
+  enabled = true,
   org,
   url,
   repo,
   children,
 }: {
+  enabled?: boolean;
   org: string;
   /** The API the runs are under (useEvaluationScope). */
   url: string;
@@ -61,9 +63,9 @@ export function RepoRunsProvider({
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const { pathname } = useLocation();
-  const onResults = /\/results\/?$/.test(pathname);
+  const onResults = enabled && /\/results\/?$/.test(pathname);
   // The Run page offers to fill the gaps in these runs, so it reads them too.
-  const onRun = /\/run\/?$/.test(pathname);
+  const onRun = enabled && /\/run\/?$/.test(pathname);
   const showing = React.useRef(onResults);
   showing.current = onResults;
   const refreshNow = React.useRef<(batchId?: string) => void>(() => {});

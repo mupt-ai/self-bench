@@ -101,6 +101,7 @@ test("sidebar preserves active navigation across repository and settings routes"
   for (const [path, href] of [
     ["/repos", "/repos"],
     ["/docs-checks", "/repos"],
+    ["/docs-checks/example/sdk/results", "/repos"],
     ["/repos/example-account/example-repo", "/repos"],
     ["/public/terminal-bench/terminal-bench-2", "/public"],
     ["/custom", "/public"],

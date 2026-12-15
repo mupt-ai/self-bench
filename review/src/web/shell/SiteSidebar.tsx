@@ -70,7 +70,7 @@ function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
           active: (path) =>
             path.startsWith("/repos") ||
             path.startsWith("/groups") ||
-            /^\/docs-checks\/?$/.test(path),
+            /^\/docs-checks(?:\/|$)/.test(path),
         },
         {
           label: "Harbor Benchmarks",

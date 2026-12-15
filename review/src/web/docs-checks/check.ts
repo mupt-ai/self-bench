@@ -94,6 +94,6 @@ export async function runCheck(
   };
   const result = await submitRunBatch(evaluationUrl(plan.org, plan.dataset), draft);
   if (result.submissionError)
-    throw new Error(`${result.submissionError} Resume the saved batch from View Results.`);
+    throw new Error(`${result.submissionError} Resume the saved batch from Results.`);
   return result;
 }

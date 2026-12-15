@@ -1,20 +1,22 @@
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import type { Scope } from "../../../../src/api/docs-checks";
 import { fetchTasks, type TaskItem } from "../api";
-import { repoPagePath } from "../paths";
-import { Button, controlStyles } from "../primitives/ui";
+import { GhostTasks } from "../primitives/ghosts";
+import {
+  Button,
+  controlStyles,
+  EmptyState,
+  fieldStyles,
+  Notice,
+  PageHeader,
+} from "../primitives/ui";
+import { queueState, taskPath } from "../task/review-queue";
+import { DifficultyStamp, StateStamp } from "../task/state";
+import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
+import { TaskListSkeleton } from "../task/TaskListSkeleton";
 import { addDocsTask, datasetExists } from "./check";
-
-const states = {
-  accepted: "Approved",
-  needs_review: "Review",
-  in_progress: "Generating…",
-  cancelled: "Cancelled",
-  rejected: "Rejected",
-  failed: "Failed",
-};
 
 export function useDocsTasks(org: string, dataset: string) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -64,7 +66,9 @@ export function Tasks({
   disabled,
   valid,
   onBusy,
+  children,
 }: {
+  children: React.ReactNode;
   scope: Scope;
   data: ReturnType<typeof useDocsTasks>;
   disabled: boolean;
@@ -76,13 +80,37 @@ export function Tasks({
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const update = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
+  const filter = FILTERS.find((f) => f === params.get("state")) ?? "all";
+  const query = params.get("q") ?? "";
+  const counts = Object.fromEntries(FILTERS.map((f) => [f, 0])) as Record<Filter, number>;
+  const visible = data.tasks.filter((task) => {
+    counts.all++;
+    counts[task.state]++;
+    return (
+      (filter === "all" || filter === task.state) &&
+      [task.title, task.taskId, task.runId].some((text) =>
+        text?.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    );
+  });
+  const state = queueState(visible, location.pathname + location.search, "Dataset");
   const add = async () => {
     request.current = new AbortController();
     onBusy(true);
     setError("");
     try {
       await addDocsTask(scope, data.exists, description, request.current.signal);
+      if (request.current.signal.aborted) return;
       setDescription("");
+      setParams({}, { replace: true });
       setEditing(false);
     } catch (error) {
       setError((error as Error).message);
@@ -91,56 +119,46 @@ export function Tasks({
       onBusy(false);
     }
   };
+  const row = "grid items-center gap-x-6 gap-y-1 px-4 md:grid-cols-[minmax(0,1fr)_5rem_7.5rem]";
   return (
-    <section
-      aria-label="Tasks"
-      className="min-w-0 divide-y divide-border border border-border bg-card [&>*]:px-4 [&>*]:py-3"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-medium">Tasks</h2>
+    <>
+      <PageHeader
+        title={editing ? "Add Task" : "Dataset"}
+        description={
+          editing
+            ? "Describe how someone would use this tool in another project."
+            : "Test whether your docs help agents use your tool in another project."
+        }
+      >
         {!editing && (
-          <Button size="small" disabled={disabled || !data.loaded} onClick={() => setEditing(true)}>
-            <Plus className="size-3.5" />
+          <Button
+            variant="primary"
+            disabled={disabled || !data.loaded}
+            onClick={() => setEditing(true)}
+          >
+            <Plus aria-hidden="true" />
             Add Task
           </Button>
         )}
-      </div>
-      {data.tasks.map((task) => (
-        <div key={`${task.runId}/${task.taskId}`} className="flex items-center gap-2">
-          <Link
-            className="flex min-w-0 flex-1 items-center justify-between gap-3 hover:text-brand"
-            target="_blank"
-            rel="noreferrer"
-            to={`${repoPagePath(scope.dataset)}/tasks/${task.runId}/${task.taskId}`}
-          >
-            <span className="min-w-0">{task.title ?? task.taskId}</span>
-            <span
-              className={`shrink-0 whitespace-nowrap ${task.state === "needs_review" ? "text-brand" : "text-muted-foreground"}`}
-            >
-              {states[task.state]}
-            </span>
-          </Link>
-        </div>
-      ))}
-      {!editing && !data.error && !data.tasks.length && (
-        <p className="text-muted-foreground">
-          {data.loaded ? "No docs tasks yet." : "Loading tasks…"}
-        </p>
-      )}
-      {editing && (
-        <div className="space-y-2">
-          <textarea
-            aria-label="Task Description"
-            className={`${controlStyles} h-20 resize-y py-2`}
-            value={description}
-            maxLength={14000}
-            onChange={(e) => setDescription(e.target.value)}
-            disabled={disabled}
-            placeholder="Use the SDK in a new project to send a message and verify delivery."
-          />
-          <div className="flex justify-end gap-2">
+      </PageHeader>
+      {data.error && <Notice className="mb-4">{data.error}</Notice>}
+      {editing ? (
+        <section className="panel space-y-5 p-5">
+          <label className={fieldStyles}>
+            Task Description
+            <textarea
+              className={`${controlStyles} h-28 resize-y py-2`}
+              value={description}
+              maxLength={14000}
+              onChange={(e) => setDescription(e.target.value)}
+              disabled={disabled}
+              placeholder="Use the SDK in a new project to send a message and verify delivery."
+            />
+          </label>
+          {children}
+          {error && <Notice>{error}</Notice>}
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
             <Button
-              size="small"
               disabled={disabled}
               onClick={() => {
                 setError("");
@@ -149,17 +167,73 @@ export function Tasks({
             >
               Cancel
             </Button>
-            <Button size="small" disabled={disabled || !valid || !description.trim()} onClick={add}>
+            <Button
+              variant="primary"
+              disabled={disabled || !valid || !description.trim()}
+              onClick={add}
+            >
               Generate Task
             </Button>
           </div>
-        </div>
+        </section>
+      ) : !data.loaded ? (
+        !data.error && <TaskListSkeleton />
+      ) : !data.tasks.length ? (
+        <EmptyState title="No Tasks Yet" visual={<GhostTasks />}>
+          Add a task that uses your tool, then review it before running a check.
+        </EmptyState>
+      ) : (
+        <section className="panel overflow-clip" aria-label="Dataset">
+          <TaskFilters
+            counts={counts}
+            filter={filter}
+            onFilter={(f) => update("state", f)}
+            query={query}
+            onQuery={(q) => update("q", q)}
+            disabled={disabled}
+          />
+          <div
+            className={`${row} hidden border-b border-border bg-muted py-2.5 text-xs font-medium text-faint md:grid`}
+            aria-hidden="true"
+          >
+            <span>Task</span>
+            <span>Difficulty</span>
+            <span>Status</span>
+          </div>
+          <ul className="divide-y divide-border" aria-label="Dataset Tasks">
+            {visible.map((task) => (
+              <li key={`${task.runId}/${task.taskId}`}>
+                <Link
+                  className={`${row} py-3 transition-colors hover:bg-accent focus-visible:-outline-offset-2`}
+                  to={taskPath(scope.dataset, task)}
+                  state={state}
+                >
+                  <span className="grid min-w-0 gap-1 wrap-anywhere">
+                    <span className="font-mono text-sm font-medium wrap-anywhere">
+                      {task.taskId}
+                    </span>
+                    <span className="text-xs leading-5 text-muted-foreground">
+                      {task.title || task.runId}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-3 md:contents">
+                    <DifficultyStamp difficulty={task.difficulty} />
+                    <StateStamp state={task.state} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {!visible.length && <p className="p-4 text-muted-foreground">No matching tasks.</p>}
+          <p
+            className="border-t border-border px-4 py-3 text-xs tabular-nums text-muted-foreground"
+            role="status"
+          >
+            {visible.length !== counts.all && `${visible.length} of `}
+            {counts.all} {counts.all === 1 ? "Task" : "Tasks"}
+          </p>
+        </section>
       )}
-      {(error || data.error) && (
-        <p role="alert" className="text-destructive">
-          {error || data.error}
-        </p>
-      )}
-    </section>
+    </>
   );
 }

@@ -1,20 +1,16 @@
-import { Link, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import type { ConnectedRepo } from "../api";
-import { DocsChecksPage } from "../docs-checks/DocsChecksPage";
 import { PageFrame } from "../primitives/ui";
 import { type RepoStats, RepositoryList } from "./RepositoryList";
 
-export const docsChecksPath = (fullName: string) =>
-  `/docs-checks?${new URLSearchParams({ repo: fullName })}`;
+export const docsChecksPath = (fullName: string) => `/docs-checks/${fullName}`;
 
 export function DocsChecksSetup({
-  org,
   repos,
   stats = {},
   onDisconnect = () => {},
   onConnect,
 }: {
-  org: string;
   repos: ConnectedRepo[];
   stats?: Record<string, RepoStats>;
   onDisconnect?(repo: ConnectedRepo): void;
@@ -32,14 +28,7 @@ export function DocsChecksSetup({
           </Link>
         </PageFrame>
       );
-    return (
-      <DocsChecksPage
-        key={`${org}:${repo.docsDataset}`}
-        org={org}
-        repo={repo.fullName}
-        dataset={repo.docsDataset}
-      />
-    );
+    return <Navigate replace to={docsChecksPath(repo.fullName)} />;
   }
   return (
     <RepositoryList

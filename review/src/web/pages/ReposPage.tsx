@@ -179,7 +179,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const error = errors[view === "docs" ? "repositories" : view];
 
   if (view === "docs" && new URLSearchParams(search).has("repo") && repos.status === "ok")
-    return <DocsChecksSetup org={org.login} repos={docsChecks} onConnect={() => connect("mine")} />;
+    return <DocsChecksSetup repos={docsChecks} onConnect={() => connect("mine")} />;
   return (
     <PageFrame>
       <PageHeader
@@ -239,7 +239,6 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       {view === "docs" &&
         (repos.status === "ok" ? (
           <DocsChecksSetup
-            org={org.login}
             repos={docsChecks}
             stats={stats}
             onDisconnect={disconnect("docs-checks")}
