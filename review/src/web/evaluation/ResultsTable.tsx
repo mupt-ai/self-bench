@@ -44,7 +44,6 @@ export function ResultsTable({
   accepted,
   baseUrl,
   pages,
-  taskPages = pages,
   onChanged,
   onRetryStarted,
 }: {
@@ -55,7 +54,6 @@ export function ResultsTable({
   baseUrl: string;
   /** Where the scope's pages live: `/repos/<owner>/<name>`, or a benchmark's. */
   pages: string;
-  taskPages?: string;
   onChanged?(run: EvaluationRun): void;
   onRetryStarted?(batchId: string): void;
 }) {
@@ -278,7 +276,7 @@ export function ResultsTable({
           task={audited}
           configurations={configurations}
           baseUrl={baseUrl}
-          pages={taskPages}
+          pages={pages}
           onClose={() => show(AUDIT_PARAM, undefined)}
           onOpenTrial={(result) => showTrial(trialParam(result.run, result.trial))}
         />
@@ -289,7 +287,7 @@ export function ResultsTable({
           trial={opened.trial}
           showScores={showScores}
           baseUrl={baseUrl}
-          pages={taskPages}
+          pages={pages}
           onClose={() => showTrial(undefined)}
           {...(onChanged ? { onExplained: onChanged } : {})}
         />

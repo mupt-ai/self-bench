@@ -6,7 +6,17 @@ import { Breadcrumbs } from "../primitives/ui";
 import { taskTitle } from "./task-title";
 
 /** Reserve the same frame as the loaded task to avoid layout shifts. */
-export function TaskSkeleton({ fullName, taskId }: { fullName: string; taskId: string }) {
+export function TaskSkeleton({
+  fullName,
+  taskId,
+  pages = repoPagePath(fullName),
+  parent = { label: "Repositories", to: "/repos" },
+}: {
+  fullName: string;
+  taskId: string;
+  pages?: string;
+  parent?: { label: string; to: string };
+}) {
   return (
     <div
       className="grid h-full min-h-0 min-w-0 flex-none grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
@@ -15,11 +25,7 @@ export function TaskSkeleton({ fullName, taskId }: { fullName: string; taskId: s
     >
       <header className={`border-b border-border bg-background py-5 ${pageGutter}`}>
         <Breadcrumbs
-          items={[
-            { label: "Repositories", to: "/repos" },
-            { label: fullName, to: repoPagePath(fullName), mono: true },
-            { label: "Task" },
-          ]}
+          items={[parent, { label: fullName, to: pages, mono: true }, { label: "Task" }]}
         />
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-mono text-xl leading-7 font-medium wrap-anywhere">

@@ -150,6 +150,10 @@ export function WebApp() {
                     {repoRoutes()}
                   </Route>
                   <Route path="repos/:owner/:name/tasks/:runId/:taskId" element={<TaskPage />} />
+                  <Route
+                    path="docs-checks/:owner/:name/tasks/:runId/:taskId"
+                    element={<DocsLayout />}
+                  />
                   <Route path="custom/:name/tasks/:runId/:taskId" element={<TaskPage />} />
                   <Route path="public/:owner/:name/tasks/*" element={<BenchmarkTaskPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import type { Scope } from "../../../../src/api/docs-checks";
 import { fetchTasks, type TaskItem } from "../api";
+import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { GhostTasks } from "../primitives/ghosts";
 import {
   Button,
@@ -12,7 +13,7 @@ import {
   Notice,
   PageHeader,
 } from "../primitives/ui";
-import { queueState, taskPath } from "../task/review-queue";
+import { queueState, taskPagePath } from "../task/review-queue";
 import { DifficultyStamp, StateStamp } from "../task/state";
 import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
@@ -82,6 +83,7 @@ export function Tasks({
   useEffect(() => () => request.current?.abort(), []);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const { pages } = useEvaluationScope();
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -205,7 +207,7 @@ export function Tasks({
               <li key={`${task.runId}/${task.taskId}`}>
                 <Link
                   className={`${row} py-3 transition-colors hover:bg-accent focus-visible:-outline-offset-2`}
-                  to={taskPath(scope.dataset, task)}
+                  to={taskPagePath(pages, task)}
                   state={state}
                 >
                   <span className="grid min-w-0 gap-1 wrap-anywhere">

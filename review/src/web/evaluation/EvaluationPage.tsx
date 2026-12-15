@@ -1,5 +1,4 @@
 import { Link } from "react-router";
-import { repoPagePath } from "../paths";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import { buttonStyles, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
@@ -38,7 +37,6 @@ export function EvaluationPage() {
         credentials={credentials}
         {...(accepted ? { accepted } : {})}
         baseUrl={url}
-        {...(repo ? { taskPages: repoPagePath(repo) } : {})}
         pages={pages}
         onChanged={update}
         onRetryStarted={refresh}

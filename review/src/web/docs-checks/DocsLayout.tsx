@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { fetchConnectedRepos } from "../api";
 import { EvaluationPage } from "../evaluation/EvaluationPage";
 import { DocsContext, useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { TaskPage } from "../pages/TaskPage";
 import { buttonStyles, EmptyState, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { ScopeLayout } from "../shell/ScopeLayout";
 import { useOrg } from "../shell/SiteLayout";
@@ -23,6 +24,7 @@ export function DocsLayout() {
 }
 
 function ConnectedDocs({ org, repo }: { org: string; repo: string }) {
+  const { taskId } = useParams();
   const [dataset, setDataset] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -59,6 +61,12 @@ function ConnectedDocs({ org, repo }: { org: string; repo: string }) {
       <PageFrame>
         <p role="status">Loading repository…</p>
       </PageFrame>
+    );
+  if (taskId)
+    return (
+      <DocsContext.Provider value={dataset}>
+        <TaskPage />
+      </DocsContext.Provider>
     );
   return <DocsScope org={org} dataset={dataset} />;
 }

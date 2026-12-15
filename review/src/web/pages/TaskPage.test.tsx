@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { installGlobals } from "../../test-globals";
 import type { TaskItem } from "../api";
+import { DocsLayout } from "../docs-checks/DocsLayout";
 import type { OrgContext } from "../shell/SiteLayout";
 import { queueState } from "../task/review-queue";
 import { TaskPage } from "./TaskPage";
@@ -92,77 +93,98 @@ test("a transient refresh failure preserves the task and cancellation state", as
   }
 });
 
-test("approving moves to the next task in the list the page was opened from", async () => {
-  const browser = new Window({ url: "https://selfbench.test" });
-  const globals = {
-    window: browser,
-    document: browser.document,
-    HTMLElement: browser.HTMLElement,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  };
-  const uninstall = installGlobals(globals);
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const reviewable = (taskId: string): TaskItem => ({
-    ...activeTask,
-    taskId,
-    state: "needs_review",
-    pipelineStatus: "accepted",
-  });
-  const reviews: string[] = [];
-  const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
-    const url = String(input);
-    const taskId = url.match(/\/tasks\/run-one\/(task-[a-z]+)/)?.[1] ?? "";
-    if (url.endsWith("/review") && init?.method === "PUT") {
-      reviews.push(`${taskId} ${init.body}`);
-      return Response.json({ task: { ...reviewable(taskId), state: "accepted" } });
-    }
-    if (url.endsWith("/artifacts"))
-      return Response.json({ runId: "run-one", taskId, groups: {}, bundles: [], agents: [] });
-    if (url.includes("/batches/")) return Response.json({ error: "unavailable" }, { status: 503 });
-    if (taskId) return Response.json({ task: reviewable(taskId) });
-    throw new Error(`Unexpected request: ${url}`);
-  }) as typeof globalThis.fetch);
-  const org = { login: "Mupt-AI", kind: "org", role: "admin" } as const;
-  const queue = queueState(
-    ["task-one", "task-two"].map((taskId) => ({ runId: "run-one", taskId })),
-    "/repos/Mupt-AI/self-bench?state=needs_review",
-    "Dataset",
-  );
-  const router = createMemoryRouter(
-    [
-      {
-        path: "/",
-        element: <Outlet context={{ org, orgs: [org] } satisfies OrgContext} />,
-        children: [
-          { path: "repos/:owner/:name/tasks/:runId/:taskId", element: <TaskPage /> },
-          { path: "repos/:owner/:name", element: <p>Dataset</p> },
-        ],
-      },
-    ],
-    {
-      initialEntries: [
-        { pathname: "/repos/Mupt-AI/self-bench/tasks/run-one/task-one", state: queue },
+for (const rootPath of ["repos", "docs-checks"])
+  test(`approving moves through the ${rootPath} task queue`, async () => {
+    const docs = rootPath === "docs-checks";
+    const base = `/${rootPath}/Mupt-AI/self-bench`;
+    const browser = new Window({ url: "https://selfbench.test" });
+    const globals = {
+      window: browser,
+      document: browser.document,
+      HTMLElement: browser.HTMLElement,
+      IS_REACT_ACT_ENVIRONMENT: true,
+    };
+    const uninstall = installGlobals(globals);
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const reviewable = (taskId: string): TaskItem => ({
+      ...activeTask,
+      taskId,
+      state: "needs_review",
+      pipelineStatus: "accepted",
+    });
+    const reviews: string[] = [];
+    const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
+      const url = String(input);
+      if (docs && url.endsWith("/repos"))
+        return Response.json({
+          repos: [
+            {
+              kind: "github",
+              fullName: "Mupt-AI/self-bench",
+              docsCheck: true,
+              docsDataset: "evals/docs-123",
+            },
+          ],
+        });
+      if (docs && url.includes("/tasks/")) expect(url).toContain("/repos/evals/docs-123/");
+      const taskId = url.match(/\/tasks\/run-one\/(task-[a-z]+)/)?.[1] ?? "";
+      if (url.endsWith("/review") && init?.method === "PUT") {
+        reviews.push(`${taskId} ${init.body}`);
+        return Response.json({ task: { ...reviewable(taskId), state: "accepted" } });
+      }
+      if (url.endsWith("/artifacts"))
+        return Response.json({ runId: "run-one", taskId, groups: {}, bundles: [], agents: [] });
+      if (url.includes("/batches/"))
+        return Response.json({ error: "unavailable" }, { status: 503 });
+      if (taskId) return Response.json({ task: reviewable(taskId) });
+      throw new Error(`Unexpected request: ${url}`);
+    }) as typeof globalThis.fetch);
+    const org = { login: "Mupt-AI", kind: "org", role: "admin" } as const;
+    const queue = queueState(
+      ["task-one", "task-two"].map((taskId) => ({ runId: "run-one", taskId })),
+      `${base}?state=needs_review`,
+      "Dataset",
+    );
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          element: <Outlet context={{ org, orgs: [org] } satisfies OrgContext} />,
+          children: [
+            {
+              path: `${rootPath}/:owner/:name/tasks/:runId/:taskId`,
+              element: docs ? <DocsLayout /> : <TaskPage />,
+            },
+            { path: `${rootPath}/:owner/:name`, element: <p>Dataset</p> },
+          ],
+        },
       ],
-    },
-  );
-  const button = (label: string) =>
-    [...container.querySelectorAll("button")].find((found) => found.textContent === label);
-  try {
-    await act(async () => root.render(<RouterProvider router={router} />));
-    expect(container.textContent).toContain("1 of 2");
+      {
+        initialEntries: [{ pathname: `${base}/tasks/run-one/task-one`, state: queue }],
+      },
+    );
+    const button = (label: string) =>
+      [...container.querySelectorAll("button")].find((found) => found.textContent === label);
+    try {
+      await act(async () => root.render(<RouterProvider router={router} />));
+      expect(container.textContent).toContain("1 of 2");
+      if (docs) {
+        expect(container.textContent).toContain("Docs Checks");
+        expect(container.innerHTML).not.toContain("/custom/docs-123");
+      }
 
-    await act(async () => button("Approve")?.click());
-    expect(reviews).toEqual(['task-one {"decision":"approve","note":""}']);
-    expect(router.state.location.pathname).toBe("/repos/Mupt-AI/self-bench/tasks/run-one/task-two");
-    expect(container.textContent).toContain("2 of 2");
+      await act(async () => button("Approve")?.click());
+      expect(reviews).toEqual(['task-one {"decision":"approve","note":""}']);
+      expect(router.state.location.pathname).toBe(`${base}/tasks/run-one/task-two`);
+      expect(container.textContent).toContain("2 of 2");
 
-    await act(async () => button("Approve")?.click());
-    expect(router.state.location.pathname).toBe("/repos/Mupt-AI/self-bench");
-    expect(router.state.location.search).toBe("?state=needs_review");
-  } finally {
-    await act(async () => root.unmount());
-    fetch.mockRestore();
-    uninstall();
-  }
-});
+      await act(async () => button("Approve")?.click());
+      expect(router.state.location.pathname).toBe(base);
+      expect(router.state.location.search).toBe("?state=needs_review");
+    } finally {
+      await act(async () => root.unmount());
+      fetch.mockRestore();
+      uninstall();
+    }
+  });
