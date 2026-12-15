@@ -76,6 +76,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     list: RepoList;
     key: string;
   } | null>(null);
+  if (connecting && connecting.key !== key) setConnecting(null);
   const [creatingGroup, setCreatingGroup] = React.useState(false);
   const [stats, setStats] = React.useState<Record<string, RepoStats>>({});
   // Each groups request supersedes the ones before it, so a slow earlier response can't overwrite a later one.
@@ -144,11 +145,12 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         : [repo, ...current.github];
       return { ...current, github: github.filter((r) => r.prBenchmark || r.docsCheck) };
     });
-  const onConnected = (repo: ConnectedRepo) => {
+  const onConnected = (repo: ConnectedRepo, sheetOpen: boolean) => {
     putRepo(repo);
+    void reloadGroups();
+    if (!sheetOpen) return;
     if (connecting?.list === "docs-checks") navigate(docsChecksPath(repo.fullName));
     setConnecting(null);
-    void reloadGroups();
   };
   const disconnect = (list: RepoList) => (repo: ConnectedRepo) => {
     const from = list === "docs-checks" ? "Docs Checks" : "PR Benchmarks";
@@ -257,7 +259,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         ) : (
           !error && <CardGridSkeleton label="Loading Groups" />
         ))}
-      {connecting?.key === key && (
+      {connecting && (
         <ConnectRepoSheet
           org={org}
           mode={connecting.mode}
