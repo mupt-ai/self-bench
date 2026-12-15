@@ -183,7 +183,13 @@ describe("PR Benchmarks and Docs Checks lists", () => {
 
     const docs = await connect("docs-checks");
     expect(docs.status).toBe(201);
-    expect(await docs.json()).toMatchObject({ repo: { prBenchmark: false, docsCheck: true } });
+    expect(await docs.json()).toMatchObject({
+      repo: {
+        prBenchmark: false,
+        docsCheck: true,
+        docsDataset: expect.stringMatching(/^evals\/docs-[a-f0-9]{20}$/),
+      },
+    });
     expect((await connect("docs-checks")).status).toBe(200);
 
     const benchmark = await connect();

@@ -33,6 +33,7 @@ export interface ConnectedRepo {
   /** Whether it is on PR Benchmarks, and on Docs Checks: separate lists (contracts/repo-lists). */
   prBenchmark: boolean;
   docsCheck: boolean;
+  docsDataset?: string;
   connectedBy: string;
   connectedAt: string;
 }

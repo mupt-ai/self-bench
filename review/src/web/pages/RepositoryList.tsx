@@ -9,6 +9,7 @@ export interface RepoStats {
   tasks: number;
   needsReview: number;
   lastPr?: number;
+  approved?: number;
 }
 
 const grid = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
@@ -97,7 +98,12 @@ function RepositoryCard({
       stats={[
         { label: "Tasks", value: stats?.tasks },
         { label: "Needs Review", value: stats?.needsReview, attention: !!stats?.needsReview },
-        { label: "Last PR", value: stats ? (stats.lastPr ? `#${stats.lastPr}` : "—") : undefined },
+        setupHref
+          ? { label: "Approved", value: stats?.approved ?? 0 }
+          : {
+              label: "Last PR",
+              value: stats ? (stats.lastPr ? `#${stats.lastPr}` : "—") : undefined,
+            },
       ]}
       removeLabel="Disconnect"
       onRemove={() => onDisconnect(repo)}

@@ -29,6 +29,7 @@ import { listMergedPullRequests, MAX_PR_PAGE } from "../../third_party/github/pu
 import type { AuthConfig } from "../auth/config.js";
 import { readBody, sendJson } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
+import { docsSnapshotsRoute } from "./docs-snapshots.js";
 import { environmentsRoute } from "./environments.js";
 import { requestedGeneration } from "./generation-request.js";
 import { scenarioRoute } from "./scenarios.js";
@@ -79,6 +80,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
   const fetchImpl = options.fetchImpl ?? fetch;
   return {
     async handle(request, url, response, user) {
+      if (await docsSnapshotsRoute(options, request, url, response, user)) return true;
       if (await taskFeedbackRoute({ ...options, fetchImpl }, request, url, response, user))
         return true;
       if (await environmentsRoute({ ...options, fetchImpl }, request, url, response, user))
