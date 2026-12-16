@@ -115,10 +115,12 @@ test("Repositories exposes PR benchmarks, docs checks, and groups at their own U
   expect(repos).toContain('href="/repos"');
   expect(repos).toContain('href="/groups"');
   expect(activeTab(repos)).toBe("PR Benchmarks");
+  expect(repos).toContain("tasks from merged pull requests");
   expect(repos).toContain('href="/docs-checks"');
 
   const docs = reposPageAt("/docs-checks");
   expect(activeTab(docs)).toBe("Docs Checks");
+  expect(docs).toContain("your docs help agents use your tool in another project");
   expect(docs).not.toContain("New Group");
   // Docs Checks connects repositories to its own list, with the same header actions.
   expect(docs).toContain("Connect Public Repo");
@@ -128,12 +130,13 @@ test("Repositories exposes PR benchmarks, docs checks, and groups at their own U
 
   const groups = reposPageAt("/groups");
   expect(activeTab(groups)).toBe("Groups");
+  expect(groups).toContain("Combine repositories into a single benchmark");
   expect(groups).toContain("New Group");
   expect(groups).not.toContain("Connect My Repo");
   expect(groups).toContain('aria-label="Loading Groups"');
 });
 
-test("Docs Checks shows its repositories as boxes, each opening its setup", () => {
+test("Docs Checks shows its repositories as boxes, each opening its benchmark", () => {
   const render = (repos: (typeof repo)[], path = "/docs-checks") =>
     renderToStaticMarkup(
       <MemoryRouter initialEntries={[path]}>
@@ -153,7 +156,8 @@ test("Docs Checks shows its repositories as boxes, each opening its setup", () =
   const two = render([repo, other]);
   expect(two).toContain('aria-label="Connect a Repository"');
   expect(two).toContain(`href="${docsChecksPath("example/docs").replaceAll("&", "&amp;")}"`);
-  expect(two).not.toContain("Set Up Docs Checks");
+  expect(two).not.toContain("Set Up");
+  expect(two).toContain('aria-label="Open example/docs"');
   expect(two).toContain('href="/docs-checks/example/docs"');
 });
 
@@ -198,8 +202,8 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
     await act(async () => {});
     return {
       names: () =>
-        [...container.querySelectorAll('a[aria-label^="Open "], a[aria-label^="Set Up "]')].map(
-          (link) => link.getAttribute("aria-label")?.replace(/^(Open|Set Up) /, ""),
+        [...container.querySelectorAll('a[aria-label^="Open "]')].map((link) =>
+          link.getAttribute("aria-label")?.replace(/^Open /, ""),
         ),
       tabs: () =>
         [...container.querySelectorAll('nav[aria-label="Repository Views"] a')].map(

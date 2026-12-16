@@ -14,19 +14,19 @@ export interface RepoStats {
 
 const grid = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
 
-/** The PR Benchmarks tab of Repositories: the connected repositories, then a card to connect one. */
+/** PR Benchmarks and Docs Checks: the connected repositories, then a card to connect one. */
 export function RepositoryList({
   repos,
   stats,
   onDisconnect,
   onConnect,
-  setupPath,
+  docsPath,
 }: {
   repos: ConnectedRepo[];
   stats: Record<string, RepoStats>;
   onDisconnect(repo: ConnectedRepo): void;
   onConnect(): void;
-  setupPath?(fullName: string): string;
+  docsPath?(fullName: string): string;
 }) {
   return (
     <ul className={grid}>
@@ -35,7 +35,7 @@ export function RepositoryList({
           <RepositoryCard
             repo={repo}
             stats={stats[repo.fullName]}
-            setupHref={setupPath?.(repo.fullName)}
+            docsHref={docsPath?.(repo.fullName)}
             onDisconnect={onDisconnect}
           />
         </li>
@@ -74,19 +74,18 @@ export function GroupCardList({
 function RepositoryCard({
   repo,
   stats,
-  setupHref,
+  docsHref,
   onDisconnect,
 }: {
   repo: ConnectedRepo;
   stats?: RepoStats;
-  setupHref?: string;
+  docsHref?: string;
   onDisconnect(repo: ConnectedRepo): void;
 }) {
   return (
     <ScopeCard
       name={repo.fullName}
-      to={setupHref ?? repoPagePath(repo.fullName)}
-      actionLabel={setupHref ? "Set Up" : undefined}
+      to={docsHref ?? repoPagePath(repo.fullName)}
       icon={<OwnerAvatar owner={repo.fullName.split("/")[0] ?? ""} />}
       details={[
         <span key="branch" className="font-mono">
@@ -98,7 +97,7 @@ function RepositoryCard({
       stats={[
         { label: "Tasks", value: stats?.tasks },
         { label: "Needs Review", value: stats?.needsReview, attention: !!stats?.needsReview },
-        setupHref
+        docsHref
           ? { label: "Approved", value: stats?.approved ?? 0 }
           : {
               label: "Last PR",
