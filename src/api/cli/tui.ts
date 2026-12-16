@@ -78,7 +78,15 @@ export class Page {
   private rewind() {
     return `${this.live > 1 ? `\x1b[${this.live - 1}A` : ""}\r`;
   }
-  private readonly resize = () => this.waiting?.();
+  private readonly resize = () => {
+    // The terminal may have reflowed or scrolled the old rows. Neither the next
+    // render nor close can safely move up from here. Start a fresh block once.
+    if (this.live) {
+      this.live = 0;
+      process.stderr.write("\r\n");
+    }
+    this.waiting?.();
+  };
   private readonly chunks: string[] = [];
   private waiting: (() => void) | undefined;
   private readonly onData = (data: Buffer) => {
