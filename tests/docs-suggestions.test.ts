@@ -42,8 +42,13 @@ test("selected docs share a bounded text budget; binary-only selections and unsa
   expect(text).toContain("b.md\nmore");
   expect(text).not.toContain("logo");
   expect(() => docsExcerpt(new Map([["logo", Buffer.from([0, 1])]]))).toThrow();
+  expect(docsSuggestions.parse({ suggestions: [] })).toEqual({ suggestions: [] });
+  expect(
+    docsSuggestions.parse({
+      suggestions: [{ ...idea, description: "Send a message\n and verify delivery." }],
+    }).suggestions[0]?.description,
+  ).toBe(idea.description);
   for (const invalid of [
-    [],
     Array(6).fill(idea),
     [{ ...idea, title: "\x1b[31m" }],
     [{ ...idea, paths: "secret" }],

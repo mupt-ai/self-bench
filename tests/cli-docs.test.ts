@@ -281,16 +281,16 @@ test("docs suggest works before a dataset exists; JSON can be edited and selecte
   ]);
   const file = join(tmpdir(), `ideas-${crypto.randomUUID()}.json`);
   try {
-    preview.printed.suggestions[0].description = "Edited goal";
+    preview.printed.suggestions[0].description = `Edited goal\n${"x".repeat(900)}`;
     await Bun.write(file, JSON.stringify(preview.printed));
-    const args = ["add", "--paths", "README.md", "--from", file, "--pick"];
+    const args = ["add", "--paths", "README.md/", "--from", file, "--pick"];
     const result = await docs([...args, "1,3,1"], {
       [`POST ${target}/tasks/from-scenario`]: { task },
     });
     expect(
       result.sent.filter((item) => item.method === "POST").map((item) => item.body),
     ).toMatchObject([
-      { title: "First", scenario: expect.stringContaining("Edited goal") },
+      { title: "First", scenario: expect.stringContaining("Edited goal\nxxx") },
       { title: "Third" },
     ]);
     await expect(docs([...args, "4"])).rejects.toThrow("Choose task numbers");

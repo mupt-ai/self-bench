@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { type DocsIdea, docsSuggestions } from "../../contracts/docs-suggestions.js";
+import { docsPaths } from "../../contracts/docs-checks.js";
+import { type DocsIdea, editedIdeas, NO_SUGGESTIONS } from "../../contracts/docs-suggestions.js";
 import { flag, type Values } from "./args.js";
 import { ask, interactive } from "./tui.js";
 
@@ -19,18 +20,32 @@ export async function savedIdeas(values: Values, repo: string, paths: string) {
   if (!file || !pick || values.title || values.difficulty)
     throw new Error("Use --from FILE --pick 1,2 without a title or difficulty.");
   const input = JSON.parse(await readFile(file, "utf8"));
-  if (input?.repo !== repo || input?.paths !== paths)
+  const normalized = (value: string) => docsPaths(value).sort().join(",");
+  if (
+    typeof input?.repo !== "string" ||
+    input.repo.toLowerCase() !== repo.toLowerCase() ||
+    typeof input.paths !== "string" ||
+    normalized(input.paths) !== normalized(paths)
+  )
     throw new Error("Use the same repository and --paths as the suggestions.");
-  return chooseIdeas(docsSuggestions.parse({ suggestions: input.suggestions }).suggestions, pick);
+  const ideas = editedIdeas.safeParse(input.suggestions);
+  if (!ideas.success)
+    throw new Error(
+      "Expected 1–5 tasks with a title, description and difficulty in the suggestions file.",
+    );
+  return chooseIdeas(ideas.data, pick);
 }
 
 export const renderIdeas = (ideas: DocsIdea[]) =>
-  ideas
-    .map((idea, i) => `${i + 1}. ${idea.title} (${idea.difficulty})\n   ${idea.description}`)
-    .join("\n\n");
+  !ideas.length
+    ? NO_SUGGESTIONS
+    : ideas
+        .map((idea, i) => `${i + 1}. ${idea.title} (${idea.difficulty})\n   ${idea.description}`)
+        .join("\n\n");
 
 export async function selectIdeas(values: Values, ideas: DocsIdea[]) {
-  if (values.json || !interactive() || !process.stdout.isTTY || process.env.CI) return [];
+  if (!ideas.length || values.json || !interactive() || !process.stdout.isTTY || process.env.CI)
+    return [];
   const pick = await ask("Docs Checks", "Which tasks should SelfBench generate?", {
     details: renderIdeas(ideas).split("\n"),
     placeholder: "1,3 or Esc to skip",

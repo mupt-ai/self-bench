@@ -1,7 +1,11 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { type DocsIdea, docsSuggestions } from "../../../../src/contracts/docs-suggestions";
+import {
+  type DocsIdea,
+  docsSuggestions,
+  NO_SUGGESTIONS,
+} from "../../../../src/contracts/docs-suggestions";
 import { repoPath, requestJson } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { GenerationPanel } from "../generation/GenerationPanel";
@@ -82,6 +86,7 @@ export function AddDocsTask() {
             body: JSON.stringify({ excerpt, generation: generation.settings }),
           }),
         );
+        if (!suggestions.length) throw new Error(NO_SUGGESTIONS);
         if (!signal.aborted)
           setResult({
             source,
