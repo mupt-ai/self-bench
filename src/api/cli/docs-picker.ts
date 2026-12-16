@@ -30,7 +30,8 @@ async function pickerKeys(page: Pick<Page, "keys">) {
     }
     chunk += more;
   }
-  if (chunk.includes("\x03")) throw new Cancelled();
+  // Escape immediately preceding another escape sequence is a cancel, not an Alt chord.
+  if (chunk.includes("\x03") || chunk.includes("\x1b\x1b")) throw new Cancelled();
   // Consume unsupported escape sequences (including Alt chords) as a unit.
   // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
   const tokens = chunk.match(/\x1b[[O][0-?]*[ -/]*[@-~]|\x1b[\s\S]|[^\x1b\t\r\n]+|[\t\r\n]/g) ?? [];
