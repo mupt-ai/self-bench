@@ -7,7 +7,7 @@ export type Completion = (prompt: string) => Promise<{ text: string; costUsd: nu
 export type ReviewContext = "diff" | "files" | "agent" | "agent-plus";
 
 // This projection is the entire reviewer interface. No case, tools, history, URLs or shared conversation.
-export function reviewerPrompt(snapshot: ReviewSnapshot, context: ReviewContext) {
+function reviewerPrompt(snapshot: ReviewSnapshot, context: ReviewContext) {
   const { diff, files } = snapshot;
   if (!diff.trim() || diff.length > 120_000)
     throw new Error("Expected a nonempty diff of at most 120,000 characters.");

@@ -24,7 +24,7 @@ FROM docker:29.4.0-cli AS docker-cli
 FROM node:22-bookworm-slim AS api
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl \
+  && apt-get install -y --no-install-recommends ca-certificates curl git \
   && rm -rf /var/lib/apt/lists/*
 # The API and gateway run on Bun; Node remains available for the worker.
 COPY --from=build /usr/local/bin/bun /usr/local/bin/bun

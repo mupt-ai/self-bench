@@ -34,7 +34,7 @@ export async function incident(api: GitHub, fix: Pull, repository: string): Prom
   const fixes = (await api.delta(parent, fix.merge_commit_sha)).filter((f) => source(f.filename));
   const change = fixes[0];
   requireEvidence(change && fixes.length === 1, "Expected one production file");
-  const blocks = edits(change).filter(edit => edit.before.length > 0);
+  const blocks = edits(change).filter((edit) => edit.before.length > 0);
   const block = blocks[0];
   requireEvidence(block && blocks.length === 1, "Expected one localized fix");
   const { before, after } = replacement(block);

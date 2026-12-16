@@ -15,7 +15,7 @@ export function file(files: FileChange[], path: string) {
   requireEvidence(found, "No change on anchored path");
   return found;
 }
-export interface Row {
+interface Row {
   line: number;
   text: string;
 }

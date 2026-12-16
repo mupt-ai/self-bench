@@ -1,3 +1,4 @@
+import { reviewHelp } from "./code-review.js";
 /** Help for the Tasks and Evaluate commands. */
 
 import { B, type Group, S, WAIT, WRITER_FLAGS } from "./help-spec.js";
@@ -107,6 +108,7 @@ export const TASKS: Group = {
 export const EVALUATE: Group = {
   title: "Evaluate",
   nouns: [
+    reviewHelp,
     {
       name: "run",
       summary: "Run models on a benchmark's approved tasks; one run per model",

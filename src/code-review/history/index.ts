@@ -4,7 +4,7 @@ import { comments } from "./comments.js";
 import { GitHub, Reject, requireEvidence } from "./github.js";
 import { incident } from "./incident.js";
 
-export interface Evidence {
+interface Evidence {
   fixPullNumber: number;
   fixSha: string;
   method: "explicit" | "line-history" | "suggestion" | "replacement";

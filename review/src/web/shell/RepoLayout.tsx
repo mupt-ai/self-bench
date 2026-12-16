@@ -17,7 +17,12 @@ export function RepoLayout() {
     <BatchProvider key={`${org.login}/${repo}`} repoId={{ org: org.login, fullName: repo }}>
       <ScopeLayout
         afterDataset={[
-          ...(evalScope ? [] : [{ path: "/batches", label: "Batch Generation" }]),
+          ...(evalScope
+            ? []
+            : [
+                { path: "/code-review", label: "Code Review" },
+                { path: "/batches", label: "Batch Generation" },
+              ]),
           { path: "/environments", label: "Repo Ablations" },
         ]}
         afterResults={[

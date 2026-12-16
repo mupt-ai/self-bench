@@ -7,7 +7,7 @@ import { reportError } from "../lib/telemetry/sentry.js";
 import { dariLinkApp, dariLinkGrants } from "./dari-link/link.js";
 import { gatewayModelPrice, listedModelConfig, servedModelCost } from "./live-catalog.js";
 import { gatewayRoute } from "./mount.js";
-import { withManagedModel } from "./platform.js";
+import { type SelfBenchGatewayDeps, withManagedModel } from "./platform.js";
 import { createSpendCapGuard, readOrgSpendCap } from "./spend-cap.js";
 import { createGatewayUsageStore } from "./usage-store.js";
 
@@ -23,13 +23,22 @@ export function selfBenchGateway(
   secret: string,
   env: NodeJS.ProcessEnv = process.env,
 ): (request: IncomingMessage, url: URL, response: ServerResponse) => Promise<boolean> {
+  return gatewayRoute(gatewayDependencies(db, vault, secret, env));
+}
+
+export function gatewayDependencies(
+  db: Database,
+  vault: Vault,
+  secret: string,
+  env: NodeJS.ProcessEnv = process.env,
+): SelfBenchGatewayDeps {
   const usage = createGatewayUsageStore(db);
   const spendCap = createSpendCapGuard({
     spendTotals: usage.spendTotals,
     orgMonthlyCap: (orgId) => readOrgSpendCap(vault.records, orgId),
     env,
   });
-  return gatewayRoute({
+  return {
     secret,
     credentials: withManagedModel(vault.credentials, platformModelKey(env)),
     modelConfig: listedModelConfig,
@@ -44,5 +53,5 @@ export function selfBenchGateway(
       void persist.catch((error) => reportError(error, { tags: { route: "gateway" } }));
     },
     captureError: (error) => reportError(error, { tags: { route: "gateway" } }),
-  });
+  };
 }
