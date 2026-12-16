@@ -66,6 +66,7 @@ export function meaningful(text: string) {
   return (
     /[a-zA-Z_]{2}/.test(text) &&
     text.trim().length >= 6 &&
+    !/^\s*\w+\s*:\s+[^()]*,\s*default\b/.test(text) &&
     !/^\s*(?:#|\/\/|\/\*|\*|import\b|from\b)/.test(text)
   );
 }

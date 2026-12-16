@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
+import { sha256 } from "../../lib/hash.js";
 import type { ReviewBug } from "../grading/index.js";
-import { comments } from "./comments.js";
-import { GitHub, Reject, requireEvidence } from "./github.js";
-import { incident } from "./incident.js";
+import { comments, feedbackCandidates } from "./comments.js";
+import { excluded, GitHub, Reject, requireEvidence } from "./github.js";
+import { incident, incidentCandidates } from "./incident.js";
 
 interface Evidence {
   fixPullNumber: number;
@@ -38,37 +38,44 @@ export type Candidate = Omit<ReviewCase, "id" | "repository" | "bugs" | "provena
   bug: Omit<ReviewBug, "id">;
   proof: Evidence;
 };
-export function excluded(text: string) {
-  return /\b(?:security|vulnerabilit\w*|cve|exploit|xss|csrf|rce|injection|bypass authentication)\b/i.test(
-    text,
-  );
-}
 async function* discover(api: GitHub, options: HistoryOptions, scan: number) {
   if (options.pullNumbers) {
     yield* new Set(options.pullNumbers.slice(0, scan));
     return;
   }
-  const filter =
-    options.source === "incident"
-      ? "fix in:title"
-      : options.source === "comment"
-        ? "review:approved"
-        : "";
-  const query = encodeURIComponent(`repo:${options.repository} is:pr is:merged ${filter}`.trim());
-  const size = Math.min(100, scan);
-  for (let page = 1; (page - 1) * size < scan; page++) {
-    const data = await api.get<{
-      items: { number: number }[];
-      total_count: number;
-      incomplete_results: boolean;
-    }>(`/search/issues?q=${query}&sort=updated&order=desc&per_page=${size}&page=${page}`);
-    if (data.incomplete_results) throw new Error("GitHub returned incomplete search results");
-    for (const row of data.items) yield row.number;
-    if (page * size >= data.total_count || data.items.length < size) return;
+  // Rank before fetching PRs: the UI scans only a handful. Never treat search
+  // snippets as evidence; the full PR and exact patches must still pass the gates.
+  const seen = new Set<number>();
+  let incidents = options.source !== "comment";
+  let feedbackRemaining = options.source !== "incident";
+  for (let page = 1; page <= 10; page++) {
+    const ranked: number[][] = [];
+
+    if (incidents) {
+      const candidates = await incidentCandidates(api, options.repository, page, scan - seen.size);
+      ranked.push(candidates.numbers);
+      incidents = candidates.more;
+    }
+    if (feedbackRemaining) {
+      const feedback = await feedbackCandidates(api, page);
+      ranked.push(feedback.numbers);
+      feedbackRemaining = feedback.more;
+    }
+    for (let i = 0; i < Math.max(...ranked.map((list) => list.length)); i++) {
+      for (const list of ranked) {
+        const n = list[i];
+        if (n && !seen.has(n)) {
+          seen.add(n);
+          yield n;
+          if (seen.size >= scan) return;
+        }
+      }
+    }
+    if (!incidents && !feedbackRemaining) return;
   }
 }
 function digest(value: string) {
-  return createHash("sha256").update(value).digest("hex").slice(0, 24);
+  return sha256(value).slice(0, 24);
 }
 export async function generateReviewCases(options: HistoryOptions) {
   const { repository, limit = 10, scanLimit = 100, source = "both" } = options;
@@ -81,12 +88,10 @@ export async function generateReviewCases(options: HistoryOptions) {
     throw new Error("Invalid history options");
   const api = new GitHub(options);
   const cases = new Map<string, ReviewCase>();
-  const seen = new Set<number>();
+
   const rejected: { pullNumber: number; reason: string }[] = [];
   for await (const number of discover(api, options, scanLimit)) {
-    if (seen.size >= scanLimit) break;
-    if (seen.has(number)) continue;
-    seen.add(number);
+    api.clear();
     try {
       const pr = await api.pull(number);
       requireEvidence(!excluded(`${pr.title} ${pr.body}`), "Out of scope");
@@ -112,7 +117,6 @@ export async function generateReviewCases(options: HistoryOptions) {
             entry.provenance.push(proof);
             if (seed.confidence === "medium") entry.confidence = "medium";
             cases.set(id, entry);
-            if (cases.size >= limit && rows.length === 1) break;
           }
         } catch (error) {
           if (!(error instanceof Reject)) throw error;

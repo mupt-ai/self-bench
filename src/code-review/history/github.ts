@@ -1,6 +1,11 @@
 import { apiHeaders, GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { HistoryOptions } from "./index.js";
 
+export function excluded(text: string) {
+  return /\b(?:security|vulnerabilit\w*|cve|exploit|xss|csrf|rce|injection|bypass authentication)\b/i.test(
+    text,
+  );
+}
 export class Reject extends Error {}
 export function requireEvidence(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new Reject(reason);
@@ -39,9 +44,12 @@ export class GitHub {
   private headers: Record<string, string>;
   private cache = new Map<string, unknown>();
   constructor(private options: HistoryOptions) {
-    this.root = `${(options.githubApiUrl ?? "https://api.github.com").replace(/\/$/, "")}`;
+    this.root = (options.githubApiUrl ?? "https://api.github.com").replace(/\/$/, "");
     this.headers = apiHeaders(options.token ?? "");
     if (!options.token) delete this.headers.authorization;
+  }
+  clear() {
+    this.cache.clear();
   }
   async get<T>(path: string): Promise<T> {
     if (this.cache.has(path)) return this.cache.get(path) as T;

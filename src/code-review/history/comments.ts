@@ -1,10 +1,18 @@
 import { redactSecrets } from "../../lib/redact.js";
-import { type Commit, type GitHub, type Pull, Reject, requireEvidence } from "./github.js";
-import { type Candidate, excluded } from "./index.js";
+import {
+  type Commit,
+  excluded,
+  type GitHub,
+  type Pull,
+  Reject,
+  requireEvidence,
+} from "./github.js";
+import type { Candidate } from "./index.js";
 import { added, edits, file, meaningful, replacement, source } from "./patch.js";
 
 interface Comment {
   id: number;
+  pull_request_url: string;
   user: Pull["user"];
   body: string;
   in_reply_to_id?: number;
@@ -28,7 +36,9 @@ function substantive(body: string) {
   return (
     !excluded(body) &&
     body.trim().length >= 32 &&
-    !/^\s*(?:nit\b|style\b|thanks\b|lgtm\b|done\b|fixed\b)/i.test(body) &&
+    !/^\W*(?:nit(?:pick)?\b|style\b|thanks\b|lgtm\b|done\b|fixed\b|ack\b|resolved\b|good catch\b)/i.test(
+      body,
+    ) &&
     /\b(?:crash\w*|fail\w*|wrong|incorrect\w*|broken|break\w*|bug|invalid|error\w*|\w+Error|stale|missing|otherwise|regression|undefined|null|none|exception|leak\w*|raise[sd]?|throw[sn]?|unexpected\w*|doesn.t|won.t|cannot|lost|never|infinite|duplicate\w*|race|overflow\w*|corrupt\w*|hang\w*)\b/i.test(
       body,
     )
@@ -47,21 +57,37 @@ function adopted(suggestion: string, after: string) {
     (/^except [\w.]+:$/.test(suggestion) && code.replace(/ as \w+:$/, ":") === suggestion)
   );
 }
+function candidate(c: Comment) {
+  return (
+    !c.in_reply_to_id &&
+    c.user?.type === "User" &&
+    c.side === "RIGHT" &&
+    c.original_line &&
+    (!c.original_start_line || c.original_start_line === c.original_line) &&
+    source(c.path) &&
+    substantive(c.body)
+  );
+}
+export async function feedbackCandidates(api: GitHub, page: number) {
+  const batch = await api.get<Comment[]>(
+    `pulls/comments?sort=created&direction=desc&per_page=100&page=${page}`,
+  );
+  const numbers = batch
+    .filter(candidate)
+    .sort(
+      (a, b) => Number(b.body.includes("```suggestion")) - Number(a.body.includes("```suggestion")),
+    )
+    .map((c) => Number(c.pull_request_url.split("/").at(-1)))
+    .filter((n) => Number.isSafeInteger(n) && n > 0);
+  return { numbers, more: batch.length === 100 };
+}
 export async function comments(api: GitHub, pr: Pull) {
   requireEvidence(
     pr.review_comments && pr.commits > 1 && pr.commits < 250,
     "Missing or incomplete review history",
   );
   const notes = (await api.all<Comment>(`pulls/${pr.number}/comments`)).filter(
-    (c) =>
-      !c.in_reply_to_id &&
-      c.user?.type === "User" &&
-      c.user.login !== pr.user?.login &&
-      c.side === "RIGHT" &&
-      c.original_line &&
-      (!c.original_start_line || c.original_start_line === c.original_line) &&
-      source(c.path) &&
-      substantive(c.body),
+    (c) => candidate(c) && c.user?.login !== pr.user?.login,
   );
   requireEvidence(notes.length, "No substantive inline feedback");
   const commits = await api.all<Commit>(`pulls/${pr.number}/commits`);
@@ -99,7 +125,7 @@ export async function comments(api: GitHub, pr: Pull) {
         Date.parse(current.commit.committer.date) <= Date.parse(note.created_at) &&
           Date.parse(note.created_at) <= time &&
           time < fixTime &&
-          Date.parse(note.updated_at) < fixTime &&
+          Date.parse(note.updated_at) <= time &&
           fixTime <= Date.parse(pr.merged_at ?? ""),
         "Stale or edited feedback",
       );
@@ -107,6 +133,7 @@ export async function comments(api: GitHub, pr: Pull) {
         line = note.original_line;
       const diff = await api.compare(await api.landing(pr), head);
       const baseSha = diff.merge_base_commit.sha;
+      requireEvidence(!commits.some((c) => c.sha === baseSha), "Base includes PR commits");
       const anchor = added(file(diff.files, path)).find((r) => r.line === line);
       requireEvidence(
         anchor &&

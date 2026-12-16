@@ -56,6 +56,7 @@ const note = {
 const review = { id: 9, commit_id: "reviewed", state: "COMMENTED", submitted_at: date(3) };
 const bugfix = {
   ...pr,
+  review_comments: 0,
   number: 2,
   title: "Fix crash when item is missing",
   body: "Regression introduced by #1",
@@ -81,7 +82,11 @@ function fixture(): Record<string, unknown> {
     "compare/reviewed...final": compare("reviewed", fix),
   };
 }
-function run(routes: Record<string, unknown>, options: Partial<HistoryOptions> = {}) {
+function run(
+  routes: Record<string, unknown>,
+  options: Partial<HistoryOptions> = {},
+  discover = false,
+) {
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     expect(url.origin).toBe("https://enterprise.example");
@@ -97,7 +102,7 @@ function run(routes: Record<string, unknown>, options: Partial<HistoryOptions> =
     githubApiUrl: "https://enterprise.example/api/v3/",
     fetchImpl,
     source: "comment",
-    pullNumbers: [1],
+    ...(discover ? {} : { pullNumbers: [1] }),
     ...options,
   });
 }
@@ -193,3 +198,44 @@ for (const [name, override] of Object.entries({
       (await run({ ...fixture(), ...override }, { source: "incident", pullNumbers: [2] })).cases,
     ).toEqual([]);
   });
+test("rank explicit regression links and paginate repository comments automatically", async () => {
+  const routes = fixture();
+  routes["search/issues:1"] = { items: [bugfix], total_count: 1, incomplete_results: false };
+  routes["pulls/comments:1"] = Array(100).fill({ ...note, body: "thanks" });
+  routes["pulls/comments:2"] = [
+    {
+      ...note,
+      pull_request_url: "https://enterprise.example/api/v3/repos/company/project/pulls/1",
+    },
+  ];
+  const result = await run(routes, { source: "both", pullNumbers: [], scanLimit: 2 });
+  expect(result.cases).toEqual([]);
+  const found = await run(routes, { source: "both", scanLimit: 2 }, true);
+  expect(found.cases.map((row) => row.source)).toEqual(["incident", "comment"]);
+});
+test("reject disconnected line with identical content and a changed offset", async () => {
+  const routes = fixture();
+  routes.commits = [{ sha: "newer" }];
+  routes["pulls/2"] = { ...bugfix, merge_commit_sha: "another" };
+  routes["commits/another"] = commit("another", 8, "newer", "branch");
+  routes["compare/newer...another"] = compare("newer", fix);
+  routes["compare/merged...newer"] = compare("merged", {
+    ...fix,
+    patch: "@@ -1 +1,2 @@\n unchanged\n+inserted",
+    deletions: 0,
+  });
+  expect((await run(routes, { source: "incident", pullNumbers: [2] })).cases).toEqual([]);
+});
+test("skip templated description and prevent attributing a list expansion to the last contributor", async () => {
+  const routes = fixture();
+  routes["pulls/2"] = { ...bugfix, body: "<!-- introduced by #3 -->\nRegression introduced by #1" };
+  const options = { source: "incident" as const, pullNumbers: [2] };
+  expect((await run(routes, options)).cases[0]?.bugs[0]?.impact).not.toContain("#3");
+  routes["pulls/2"] = { ...bugfix, body: null };
+  const list = "const flags = `one,two,three,four`";
+  routes["compare/merged...fixed"] = compare(
+    "merged",
+    patch(`-${list}\n+const flags = \`one,two,new,three,four\``),
+  );
+  expect((await run(routes, options)).rejected[0]?.reason).toContain("Additive list");
+});
