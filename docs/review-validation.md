@@ -47,7 +47,7 @@ We froze three successive waves of 7, 10 and 4 before running each pair, not a p
 
 ## Task Audit
 
-[Evidence ledger](../scripts/review-validation/results.jsonl) in table order: repository, exact base/head, proof PR and commit, review/comment IDs when applicable, path/line, SHA-256 of diff, target and responses, calls, timings and decisions. `ERR` means invalid judge; `-` means no findings. Below: proposed PR → later fix, or just the PR for pre-feedback snapshots. A/P are manual labels in response order: H historical hit, M related but misses cause or impact, F contradicted, N distinct supported issue, U unresolved, dash empty. Only H earns recall. A missed target need not imply a false positive.
+Evidence ledger `scripts/review-validation/results.jsonl` in table order: repository, exact base/head, proof PR and commit, review/comment IDs when applicable, path/line, SHA-256 of diff, target and responses, calls, timings and decisions. `ERR` means invalid judge; `-` means no findings. Below: proposed PR → later fix, or just the PR for pre-feedback snapshots. A/P are manual labels in response order: H historical hit, M related but misses cause or impact, F contradicted, N distinct supported issue, U unresolved, dash empty. Only H earns recall. A missed target need not imply a false positive.
 
 | Review | A | P | Historical mechanism and adjudication |
 |---|---|---|---|
