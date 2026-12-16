@@ -41,7 +41,7 @@ export function DocsChecksSetup({
       )}
       onDisconnect={onDisconnect}
       onConnect={onConnect}
-      setupPath={docsChecksPath}
+      docsPath={docsChecksPath}
     />
   );
 }
