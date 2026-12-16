@@ -21,7 +21,7 @@ test("Results report mean score and coverage separately from pass rate, using ca
         runs={scoreRuns}
         credentials={credentials}
         accepted={scoreTasks}
-        baseUrl="/api/evaluations"
+        baseUrl="/api/evaluations/golf-scores"
         pages="/benchmarks/golf"
       />
     </MemoryRouter>,

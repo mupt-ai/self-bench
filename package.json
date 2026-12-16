@@ -1,6 +1,6 @@
 {
   "name": "self-bench",
-  "version": "0.3.18",
+  "version": "0.3.19",
   "description": "Turn completed repository changes into durable, private Harbor evaluations",
   "license": "Apache-2.0",
   "repository": {
