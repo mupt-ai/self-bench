@@ -1,23 +1,15 @@
-import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
-import type { Scope } from "../../../../src/api/docs-checks";
 import { fetchTasks, type TaskItem } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { AddTasksLink } from "../generation/AddTasksLink";
 import { GhostTasks } from "../primitives/ghosts";
-import {
-  Button,
-  controlStyles,
-  EmptyState,
-  fieldStyles,
-  Notice,
-  PageHeader,
-} from "../primitives/ui";
+import { EmptyState, Notice, PageHeader } from "../primitives/ui";
 import { queueState, taskPagePath } from "../task/review-queue";
 import { DifficultyStamp, StateStamp } from "../task/state";
 import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
-import { addDocsTask, datasetExists } from "./check";
+import { datasetExists } from "./check";
 
 export function useDocsTasks(org: string, dataset: string) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -61,26 +53,7 @@ export function useDocsTasks(org: string, dataset: string) {
   return { tasks, exists, error, loaded, reload: () => setRevision((n) => n + 1) };
 }
 
-export function Tasks({
-  scope,
-  data,
-  disabled,
-  valid,
-  onBusy,
-  children,
-}: {
-  children: React.ReactNode;
-  scope: Scope;
-  data: ReturnType<typeof useDocsTasks>;
-  disabled: boolean;
-  valid: boolean;
-  onBusy: (busy: boolean) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [description, setDescription] = useState("");
-  const [error, setError] = useState("");
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const { pages } = useEvaluationScope();
@@ -104,81 +77,17 @@ export function Tasks({
     );
   });
   const state = queueState(visible, location.pathname + location.search, "Dataset");
-  const add = async () => {
-    request.current = new AbortController();
-    onBusy(true);
-    setError("");
-    try {
-      await addDocsTask(scope, data.exists, description, request.current.signal);
-      if (request.current.signal.aborted) return;
-      setDescription("");
-      setParams({}, { replace: true });
-      setEditing(false);
-    } catch (error) {
-      setError((error as Error).message);
-    } finally {
-      data.reload();
-      onBusy(false);
-    }
-  };
   const row = "grid items-center gap-x-6 gap-y-1 px-4 md:grid-cols-[minmax(0,1fr)_5rem_7.5rem]";
   return (
     <>
       <PageHeader
-        title={editing ? "Add Task" : "Dataset"}
-        description={
-          editing
-            ? "Describe how someone would use this tool in another project."
-            : "Test whether your docs help agents use your tool in another project."
-        }
+        title="Dataset"
+        description="Test whether your docs help agents use your tool in another project."
       >
-        {!editing && (
-          <Button
-            variant="primary"
-            disabled={disabled || !data.loaded}
-            onClick={() => setEditing(true)}
-          >
-            <Plus aria-hidden="true" />
-            Add Task
-          </Button>
-        )}
+        <AddTasksLink pages={pages} custom search={location.search} />
       </PageHeader>
       {data.error && <Notice className="mb-4">{data.error}</Notice>}
-      {editing ? (
-        <section className="panel space-y-5 p-5">
-          <label className={fieldStyles}>
-            Task Description
-            <textarea
-              className={`${controlStyles} h-28 resize-y py-2`}
-              value={description}
-              maxLength={14000}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={disabled}
-              placeholder="Use the SDK in a new project to send a message and verify delivery."
-            />
-          </label>
-          {children}
-          {error && <Notice>{error}</Notice>}
-          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-            <Button
-              disabled={disabled}
-              onClick={() => {
-                setError("");
-                setEditing(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={disabled || !valid || !description.trim()}
-              onClick={add}
-            >
-              Generate Task
-            </Button>
-          </div>
-        </section>
-      ) : !data.loaded ? (
+      {!data.loaded ? (
         !data.error && <TaskListSkeleton />
       ) : !data.tasks.length ? (
         <EmptyState title="No Tasks Yet" visual={<GhostTasks />}>
@@ -192,7 +101,7 @@ export function Tasks({
             onFilter={(f) => update("state", f)}
             query={query}
             onQuery={(q) => update("q", q)}
-            disabled={disabled}
+            disabled={false}
           />
           <div
             className={`${row} hidden border-b border-border bg-muted py-2.5 text-xs font-medium text-faint md:grid`}

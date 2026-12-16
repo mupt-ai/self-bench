@@ -27,7 +27,12 @@ export const BENCHMARKS: Group = {
           name: "add",
           args: `${R} "TASK DESCRIPTION"`,
           summary: "Generate a consumer task",
-          flags: [paths, ...WRITER_FLAGS],
+          flags: [
+            paths,
+            ["--title TITLE", "task title (defaults to the description)"],
+            ["--difficulty LEVEL", "easy, medium (default), or hard"],
+            ...WRITER_FLAGS,
+          ],
         },
         { name: "tasks", args: R, summary: "List consumer tasks" },
         {

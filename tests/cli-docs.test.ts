@@ -66,6 +66,16 @@ test("docs add initializes the same dataset as the web app and sends only the se
     attachments: [{ name: "docs.tar.gz", content: expect.any(String) }],
   });
 });
+test("docs add supports the same title and difficulty as the task dialog", async () => {
+  const result = await docs(["add", "Use the SDK", "--title", "Delivery", "--difficulty", "hard"], {
+    [`POST ${target}/tasks/from-scenario`]: { task },
+  });
+  expect(result.sent.at(-1)?.body).toMatchObject({
+    title: "Delivery",
+    difficulty: "hard",
+    scenario: expect.stringContaining("Use the SDK"),
+  });
+});
 test("docs approval and results use the scenario dataset without GitHub access", async () => {
   const approved = await docs(["approve", "scn/use"], {
     [`PUT ${target}/tasks/scn/use/review`]: { task },

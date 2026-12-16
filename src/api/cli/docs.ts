@@ -35,7 +35,7 @@ const review = [
 function options(action: string) {
   if (action === "revise")
     return { ...GENERATION, feedback: text, "feedback-file": text, draft: text };
-  if (action === "add") return { ...GENERATION, paths: text };
+  if (action === "add") return { ...GENERATION, paths: text, title: text, difficulty: text };
   if (action === "run" || action === "workflow")
     return {
       ...GENERATION,
@@ -155,7 +155,10 @@ export async function docsCommand(args: string[]) {
       snapshots: [docs],
     } = await readDocs(connected.docsGithubApiUrl, fullName, connected.docsGithubId, paths);
     if (!docs) throw new Error("No docs found.");
-    const scenario = consumerScenario(repo, paths, positionals[0] ?? "", docs);
+    const scenario = consumerScenario(repo, paths, positionals[0] ?? "", docs, {
+      title: flag(values, "title"),
+      difficulty: flag(values, "difficulty"),
+    });
     if (!exists(repos)) {
       try {
         await requestJson(`${base}/evals`, "POST", { name: dataset.slice("evals/".length) });

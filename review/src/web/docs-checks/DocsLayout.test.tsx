@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
-import { DocsChecksPage } from "./DocsChecksPage";
+import { DocsChecksPage, DocsRunPage } from "./DocsChecksPage";
 import { DocsResults, DocsScope } from "./DocsLayout";
 
 const base = "/docs-checks/example/sdk";
@@ -15,7 +15,8 @@ function show(section: string) {
             element={<DocsScope org="example" dataset="evals/docs-123" />}
           >
             <Route index element={<DocsChecksPage />} />
-            <Route path="run" element={<DocsChecksPage run />} />
+            <Route path="add-task" element={<DocsChecksPage adding />} />
+            <Route path="run" element={<DocsRunPage />} />
             <Route path="results" element={<DocsResults />} />
           </Route>
         </Route>
@@ -36,12 +37,25 @@ test("Docs Checks keeps the benchmark frame across dataset, run and results", ()
     for (const path of ["", "/run", "/results"]) expect(html).toContain(`href="${base}${path}"`);
   }
   const dataset = show("");
-  expect(dataset).toContain("Add Task");
+  expect(dataset).toContain("Add Custom Task");
   expect(dataset).not.toContain("Documentation Paths");
   expect(dataset).not.toContain("Enable GitHub Actions");
+  expect(dataset).toContain(`href="${base}/add-task"`);
+  const add = show("/add-task");
+  for (const label of [
+    "<dialog",
+    "Describe Task",
+    "Configure Generation",
+    "Difficulty",
+    "Documentation Paths",
+    "Continue",
+  ])
+    expect(add).toContain(label);
+  expect(add).not.toContain("Attachments");
+  expect(add).not.toContain("Task Kind");
   const run = show("/run");
   expect(run).toContain("Documentation Paths");
   expect(run).toContain("Run Check");
   expect(run).toContain("Enable GitHub Actions");
-  expect(run).not.toContain("Add Task");
+  expect(run).not.toContain("Add Custom Task");
 });

@@ -10,7 +10,7 @@ import { BenchmarkReleasesPage } from "./benchmarks/BenchmarkReleasesPage";
 import { BenchmarksPage } from "./benchmarks/BenchmarksPage";
 import { BenchmarkTaskPage } from "./benchmarks/BenchmarkTaskPage";
 import { CredentialsPage } from "./credentials/CredentialsPage";
-import { DocsChecksPage } from "./docs-checks/DocsChecksPage";
+import { DocsChecksPage, DocsRunPage } from "./docs-checks/DocsChecksPage";
 import { DocsLayout, DocsResults } from "./docs-checks/DocsLayout";
 import { EnvironmentsPage } from "./environments/EnvironmentsPage";
 import { EvaluationPage } from "./evaluation/EvaluationPage";
@@ -97,7 +97,8 @@ export function WebApp() {
                   <Route path="docs-checks" element={<ReposPage view="docs" />} />
                   <Route path="docs-checks/:owner/:name" element={<DocsLayout />}>
                     <Route index element={<DocsChecksPage />} />
-                    <Route path="run" element={<DocsChecksPage key="run" run />} />
+                    <Route path="add-task" element={<DocsChecksPage adding />} />
+                    <Route path="run" element={<DocsRunPage />} />
                     <Route path="results" element={<DocsResults />} />
                   </Route>
                   <Route path="settings/credentials" element={<CredentialsPage />} />

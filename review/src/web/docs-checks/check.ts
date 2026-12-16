@@ -10,7 +10,7 @@ import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
 import { fetchConnectedRepos, repoPath, requestJson, type TaskItem } from "../api";
 import { createEval } from "../evals-api";
 import { evaluationRequestId, evaluationUrl } from "../evaluation/api";
-import { addScenario } from "../generation/task-start-api";
+import { addScenario, type ScenarioInput } from "../generation/task-start-api";
 import { submitRunBatch } from "../run/run-batch-submission";
 export async function loadDocs({ org, repo, paths }: Scope, pr?: number) {
   docsPaths(paths);
@@ -37,6 +37,7 @@ export async function addDocsTask(
   exists: boolean,
   description: string,
   signal: AbortSignal,
+  details?: Pick<ScenarioInput, "title" | "difficulty">,
 ): Promise<TaskItem> {
   const { org, dataset, paths, generation } = scope;
   const {
@@ -55,7 +56,12 @@ export async function addDocsTask(
     }
   }
   signal.throwIfAborted();
-  return addScenario(org, dataset, consumerScenario(repo, paths, description, docs), generation);
+  return addScenario(
+    org,
+    dataset,
+    consumerScenario(repo, paths, description, docs, details),
+    generation,
+  );
 }
 
 export async function runCheck(

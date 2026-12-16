@@ -23,9 +23,25 @@ export interface AddScenarioSheetProps {
   fullName: string;
   onClose: () => void;
   onComplete: () => void;
+  docs?: {
+    pathsField: React.ReactNode;
+    ready: boolean;
+    error: string;
+    submit: (
+      input: Pick<ScenarioInput, "title" | "difficulty" | "scenario">,
+      settings: ReturnType<typeof useGenerationSettings>["settings"],
+    ) => Promise<void>;
+  };
 }
 
 const COPY = {
+  docs: {
+    heading: "Add Custom Task",
+    about:
+      "Describe how someone would use this tool in another project. The task author uses your docs as a reference, but the agent only sees them when the check includes docs.",
+    titlePlaceholder: "Message Delivery",
+    scenarioPlaceholder: "Use the SDK in a new project to send a message and verify delivery.",
+  },
   files: {
     heading: "Add Custom Task",
     about:
@@ -44,10 +60,16 @@ const COPY = {
   },
 } as const;
 
-export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScenarioSheetProps) {
+export function AddScenarioSheet({
+  org,
+  fullName,
+  onClose,
+  onComplete,
+  docs,
+}: AddScenarioSheetProps) {
   const [kind, setKind] = React.useState<WorkspaceKind>("files");
   const greenfield = kind === "greenfield";
-  const copy = COPY[kind];
+  const copy = COPY[docs ? "docs" : kind];
   const [step, setStep] = React.useState<1 | 2>(1);
   const generation = useGenerationSettings(org.login, fullName);
   const { settings, valid } = generation;
@@ -60,13 +82,19 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
   const closeButton = React.useRef<HTMLButtonElement>(null);
   const bytes = files.reduce((total, file) => total + file.size, 0);
   const tooLarge = files.length > MAX_ATTACHMENTS || bytes > MAX_ATTACHMENT_BYTES;
-  const described = title.trim().length > 0 && scenario.trim().length > 0 && !tooLarge;
+  const described =
+    title.trim().length > 0 && scenario.trim().length > 0 && !tooLarge && (!docs || docs.ready);
 
   const submit = async () => {
     if (busy || !described || !valid) return;
     setBusy(true);
     setError(null);
     try {
+      if (docs) {
+        await docs.submit({ title: title.trim(), difficulty, scenario: scenario.trim() }, settings);
+        onComplete();
+        return;
+      }
       const attachments = await Promise.all(
         files.map(async (file) => ({ name: file.name, content: await base64(file) })),
       );
@@ -93,6 +121,9 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
     <Dialog
       initialFocus={closeButton}
       onDismiss={onClose}
+      onKeyDown={(event) => {
+        if (docs && !busy && event.key === "Escape" && !event.defaultPrevented) onClose();
+      }}
       busy={busy}
       size="large"
       aria-labelledby="add-scenario-title"
@@ -101,7 +132,7 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
         <DialogHeader
           title={copy.heading}
           titleId="add-scenario-title"
-          description={<span className="font-mono">{fullName}</span>}
+          description={<span className="font-mono wrap-anywhere">{fullName}</span>}
           onClose={onClose}
           closeRef={closeButton}
           busy={busy}
@@ -110,7 +141,7 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
         <div className="px-4 pb-6 sm:px-6">
           {step === 1 ? (
             <div className="grid gap-4">
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
+              <div className={cn("grid gap-4", !docs && "sm:grid-cols-[minmax(0,1fr)_16rem]")}>
                 <label htmlFor="scenario-title" className={fieldStyles}>
                   Title
                   <Input
@@ -122,22 +153,24 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
                     onChange={(event) => setTitle(event.target.value)}
                   />
                 </label>
-                <label htmlFor="scenario-kind" className={fieldStyles}>
-                  <span className="flex items-center gap-1.5">
-                    Task Kind
-                    <InfoTooltip label="Files to Work On: the author writes the files the agent starts with. Greenfield App: the agent builds an app from an empty workspace, in the stack its harness names." />
-                  </span>
-                  <Select
-                    id="scenario-kind"
-                    aria-label="Task Kind"
-                    value={kind}
-                    disabled={busy}
-                    onChange={(event) => setKind(event.target.value as WorkspaceKind)}
-                  >
-                    <option value="files">Files to Work On</option>
-                    <option value="greenfield">Greenfield App</option>
-                  </Select>
-                </label>
+                {!docs && (
+                  <label htmlFor="scenario-kind" className={fieldStyles}>
+                    <span className="flex items-center gap-1.5">
+                      Task Kind
+                      <InfoTooltip label="Files to Work On: the author writes the files the agent starts with. Greenfield App: the agent builds an app from an empty workspace, in the stack its harness names." />
+                    </span>
+                    <Select
+                      id="scenario-kind"
+                      aria-label="Task Kind"
+                      value={kind}
+                      disabled={busy}
+                      onChange={(event) => setKind(event.target.value as WorkspaceKind)}
+                    >
+                      <option value="files">Files to Work On</option>
+                      <option value="greenfield">Greenfield App</option>
+                    </Select>
+                  </label>
+                )}
               </div>
               <label htmlFor="scenario-text" className={fieldStyles}>
                 <span className="flex items-center gap-1.5">
@@ -148,7 +181,7 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
                   id="scenario-text"
                   aria-label="Description"
                   rows={9}
-                  maxLength={MAX_SCENARIO_LENGTH}
+                  maxLength={docs ? 14000 : MAX_SCENARIO_LENGTH}
                   placeholder={copy.scenarioPlaceholder}
                   className={cn(controlStyles, "h-auto resize-y py-2")}
                   value={scenario}
@@ -172,23 +205,27 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
                     <option value="hard">Hard</option>
                   </Select>
                 </label>
-                <label htmlFor="scenario-files" className={fieldStyles}>
-                  <span className="flex items-center gap-1.5">
-                    Attachments
-                    <InfoTooltip
-                      label={`Optional real files from the situation, such as a log, a design, or the emails: up to ${MAX_ATTACHMENTS} files and ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Details the task doesn't depend on are replaced with fictional ones.`}
+                {docs ? (
+                  docs.pathsField
+                ) : (
+                  <label htmlFor="scenario-files" className={fieldStyles}>
+                    <span className="flex items-center gap-1.5">
+                      Attachments
+                      <InfoTooltip
+                        label={`Optional real files from the situation, such as a log, a design, or the emails: up to ${MAX_ATTACHMENTS} files and ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Details the task doesn't depend on are replaced with fictional ones.`}
+                      />
+                    </span>
+                    <Input
+                      id="scenario-files"
+                      aria-label="Attachments"
+                      type="file"
+                      multiple
+                      disabled={busy}
+                      className="py-1.5"
+                      onChange={(event) => setFiles([...(event.target.files ?? [])])}
                     />
-                  </span>
-                  <Input
-                    id="scenario-files"
-                    aria-label="Attachments"
-                    type="file"
-                    multiple
-                    disabled={busy}
-                    className="py-1.5"
-                    onChange={(event) => setFiles([...(event.target.files ?? [])])}
-                  />
-                </label>
+                  </label>
+                )}
               </div>
               {tooLarge && (
                 <Notice>
@@ -200,12 +237,16 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
           ) : (
             <GenerationPanel generation={generation} disabled={busy} />
           )}
-          {error && <Notice className="mt-4">{error}</Notice>}
+          {(error || docs?.error) && <Notice className="mt-4">{error || docs?.error}</Notice>}
         </div>
         <DialogFooter className="sticky bottom-0 justify-end">
           <div className="flex gap-3">
             {step === 2 && (
-              <Button variant="ghost" disabled={busy} onClick={() => setStep(1)}>
+              <Button
+                variant={docs ? "secondary" : "ghost"}
+                disabled={busy}
+                onClick={() => setStep(1)}
+              >
                 Back
               </Button>
             )}

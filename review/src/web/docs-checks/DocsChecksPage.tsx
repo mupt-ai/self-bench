@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { approvedTasks, type Plan } from "../../../../src/api/docs-checks";
 import { docsPaths } from "../../../../src/contracts/docs-checks";
 import { useRepoRuns } from "../evaluation/RepoRuns";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { AddScenarioSheet } from "../generation/AddScenarioSheet";
 import { AdvancedFields } from "../generation/GenerationAdvancedFields";
 import { generationSelectionProblem } from "../generation/generation-defaults";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
@@ -21,7 +22,7 @@ import { nextModelSelection, savedCustomModels, savedSelection } from "../run/mo
 import { runCredentials } from "../run/run-readiness";
 import { useOrg } from "../shell/SiteLayout";
 import { Actions } from "./Actions";
-import { loadDocs, runCheck } from "./check";
+import { addDocsTask, loadDocs, runCheck } from "./check";
 import { useDocsData } from "./DocsLayout";
 import { Tasks } from "./Tasks";
 
@@ -33,7 +34,86 @@ function preference(key: string, fallback: string) {
   }
 }
 
-export function DocsChecksPage({ run = false }: { run?: boolean }) {
+function PathsField({
+  paths,
+  setPaths,
+  busy,
+}: {
+  paths: string;
+  setPaths: (value: string) => void;
+  busy: boolean;
+}) {
+  return (
+    <label className={fieldStyles} htmlFor="docs-paths">
+      <span className="flex items-center gap-1.5">
+        Documentation Paths{" "}
+        <InfoTooltip label="Separate files or folders with commas. Choose only docs to share with the task author and agents. Up to 64 files, 1 MB total, 64 KB after compression and encoding." />
+      </span>
+      <Input
+        className="font-mono"
+        id="docs-paths"
+        aria-label="Documentation Paths"
+        value={paths}
+        onChange={(e) => setPaths(e.target.value)}
+        disabled={busy}
+      />
+    </label>
+  );
+}
+
+export function DocsChecksPage({ adding = false }: { adding?: boolean }) {
+  const data = useDocsData();
+  return (
+    <PageContent>
+      <Tasks data={data} />
+      {adding && <AddDocsTask />}
+    </PageContent>
+  );
+}
+function AddDocsTask() {
+  const data = useDocsData();
+  const { org } = useOrg();
+  const { label: repo, repo: dataset = "", pages } = useEvaluationScope();
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const key = `selfbench:docs:${org.login}:${dataset}:paths`;
+  const [paths, setPaths] = useState(() => preference(key, "README.md"));
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const close = () => void navigate(pages + search, { replace: true });
+  return (
+    <AddScenarioSheet
+      org={org}
+      fullName={repo}
+      onClose={close}
+      onComplete={() => {
+        if (request.current?.signal.aborted) return;
+        try {
+          localStorage.setItem(key, paths);
+        } catch {}
+        data.reload();
+        void navigate(pages, { replace: true });
+      }}
+      docs={{
+        pathsField: <PathsField paths={paths} setPaths={setPaths} busy={false} />,
+        error: data.error,
+        ready: !!paths.trim() && data.loaded && !data.error,
+        submit: async ({ scenario, ...details }, generation) => {
+          const controller = new AbortController();
+          request.current = controller;
+          await addDocsTask(
+            { org: org.login, repo, dataset, paths, generation },
+            data.exists,
+            scenario,
+            controller.signal,
+            details,
+          );
+        },
+      }}
+    />
+  );
+}
+export function DocsRunPage() {
   const {
     org: { login: org },
   } = useOrg();
@@ -108,21 +188,7 @@ export function DocsChecksPage({ run = false }: { run?: boolean }) {
   const problem = options && generationSelectionProblem(settings, options);
   const fields = (
     <>
-      {" "}
-      <label className={fieldStyles} htmlFor="docs-paths">
-        <span className="flex items-center gap-1.5">
-          Documentation Paths{" "}
-          <InfoTooltip label="Separate files or folders with commas. Choose only docs to share with the task author and agents. Up to 64 files, 1 MB total, 64 KB after compression and encoding." />
-        </span>
-        <Input
-          className="font-mono"
-          id="docs-paths"
-          aria-label="Documentation Paths"
-          value={paths}
-          onChange={(e) => setPaths(e.target.value)}
-          disabled={busy}
-        />
-      </label>
+      <PathsField paths={paths} setPaths={setPaths} busy={busy} />
       <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
         <details className="min-w-0 open:w-full">
           <summary className="cursor-pointer">Generation Settings</summary>
@@ -144,20 +210,6 @@ export function DocsChecksPage({ run = false }: { run?: boolean }) {
       {status && <p role="status">{status}</p>}
     </>
   );
-  if (!run)
-    return (
-      <PageContent>
-        <Tasks
-          scope={scope}
-          data={data}
-          disabled={busy}
-          valid={valid && !!paths.trim()}
-          onBusy={(value) => setStatus(value ? "Creating task…" : "")}
-        >
-          {fields}
-        </Tasks>
-      </PageContent>
-    );
   if (actions)
     return (
       <PageContent className="wrap-anywhere">

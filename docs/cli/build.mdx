@@ -104,7 +104,7 @@ Test whether agents can use your tool in a separate project. Connect the reposit
 
 ```bash
 sbench docs connect acme/sdk
-sbench docs add --repo acme/sdk "Send a message from a new project and verify delivery"
+sbench docs add --repo acme/sdk --title "Message Delivery" --difficulty medium "Send a message from a new project and verify delivery"
 sbench docs tasks --repo acme/sdk
 sbench docs show --repo acme/sdk RUN_ID/TASK_ID
 sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
