@@ -2,7 +2,7 @@ import { apiHeaders, GitHubOAuthError } from "../../third_party/github/oauth.js"
 import type { HistoryOptions } from "./index.js";
 
 export function excluded(text: string) {
-  return /\b(?:security|vulnerabilit\w*|cve|exploit|xss|csrf|rce|injection|bypass authentication)\b/i.test(
+  return /\b(?:security|vulnerabilit\w*|cve|exploit|xss|csrf|rce|injection|prototype[\s_-]*pollution|bypass authentication)\b/i.test(
     text,
   );
 }

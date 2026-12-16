@@ -261,3 +261,15 @@ test("a reindented or moved line is not a new defect, even in a substantive patc
   expect((await run(routes, { source: "incident", pullNumbers: [2] })).cases).toEqual([]);
   expect((await run(routes)).cases).toEqual([]);
 });
+test("exclude prototype pollution from discovery and explicit nominations", async () => {
+  const blocked = { ...bugfix, title: "Fix Prototype Pollution" };
+  const routes = {
+    "search/issues:1": { items: [blocked], total_count: 1, incomplete_results: false },
+  };
+  expect((await run(routes, { source: "incident" }, true)).cases).toEqual([]);
+  const nominated = await run(
+    { "pulls/2": { ...bugfix, body: "prototype-pollution" } },
+    { source: "both", pullNumbers: [2] },
+  );
+  expect(nominated.rejected).toEqual([{ pullNumber: 2, reason: "Out of scope" }]);
+});
