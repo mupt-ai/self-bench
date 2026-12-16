@@ -11,6 +11,7 @@ interface Point {
 export interface ReviewSnapshot {
   readonly diff: string;
   readonly files: ReadonlyMap<string, Buffer>;
+  readonly point: Point;
   readonly modes: ReadonlyMap<string, string>;
 }
 const MiB = 1024 ** 2;
@@ -44,9 +45,19 @@ export async function materializeReviewSnapshot(
   };
   function git(args: string[], maxBuffer = MiB, input?: string, extra?: NodeJS.ProcessEnv) {
     return new Promise<Buffer>((ok, fail) => {
+      // POSIX sh limits each file to 512 Ki 512-byte blocks. Keep even a small
+      // fetch packed so the limit covers the whole incoming pack, not each blob.
+      const fetch = args[0] === "fetch";
       const child = execFile(
-        "git",
-        args,
+        fetch ? "/bin/sh" : "git",
+        fetch
+          ? [
+              "-c",
+              'ulimit -f 524288 && exec git -c http.followRedirects=false -c fetch.unpackLimit=1 -c gc.auto=0 "$@"',
+              "git",
+              ...args,
+            ]
+          : args,
         { cwd, env: { ...env, ...extra }, encoding: "buffer", timeout: 120000, maxBuffer },
         (error, out) => {
           // Do not include git diagnostics, object contents or authentication headers in logs.
@@ -154,8 +165,9 @@ export async function materializeReviewSnapshot(
     }
     if (offset !== contents.length || files.size !== entries.length)
       throw new Error("Invalid review tree");
-    return { diff, files, modes };
+    return { diff, files, modes, point: { repository, baseSha, headSha } };
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
 }
+export { buildReviewDataset } from "./harbor.js";
