@@ -85,6 +85,21 @@ export function AddScenarioSheet({
   const described =
     title.trim().length > 0 && scenario.trim().length > 0 && !tooLarge && (!docs || docs.ready);
 
+  const difficultyField = (
+    <label htmlFor="scenario-difficulty" className={fieldStyles}>
+      Difficulty
+      <Select
+        id="scenario-difficulty"
+        value={difficulty}
+        disabled={busy}
+        onChange={(event) => setDifficulty(event.target.value as ScenarioInput["difficulty"])}
+      >
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+      </Select>
+    </label>
+  );
   const submit = async () => {
     if (busy || !described || !valid) return;
     setBusy(true);
@@ -141,7 +156,14 @@ export function AddScenarioSheet({
         <div className="px-4 pb-6 sm:px-6">
           {step === 1 ? (
             <div className="grid gap-4">
-              <div className={cn("grid gap-4", !docs && "sm:grid-cols-[minmax(0,1fr)_16rem]")}>
+              <div
+                className={cn(
+                  "grid gap-4",
+                  docs
+                    ? "sm:grid-cols-[minmax(0,1fr)_10rem]"
+                    : "sm:grid-cols-[minmax(0,1fr)_16rem]",
+                )}
+              >
                 <label htmlFor="scenario-title" className={fieldStyles}>
                   Title
                   <Input
@@ -153,7 +175,9 @@ export function AddScenarioSheet({
                     onChange={(event) => setTitle(event.target.value)}
                   />
                 </label>
-                {!docs && (
+                {docs ? (
+                  difficultyField
+                ) : (
                   <label htmlFor="scenario-kind" className={fieldStyles}>
                     <span className="flex items-center gap-1.5">
                       Task Kind
@@ -180,7 +204,7 @@ export function AddScenarioSheet({
                 <textarea
                   id="scenario-text"
                   aria-label="Description"
-                  rows={9}
+                  rows={docs ? 4 : 9}
                   maxLength={docs ? 14000 : MAX_SCENARIO_LENGTH}
                   placeholder={copy.scenarioPlaceholder}
                   className={cn(controlStyles, "h-auto resize-y py-2")}
@@ -189,25 +213,11 @@ export function AddScenarioSheet({
                   onChange={(event) => setScenario(event.target.value)}
                 />
               </label>
-              <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
-                <label htmlFor="scenario-difficulty" className={fieldStyles}>
-                  Difficulty
-                  <Select
-                    id="scenario-difficulty"
-                    value={difficulty}
-                    disabled={busy}
-                    onChange={(event) =>
-                      setDifficulty(event.target.value as ScenarioInput["difficulty"])
-                    }
-                  >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </Select>
-                </label>
-                {docs ? (
-                  docs.pathsField
-                ) : (
+              {docs ? (
+                docs.pathsField
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
+                  {difficultyField}
                   <label htmlFor="scenario-files" className={fieldStyles}>
                     <span className="flex items-center gap-1.5">
                       Attachments
@@ -225,8 +235,8 @@ export function AddScenarioSheet({
                       onChange={(event) => setFiles([...(event.target.files ?? [])])}
                     />
                   </label>
-                )}
-              </div>
+                </div>
+              )}
               {tooLarge && (
                 <Notice>
                   Attach at most {MAX_ATTACHMENTS} files, {MAX_ATTACHMENT_BYTES / 1024 / 1024} MB in
@@ -239,7 +249,7 @@ export function AddScenarioSheet({
           )}
           {(error || docs?.error) && <Notice className="mt-4">{error || docs?.error}</Notice>}
         </div>
-        <DialogFooter className="sticky bottom-0 justify-end">
+        <DialogFooter className="sticky bottom-0 justify-end bg-card">
           <div className="flex gap-3">
             {step === 2 && (
               <Button

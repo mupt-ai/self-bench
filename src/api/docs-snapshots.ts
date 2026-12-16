@@ -29,6 +29,55 @@ async function snapshot(label: string, files: Map<string, Buffer>) {
   return { name: `${label} ${sha256(script).slice(0, 10)}`, archive: data };
 }
 
+type Read = (path: string) => Promise<unknown>;
+async function listTree(read: Read, ref: string) {
+  const parsed = tree.safeParse(await read(`git/trees/${encodeURIComponent(ref)}?recursive=1`));
+  if (!parsed.success) throw new Error("GitHub did not return a complete repository tree.");
+  return parsed.data.tree;
+}
+async function comparisonRefs(read: Read, pr: number) {
+  const side = z.object({ sha });
+  const { base, head } = z.object({ base: side, head: side }).parse(await read(`pulls/${pr}`));
+  const { merge_base_commit } = z
+    .object({ merge_base_commit: side })
+    .parse(await read(`compare/${base.sha}...${head.sha}?per_page=1`));
+  return [merge_base_commit.sha, head.sha] as const;
+}
+
+/** Browse metadata only. A folder selects its entire subtree, including non-doc files. */
+export async function docsChoices(read: Read, branch: string, pr?: number) {
+  const refs = pr ? await comparisonRefs(read, pr) : [branch];
+  const choices = new Set<string>();
+  const invalid = new Set<string>();
+  for (const ref of refs) {
+    const folders = new Map<string, { count: number; bytes: number }>();
+    for (const { path, mode, size } of await listTree(read, ref)) {
+      if (mode === "040000") continue;
+      const valid =
+        safeDocsPath(path) &&
+        /^100(644|755)$/.test(mode) &&
+        size !== undefined &&
+        size <= 1024 * 1024;
+      if (!valid) invalid.add(path);
+      else if (path.length <= 240 && path === path.trim()) choices.add(path);
+      for (let i = path.indexOf("/"); i >= 0 && i <= 240; i = path.indexOf("/", i + 1)) {
+        const folder = path.slice(0, i);
+        if (folder !== folder.trim()) continue;
+        const total = folders.get(folder) ?? { count: 0, bytes: 0 };
+        total.count++;
+        total.bytes += size ?? 0;
+        folders.set(folder, total);
+        if (!valid || total.count > 64 || total.bytes > 1024 * 1024) invalid.add(folder);
+        else choices.add(`${folder}/`);
+      }
+    }
+  }
+  // If a file became a directory, show only the folder to make the broader scope explicit.
+  return [...choices].filter(
+    (path) => !invalid.has(path.replace(/\/$/, "")) && !choices.has(`${path}/`),
+  );
+}
+
 /** Load complete snapshots, not just the diff: a consumer workspace has no source checkout. */
 export async function docsSnapshots(
   read: (path: string) => Promise<unknown>,
@@ -38,9 +87,7 @@ export async function docsSnapshots(
 ) {
   const cache = new Map<string, Buffer>();
   async function files(ref: string) {
-    const parsed = tree.safeParse(await read(`git/trees/${encodeURIComponent(ref)}?recursive=1`));
-    if (!parsed.success) throw new Error("GitHub did not return a complete repository tree.");
-    const entries = parsed.data.tree.filter(
+    const entries = (await listTree(read, ref)).filter(
       (entry) =>
         paths.some((path) => entry.path === path || entry.path.startsWith(`${path}/`)) &&
         entry.mode !== "040000",
@@ -74,13 +121,9 @@ export async function docsSnapshots(
     if (!current.size) throw new Error("No files match the documentation paths.");
     return [await snapshot("With Docs", current)];
   }
-  const side = z.object({ sha });
-  const { base, head } = z.object({ base: side, head: side }).parse(await read(`pulls/${pr}`));
-  const { merge_base_commit } = z
-    .object({ merge_base_commit: side })
-    .parse(await read(`compare/${base.sha}...${head.sha}?per_page=1`));
-  const before = await snapshot(`PR ${pr} Before`, await files(merge_base_commit.sha));
-  const after = await snapshot(`PR ${pr} After`, await files(head.sha));
+  const [baseRef, headRef] = await comparisonRefs(read, pr);
+  const before = await snapshot(`PR ${pr} Before`, await files(baseRef));
+  const after = await snapshot(`PR ${pr} After`, await files(headRef));
   if (before.archive === after.archive)
     throw new Error("This PR does not change the selected docs.");
   return [before, after];

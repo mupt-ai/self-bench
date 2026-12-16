@@ -4,16 +4,17 @@ import { docsPaths } from "../../contracts/docs-checks.js";
 import { isGitHubRepo } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
 import { apiHeaders } from "../../third_party/github/oauth.js";
-import { docsSnapshots } from "../docs-snapshots.js";
+import { docsChoices, docsSnapshots } from "../docs-snapshots.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
 import { lookupRepo } from "./github-repos.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
 
-const selection = z.strictObject({
-  paths: z.string().max(5000),
-  pr: z.int().positive().optional(),
-});
+const prNumber = z.int().positive().optional();
+const selection = z.union([
+  z.strictObject({ paths: z.string().max(5000), pr: prNumber }),
+  z.strictObject({ browse: z.literal(true), pr: prNumber }),
+]);
 export async function docsSnapshotsRoute(
   options: PullRequestRoutesOptions,
   request: IncomingMessage,
@@ -53,7 +54,7 @@ export async function docsSnapshotsRoute(
     return true;
   }
   try {
-    const { paths, pr } = selection.parse(
+    const input = selection.parse(
       JSON.parse((await readBody(request, 16 * 1024)).toString("utf8")),
     );
     const read = async (path: string) => {
@@ -70,8 +71,18 @@ export async function docsSnapshotsRoute(
         );
       return res.json();
     };
-    const snapshots = await docsSnapshots(read, current.defaultBranch, docsPaths(paths), pr);
     response.setHeader("cache-control", "no-store");
+    if ("browse" in input) {
+      const choices = await docsChoices(read, current.defaultBranch, input.pr);
+      sendJson(response, 200, { choices });
+      return true;
+    }
+    const snapshots = await docsSnapshots(
+      read,
+      current.defaultBranch,
+      docsPaths(input.paths),
+      input.pr,
+    );
     sendJson(response, 200, { snapshots, repo: current.fullName });
   } catch (error) {
     sendJson(response, 400, {

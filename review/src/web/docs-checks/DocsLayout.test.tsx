@@ -38,7 +38,7 @@ test("Docs Checks keeps the benchmark frame across dataset, run and results", ()
   }
   const dataset = show("");
   expect(dataset).toContain("Add Custom Task");
-  expect(dataset).not.toContain("Documentation Paths");
+  expect(dataset).not.toContain('aria-label="Documentation"');
   expect(dataset).not.toContain("Enable GitHub Actions");
   expect(dataset).toContain(`href="${base}/add-task"`);
   const add = show("/add-task");
@@ -47,14 +47,14 @@ test("Docs Checks keeps the benchmark frame across dataset, run and results", ()
     "Describe Task",
     "Configure Generation",
     "Difficulty",
-    "Documentation Paths",
+    'aria-label="Documentation"',
     "Continue",
   ])
     expect(add).toContain(label);
   expect(add).not.toContain("Attachments");
   expect(add).not.toContain("Task Kind");
   const run = show("/run");
-  expect(run).toContain("Documentation Paths");
+  expect(run).toContain('aria-label="Documentation"');
   expect(run).toContain("Run Check");
   expect(run).toContain("Enable GitHub Actions");
   expect(run).not.toContain("Add Custom Task");

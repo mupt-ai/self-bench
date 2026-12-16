@@ -24,6 +24,7 @@ import { useOrg } from "../shell/SiteLayout";
 import { Actions } from "./Actions";
 import { addDocsTask, loadDocs, runCheck } from "./check";
 import { useDocsData } from "./DocsLayout";
+import { DocsPicker, useDocsPicker } from "./DocsPicker";
 import { Tasks } from "./Tasks";
 
 function preference(key: string, fallback: string) {
@@ -32,33 +33,6 @@ function preference(key: string, fallback: string) {
   } catch {
     return fallback;
   }
-}
-
-function PathsField({
-  paths,
-  setPaths,
-  busy,
-}: {
-  paths: string;
-  setPaths: (value: string) => void;
-  busy: boolean;
-}) {
-  return (
-    <label className={fieldStyles} htmlFor="docs-paths">
-      <span className="flex items-center gap-1.5">
-        Documentation Paths{" "}
-        <InfoTooltip label="Separate files or folders with commas. Choose only docs to share with the task author and agents. Up to 64 files, 1 MB total, 64 KB after compression and encoding." />
-      </span>
-      <Input
-        className="font-mono"
-        id="docs-paths"
-        aria-label="Documentation Paths"
-        value={paths}
-        onChange={(e) => setPaths(e.target.value)}
-        disabled={busy}
-      />
-    </label>
-  );
 }
 
 export function DocsChecksPage({ adding = false }: { adding?: boolean }) {
@@ -77,7 +51,8 @@ function AddDocsTask() {
   const { search } = useLocation();
   const navigate = useNavigate();
   const key = `selfbench:docs:${org.login}:${dataset}:paths`;
-  const [paths, setPaths] = useState(() => preference(key, "README.md"));
+  const picker = useDocsPicker(org.login, repo, key);
+  const { paths } = picker;
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   const close = () => void navigate(pages + search, { replace: true });
@@ -95,7 +70,7 @@ function AddDocsTask() {
         void navigate(pages, { replace: true });
       }}
       docs={{
-        pathsField: <PathsField paths={paths} setPaths={setPaths} busy={false} />,
+        pathsField: <DocsPicker picker={picker} />,
         error: data.error,
         ready: !!paths.trim() && data.loaded && !data.error,
         submit: async ({ scenario, ...details }, generation) => {
@@ -119,9 +94,10 @@ export function DocsRunPage() {
   } = useOrg();
   const { label: repo, repo: dataset = "", pages } = useEvaluationScope();
   const key = `selfbench:docs:${org}:${dataset}`;
-  const [paths, setPaths] = useState(() => preference(`${key}:paths`, "README.md"));
   const [modelId, setModelId] = useState(() => preference(`${key}:model`, ""));
   const [pr, setPr] = useState("");
+  const picker = useDocsPicker(org, repo, `${key}:paths`, pr);
+  const { paths } = picker;
   const [actions, setActions] = useState<Plan>();
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -134,10 +110,10 @@ export function DocsRunPage() {
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     try {
-      localStorage.setItem(`${key}:paths`, paths);
+      if (paths && !pr) localStorage.setItem(`${key}:paths`, paths);
       localStorage.setItem(`${key}:model`, modelId);
     } catch {}
-  }, [key, paths, modelId]);
+  }, [key, paths, modelId, pr]);
   const credentials = runCredentials(options?.credentials, options?.managed?.models);
   const models = [...savedCustomModels(credentials), ...(options?.models ?? [])].flatMap(
     (model) => {
@@ -188,7 +164,7 @@ export function DocsRunPage() {
   const problem = options && generationSelectionProblem(settings, options);
   const fields = (
     <>
-      <PathsField paths={paths} setPaths={setPaths} busy={busy} />
+      <DocsPicker picker={picker} disabled={busy} />
       <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
         <details className="min-w-0 open:w-full">
           <summary className="cursor-pointer">Generation Settings</summary>
