@@ -221,3 +221,38 @@ test("docs workflow keeps explicit nested paths without a root README", async ()
   expect(JSON.parse(atob(data)).docs).toEqual(["packages/sdk/docs"]);
   expect(result.sent.some((s) => s.path.endsWith(head))).toBe(false);
 });
+
+test("docs picker handles split arrows, SS3 and Alt, and waits after a rejected toggle", async () => {
+  const keys = ["\t\x1b[", "B\t\r", "\x1bz\x1b", "O", "B\t\r"];
+  const frames: string[] = [];
+  const result = await selectDocs(
+    {
+      width: 80,
+      render(lines) {
+        frames.push(lines.join("\n"));
+      },
+      async keys() {
+        return keys.shift() ?? "\x03";
+      },
+    },
+    ["docs/", "docs/a.md", "other.md"],
+  );
+  expect(frames[1]).toContain("overlapping");
+  expect(result).toBe("docs/,other.md");
+});
+
+test("a lone Escape cancels the docs picker", async () => {
+  const keys = ["\x1b"];
+  await expect(
+    selectDocs(
+      {
+        width: 80,
+        render() {},
+        async keys() {
+          return keys.shift();
+        },
+      },
+      ["docs/"],
+    ),
+  ).rejects.toThrow("canceled");
+});

@@ -15,6 +15,33 @@ export async function pickDocs(choices: string[]) {
   return onPage("Docs Checks", (page) => selectDocs(page, choices));
 }
 
+// Terminal reads can split an arrow across chunks, or batch several keys together.
+async function pickerKeys(page: Pick<Page, "keys">) {
+  let chunk = (await page.keys()) ?? "";
+  // Wait briefly to distinguish a lone Escape from a CSI or SS3 prefix.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
+  const partial = /\x1b(?:[[O][0-?]*[ -/]*)?$/;
+  while (partial.test(chunk)) {
+    const more = await page.keys(100);
+    if (!more) {
+      if (chunk.endsWith("\x1b")) throw new Cancelled();
+      chunk = chunk.replace(partial, "");
+      break;
+    }
+    chunk += more;
+  }
+  if (chunk.includes("\x03")) throw new Cancelled();
+  // Consume unsupported escape sequences (including Alt chords) as a unit.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
+  const tokens = chunk.match(/\x1b[[O][0-?]*[ -/]*[@-~]|\x1b[\s\S]|[^\x1b\t\r\n]+|[\t\r\n]/g) ?? [];
+  return tokens.flatMap((key) => {
+    if (!key.startsWith("\x1b")) return [key];
+    if (key === "\x1bOA" || key === "\x1b[A") return ["\x1b[A"];
+    if (key === "\x1bOB" || key === "\x1b[B") return ["\x1b[B"];
+    return [];
+  });
+}
+
 export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, choices: string[]) {
   const input = new TextInput();
   const selected = new Set<string>();
@@ -30,6 +57,8 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
     const size = Math.max(1, (process.stderr.rows || 24) - 15);
     const start = Math.max(0, at - size + 1);
     const path = rows[at];
+    // Never submit a stale selection on a queued Enter after a rejected toggle.
+    if (status) pending.length = 0;
     if (!pending.length) {
       page.render([
         promptLine("Choose Documentation"),
@@ -45,10 +74,8 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
         ...(status ? [status] : []),
         hintLine("↑↓ move", "tab toggle", "enter confirm", "esc cancel"),
       ]);
-      const chunk = (await page.keys()) ?? "";
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
-      const tokens = chunk.match(/\x1b\[[0-9;?]*[A-Za-z~]|[^\x1b\t\r\n\x03]+|[\s\S]/g);
-      if (!tokens) continue;
+      const tokens = await pickerKeys(page);
+      if (!tokens.length) continue;
       pending.push(...tokens.reverse());
     }
     const keys = pending.pop() ?? "";
@@ -56,7 +83,11 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
     if (keys === "\x1b[A") at = Math.max(0, at - 1);
     else if (keys === "\x1b[B") at = Math.max(0, Math.min(rows.length - 1, at + 1));
     else if (keys === "\t") {
-      if (!path || selected.delete(path)) continue;
+      if (!path) {
+        status = "No matching path to select.";
+        continue;
+      }
+      if (selected.delete(path)) continue;
       if (
         [...selected].some(
           (item) =>
