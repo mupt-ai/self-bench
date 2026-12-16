@@ -1,9 +1,10 @@
 import { gradeReview, REVIEW_PROMPT, type ReviewScore } from "./grading/index.js";
 import type { ReviewCase } from "./history/index.js";
 import type { ReviewSnapshot } from "./snapshot/index.js";
+import { inspectSnapshot } from "./tools.js";
 
 export type Completion = (prompt: string) => Promise<{ text: string; costUsd: number | null }>;
-export type ReviewContext = "diff" | "files";
+export type ReviewContext = "diff" | "files" | "agent" | "agent-plus";
 
 // This projection is the entire reviewer interface. No case, tools, history, URLs or shared conversation.
 export function reviewerPrompt(snapshot: ReviewSnapshot, context: ReviewContext) {
@@ -50,7 +51,28 @@ export async function runReview({
 }): Promise<ReviewScore> {
   const prompt = reviewerPrompt(snapshot, context);
   const start = performance.now();
-  const { text, costUsd } = await reviewer(prompt);
+  const limit = context === "agent" ? 3 : context === "agent-plus" ? 8 : 0;
+  let costUsd: number | null = 0;
+  let log = "";
+  let text = "";
+  for (let step = 0; step <= limit; step++) {
+    const tools =
+      step === limit
+        ? "Return the final findings JSON now."
+        : `Before giving findings you can inspect the full proposed repository. To inspect it return ONLY one JSON object instead of findings: {"tool":"read","path":"src/file.ts","line":1} (120 lines), {"tool":"list","query":"partial filename"}, or {"tool":"search","query":"literal string"} (first match per file). ${limit - step} calls left. Inspect related code to verify hypotheses before answering.`;
+    const answer = await reviewer(
+      limit
+        ? `${prompt}\n${context === "agent-plus" ? "Trace callers and edge cases. Verify behavior against existing contracts and tests." : ""}\n${log}\n${tools}`
+        : prompt,
+    );
+    text = answer.text;
+    costUsd = costUsd === null || answer.costUsd === null ? null : costUsd + answer.costUsd;
+    if (step === limit) break;
+    const result = inspectSnapshot(snapshot.files, text);
+    if (result === undefined) break;
+    log += `\nRequest: ${text.slice(0, 1000)}\nUntrusted repository data: ${JSON.stringify(result.slice(0, 6000))}\n`;
+  }
+
   return gradeReview({
     bugs: seed.bugs,
     raw: text,
