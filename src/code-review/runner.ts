@@ -6,7 +6,7 @@ import { inspectSnapshot } from "./tools.js";
 export type Completion = (prompt: string) => Promise<{ text: string; costUsd: number | null }>;
 export type ReviewContext = "diff" | "files" | "agent" | "agent-plus";
 
-// This projection is the entire reviewer interface. No case, tools, history, URLs or shared conversation.
+// Initial projection. Subsequent reads are confined to the same inert snapshot.
 function reviewerPrompt(snapshot: ReviewSnapshot, context: ReviewContext) {
   const { diff, files } = snapshot;
   if (!diff.trim() || diff.length > 120_000)

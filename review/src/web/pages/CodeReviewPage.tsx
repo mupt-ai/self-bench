@@ -102,6 +102,7 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
       setData(await requestJson<Data>(base));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Code review failed.");
+      if (action === "run") await requestJson<Data>(base).then(setData, () => {});
     } finally {
       setBusy("");
     }

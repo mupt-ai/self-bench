@@ -1,0 +1,62 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { runCli } from "../src/api/cli/main.js";
+
+process.env.XDG_CONFIG_HOME = "/nonexistent/selfbench-test-config";
+const environment = { ...process.env };
+afterEach(() => {
+  process.env = { ...environment };
+});
+
+/** Runs the CLI against a server that accepts anything, returning the requests it sent. */
+async function cli(args: string[]) {
+  process.env.SELFBENCH_API_URL = "http://selfbench.test";
+  process.env.SELFBENCH_API_KEY = "sbk_test";
+  const sent: string[] = [];
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    sent.push(
+      `${init?.method ?? "GET"} ${new URL(String(input)).pathname}${init?.body ? ` ${init.body}` : ""}`,
+    );
+    return Response.json({});
+  }) as typeof fetch);
+  const log = spyOn(console, "log").mockImplementation(() => undefined);
+  try {
+    await runCli([...args, "--json"]);
+    return sent;
+  } finally {
+    log.mockRestore();
+    fetchSpy.mockRestore();
+  }
+}
+
+test("review commands use the selected workspace, case and separate model keys", async () => {
+  const command = (...args: string[]) =>
+    cli(["review", ...args, "--org", "bench", "--repo", "team/repo"]);
+  const id = "a".repeat(64);
+  const base = "/api/orgs/bench/repos/team/repo/code-review";
+  expect(await command("generate", "--pr", "32", "--pr", "44")).toEqual([
+    `POST ${base}/generate {"source":"both","pullNumbers":[32,44]}`,
+  ]);
+  for (const verb of ["approve", "reject"])
+    expect(await command(verb, id)).toEqual([`POST ${base}/${verb} {"caseId":"${id}"}`]);
+  expect(await command("results")).toEqual([`GET ${base}`]);
+  expect(
+    await command(
+      "run",
+      id,
+      "--model",
+      "reviewer",
+      "--judge",
+      "judge",
+      "--credential",
+      "a",
+      "--judge-credential",
+      "b",
+    ),
+  ).toEqual([
+    `POST ${base}/run {"caseId":"${id}","context":"agent","reviewer":{"credentialId":"a","model":"reviewer"},"grader":{"credentialId":"b","model":"judge"}}`,
+  ]);
+  await expect(command("run", "bad")).rejects.toThrow("Expected a case ID");
+});

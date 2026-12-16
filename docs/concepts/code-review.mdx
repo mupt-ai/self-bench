@@ -30,7 +30,7 @@ sbench review run CASE --repo OWNER/NAME --context agent \
 
 Use `--judge-credential KEY_ID` for a different key. `agent` and `agent-plus` can list paths, read files and search literal text within the full reviewed tree (three or eight requests respectively). `agent-plus` also asks for caller and edge-case analysis. `diff` and `files` are single-call baselines, the latter adding bounded head excerpts. The interactive diff limit is 120,000 characters. Exact commits must remain fetchable. No checkout, shell, Git history, PR metadata or grader tools reach the reviewer. A model may still remember public code.
 
-For each approved case, repeat with the same judge and different reviewer settings. Compare **Case Results** and expand each run to inspect findings and decisions. Recall counts distinct known defects independently explained, not repeated mentions. Near misses earn no credit. A false positive requires contradictory evidence; novel and unresolved findings are separate. Audit judge judgments before acting on close differences. Invalid reviewer output scores zero; infrastructure and judge failures are errors, not misses. Track those failures alongside completed runs. Reviewer latency and model cost exclude grading; unknown cost is not zero.
+For each approved case, repeat with the same judge and different reviewer settings. Compare **Case Results** and expand each run to inspect findings and decisions. Recall counts distinct known defects independently explained, not repeated mentions. Near misses earn no credit. A false positive requires contradictory evidence; novel and unresolved findings are separate. Audit judge judgments before acting on close differences. Invalid reviewer output scores zero; infrastructure and judge failures are errors, not misses. Failed model or grading attempts appear alongside completed runs with no recall score. Setup and snapshot errors occur before the attempt and are not recorded. Reviewer latency and model cost exclude grading; unknown cost is not zero.
 
 ## Private Harbor Export
 
@@ -42,7 +42,7 @@ Keep the archive private: it contains the solution evidence. Import it as a priv
 
 ## Repository API
 
-Under `/api/orgs/ORG/repos/OWNER/NAME/code-review`, use `GET` for the most recent 100 cases and 100 runs, `GET /CASE.tar.gz` for an approved private export and JSON `POST` for actions:
+Under `/api/orgs/ORG/repos/OWNER/NAME/code-review`, use `GET` for the most recent 100 cases and 100 runs (including any older cases those runs reference), `GET /CASE.tar.gz` for an approved private export and JSON `POST` for actions:
 
 | Action | Body |
 | --- | --- |

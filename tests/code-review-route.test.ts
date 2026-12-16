@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import { codeReviewRoute } from "../src/api/routes/code-review.js";
 import type { PullRequestRoutesOptions } from "../src/api/routes/pull-requests.js";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
+import { reviewAttempt } from "../src/code-review/attempt.js";
 import { reviewStore } from "../src/code-review/store.js";
 import type { User } from "../src/db/users.js";
 
@@ -35,6 +36,41 @@ test("review cases are versioned and require both workspace membership and live 
       ],
       provenance: [],
     });
+    const failed = await reviewAttempt(
+      { id: "failure", reviewer: "example", grader: "example" },
+      first,
+      { point: first, diff: "+old()", files: new Map(), modes: new Map() },
+      "agent",
+      async () => ({
+        costUsd: 0.001,
+        text: JSON.stringify({
+          findings: [
+            {
+              path: "index.ts",
+              line: 1,
+              mechanism: "bad call",
+              impact: "crash",
+              evidence: "old()",
+            },
+          ],
+        }),
+      }),
+      async () => ({ costUsd: 0.002, text: "private judge error" }),
+    );
+    expect(failed).toMatchObject({
+      score: null,
+      failure: "grading",
+      reviewCostUsd: 0.001,
+      gradingCostUsd: 0.002,
+    });
+    await store.saveRun(failed);
+    expect((await store.results()).runs).toEqual([failed]);
+    expect((await store.results()).counts).toMatchObject({
+      attempts: 1,
+      scored: 0,
+      gradingFailures: 1,
+    });
+    expect(JSON.stringify(failed)).not.toContain("private judge error");
     const revised = await store.saveCase({ ...first, confidence: "medium" });
     expect(first.id).not.toBe(revised.id);
     expect(await store.readCase(first.id)).toEqual(first);

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { reviewAttempt } from "../../code-review/attempt.js";
 import { generateReviewCases } from "../../code-review/history/index.js";
 import { reviewModel } from "../../code-review/model.js";
-import { runReview } from "../../code-review/runner.js";
 import { buildReviewDataset, materializeReviewSnapshot } from "../../code-review/snapshot/index.js";
-import { type ReviewRun, reviewStore } from "../../code-review/store.js";
+import { reviewStore } from "../../code-review/store.js";
 import { isPrBenchmark } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
 import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
@@ -142,35 +142,25 @@ export async function codeReviewRoute(
     stage = "Choose supported, non-search models and workspace API keys.";
     const reviewer = await reviewModel(deps, tenant.id, selection.reviewer, id, "reviewer");
     const grader = await reviewModel(deps, tenant.id, selection.grader, id, "grader");
-    stage = "Review failed. Check model availability, spend caps and diff size.";
-    const start = Date.now();
-    let gradingCostUsd: number | null = 0;
-    const score = await runReview({
+    const result = await reviewAttempt(
+      { id, reviewer: selection.reviewer.model, grader: selection.grader.model },
       seed,
       snapshot,
-      context: selection.context,
+      selection.context,
       reviewer,
-      judge: async (prompt) => {
-        stage = "Grading failed. Check the judge model and its structured response.";
-        const answer = await grader(prompt);
-        gradingCostUsd = answer.costUsd;
-        return answer.text;
-      },
-    });
-    const result: ReviewRun = {
-      id,
-      caseId: seed.id,
-      createdAt: new Date(start).toISOString(),
-      reviewer: selection.reviewer.model,
-      grader: selection.grader.model,
-      context: selection.context,
-      score,
-      gradingCostUsd,
-      durationMs: Date.now() - start,
-    };
+      grader,
+    );
     stage = "Unable to save review results.";
     await store.saveRun(result);
-    sendJson(response, 200, result);
+    if (result.score === null) {
+      sendJson(response, 502, {
+        error:
+          result.failure === "grading"
+            ? "Grading failed. Check the judge model and its structured response."
+            : "Review failed. Check model availability, spend caps and diff size.",
+        id,
+      });
+    } else sendJson(response, 200, result);
   } catch {
     sendJson(response, 400, { error: stage });
   } finally {

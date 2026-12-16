@@ -14,6 +14,7 @@ for (const section of [
   "/batches",
   "/batches/example",
   "/run",
+  "/code-review",
   "/results",
   "/settings/credentials",
 ]) {
@@ -42,6 +43,7 @@ for (const section of [
     expect(html.match(/>Dataset<\/a>/g)).toHaveLength(1);
     expect(html.match(/>Batch Generation<\/a>/g)).toHaveLength(1);
     expect(html).not.toContain(">Batches</a>");
+    expect(html).toContain(">Code Review</a>");
     expect(html).not.toContain(">Review</a>");
   });
 }
