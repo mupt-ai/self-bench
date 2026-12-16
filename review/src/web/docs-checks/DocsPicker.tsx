@@ -1,29 +1,14 @@
 import { ChevronDown, FileText, Folder, Plus, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { docsPaths } from "../../../../src/contracts/docs-checks";
+import { docsPriority } from "../../../../src/contracts/docs-checks";
 import { repoPath, requestJson } from "../api";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, SearchInput } from "../primitives/ui";
 
-function saved(key: string) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? docsPaths(raw) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 const clean = (name: string) => name.replace(/\/$/, "");
-function priority(path: string) {
-  if (/^readme(?:\.(?:mdx?|rst|txt|adoc))?$/i.test(path)) return 0;
-  if (/^(?:docs?|documentation|guides?)\/$/i.test(path)) return 1;
-  if (/^(?:docs?|documentation|guides?)\/.*\/$/i.test(path)) return 1;
-  if (/\.(mdx?|rst|adoc)$/i.test(path)) return 2;
-  return 3;
-}
 
-export function useDocsPicker(org: string, repo: string, key: string, pr = "") {
-  const [selection, setSelection] = useState(() => saved(key));
+export function useDocsPicker(org: string, repo: string, pr = "") {
+  const [selected, setSelection] = useState<string[]>([]);
   const [result, setResult] = useState<{ scope: string; choices: string[]; error?: string }>();
   const [retry, setRetry] = useState(0);
   const url = `${repoPath(org, repo)}/docs-snapshots`;
@@ -42,7 +27,10 @@ export function useDocsPicker(org: string, repo: string, key: string, pr = "") {
             body: JSON.stringify({ browse: true, ...(pr ? { pr: Number(pr) } : {}) }),
           });
           if (!controller.signal.aborted)
-            setResult({ scope, choices: choices.sort((a, b) => priority(a) - priority(b)) });
+            setResult({
+              scope,
+              choices: choices.sort((a, b) => docsPriority(a) - docsPriority(b)),
+            });
         } catch (error) {
           if (!controller.signal.aborted)
             setResult({ scope, choices: [], error: (error as Error).message });
@@ -58,8 +46,6 @@ export function useDocsPicker(org: string, repo: string, key: string, pr = "") {
   const current = result?.scope === scope ? result : undefined;
   const choices = current?.choices;
   const available = useMemo(() => new Map(choices?.map((path) => [clean(path), path])), [choices]);
-  const readme = choices?.find((path) => priority(path) === 0);
-  const selected = useMemo(() => selection ?? (readme ? [readme] : []), [selection, readme]);
   const valid = !!choices && selected.length > 0 && selected.every((path) => available.has(path));
   return {
     choices,

@@ -5,8 +5,9 @@ import { createRoot } from "react-dom/client";
 import { installGlobals } from "../../test-globals";
 import { DocsPicker, useDocsPicker } from "./DocsPicker";
 
-test("docs picker detects a root README, selects folders without duplicates and flags stale selections", async () => {
+test("docs picker requires a choice even with a root README, selects folders without duplicates and flags stale selections", async () => {
   const browser = new Window({ url: "https://selfbench.test" });
+  let files = ["packages/sdk/docs/", "readme.rst", "docs/", "docs/sdk.md"];
   const calls: unknown[] = [];
   const uninstall = installGlobals({
     window: browser,
@@ -16,20 +17,20 @@ test("docs picker detects a root README, selects folders without duplicates and 
     IS_REACT_ACT_ENVIRONMENT: true,
     fetch: async (_url: string, init: RequestInit) => {
       calls.push(JSON.parse(String(init.body)));
-      return Response.json({ choices: ["docs/README.md", "readme.rst", "docs/", "docs/sdk.md"] });
+      return Response.json({ choices: files });
     },
   });
   const node = document.createElement("div");
   const root = createRoot(node);
   let current!: ReturnType<typeof useDocsPicker>;
-  function Probe() {
-    current = useDocsPicker("example", "example/sdk", "saved");
+  function Probe({ pr }: { pr: string }) {
+    current = useDocsPicker("example", "example/sdk", pr);
     return <DocsPicker picker={current} />;
   }
-  const show = async (key: string) => {
-    await act(async () => root.render(<Probe key={key} />));
+  const show = async (pr: string) => {
+    await act(async () => root.render(<Probe pr={pr} />));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await new Promise((resolve) => setTimeout(resolve, pr ? 450 : 5));
     });
   };
   const click = async (text: string) => {
@@ -40,7 +41,10 @@ test("docs picker detects a root README, selects folders without duplicates and 
     await act(async () => button?.click());
   };
   try {
-    await show("default");
+    await show("");
+    expect(current.paths).toBe("");
+    await click("Choose Files");
+    await click("readme.rst");
     expect(current.paths).toBe("readme.rst");
     expect(calls).toEqual([{ browse: true }]);
     await click("Add Files");
@@ -49,11 +53,11 @@ test("docs picker detects a root README, selects folders without duplicates and 
     await click("Add Files");
     await click("docs/");
     expect(current.paths).toBe("readme.rst,docs");
-    browser.localStorage.setItem("saved", "docs,removed.md");
-    await show("saved");
+    files = ["docs/"];
+    await show("17");
     expect(current.paths).toBe("");
-    expect(node.textContent).toContain("Unavailable: removed.md");
-    await click("Remove removed.md");
+    expect(node.textContent).toContain("Unavailable: readme.rst");
+    await click("Remove readme.rst");
     expect(current.paths).toBe("docs");
   } finally {
     await act(async () => root.unmount());

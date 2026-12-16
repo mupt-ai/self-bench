@@ -50,8 +50,7 @@ function AddDocsTask() {
   const { label: repo, repo: dataset = "", pages } = useEvaluationScope();
   const { search } = useLocation();
   const navigate = useNavigate();
-  const key = `selfbench:docs:${org.login}:${dataset}:paths`;
-  const picker = useDocsPicker(org.login, repo, key);
+  const picker = useDocsPicker(org.login, repo);
   const { paths } = picker;
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -63,9 +62,6 @@ function AddDocsTask() {
       onClose={close}
       onComplete={() => {
         if (request.current?.signal.aborted) return;
-        try {
-          localStorage.setItem(key, paths);
-        } catch {}
         data.reload();
         void navigate(pages, { replace: true });
       }}
@@ -96,7 +92,7 @@ export function DocsRunPage() {
   const key = `selfbench:docs:${org}:${dataset}`;
   const [modelId, setModelId] = useState(() => preference(`${key}:model`, ""));
   const [pr, setPr] = useState("");
-  const picker = useDocsPicker(org, repo, `${key}:paths`, pr);
+  const picker = useDocsPicker(org, repo, pr);
   const { paths } = picker;
   const [actions, setActions] = useState<Plan>();
   const [status, setStatus] = useState("");
@@ -110,10 +106,9 @@ export function DocsRunPage() {
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     try {
-      if (paths && !pr) localStorage.setItem(`${key}:paths`, paths);
       localStorage.setItem(`${key}:model`, modelId);
     } catch {}
-  }, [key, paths, modelId, pr]);
+  }, [key, modelId]);
   const credentials = runCredentials(options?.credentials, options?.managed?.models);
   const models = [...savedCustomModels(credentials), ...(options?.models ?? [])].flatMap(
     (model) => {

@@ -10,6 +10,7 @@ import { resultsCommand } from "./evaluations.js";
 import { GENERATION, generation } from "./generation.js";
 import { print, table } from "./output.js";
 import { taskCommand } from "./tasks.js";
+import { interactive } from "./tui.js";
 import { orgPath } from "./workspace.js";
 
 interface Source {
@@ -139,8 +140,12 @@ export async function docsCommand(args: string[]) {
   }
   if (!connected.docsGithubId || !connected.docsGithubApiUrl)
     throw new Error("Update the SelfBench server to use Docs Checks from the CLI.");
-  const paths = flag(values, "paths") ?? "README.md";
-  docsPaths(paths);
+  const requested = flag(values, "paths");
+  if (requested !== undefined) docsPaths(requested);
+  else if (values.json || !interactive() || !process.stdout.isTTY || process.env.CI)
+    throw new Error(
+      "Specify documentation with --paths, e.g. --paths packages/sdk/docs,packages/sdk/README.md.",
+    );
   const rawPr = flag(values, "pr");
   if (rawPr !== undefined && !/^[1-9]\d{0,9}$/.test(rawPr))
     throw new Error("Enter a positive PR number.");
@@ -152,8 +157,9 @@ export async function docsCommand(args: string[]) {
   if (action === "add") {
     const {
       repo,
+      paths,
       snapshots: [docs],
-    } = await readDocs(connected.docsGithubApiUrl, fullName, connected.docsGithubId, paths);
+    } = await readDocs(connected.docsGithubApiUrl, fullName, connected.docsGithubId, requested);
     if (!docs) throw new Error("No docs found.");
     const scenario = consumerScenario(repo, paths, positionals[0] ?? "", docs, {
       title: flag(values, "title"),
@@ -179,11 +185,11 @@ export async function docsCommand(args: string[]) {
     (await requestJson(`${target}/tasks`)).tasks as Parameters<typeof approvedTasks>[0],
   );
   if (!tasks.length) throw new Error("Approve a docs task first.");
-  const { repo, snapshots } = await readDocs(
+  const { repo, snapshots, paths } = await readDocs(
     connected.docsGithubApiUrl,
     fullName,
     connected.docsGithubId,
-    paths,
+    requested,
     pr,
   );
   const plan: Plan = { org: workspace, repo, dataset, paths, generation: writer, tasks, model };

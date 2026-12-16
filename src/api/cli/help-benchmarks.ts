@@ -4,7 +4,7 @@ import { type Flag, type Group, R, WRITER_FLAGS } from "./help-spec.js";
 
 const paths: Flag = [
   "--paths FILES",
-  "comma-separated files or folders (default README.md); GH_TOKEN for private repos; GITHUB_API_URL and GH_ENTERPRISE_TOKEN for Enterprise Server",
+  "comma-separated files or folders (prompt in a terminal, required otherwise); GH_TOKEN for private repos; GITHUB_API_URL and GH_ENTERPRISE_TOKEN for Enterprise Server",
 ];
 const docsRun: Flag[] = [
   paths,

@@ -1,5 +1,6 @@
 import { docsPaths } from "../../contracts/docs-checks.js";
-import { docsSnapshots } from "../docs-snapshots.js";
+import { docsChoices, docsSnapshots } from "../docs-snapshots.js";
+import { pickDocs } from "./docs-picker.js";
 
 // A SelfBench API key must never unlock its owner's stored GitHub OAuth token.
 // Read the connected repository by immutable GitHub ID with the caller's own access.
@@ -7,7 +8,7 @@ export async function readDocs(
   deploymentApi: string,
   fullName: string,
   id: number,
-  paths: string,
+  paths: string | undefined,
   pr?: number,
 ) {
   // The server can confirm the GitHub host, never choose a destination for a local token.
@@ -45,6 +46,14 @@ export async function readDocs(
   const info = await read("");
   if (info.id !== id || !info.full_name || !info.default_branch)
     throw new Error("GitHub did not return the connected repository.");
-  const snapshots = await docsSnapshots(read, info.default_branch, docsPaths(paths), pr);
-  return { repo: String(info.full_name), snapshots };
+  // Snapshot the same tree the user browsed, even if the branch advances during selection.
+  const metadata = new Map<string, unknown>();
+  const cached = async (path: string) => {
+    if (path.startsWith("git/blobs/")) return read(path);
+    if (!metadata.has(path)) metadata.set(path, await read(path));
+    return metadata.get(path);
+  };
+  paths ??= await pickDocs(await docsChoices(cached, info.default_branch, pr));
+  const snapshots = await docsSnapshots(cached, info.default_branch, docsPaths(paths), pr);
+  return { repo: String(info.full_name), snapshots, paths };
 }
