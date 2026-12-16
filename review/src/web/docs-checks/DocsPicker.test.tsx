@@ -21,6 +21,7 @@ test("docs picker requires a choice even with a root README, selects folders wit
     },
   });
   const node = document.createElement("div");
+  document.body.append(node);
   const root = createRoot(node);
   let current!: ReturnType<typeof useDocsPicker>;
   function Probe({ pr }: { pr: string }) {
@@ -44,7 +45,14 @@ test("docs picker requires a choice even with a root README, selects folders wit
     await show("");
     expect(current.paths).toBe("");
     await click("Choose Files");
+    expect(node.textContent).not.toContain("Done");
+    await act(async () => document.body.click());
+    expect(node.querySelector("input")).toBeNull();
+    expect(current.paths).toBe("");
+    await click("Choose Files");
     await click("readme.rst");
+    expect(node.querySelector("input")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Add Files");
     expect(current.paths).toBe("readme.rst");
     expect(calls).toEqual([{ browse: true }]);
     await click("Add Files");

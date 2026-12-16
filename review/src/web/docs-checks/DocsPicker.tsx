@@ -1,5 +1,5 @@
-import { ChevronDown, FileText, Folder, Plus, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { FileText, Folder, Plus, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { docsPriority } from "../../../../src/contracts/docs-checks";
 import { repoPath, requestJson } from "../api";
 import { InfoTooltip } from "../primitives/tooltip";
@@ -67,19 +67,32 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLFieldSetElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const id = useId();
-  useEffect(() => {
-    if (open) {
-      search.current?.focus({ preventScroll: true });
-      panel.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [open]);
-  const close = () => {
+  const restoreFocus = useRef(false);
+  const close = useCallback((restore = true) => {
+    restoreFocus.current = restore;
     setOpen(false);
     setQuery("");
     setLimit(30);
-    trigger.current?.focus();
-  };
+  }, []);
+  useEffect(() => {
+    if (restoreFocus.current) trigger.current?.focus();
+    restoreFocus.current = false;
+  });
+  useEffect(() => {
+    if (!open) return;
+    if (!choices || error) {
+      close(false);
+      return;
+    }
+    search.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "nearest" });
+    // Wait for click so collapsing the list can't move the target before pointerup.
+    const outside = (event: MouseEvent) => {
+      if (panel.current && !event.composedPath().includes(panel.current)) close(false);
+    };
+    document.addEventListener("click", outside, true);
+    return () => document.removeEventListener("click", outside, true);
+  }, [open, close, choices, error]);
   const matches = useMemo(() => {
     if (!open || !choices) return [];
     const needle = query.trim().toLowerCase();
@@ -109,41 +122,41 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
         </div>
       ) : (
         <>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {selected.map((path) => {
-              const name = available.get(path);
-              const Icon = name?.endsWith("/") ? Folder : FileText;
-              return (
-                <button
-                  key={path}
-                  type="button"
-                  aria-label={`Remove ${path}`}
-                  onClick={() => {
-                    setSelection(selected.filter((item) => item !== path));
-                    trigger.current?.focus();
-                  }}
-                  className={`inline-flex min-h-9 min-w-0 max-w-full items-center gap-2 rounded-md border border-input px-2.5 text-left font-mono text-xs hover:bg-accent ${name ? "text-foreground" : "text-destructive"}`}
+          {(!open || selected.length > 0) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {selected.map((path) => {
+                const name = available.get(path);
+                const Icon = name?.endsWith("/") ? Folder : FileText;
+                return (
+                  <button
+                    key={path}
+                    type="button"
+                    aria-label={`Remove ${path}`}
+                    onClick={() => {
+                      setSelection(selected.filter((item) => item !== path));
+                      close();
+                    }}
+                    className={`inline-flex min-h-9 min-w-0 max-w-full items-center gap-2 rounded-md border border-input px-2.5 text-left font-mono text-xs hover:bg-accent ${name ? "text-foreground" : "text-destructive"}`}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    <span className="wrap-anywhere">{name ?? path}</span>
+                    <X className="size-3.5 shrink-0" />
+                  </button>
+                );
+              })}
+              {!open && choices.length > 0 && (
+                <Button
+                  ref={trigger}
+                  className="px-3"
+                  disabled={selected.length >= 20}
+                  onClick={() => setOpen(true)}
                 >
-                  <Icon className="size-4 shrink-0" />
-                  <span className="wrap-anywhere">{name ?? path}</span>
-                  <X className="size-3.5 shrink-0" />
-                </button>
-              );
-            })}
-            {choices.length > 0 && (
-              <Button
-                ref={trigger}
-                className="px-3"
-                aria-expanded={open}
-                aria-controls={open ? id : undefined}
-                disabled={selected.length >= 20 && !open}
-                onClick={() => (open ? close() : setOpen(true))}
-              >
-                {open ? <ChevronDown /> : <Plus />}
-                {open ? "Done" : selected.length ? "Add Files" : "Choose Files"}
-              </Button>
-            )}
-          </div>
+                  <Plus />
+                  {selected.length ? "Add Files" : "Choose Files"}
+                </Button>
+              )}
+            </div>
+          )}
           {missing.length > 0 && (
             <span role="alert" className="text-destructive wrap-anywhere">
               Unavailable: {missing.join(", ")}. Remove to continue.
@@ -153,7 +166,6 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
           {open && (
             <fieldset
               ref={panel}
-              id={id}
               aria-label="Repository Files"
               className="min-w-0 scroll-mb-24 space-y-1 rounded-md border border-input bg-card p-2"
               onKeyDown={(event) => {
