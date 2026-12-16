@@ -10,6 +10,8 @@ import { BenchmarkReleasesPage } from "./benchmarks/BenchmarkReleasesPage";
 import { BenchmarksPage } from "./benchmarks/BenchmarksPage";
 import { BenchmarkTaskPage } from "./benchmarks/BenchmarkTaskPage";
 import { CredentialsPage } from "./credentials/CredentialsPage";
+import { DocsChecksPage, DocsRunPage } from "./docs-checks/DocsChecksPage";
+import { DocsLayout, DocsResults } from "./docs-checks/DocsLayout";
 import { EnvironmentsPage } from "./environments/EnvironmentsPage";
 import { EvaluationPage } from "./evaluation/EvaluationPage";
 import { GroupDatasetPage } from "./groups/GroupDatasetPage";
@@ -93,6 +95,12 @@ export function WebApp() {
                   <Route index element={<Navigate to="/repos" replace />} />
                   <Route path="repos" element={<ReposPage />} />
                   <Route path="docs-checks" element={<ReposPage view="docs" />} />
+                  <Route path="docs-checks/:owner/:name" element={<DocsLayout />}>
+                    <Route index element={<DocsChecksPage />} />
+                    <Route path="add-task" element={<DocsChecksPage adding />} />
+                    <Route path="run" element={<DocsRunPage />} />
+                    <Route path="results" element={<DocsResults />} />
+                  </Route>
                   <Route path="settings/credentials" element={<CredentialsPage />} />
                   <Route path="settings/api-keys" element={<ApiKeysPage />} />
                   <Route path="settings/members" element={<MembersPage />} />
@@ -143,6 +151,10 @@ export function WebApp() {
                     {repoRoutes()}
                   </Route>
                   <Route path="repos/:owner/:name/tasks/:runId/:taskId" element={<TaskPage />} />
+                  <Route
+                    path="docs-checks/:owner/:name/tasks/:runId/:taskId"
+                    element={<DocsLayout />}
+                  />
                   <Route path="custom/:name/tasks/:runId/:taskId" element={<TaskPage />} />
                   <Route path="public/:owner/:name/tasks/*" element={<BenchmarkTaskPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />

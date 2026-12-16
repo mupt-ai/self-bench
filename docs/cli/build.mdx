@@ -97,3 +97,32 @@ Follow it with `task list`, or send it notes while it is written with [`task fee
 | `--sandbox KIND` · `--sandbox-credential ID` | Where tasks are built and checked: `managed`, `modal`, `e2b`, `daytona`, or `vercel` (which also needs a `sandboxImage`, so pass it in `--generation`), or `docker` with no credential where the deployment allows it. Default: `managed` |
 | `--harbor ENV` · `--harbor-credential ID` | The Harbor environment that checks tasks (`modal`, `e2b`, `daytona`, or `vercel`), and its credential |
 | `--generation JSON\|@FILE` | The whole [`generation`](/api/overview#conventions) object, in place of the flags |
+
+## Docs Checks
+
+Test whether agents can use your tool in a separate project. Connect the repository once, then describe what the agent should accomplish. No merged PR or separate runner is needed.
+
+```bash
+sbench docs connect acme/sdk
+sbench docs add --repo acme/sdk --title "Message Delivery" --difficulty medium "Send a message from a new project and verify delivery"
+sbench docs tasks --repo acme/sdk
+sbench docs show --repo acme/sdk RUN_ID/TASK_ID
+sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
+sbench docs run --repo acme/sdk --model gpt-6.1-sol
+sbench docs results --repo acme/sdk
+```
+
+Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files with `docs pull --repo acme/sdk RUN_ID/TASK_ID` or request changes with `docs revise --repo acme/sdk RUN_ID/TASK_ID --feedback "Describe the expected result"`. Use `docs reject`, `docs unreview` or `docs cancel` with the same ID. `docs list` shows connected repositories. `docs disconnect acme/sdk` removes the Docs Checks connection without changing PR Benchmarks.
+
+`docs run` compares all approved tasks with and without docs. Add `--pr 17` to compare the PR's merge base and head instead. Keep the command running while SelfBench builds the environments. `--model` selects the evaluation model; `--author-model` selects the generation model. For a saved custom endpoint use `--custom-model MODEL_ID --credential CREDENTIAL_ID` instead of `--model`.
+
+`docs add`, `docs run` and `docs workflow` ask which files or folders to use. Search by package name, move with the arrow keys, toggle with Tab and confirm with Enter. Nothing is preselected. A folder includes everything inside it.
+
+Pass `--paths packages/sdk/README.md,packages/sdk/docs` to skip the picker. This is required for CI, `--json` and redirected input or output. The CLI reads GitHub directly and shares the selected files with SelfBench. For private repositories set `GH_TOKEN` or `GITHUB_TOKEN` with read access to the repository and its pull requests. On GitHub Enterprise Server, set `GITHUB_API_URL` to your trusted deployment API (for example `https://git.example.com/api/v3`) and use `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` instead. Only include files intended for the task author and agents.
+
+For optional GitHub automation, save a SelfBench API key as the `SELFBENCH_API_KEY` Actions secret. Generate and commit the workflow below. It captures the currently approved tasks and a catalog model. Regenerate it to change the selection. Without `--json`, `docs workflow` prints YAML even when piped.
+
+```bash
+mkdir -p .github/workflows
+sbench docs workflow --repo acme/sdk --paths docs --model gpt-6.1-sol > .github/workflows/docs-checks.yml
+```

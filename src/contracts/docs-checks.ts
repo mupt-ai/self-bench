@@ -34,3 +34,11 @@ export function docsScript(archive: string) {
   if (!/^[A-Za-z0-9+/]+=*$/.test(archive)) throw new Error("Invalid documentation archive.");
   return `set -eo pipefail\ncd /app\nprintf '%s' '${archive}' | base64 -d | tar -xzf -\n`;
 }
+
+/** Rank documentation at any package depth, without selecting anything for the user. */
+export function docsPriority(path: string) {
+  if (/(^|\/)(docs?|documentation|guides?)\/$/i.test(path)) return 0;
+  if (/(^|\/)readme(?:\.(mdx?|rst|txt|adoc))?$/i.test(path)) return 1;
+  if (/\.(mdx?|rst|adoc)$/i.test(path)) return 2;
+  return 3;
+}

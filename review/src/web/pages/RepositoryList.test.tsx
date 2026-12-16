@@ -137,7 +137,7 @@ test("Docs Checks shows its repositories as boxes, each opening its setup", () =
   const render = (repos: (typeof repo)[], path = "/docs-checks") =>
     renderToStaticMarkup(
       <MemoryRouter initialEntries={[path]}>
-        <DocsChecksSetup org="example" repos={repos} onConnect={() => {}} />
+        <DocsChecksSetup repos={repos} onConnect={() => {}} />
       </MemoryRouter>,
     );
   const prBenchmarks = (repos: (typeof repo)[]) =>
@@ -154,15 +154,7 @@ test("Docs Checks shows its repositories as boxes, each opening its setup", () =
   expect(two).toContain('aria-label="Connect a Repository"');
   expect(two).toContain(`href="${docsChecksPath("example/docs").replaceAll("&", "&amp;")}"`);
   expect(two).not.toContain("Set Up Docs Checks");
-  const opened = render([repo, other], docsChecksPath("example/docs"));
-  expect(opened).toContain("<dialog");
-  expect(opened).toContain("Set Up Docs Checks for");
-  expect(opened).toContain("Documentation Paths");
-  expect(opened).toContain("Add Task");
-  expect(opened).toContain("Run Check");
-  expect(opened).toContain("Enable GitHub Actions");
-  expect(opened).not.toContain("Task Source");
-  expect(opened).not.toContain("dari-docs init");
+  expect(two).toContain('href="/docs-checks/example/docs"');
 });
 
 test("PR Benchmarks and Docs Checks each list and count only their own repositories", async () => {

@@ -1,18 +1,12 @@
-import { GitBranch, LockKeyhole, Plus } from "lucide-react";
+import { GitBranch, LockKeyhole } from "lucide-react";
 import React from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { isEvalName } from "../../../../src/contracts/evals";
 import { type ConnectedRepo, fetchConnectedRepos, fetchTasks, type TaskItem } from "../api";
 import { useBatches } from "../batches/BatchProvider";
+import { AddTasksLink } from "../generation/AddTasksLink";
 import { repoPagePath, useRepoParams } from "../paths";
-import {
-  Button,
-  buttonStyles,
-  EmptyState,
-  Notice,
-  PageContent,
-  PageHeader,
-} from "../primitives/ui";
+import { Button, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { ReviewTaskList } from "../task/ReviewTaskList";
@@ -180,17 +174,7 @@ function RepoTasksPage() {
           )
         }
       >
-        <Link
-          className={buttonStyles.primary}
-          to={`${repoPagePath(fullName)}/${evalScope ? "add-task" : "add-prs"}`}
-          onClick={(event) => {
-            if (deleting) event.preventDefault();
-          }}
-          aria-disabled={deleting}
-        >
-          <Plus aria-hidden="true" />
-          {evalScope ? "Add Custom Task" : "Add PRs"}
-        </Link>
+        <AddTasksLink pages={repoPagePath(fullName)} custom={evalScope} disabled={deleting} />
       </PageHeader>
       {error && tasks !== null && <Notice className="mb-4">{error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">
