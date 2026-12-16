@@ -1,4 +1,4 @@
-import { docsPriority } from "../../contracts/docs-checks.js";
+import { coveredPath, docsPriority, MAX_DOC_FILES } from "../../contracts/docs-checks.js";
 import {
   Cancelled,
   cursor,
@@ -33,8 +33,9 @@ async function pickerKeys(page: Pick<Page, "keys">) {
   // Escape immediately preceding another escape sequence is a cancel, not an Alt chord.
   if (chunk.includes("\x03") || chunk.includes("\x1b\x1b")) throw new Cancelled();
   // Consume unsupported escape sequences (including Alt chords) as a unit.
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
-  const tokens = chunk.match(/\x1b[[O][0-?]*[ -/]*[@-~]|\x1b[\s\S]|[^\x1b\t\r\n]+|[\t\r\n]/g) ?? [];
+  const tokens =
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
+    chunk.match(/\x1b[[O][0-?]*[ -/]*[@-~]|\x1b[\s\S]|[^\x1b\x01\t\r\n]+|[\x01\t\r\n]/g) ?? [];
   return tokens.flatMap((key) => {
     if (!key.startsWith("\x1b")) return [key];
     if (key === "\x1bOA" || key === "\x1b[A") return ["\x1b[A"];
@@ -71,9 +72,9 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
               `${cursor(i + start === at)}[${selected.has(value) ? "x" : " "}] ${value}`,
           ),
         ...(!path ? ["  No matches"] : []),
-        `  ${selected.size}/20 selected. Folders include all contents.`,
+        `  ${selected.size} selected. Folders include all contents.`,
         ...(status ? [status] : []),
-        hintLine("↑↓ move", "tab toggle", "enter confirm", "esc cancel"),
+        hintLine("↑↓ move", "tab toggle", "ctrl+a matching files", "enter confirm", "esc cancel"),
       ]);
       const tokens = await pickerKeys(page);
       if (!tokens.length) continue;
@@ -83,7 +84,12 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
     status = "";
     if (keys === "\x1b[A") at = Math.max(0, at - 1);
     else if (keys === "\x1b[B") at = Math.max(0, Math.min(rows.length - 1, at + 1));
-    else if (keys === "\t") {
+    else if (keys === "\x01") {
+      const files = rows.filter((path) => !path.endsWith("/") && !coveredPath(path, selected));
+      if (files.length + selected.size > MAX_DOC_FILES)
+        status = "Narrow the search to select up to 4,096 files.";
+      else for (const path of files) selected.add(path);
+    } else if (keys === "\t") {
       if (!path) {
         status = "No matching path to select.";
         continue;
@@ -97,7 +103,7 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
         )
       )
         status = "Remove the overlapping selection first.";
-      else if (selected.size === 20) status = "Select up to 20 paths.";
+      else if (selected.size === MAX_DOC_FILES) status = "Select up to 4,096 paths.";
       else selected.add(path);
     } else {
       const action = input.feed(keys);

@@ -37,12 +37,7 @@ function preference(key: string, fallback: string) {
 
 export function DocsChecksPage({ adding = false }: { adding?: boolean }) {
   const data = useDocsData();
-  return (
-    <PageContent>
-      <Tasks data={data} />
-      {adding && <AddDocsTask />}
-    </PageContent>
-  );
+  return <PageContent>{adding ? <AddDocsTask /> : <Tasks data={data} />}</PageContent>;
 }
 export function DocsRunPage() {
   const {

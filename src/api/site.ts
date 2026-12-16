@@ -32,6 +32,7 @@ import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
 import { startBillingDispatcher } from "../generation/billing/outbox.js";
 import { generationRecordPath } from "../generation/settings/credentials.js";
+import { suggestionClient } from "../generation/suggestions/client.js";
 import {
   selfBenchTaskImagesWorkflow,
   taskImagesWorkflowId,
@@ -41,7 +42,6 @@ import { temporalStarter, temporalTaskWorkflows } from "../generation/tasks/work
 import { projectRoot } from "../lib/project-paths.js";
 import { releasedTrials } from "../public/release-sources.js";
 import type { AuthConfig } from "./auth/config.js";
-import { createDocsSuggester } from "./docs-suggestions.js";
 import { createIndexNow } from "./indexnow.js";
 import { createRateLimiter } from "./rate-limit.js";
 import { releaseLineRoutes } from "./release-lines.js";
@@ -140,6 +140,7 @@ export async function openSite(
     : undefined;
   // Hosted generation also needs its own queue; without one only evaluations use the vault.
   const generationVault = generationQueue ? vault : undefined;
+  const queue = generationQueue ?? config.temporal.taskQueue;
   const batches = createGenerationBatches(
     database.db,
     client,
@@ -277,7 +278,7 @@ export async function openSite(
     }),
     pullRequests: createPullRequestRoutes({
       ...(generationVault && {
-        suggestDocs: createDocsSuggester(database.db, generationVault, usage),
+        suggestions: suggestionClient(database.db, client, queue),
       }),
       config,
       auth,
@@ -289,7 +290,7 @@ export async function openSite(
       billing: billingStore,
       publicUrl,
       workflows: temporalTaskWorkflows(client),
-      start: temporalStarter(client, generationQueue ?? config.temporal.taskQueue),
+      start: temporalStarter(client, queue),
     }),
     database,
     ...(vault ? { vault } : {}),

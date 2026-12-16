@@ -1,15 +1,15 @@
 import { expect, test } from "bun:test";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import { docsExcerpt } from "../src/api/docs-snapshots.js";
-import { docsSuggester } from "../src/api/docs-suggestions.js";
 import { docsSuggestionsRoute } from "../src/api/routes/docs-suggestions.js";
 import type { PullRequestRoutesOptions } from "../src/api/routes/pull-requests.js";
-import { docsSuggestions, EXCERPT_LIMIT } from "../src/contracts/docs-suggestions.js";
+import { loadConfig } from "../src/contracts/config/index.js";
+import { docsSuggestions } from "../src/contracts/docs-suggestions.js";
 import type { GenerationReference } from "../src/contracts/generation.js";
 import type { User } from "../src/db/users.js";
-import type { SelfBenchGatewayDeps } from "../src/gateway/platform.js";
-import type { UsageRow } from "../src/generation/billing/usage.js";
+import { jobPath, readJob } from "../src/generation/suggestions/store.js";
+import { memoryVault } from "./support/evaluation-vault.js";
+import { artifact } from "./support/workflow-fixture.js";
 
 const idea = {
   title: "Deliver a Message",
@@ -30,18 +30,7 @@ const generation: GenerationReference = {
   },
   routes: { author, verifier: author },
 };
-test("selected docs share a bounded text budget; binary-only selections and unsafe output fail closed", () => {
-  const text = docsExcerpt(
-    new Map([
-      ["a.md", Buffer.from("a".repeat(EXCERPT_LIMIT))],
-      ["logo", Buffer.from([0, 1])],
-      ["b.md", Buffer.from("more")],
-    ]),
-  );
-  expect(text.length).toBeLessThanOrEqual(EXCERPT_LIMIT);
-  expect(text).toContain("b.md\nmore");
-  expect(text).not.toContain("logo");
-  expect(() => docsExcerpt(new Map([["logo", Buffer.from([0, 1])]]))).toThrow();
+test("reject unsafe model output", () => {
   expect(docsSuggestions.parse({ suggestions: [] })).toEqual({ suggestions: [] });
   expect(
     docsSuggestions.parse({
@@ -56,97 +45,6 @@ test("selected docs share a bounded text budget; binary-only selections and unsa
     expect(docsSuggestions.safeParse({ suggestions: invalid }).success).toBe(false);
 });
 
-test("suggestions go through the pinned gateway, meter only tokens, and reject invalid responses", async () => {
-  const calls: Record<string, unknown>[] = [];
-  const rows: UsageRow[] = [];
-  let content = JSON.stringify({ suggestions: [idea] });
-  const upstream = Bun.serve({
-    port: 0,
-    hostname: "127.0.0.1",
-    async fetch(request) {
-      const body = (await request.json()) as Record<string, unknown>;
-      calls.push(body);
-      const usage = { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11, cost: 0.0123 };
-      const data = { id: "gen-1", created: 0, model: body.model };
-      if (body.stream) {
-        const chunks = [
-          { choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }] },
-          { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-          { choices: [], usage },
-        ];
-        return new Response(
-          `${chunks
-            .map(
-              (chunk) =>
-                `data: ${JSON.stringify({ ...data, object: "chat.completion.chunk", ...chunk })}\n\n`,
-            )
-            .join("")}data: [DONE]\n\n`,
-          { headers: { "content-type": "text/event-stream" } },
-        );
-      }
-      return Response.json({
-        ...data,
-        object: "chat.completion",
-        choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-        usage,
-      });
-    },
-  });
-  const deps: SelfBenchGatewayDeps = {
-    secret: "a".repeat(40),
-    credentials: {
-      find: async (org, id) =>
-        org === 7 && id === "managed-model"
-          ? {
-              id,
-              kind: "custom",
-              auth: "api-key",
-              endpoint: `http://127.0.0.1:${upstream.port}/v1`,
-            }
-          : undefined,
-      secret: async () => ({ value: "fake-key" }),
-    },
-    endpoint: (value) => value,
-    modelConfig: () => ({
-      provider: "openrouter",
-      native_model_id: "acme/model-a",
-      api: "openai-completions",
-      supported_thinking_levels: ["off"],
-      default_thinking_level: "off",
-      cost: { input: 1, output: 1, cached_input: 0.1, cache_write: 1 },
-    }),
-    recordUsage: () => {},
-    captureError: () => {},
-  };
-  const ledger = {
-    record: async (row: UsageRow) => {
-      rows.push(row);
-    },
-  };
-  try {
-    const blocked = docsSuggester({ ...deps, checkSpendCap: async () => "Over budget" }, ledger);
-    await expect(blocked(generation, "acme/sdk", "docs")).rejects.toThrow("Over budget");
-    expect(calls).toHaveLength(0);
-    const suggest = docsSuggester(deps, ledger);
-    expect(await suggest(generation, "acme/sdk", "Send a message")).toEqual({
-      suggestions: [idea],
-    });
-    expect(JSON.stringify(calls[0])).toContain("Send a message");
-    expect(calls[0]?.tools).toBeUndefined();
-    expect(rows[0]).toMatchObject({
-      orgId: 7,
-      managedModel: true,
-      managedSandbox: false,
-      sandboxSeconds: 0,
-      tokens: { output: 3 },
-    });
-    content = "not json";
-    await expect(suggest(generation, "acme/sdk", "docs")).rejects.toThrow();
-  } finally {
-    upstream.stop(true);
-  }
-});
-
 test("suggestion route scopes model use to connected Docs Checks, members and eligible billing", async () => {
   const env = { ...process.env };
   try {
@@ -158,44 +56,76 @@ test("suggestion route scopes model use to connected Docs Checks, members and el
     let eligible = false;
     let docsCheck = false;
     let calls = 0;
+    const vault = memoryVault();
+    const id = crypto.randomUUID();
+    const key = { orgId: 76, repoId: 12, id };
+    const started: string[] = [];
+    let fail = true;
+    const rows = new Map();
     const options = {
       publicUrl,
       users: { orgsFor: async () => [{ login: "acme", id: 76 }] },
       repos: {
-        find: async () => ({
-          kind: "github",
-          githubId: 23,
-          fullName: "acme/sdk",
-          id: 12,
-          docsCheck,
-        }),
+        find: async (_org: number, name: string) =>
+          name.startsWith("evals/")
+            ? { kind: "eval", id: 22, fullName: name }
+            : {
+                kind: "github",
+                githubId: 23,
+                fullName: "acme/sdk",
+                id: 12,
+                docsCheck,
+              },
       },
       billing: { status: async () => ({ configured: true, eligible }) },
-      vault: { credentials: {} },
-      suggestDocs: async (ref: GenerationReference, repo: string, excerpt: string) => {
-        expect(ref.orgId).toBe(76);
-        expect(repo).toBe("acme/sdk");
-        expect(excerpt).toBe("example");
-        calls++;
-        return { suggestions: [idea] };
+      vault,
+      config: loadConfig({}),
+      auth: {},
+      artifacts: { put: async () => artifact },
+      tasks: {
+        find: async (_: number, id: string) => rows.get(id),
+        reserveStarted: async (row: { runId: string }) => {
+          rows.set(row.runId, { ...row, pipelineStatus: "in_progress" });
+          return row;
+        },
+      },
+      suggestions: {
+        start: async (attempt: object) => {
+          expect(attempt).toEqual({ ...key, runId: expect.any(String) });
+          calls++;
+        },
+        list: async () => [id],
+        startTask: async (w: string) => {
+          started.push(w);
+          if (started.length === 2 && fail) throw Error("lost reply");
+        },
       },
     } as unknown as PullRequestRoutesOptions;
+    let result: Record<string, unknown> = {};
+    const detail = new URL(`${url.href}/${id}`);
     const run = async ({
       origin = publicUrl,
       apiKey = false,
       path = url,
-      excerpt = "example",
+      paths = "docs",
+      method = "POST",
+      change = undefined as object | undefined,
     } = {}) => {
-      const body = JSON.stringify({
-        excerpt,
-        generation: {
-          ...generation.settings,
-          authorModel: "gpt-6.1-sol",
-          verifierModel: "gpt-6.1-sol",
+      const body = JSON.stringify(
+        change ?? {
+          id,
+          paths,
+          fileCount: 1,
+          archive: "YQ==",
+          generation: {
+            ...generation.settings,
+            authorModel: "gpt-6.1-sol",
+            verifierModel: "gpt-6.1-sol",
+          },
         },
-      });
+      );
       const request = Object.assign(Readable.from([body]), {
-        method: "POST",
+        method,
         headers: {
           origin,
           "content-type": "application/json",
@@ -208,7 +138,9 @@ test("suggestion route scopes model use to connected Docs Checks, members and el
         writeHead: (value: number) => {
           status = value;
         },
-        end: () => {},
+        end: (body: string) => {
+          result = JSON.parse(body);
+        },
       } as unknown as ServerResponse;
       await docsSuggestionsRoute(options, request, path, response, {
         id: 8,
@@ -222,13 +154,56 @@ test("suggestion route scopes model use to connected Docs Checks, members and el
     ).toBe(404);
     expect(await run()).toBe(409);
     docsCheck = true;
-    expect(await run({ excerpt: " ".repeat(10) })).toBe(400);
+
     expect(await run()).toBe(403);
     expect(calls).toBe(0);
     eligible = true;
-    expect(await run()).toBe(200);
+    expect(await run({ paths: " " })).toBe(400);
+    expect(await run()).toBe(202);
     expect(await run({ apiKey: true, origin: "" })).toBe(200);
+    expect(calls).toBe(1);
+    const reopen = () => run({ path: detail, method: "GET" });
+    const edit = (change: object) => run({ path: detail, change });
+    expect(await reopen()).toBe(200);
+    expect(result.status).toBe("queued");
+    expect(result).not.toHaveProperty("source");
+    expect(result).not.toHaveProperty("generation");
+    const complete = async (status: string) => {
+      const { job, version } = await readJob(vault.records, key);
+      await vault.records.write(
+        jobPath(key),
+        {
+          ...job,
+          status,
+          suggestions: [idea, { ...idea, title: "Other" }, { ...idea, title: "Third" }],
+        },
+        version,
+      );
+    };
+    await complete("failed");
+    expect(await edit({ action: "retry", version: 2 })).toBe(202);
     expect(calls).toBe(2);
+    await complete("ready");
+    const suggestions = [
+      { ...idea, title: "Edited" },
+      { ...idea, title: "Other" },
+      { ...idea, title: "Third" },
+    ];
+    expect(await edit({ action: "save", version: 4, suggestions })).toBe(200);
+    await reopen();
+    expect(result.suggestions).toEqual(suggestions);
+    expect(started).toHaveLength(0);
+    const generate = { action: "generate", version: 5, suggestions, pick: [1, 3] };
+    expect(await edit(generate)).toBe(503);
+    expect(await edit(generate)).toBe(409);
+    await reopen();
+    expect(result.submitted).toEqual([1]);
+    expect(result.pending).toEqual([3]);
+    fail = false;
+    expect(await edit({ ...generate, version: result.version, pick: [3] })).toBe(200);
+    expect(started[2]).toBe(started[1]);
+    expect(rows.size).toBe(2);
+    expect(result.submitted).toEqual([1, 3]);
   } finally {
     process.env = { ...env };
   }

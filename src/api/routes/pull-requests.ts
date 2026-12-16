@@ -11,6 +11,7 @@ import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../gateway/catalog.js";
 import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
+import type { suggestionClient } from "../../generation/suggestions/client.js";
 import {
   startTaskFromPullRequest,
   taskRunId,
@@ -27,7 +28,6 @@ import {
 } from "../../third_party/github/pr-candidate.js";
 import { listMergedPullRequests, MAX_PR_PAGE } from "../../third_party/github/pull-requests.js";
 import type { AuthConfig } from "../auth/config.js";
-import type { DocsSuggester } from "../docs-suggestions.js";
 import { readBody, sendJson } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
 import { docsSnapshotsRoute } from "./docs-snapshots.js";
@@ -54,7 +54,7 @@ export interface PullRequestRoutesOptions {
   readonly fetchImpl?: typeof fetch;
   readonly vault?: Vault;
   readonly billing?: BillingStore;
-  readonly suggestDocs?: DocsSuggester;
+  readonly suggestions?: ReturnType<typeof suggestionClient>;
   /** Where set, a browser's feedback must come from this origin (trustedMutation). */
   readonly publicUrl?: string;
   /** Cancels a variant's check; without it, cancelling one answers that it is unavailable. */

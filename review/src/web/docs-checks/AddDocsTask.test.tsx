@@ -6,12 +6,15 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../test-globals";
 import { DocsChecksPage } from "./DocsChecksPage";
 import { DocsScope } from "./DocsLayout";
+import { ReviewSuggestions } from "./Suggestions";
 
-test("suggesting does not create tasks; a partial submission keeps only unsubmitted drafts for retry", async () => {
+test("suggesting does not create tasks; leave and reopen a job before generating selected drafts", async () => {
   const browser = new Window({ url: "https://selfbench.test" });
-  const submitted: string[] = [];
+  const submitted: number[] = [];
+  let id = "";
+  let ready = false;
   let reads = 0;
-  let datasets = 0;
+  const datasets = 0;
   const model = { id: "gpt-6.1-sol", label: "GPT", gateways: { openrouter: "openai/gpt-6.1-sol" } };
   const restore = installGlobals({
     window: browser,
@@ -38,21 +41,31 @@ test("suggesting does not create tasks; a partial submission keeps only unsubmit
         reads++;
         return Response.json({
           repo: "acme/sdk",
-          snapshots: [{ archive: "YQ==", name: "With Docs", excerpt: "Guide" }],
+          snapshots: [{ archive: "YQ==", name: "With Docs", fileCount: 1200 }],
         });
       }
-      if (url.endsWith("/docs-suggestions"))
-        return Response.json({
-          suggestions: ["Send", "Skip", "Read"].map((title) => ({
-            title,
-            description: `${title} a message`,
-            difficulty: "easy",
-          })),
-        });
-      if (url.endsWith("/evals")) datasets++;
-      if (url.endsWith("/tasks/from-scenario")) {
-        submitted.push(body.title);
-        if (submitted.length === 2) return Response.json({ error: "Task limit" }, { status: 409 });
+      if (url.includes("/docs-suggestions")) {
+        if (body.id) id = body.id;
+        if (body.pick) submitted.push(...body.pick);
+        const job = {
+          id,
+          paths: "docs",
+          fileCount: 1200,
+          createdAt: 1,
+          status: ready ? "ready" : "reading",
+          submitted,
+          pending: [],
+          count: 3,
+          version: 2,
+          suggestions: ready
+            ? ["Send", "Skip", "Read"].map((title) => ({
+                title,
+                description: `${title} a message`,
+                difficulty: "easy",
+              }))
+            : [],
+        };
+        return Response.json(url.endsWith("/docs-suggestions") && !body.id ? { jobs: [job] } : job);
       }
       return Response.json({ tasks: [], credentials: [], repo: {}, task: {} });
     },
@@ -61,8 +74,8 @@ test("suggesting does not create tasks; a partial submission keeps only unsubmit
   document.body.append(container);
   const root = createRoot(container);
   const click = async (name: string) => {
-    const el = [...container.querySelectorAll<HTMLElement>("button,input[type=checkbox]")].find(
-      (item) => item.getAttribute("aria-label") === name || item.textContent?.trim() === name,
+    const el = [...container.querySelectorAll<HTMLElement>("a,button,input[type=checkbox]")].find(
+      (item) => item.getAttribute("aria-label") === name || item.textContent?.trim().endsWith(name),
     );
     if (!el) throw new Error(`Missing ${name}: ${container.textContent}`);
     await act(async () => el.click());
@@ -77,6 +90,7 @@ test("suggesting does not create tasks; a partial submission keeps only unsubmit
                 path="docs-checks/:owner/:name"
                 element={<DocsScope org="acme" dataset="evals/docs-12" />}
               >
+                <Route path="suggestions/:jobId" element={<ReviewSuggestions />} />
                 <Route index element={<DocsChecksPage />} />
                 <Route path="add-task" element={<DocsChecksPage adding />} />
               </Route>
@@ -93,15 +107,16 @@ test("suggesting does not create tasks; a partial submission keeps only unsubmit
     await click("Suggest Tasks");
     expect(datasets).toBe(0);
     expect(submitted).toEqual([]);
+    expect(container.textContent).toContain("Reading docs");
+    await click("Back to Dataset");
+    expect(container.textContent).toContain("Reading Docs");
+    ready = true;
+    await click("Reading Docs");
     await click("Send");
     await click("Read");
     await click("Generate 2 Tasks");
-    expect(container.textContent).toContain("1 already submitted. Task limit");
-    expect(container.querySelector('[aria-label="Send"]')).toBeNull();
-    await click("Generate 1 Task");
-    expect(submitted).toEqual(["Send", "Read", "Read"]);
-    expect(reads).toBe(1);
-    expect(datasets).toBe(1);
+    expect(submitted).toEqual([1, 3]);
+    expect(reads).toBe(0);
   } finally {
     await act(async () => root.unmount());
     restore();

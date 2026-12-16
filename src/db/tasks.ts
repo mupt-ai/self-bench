@@ -74,7 +74,7 @@ interface RepoTaskCounts {
 
 export interface TaskStore extends ReturnType<typeof taskLifecycle> {
   /** Reserves a site-started task's row under a run ID of its own, before its workflow starts. */
-  reserveStarted(row: TaskStart): Promise<TaskRecord>;
+  reserveStarted(row: TaskStart, options?: { exactRunId: boolean }): Promise<TaskRecord>;
   listForRepo(repoId: number): Promise<TaskRecord[]>;
   /** Every visible task of one run. */
   listForRun(runId: string): Promise<TaskRecord[]>;
@@ -154,17 +154,21 @@ export function createTaskStore(db: Database, options: { now?: () => Date } = {}
   };
   return {
     ...taskLifecycle(db, now),
-    async reserveStarted(row) {
+    async reserveStarted(row, options) {
       return byId(
-        await reserveTaskStart(db, {
-          ...inProgressRow(row),
-          syncedAt: now(),
-          startedBy: row.startedBy,
-          startedAt: now(),
-          ...(row.revision
-            ? { revisedFrom: row.revision.from, feedback: row.revision.feedback }
-            : {}),
-        }),
+        await reserveTaskStart(
+          db,
+          {
+            ...inProgressRow(row),
+            syncedAt: now(),
+            startedBy: row.startedBy,
+            startedAt: now(),
+            ...(row.revision
+              ? { revisedFrom: row.revision.from, feedback: row.revision.feedback }
+              : {}),
+          },
+          options?.exactRunId,
+        ),
       );
     },
     async listForRepo(repoId) {

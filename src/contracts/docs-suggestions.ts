@@ -25,6 +25,38 @@ export const editedIdeas = z
   .min(1)
   .max(5);
 export type DocsIdea = z.infer<typeof idea>;
-export const EXCERPT_LIMIT = 24000;
+export const coverageSchema = z.object({
+  files: z.int().positive(),
+  skipped: z.int().nonnegative(),
+  sampled: z.int().nonnegative(),
+  batches: z.int().nonnegative(),
+});
+export function coverageText(job: SuggestionJob) {
+  const c = job.coverage;
+  return c
+    ? `${c.files.toLocaleString()} files · ${c.batches} batches · ${c.sampled} excerpted · ${c.skipped} binary or empty files skipped`
+    : job.fileCount
+      ? `${job.fileCount.toLocaleString()} files`
+      : "Selected docs";
+}
+
 export const NO_SUGGESTIONS =
   "No tasks found in these docs. Select different files or write your own task.";
+
+export const suggestionJob = z.object({
+  id: z.uuid(),
+  repo: z.string(),
+  paths: z.string(),
+  fileCount: z.int().nonnegative(),
+  coverage: coverageSchema.optional(),
+  model: z.string(),
+  sandbox: z.string(),
+  createdAt: z.number(),
+  version: z.int().positive(),
+  status: z.enum(["queued", "reading", "ready", "failed"]),
+  error: z.string().optional(),
+  suggestions: editedIdeas.or(z.tuple([])),
+  submitted: z.array(z.number()),
+  pending: z.array(z.number()),
+});
+export type SuggestionJob = z.infer<typeof suggestionJob>;

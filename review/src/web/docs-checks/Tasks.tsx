@@ -10,6 +10,7 @@ import { DifficultyStamp, StateStamp } from "../task/state";
 import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
 import { datasetExists } from "./check";
+import { SuggestionJobs } from "./Suggestions";
 
 export function useDocsTasks(org: string, dataset: string) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -88,6 +89,7 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
           <AddTasksLink pages={pages} custom label="Add Tasks" search={location.search} />
         )}
       </PageHeader>
+      <SuggestionJobs />
       {data.error && <Notice className="mb-4">{data.error}</Notice>}
       {!data.loaded ? (
         !data.error && <TaskListSkeleton />
