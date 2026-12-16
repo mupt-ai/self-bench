@@ -79,6 +79,7 @@ test("review cases are versioned and require both workspace membership and live 
     const publicUrl = "https://app.test";
     let allowed = true;
     let member = true;
+    let pause: (() => Promise<void>) | undefined;
     const options = {
       artifacts,
       publicUrl,
@@ -98,6 +99,7 @@ test("review cases are versioned and require both workspace membership and live 
         }),
       },
       fetchImpl: async (input: string) => {
+        await pause?.();
         if (input.endsWith("/repos/org/repo"))
           return Response.json({
             full_name: "org/repo",
@@ -145,6 +147,19 @@ test("review cases are versioned and require both workspace membership and live 
     expect((await store.states()).get(revised.id)).toBeUndefined();
     expect((await call("/reject", { caseId: first.id })).status).toBe(200);
     expect((await call(archive)).status).toBe(409);
+    const waiting = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    pause = () => {
+      pause = undefined;
+      waiting.resolve();
+      return resume.promise;
+    };
+    const delayed = call("/approve", { caseId: first.id });
+    await waiting.promise;
+    expect((await call("/reject", { caseId: first.id })).status).toBe(200);
+    resume.resolve();
+    expect((await delayed).status).toBe(409);
+    expect((await store.states()).get(first.id)).toBe("rejected");
     allowed = false;
     expect((await call()).status).toBe(403);
     member = false;

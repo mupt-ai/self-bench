@@ -104,14 +104,13 @@ export async function generateReviewCases(options: HistoryOptions) {
           if (!(error instanceof Reject)) throw error;
           rejected.push({ pullNumber: number, reason: `${kind}: ${error.message}` });
         }
-        if (cases.size >= limit) break;
       }
     } catch (error) {
       if (!(error instanceof Reject)) throw error;
       rejected.push({ pullNumber: number, reason: error.message });
     }
-    if (cases.size >= limit) break;
   }
+  // Only scanLimit bounds discovery. Later PRs may complete a retained snapshot.
   return { cases: [...cases.values()].slice(0, limit), rejected };
 }
 

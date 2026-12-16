@@ -273,3 +273,14 @@ test("exclude prototype pollution from discovery and explicit nominations", asyn
   );
   expect(nominated.rejected).toEqual([{ pullNumber: 2, reason: "Out of scope" }]);
 });
+
+test("limit caps returned snapshots rather than stopping evidence discovery", async () => {
+  const routes = fixture();
+  routes["pulls/3"] = { ...pr, number: 3, merged_at: null };
+  const result = await run(routes, { source: "both", pullNumbers: [2, 3], limit: 1 });
+  expect(result.cases).toHaveLength(1);
+  expect(result.rejected.some((r) => r.pullNumber === 2 && r.reason.startsWith("comment:"))).toBe(
+    true,
+  );
+  expect(result.rejected.some((r) => r.pullNumber === 3)).toBe(true);
+});

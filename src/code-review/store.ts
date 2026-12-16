@@ -57,8 +57,8 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
   }
   return {
     states,
-    decide: (caseId: string, decision: ReviewDecision, userId: number) =>
-      put(`decisions/${Date.now()}-${randomUUID()}-${caseId}-${decision}`, {
+    decide: (caseId: string, decision: ReviewDecision, userId: number, arrivalMicros: number) =>
+      put(`decisions/${arrivalMicros}-${randomUUID()}-${caseId}-${decision}`, {
         userId,
         caseId,
         decision,

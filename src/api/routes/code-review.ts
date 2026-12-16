@@ -26,6 +26,16 @@ const run = z.strictObject({
   grader: explanationSelectionSchema,
 });
 const active = new Set<number>();
+// Assign order on receipt, before any awaits. Slow authorization or artifact
+// writes must not make an older approval override a later exclusion.
+let lastArrival = 0;
+function arrivalMicros() {
+  lastArrival = Math.max(
+    lastArrival + 1,
+    Math.floor((performance.timeOrigin + performance.now()) * 1000),
+  );
+  return lastArrival;
+}
 
 export async function codeReviewRoute(
   options: PullRequestRoutesOptions,
@@ -48,6 +58,7 @@ export async function codeReviewRoute(
     sendJson(response, 403, { error: "Same-origin JSON request required." });
     return true;
   }
+  const arrival = arrivalMicros();
   const connected = await connectedRepo(options, user, match[1], match[2], response);
   if (!connected) return true;
   const { tenant, repo } = connected;
@@ -111,7 +122,15 @@ export async function codeReviewRoute(
       return true;
     }
     if (deciding) {
-      await store.decide(seed.id, action, user.id);
+      await store.decide(seed.id, action, user.id, arrival);
+      if (
+        (await store.states()).get(seed.id) !== (action === "approve" ? "accepted" : "rejected")
+      ) {
+        sendJson(response, 409, {
+          error: "A more recent decision superseded this one. Refresh the review cases.",
+        });
+        return true;
+      }
       sendJson(response, 200, { caseId: seed.id, decision: action });
       return true;
     }
