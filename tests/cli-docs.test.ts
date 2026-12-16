@@ -193,8 +193,8 @@ test("docs picker searches by package and requires explicit selection", async ()
   const paths = await selectDocs(
     {
       width: 80,
-      render(lines) {
-        frames.push(lines.join("\n"));
+      render(lines, layout) {
+        frames.push([...lines, layout?.problem].join("\n"));
       },
       async keys() {
         return keys.shift() ?? "\x03";
@@ -228,8 +228,8 @@ test("docs picker handles split arrows, SS3 and Alt, and waits after a rejected 
   const result = await selectDocs(
     {
       width: 80,
-      render(lines) {
-        frames.push(lines.join("\n"));
+      render(lines, layout) {
+        frames.push([...lines, layout?.problem].join("\n"));
       },
       async keys() {
         return keys.shift() ?? "\x03";

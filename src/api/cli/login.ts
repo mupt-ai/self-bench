@@ -5,13 +5,11 @@ import { apiOrigin, requestJson } from "./api-client.js";
 import { flag, parse } from "./args.js";
 import { openBrowser } from "./browser.js";
 import { clearConfig, readConfig, writeConfig } from "./config.js";
+import { hints, wrap } from "./inline.js";
 import {
-  ansi,
   Cancelled,
   choose,
-  cursor,
   grayLine,
-  hintLine,
   inputDisplay,
   interactive,
   onPage,
@@ -22,7 +20,7 @@ import {
   urlLines,
 } from "./tui.js";
 
-const SUBTITLE = "Sign in to the SelfBench CLI";
+const SUBTITLE = "Sign In to the SelfBench CLI";
 const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>SelfBench CLI</title>
 <body style="font:15px system-ui,sans-serif;max-width:28rem;margin:15vh auto;padding:0 16px">
 <h1>Signed in</h1><p>You can close this tab and return to your terminal.</p>`;
@@ -124,24 +122,29 @@ async function waitOnPage(
     let problem = "";
     for (let tick = 0; ; tick += 1) {
       if (callback) return callback;
-      page.render([
-        promptLine("Sign in to SelfBench"),
-        "",
-        grayLine(
-          opened
-            ? "Opened your browser. Finish signing in there."
-            : "Open this URL in your browser to sign in:",
-        ),
-        ...(opened ? ["", grayLine("If it didn't open, visit:")] : []),
-        ...urlLines(url, page.width),
-        "",
-        `  ${ansi.coral}${SPINNER[tick % SPINNER.length]}${ansi.reset} ${ansi.gray}Waiting for your browser…${ansi.reset}`,
-        "",
-        cursor(true) +
+      page.render(
+        [
+          promptLine("Sign In to SelfBench"),
+          "",
+          ...wrap(
+            opened
+              ? "Opened your browser. Finish signing in there."
+              : "Open this URL in your browser to sign in:",
+            page.width,
+          ).map(grayLine),
+          ...(opened ? ["", grayLine("If it didn't open, visit:")] : []),
+          ...urlLines(url, page.width),
+          "",
+          grayLine("Waiting for your browser…"),
           inputDisplay(input.value, page.width, "paste the callback URL (remote machines)"),
-        ...(problem ? [`  ${ansi.coral}${problem}${ansi.reset}`] : []),
-        hintLine("enter submit", "ctrl+c cancel"),
-      ]);
+        ],
+        {
+          mark: SPINNER[tick % SPINNER.length] ?? "◒",
+          focus: Number.MAX_SAFE_INTEGER,
+          problem,
+          footer: hints(page.width, "enter submit", "ctrl+c cancel"),
+        },
+      );
       const keys = await page.keys(100);
       if (keys === undefined) continue;
       const outcome = input.feed(keys);
@@ -173,7 +176,7 @@ async function chooseOrg(named?: string): Promise<void> {
   if (!org && orgs.length === 1) org = orgs[0];
   if (!org && interactive()) {
     const index = await choose(
-      "Choose your workspace",
+      "Choose Your Workspace",
       "Which workspace should commands use?",
       orgs.map((entry) => ({
         label: entry.login,
