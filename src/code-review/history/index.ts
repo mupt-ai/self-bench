@@ -89,7 +89,7 @@ export async function generateReviewCases(options: HistoryOptions) {
     seen.add(number);
     try {
       const pr = await api.pull(number);
-      requireEvidence(!excluded(pr.title + " " + pr.body), "Out of scope");
+      requireEvidence(!excluded(`${pr.title} ${pr.body}`), "Out of scope");
       for (const kind of source === "both" ? (["incident", "comment"] as const) : [source]) {
         try {
           const rows =

@@ -56,7 +56,7 @@ export async function incident(api: GitHub, fix: Pull, repository: string): Prom
   requireEvidence(number && number !== fix.number, "No introducing PR");
   const intro = await api.pull(number);
   requireEvidence(
-    !excluded(intro.title + " " + intro.body) &&
+    !excluded(`${intro.title} ${intro.body}`) &&
       intro.base.ref === fix.base.ref &&
       Date.parse(intro.merged_at ?? "") < Date.parse(fix.merged_at ?? ""),
     "Inconsistent introducing PR",
@@ -109,8 +109,8 @@ export async function incident(api: GitHub, fix: Pull, repository: string): Prom
       impact: redactSecrets(context).slice(0, 1400),
       evidence: redactSecrets(
         `Fix #${fix.number} replaces introduced line ${anchor.line} in ${path}: ${block.before
-          .map((r) => "-" + r.text)
-          .concat(block.after.map((r) => "+" + r.text))
+          .map((r) => `-${r.text}`)
+          .concat(block.after.map((r) => `+${r.text}`))
           .join("\n")}`,
       ),
     },

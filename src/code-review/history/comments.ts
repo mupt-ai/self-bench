@@ -34,6 +34,19 @@ function substantive(body: string) {
     )
   );
 }
+// An applied suggestion can bind an exception or add a trailing explanation. Require
+// the complete suggested expression, not just shared words somewhere in the file.
+function adopted(suggestion: string, after: string) {
+  const code = after
+    .split("\n")
+    .filter((line) => !/^\s*(?:#|\/\/)/.test(line))
+    .join("\n")
+    .trim();
+  return (
+    code === suggestion ||
+    (/^except [\w.]+:$/.test(suggestion) && code.replace(/ as \w+:$/, ":") === suggestion)
+  );
+}
 export async function comments(api: GitHub, pr: Pull) {
   requireEvidence(
     pr.review_comments && pr.commits > 1 && pr.commits < 250,
@@ -112,7 +125,10 @@ export async function comments(api: GitHub, pr: Pull) {
       const suggestions = [...note.body.matchAll(/```suggestion[^\n]*\n([\s\S]*?)```/g)];
       const exact = suggestions.length === 1 && suggestions[0]?.[1]?.trim() === after.trim();
       requireEvidence(
-        exact || (!suggestions.length && fix.before.length === 1),
+        exact ||
+          (fix.before.length === 1 &&
+            (!suggestions.length ||
+              (suggestions.length === 1 && adopted(suggestions[0]?.[1]?.trim() ?? "", after)))),
         "Ambiguous or unapplied suggestion",
       );
       if (next.sha !== pr.head.sha) {

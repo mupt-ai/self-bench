@@ -5,7 +5,7 @@ export function source(path: string) {
     /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|scala|swift|cs|cpp|cc|c|h|php|lua|sql|exs?|dart|vue|svelte)$/i.test(
       path,
     ) &&
-    !/(^|[/. _-])(?:tests?|specs?|fixtures?|snapshots?|generated|vendor|mocks?|__tests__)([/. _-]|$)/i.test(
+    !/(^|[/. _-])(?:tests?|testing|specs?|fixtures?|snapshots?|generated|vendor|mocks?|__tests__)([/. _-]|$)/i.test(
       path,
     )
   );
