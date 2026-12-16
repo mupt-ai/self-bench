@@ -19,7 +19,7 @@ export interface ReviewCase {
   baseSha: string;
   headSha: string;
   bugs: ReviewBug[];
-  source: "incident" | "comment";
+  source: "incident" | "comment" | "mixed";
   pullNumber: number;
   confidence: "high" | "medium";
   provenance: Evidence[];
@@ -99,25 +99,7 @@ export async function generateReviewCases(options: HistoryOptions) {
         try {
           const rows =
             kind === "incident" ? [await incident(api, pr, repository)] : await comments(api, pr);
-          for (const { proof, bug, ...seed } of rows) {
-            const id = digest(`${repository.toLowerCase()}:${seed.baseSha}:${seed.headSha}`);
-            const entry = cases.get(id) ?? {
-              ...seed,
-              id,
-              repository,
-              bugs: [] as ReviewBug[],
-              provenance: [] as Evidence[],
-            };
-            if (
-              entry.source !== seed.source ||
-              entry.bugs.some((b) => b.path === bug.path && b.line === bug.line)
-            )
-              continue;
-            entry.bugs.push({ ...bug, id: digest(`${id}:${bug.path}:${bug.line}`) });
-            entry.provenance.push(proof);
-            if (seed.confidence === "medium") entry.confidence = "medium";
-            cases.set(id, entry);
-          }
+          for (const candidate of rows) addCandidate(cases, repository, candidate);
         } catch (error) {
           if (!(error instanceof Reject)) throw error;
           rejected.push({ pullNumber: number, reason: `${kind}: ${error.message}` });
@@ -131,4 +113,20 @@ export async function generateReviewCases(options: HistoryOptions) {
     if (cases.size >= limit) break;
   }
   return { cases: [...cases.values()].slice(0, limit), rejected };
+}
+
+// A single read of this tree must be scored against all independently linked bugs.
+export function addCandidate(
+  cases: Map<string, ReviewCase>,
+  repository: string,
+  { proof, bug, ...seed }: Candidate,
+) {
+  const id = digest(`${repository.toLowerCase()}:${seed.baseSha}:${seed.headSha}`);
+  const entry: ReviewCase = cases.get(id) ?? { ...seed, id, repository, bugs: [], provenance: [] };
+  if (entry.bugs.some((b) => b.path === bug.path && b.line === bug.line)) return;
+  if (entry.source !== seed.source) entry.source = "mixed";
+  entry.bugs.push({ ...bug, id: digest(`${id}:${bug.path}:${bug.line}`) });
+  entry.provenance.push(proof);
+  if (seed.confidence === "medium") entry.confidence = "medium";
+  cases.set(id, entry);
 }

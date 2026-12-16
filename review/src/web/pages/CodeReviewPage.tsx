@@ -169,7 +169,12 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
                           : c.state === "rejected"
                             ? "Excluded"
                             : "Candidate"}{" "}
-                        · #{c.pullNumber} · {c.source === "incident" ? "Bug Fix" : "Review Comment"}{" "}
+                        · #{c.pullNumber} ·{" "}
+                        {c.source === "mixed"
+                          ? "Both Sources"
+                          : c.source === "incident"
+                            ? "Bug Fix"
+                            : "Review Comment"}{" "}
                         · {c.bugs[0]?.path} · {c.id.slice(0, 8)}
                       </option>
                     ))}

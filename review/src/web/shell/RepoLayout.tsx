@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { isEvalName } from "../../../../src/contracts/evals";
+import { fetchConnectedRepos } from "../api";
 import { BatchProvider } from "../batches/BatchProvider";
 import { useRepoParams } from "../paths";
 import { ScopeLayout } from "./ScopeLayout";
@@ -13,6 +15,26 @@ export function RepoLayout() {
   const { org } = useOrg();
   const repo = `${owner}/${name}`;
   const evalScope = isEvalName(repo);
+  const scope = `${org.login}/${repo}`;
+  const [eligible, setEligible] = useState<string>();
+  useEffect(() => {
+    if (evalScope) return;
+    let live = true;
+    setEligible(undefined);
+    fetchConnectedRepos(org.login).then(
+      (repos) => {
+        if (
+          live &&
+          repos.some((r) => r.prBenchmark && r.fullName.toLowerCase() === repo.toLowerCase())
+        )
+          setEligible(scope);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [org.login, repo, scope, evalScope]);
   return (
     <BatchProvider key={`${org.login}/${repo}`} repoId={{ org: org.login, fullName: repo }}>
       <ScopeLayout
@@ -20,7 +42,7 @@ export function RepoLayout() {
           ...(evalScope
             ? []
             : [
-                { path: "/code-review", label: "Code Review" },
+                ...(eligible === scope ? [{ path: "/code-review", label: "Code Review" }] : []),
                 { path: "/batches", label: "Batch Generation" },
               ]),
           { path: "/environments", label: "Repo Ablations" },

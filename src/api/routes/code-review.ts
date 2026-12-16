@@ -77,13 +77,13 @@ export async function codeReviewRoute(
     sendJson(response, 200, await store.results());
     return true;
   }
-  if (active.has(tenant.id)) {
+  if (!deciding && active.has(tenant.id)) {
     sendJson(response, 429, {
       error: "Another code review operation is running. Try again shortly.",
     });
     return true;
   }
-  active.add(tenant.id);
+  if (!deciding) active.add(tenant.id);
   let stage = "Invalid code review request.";
   try {
     const body = post ? JSON.parse((await readBody(request, 8192)).toString()) : undefined;
@@ -164,7 +164,7 @@ export async function codeReviewRoute(
   } catch {
     sendJson(response, 400, { error: stage });
   } finally {
-    active.delete(tenant.id);
+    if (!deciding) active.delete(tenant.id);
   }
   return true;
 }

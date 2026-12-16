@@ -73,6 +73,9 @@ export class GitHub {
       rows.push(...batch);
       if (batch.length < 100) return rows;
     }
+    // A full last page is not itself evidence of truncation.
+    const next = await this.get<T[]>(`${path}?per_page=100&page=11`);
+    if (!next.length) return rows;
     throw new Reject("History exceeds pagination limit");
   }
   async pull(number: number) {
