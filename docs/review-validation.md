@@ -1,6 +1,6 @@
 # Historical PR Review: Public OSS Validation
 
-December 16, 2026 · SelfBench host runner, not the UI or Harbor. **No reliable winner.** On the same 21 review snapshots, manual review found 4 historical bugs with `agent` and 5 with `agent-plus`. The original automatic grade lost nine submissions to judge formatting errors. Regrading the same answers with span IDs reduced this to one, but did not eliminate substantive grading errors.
+December 16, 2026 · SelfBench host runner, not the UI or Harbor. **No reliable winner.** On the same 21 review snapshots, agent-led manual review found 4 historical bugs with `agent` and 5 with `agent-plus`. The original automatic grade lost nine submissions to judge formatting errors. Regrading the same answers with span IDs reduced this to one, but did not eliminate substantive grading errors.
 
 ## Paired Results
 
@@ -75,17 +75,17 @@ We froze three successive waves of 7, 10 and 4 before running each pair, not a p
 
 ## Reproduction
 
-Use a clean disposable tunnel worktree containing these scripts. Revisions below are local source commits, not release tags. Restore only the named components there; do not overwrite ongoing work. Bun, Git, GitHub CLI public read access and the already installed local model are required. From worktree root:
+Use a clean disposable tunnel worktree containing these scripts. Revisions below are source commits in this PR, not release tags. Restore only the named components there; do not overwrite ongoing work. Bun, Git, GitHub CLI public read access and the already installed local model are required. From worktree root:
 
 ```sh
 root=$PWD
 out=$(mktemp -d)
 git restore --source=8c39e96d -- src/code-review/runner.ts src/code-review/tools.ts
-git restore --source=d7883ee9 -- src/code-review/snapshot
-git restore --source=0486ce19 -- src/code-review/grading
-git restore --source=02bc2bce -- src/code-review/history
+git restore --source=1a5ac7a1 -- src/code-review/snapshot
+git restore --source=366e22e6 -- src/code-review/grading
+git restore --source=e7465667 -- src/code-review/history
 for i in 1 2; do bun scripts/review-validation/prepare.ts "$i" > "$out/w$i" || exit 1; done
-git restore --source=cf2100bf -- src/code-review/history
+git restore --source=42d5187b -- src/code-review/history
 bun scripts/review-validation/prepare.ts 3 > "$out/w3" || exit 1
 ```
 
@@ -93,7 +93,7 @@ All three reconstructed seed arrays matched the frozen arrays in this check. Fut
 
 ```sh
 (cd "$out" && for i in 1 2 3; do bun "$root/scripts/review-validation/run.ts" "$out/w$i" || exit 1; done)
-git restore --source=478bd37f -- src/code-review/grading
+git restore --source=4dff7154 -- src/code-review/grading
 (cd "$out" && for i in 1 2 3; do bun "$root/scripts/review-validation/run.ts" "$out/w$i" --regrade || exit 1; done)
 ```
 

@@ -19,7 +19,7 @@ for (const line of rows) {
   if (r.wave !== wave) continue;
   const { cases, rejected } = await generateReviewCases({
     repository: r.repository,
-    source: r.source,
+    source: r.source === "mixed" ? "both" : r.source,
     pullNumbers: [r.proof.fixPullNumber],
     fetchImpl: Object.assign(
       async (input: RequestInfo | URL) => {

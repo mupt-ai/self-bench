@@ -13,6 +13,7 @@
     "src/sandbox/programs/{verifier,task-operation,job}.ts!",
     "review/src/main.tsx!",
     "scripts/*.ts!",
+    "scripts/review-validation/{prepare,run}.ts!",
     "tests/**/*.test.ts",
     "review/src/**/*.test.{ts,tsx}"
   ],
