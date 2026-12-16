@@ -188,7 +188,7 @@ test("docs never assumes README in scripts, even if one exists", async () => {
 });
 
 test("docs picker searches by package and requires explicit selection", async () => {
-  const keys = ["\r", "sdk", "\t", "\x1b[B", "\t", "\r"];
+  const keys = ["\r", "sdk\t\x1b[B\x1b[A\x1b[B", "\t\r"];
   const frames: string[] = [];
   const paths = await selectDocs(
     {

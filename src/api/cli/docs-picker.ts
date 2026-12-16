@@ -19,6 +19,9 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
   const input = new TextInput();
   const selected = new Set<string>();
   const ranked = choices.sort((a, b) => docsPriority(a) - docsPriority(b));
+  // Page.keys coalesces keystrokes. Keep arrow sequences and text runs intact,
+  // but apply every move, toggle and confirmation in order before redrawing.
+  const pending: string[] = [];
   let at = 0;
   let status = "";
   for (;;) {
@@ -27,20 +30,28 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
     const size = Math.max(1, (process.stderr.rows || 24) - 15);
     const start = Math.max(0, at - size + 1);
     const path = rows[at];
-    page.render([
-      promptLine("Choose Documentation"),
-      `  ${inputDisplay(input.value, page.width, "Search files and folders…")}`,
-      ...rows
-        .slice(start, start + size)
-        .map(
-          (value, i) => `${cursor(i + start === at)}[${selected.has(value) ? "x" : " "}] ${value}`,
-        ),
-      ...(!path ? ["  No matches"] : []),
-      `  ${selected.size}/20 selected. Folders include all contents.`,
-      ...(status ? [status] : []),
-      hintLine("↑↓ move", "tab toggle", "enter confirm", "esc cancel"),
-    ]);
-    const keys = (await page.keys()) ?? "";
+    if (!pending.length) {
+      page.render([
+        promptLine("Choose Documentation"),
+        `  ${inputDisplay(input.value, page.width, "Search files and folders…")}`,
+        ...rows
+          .slice(start, start + size)
+          .map(
+            (value, i) =>
+              `${cursor(i + start === at)}[${selected.has(value) ? "x" : " "}] ${value}`,
+          ),
+        ...(!path ? ["  No matches"] : []),
+        `  ${selected.size}/20 selected. Folders include all contents.`,
+        ...(status ? [status] : []),
+        hintLine("↑↓ move", "tab toggle", "enter confirm", "esc cancel"),
+      ]);
+      const chunk = (await page.keys()) ?? "";
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
+      const tokens = chunk.match(/\x1b\[[0-9;?]*[A-Za-z~]|[^\x1b\t\r\n\x03]+|[\s\S]/g);
+      if (!tokens) continue;
+      pending.push(...tokens.reverse());
+    }
+    const keys = pending.pop() ?? "";
     status = "";
     if (keys === "\x1b[A") at = Math.max(0, at - 1);
     else if (keys === "\x1b[B") at = Math.max(0, Math.min(rows.length - 1, at + 1));
