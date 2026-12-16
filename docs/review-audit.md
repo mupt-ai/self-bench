@@ -22,3 +22,11 @@ Three of four successfully scored findings agreed on the exact category. All thr
 - `cli/cli` head `b95e6b2ae4a4bedcd10c4aa380bb7e4ccc5df248`, `pkg/cmd/workflow/shared/shared.go`, `FindWorkflow` and `getWorkflowByID`; correction #10521.
 - `pytest-dev/pytest` base `4088e1a84ef1cb8ba80aac4e75449459fc092c12`, `src/_pytest/pathlib.py`, `make_numbered_dir`; head `e65ccfd8c80b278f6f7c47df629850c7b3d16e6f`, `src/_pytest/tmpdir.py`, `getbasetemp`; review comment 4367239347.
 - `pytest-dev/pytest` head `e59d7557d4d0a830298229d9128670a57f0e4a34`, `src/_pytest/tmpdir.py`, `tmp_path` and `pytest_runtest_makereport`; review comment 1029127662.
+
+## Paired Regrade With Evidence Spans
+
+After locking the original audit, Validation regraded the same submissions with `review-spans-v2`. This is a follow-up experiment motivated by observed failures, **not** a replacement for the primary scores or an independent test of the new protocol.
+
+For the five audited reviews, rejected judge responses fell from 2/5 to 0/5. All three strict hits remained hits. The new decisions matched four of the six locked categories. The two newly graded findings were `edaf8df1` (correctly false positive) and `38363030` (incorrectly novel). The latter cited a real change of helper call but assumed the old helper implemented cleanup. The same 404 error-chain disagreement persisted on `57f0d2b4` / 1. Selecting a verified span prevents fabricated quotes; it cannot supply missing code context or validate the inference the judge draws from that code.
+
+Across the **full paired run**, 42 frozen outputs (21 changes × 2 configurations) were replayed. Checks against the saved artifacts confirmed identical reviewer response hashes, rubric inputs, diff hashes, local model digest and inference options, and no new reviewer calls. Only 19 outputs required a judge. Among those, failures dropped from **9/19 (47.4%) to 1/19 (5.3%)**; across all submissions the rates were 9/42 (21.4%) and 1/42 (2.4%). All nine previous failures recovered. One previously graded submission newly failed: the judge returned `near_miss` with no bug ID. The verifier correctly rejected it. Better response validity is not evidence of higher reviewer recall or semantic accuracy.
