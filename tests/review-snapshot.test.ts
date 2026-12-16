@@ -153,7 +153,7 @@ test("review snapshot is only the exact pair of commits, never a checkout, histo
       .replaceAll("'/logs/", `'${root}/logs/`);
     await writeFile(
       join(tests, "offline.mjs"),
-      `globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({decisions:[{finding:0,verdict:'hit',bugId:'private-canary',quote:'missing fee',reason:'same defect'}]})}}]})});\n${verify}`,
+      `globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({decisions:[{finding:0,verdict:'hit',bugId:'private-canary',span:'0m',reason:'same defect'}]})}}]})});\n${verify}`,
     );
     for (const [raw, expected] of [
       ["bad json", "0"],

@@ -102,6 +102,13 @@ test("review cases are versioned and require both workspace membership and live 
     expect((await call("/generate", { source: "comment", token: "evil" })).status).toBe(400);
     expect((await call("/run", { caseId: first.id, seed: first })).status).toBe(400);
     expect((await call("/generate", {}, "https://not-app.test")).status).toBe(403);
+    const archive = `/${first.id}.tar.gz`;
+    expect((await call(archive)).status).toBe(409);
+    expect((await call("/approve", { caseId: first.id })).status).toBe(200);
+    expect((await store.states()).get(first.id)).toBe("accepted");
+    expect((await store.states()).get(revised.id)).toBeUndefined();
+    expect((await call("/reject", { caseId: first.id })).status).toBe(200);
+    expect((await call(archive)).status).toBe(409);
     allowed = false;
     expect((await call()).status).toBe(403);
     member = false;

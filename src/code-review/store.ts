@@ -1,9 +1,14 @@
+import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../artifacts/index.js";
+import type { ReviewDecision } from "../db/tasks.js";
 import { canonicalJson, sha256 } from "../lib/hash.js";
 import type { ReviewScore } from "./grading/index.js";
 import type { ReviewCase } from "./history/index.js";
 import type { ReviewContext } from "./runner.js";
 
+export interface ReviewCandidate extends ReviewCase {
+  state: "needs_review" | "accepted" | "rejected";
+}
 export interface ReviewRun {
   id: string;
   caseId: string;
@@ -38,7 +43,23 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
     }
     return rows;
   }
+  async function states() {
+    const events = await artifacts.list(`${root}/decisions`);
+    const status = new Map<string, ReviewCandidate["state"]>();
+    for (const { key } of events.sort((a, b) => a.key.localeCompare(b.key))) {
+      const match = /-(\w{64})-(approve|reject)\.json$/.exec(key);
+      if (match?.[1]) status.set(match[1], match[2] === "approve" ? "accepted" : "rejected");
+    }
+    return status;
+  }
   return {
+    states,
+    decide: (caseId: string, decision: ReviewDecision, userId: number) =>
+      put(`decisions/${Date.now()}-${randomUUID()}-${caseId}-${decision}`, {
+        userId,
+        caseId,
+        decision,
+      }),
     async saveCase(seed: ReviewCase): Promise<ReviewCase> {
       const version = { ...seed, id: sha256(canonicalJson(seed)) };
       await put(`cases/${version.id}`, version);
@@ -47,7 +68,16 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
     readCase: (id: string) => get<ReviewCase>(`cases/${id}`),
     saveRun: (run: ReviewRun) => put(`runs/${run.id}`, run),
     async results() {
-      return { cases: await list<ReviewCase>("cases"), runs: await list<ReviewRun>("runs") };
+      const [rows, runs, status] = await Promise.all([
+        list<ReviewCase>("cases"),
+        list<ReviewRun>("runs"),
+        states(),
+      ]);
+      const cases: ReviewCandidate[] = rows.map((c) => ({
+        ...c,
+        state: status.get(c.id) ?? "needs_review",
+      }));
+      return { cases, runs };
     },
   };
 }

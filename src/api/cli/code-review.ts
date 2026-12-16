@@ -17,6 +17,12 @@ export const reviewHelp: Noun = {
       ],
     },
     {
+      name: "approve",
+      args: `CASE ${R}`,
+      summary: "Accept the evidence for one candidate version",
+    },
+    { name: "reject", args: `CASE ${R}`, summary: "Exclude a candidate from runs and exports" },
+    {
       name: "run",
       args: `CASE ${R} --model ID --credential UUID --judge ID`,
       summary: "Send review-time code to a reviewer and private evidence to a separate judge call",
@@ -58,6 +64,8 @@ export async function reviewCommand([verb, ...args]: string[]) {
   }
   const caseId = positional(positionals, 0, "CASE");
   if (!/^[a-f0-9]{64}$/.test(caseId)) throw new Error("Expected a case ID from review results.");
+  if (verb === "approve" || verb === "reject")
+    return passthrough("POST", `${base}/${verb}`, { caseId });
   if (verb === "export") {
     const path = positional(positionals, 1, "FILE");
     await writeFile(path, await requestBytes(`${base}/${caseId}.tar.gz`), {

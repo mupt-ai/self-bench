@@ -35,12 +35,13 @@ export async function codeReviewRoute(
   user: User,
 ) {
   const match =
-    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(generate|run|[a-f0-9]{64}\.tar\.gz))?$/.exec(
+    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(generate|approve|reject|run|[a-f0-9]{64}\.tar\.gz))?$/.exec(
       url.pathname,
     );
   if (!match?.[1] || !match[2]) return false;
   const action = match[3];
-  const post = action === "generate" || action === "run";
+  const deciding = action === "approve" || action === "reject";
+  const post = deciding || action === "generate" || action === "run";
   if (request.method !== (post ? "POST" : "GET")) return false;
   response.setHeader("cache-control", "private, no-store");
   if (post && options.publicUrl && !trustedMutation(request, options.publicUrl, user)) {
@@ -102,10 +103,22 @@ export async function codeReviewRoute(
       sendJson(response, 200, { cases, rejected: mined.rejected });
       return true;
     }
-    const selection = post ? run.parse(body) : undefined;
-    const seed = await store.readCase(selection?.caseId ?? action.slice(0, 64));
+    const selection = action === "run" ? run.parse(body) : undefined;
+    const decision = deciding ? run.pick({ caseId: true }).parse(body) : undefined;
+    const seed = await store.readCase(selection?.caseId ?? decision?.caseId ?? action.slice(0, 64));
     if (!seed || seed.repository.toLowerCase() !== current.fullName.toLowerCase()) {
       sendJson(response, 404, { error: "Review case not found." });
+      return true;
+    }
+    if (deciding) {
+      await store.decide(seed.id, action, user.id);
+      sendJson(response, 200, { caseId: seed.id, decision: action });
+      return true;
+    }
+    if ((await store.states()).get(seed.id) !== "accepted") {
+      sendJson(response, 409, {
+        error: "Approve the candidate evidence before running or exporting this case.",
+      });
       return true;
     }
     stage = "Could not reconstruct the review snapshot. Check GitHub access and snapshot limits.";

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ReviewCase } from "../../../../src/code-review/history";
-import type { ReviewRun } from "../../../../src/code-review/store";
+import type { ReviewCandidate, ReviewRun } from "../../../../src/code-review/store";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { repoPath, requestJson } from "../api";
@@ -21,7 +20,7 @@ import { useOrg } from "../shell/SiteLayout";
 import { ModelField } from "./ReviewModelField";
 import { ReviewResults } from "./ReviewResults";
 
-type Data = { cases: ReviewCase[]; runs: ReviewRun[] };
+type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
 export function CodeReviewPage() {
   const { org } = useOrg();
   const { label, url } = useEvaluationScope();
@@ -63,7 +62,7 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
     };
   }, [base, catalog, org]);
   const selected = data?.cases.find((c) => c.id === caseId) ?? data?.cases[0];
-  async function submit(action: "generate" | "run") {
+  async function submit(action: "generate" | "run" | "approve" | "reject") {
     setError("");
     setBusy(action);
     try {
@@ -80,9 +79,11 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
                   }
                 : {}),
             }
-          : { caseId: selected?.id, reviewer, grader, context };
+          : action === "run"
+            ? { caseId: selected?.id, reviewer, grader, context }
+            : { caseId: selected?.id };
       const result = await requestJson<{
-        cases: ReviewCase[];
+        cases: { id: string }[];
         rejected: { pullNumber: number; reason: string }[];
       }>(`${base}/${action}`, {
         method: "POST",
@@ -93,7 +94,7 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
         setCase(result.cases[0]?.id ?? "");
         setReport(
           [
-            `Generated ${result.cases.length} cases.`,
+            `Generated ${result.cases.length} candidates.`,
             ...result.rejected.map((r) => `#${r.pullNumber}: ${r.reason}`),
           ].join("\n"),
         );
@@ -162,15 +163,20 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
                   >
                     {data.cases.map((c) => (
                       <option key={c.id} value={c.id}>
-                        #{c.pullNumber} · {c.source === "incident" ? "Bug Fix" : "Review Comment"} ·{" "}
-                        {c.bugs[0]?.path} · {c.id.slice(0, 8)}
+                        {c.state === "accepted"
+                          ? "Approved"
+                          : c.state === "rejected"
+                            ? "Excluded"
+                            : "Candidate"}{" "}
+                        · #{c.pullNumber} · {c.source === "incident" ? "Bug Fix" : "Review Comment"}{" "}
+                        · {c.bugs[0]?.path} · {c.id.slice(0, 8)}
                       </option>
                     ))}
                   </Select>
                 </label>
                 <details className="text-sm">
                   <summary className="cursor-pointer">
-                    Private Evidence · {selected.bugs.length} Known{" "}
+                    Private Evidence · {selected.bugs.length} Proposed{" "}
                     {selected.bugs.length === 1 ? "Bug" : "Bugs"}
                   </summary>
                   <p className="my-2 break-all font-mono text-xs">
@@ -187,11 +193,28 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
                       <pre className="overflow-auto bg-muted p-2 text-xs">{bug.evidence}</pre>
                     </div>
                   ))}
-                  <a className="underline" href={`${base}/${selected.id}.tar.gz`}>
-                    Download Private Harbor Dataset
-                  </a>
+                  {selected.state === "accepted" && (
+                    <a className="underline" href={`${base}/${selected.id}.tar.gz`}>
+                      Download Private Harbor Dataset
+                    </a>
+                  )}
                 </details>
-                {!keys.length ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    disabled={!!busy || selected.state === "accepted"}
+                    onClick={() => submit("approve")}
+                  >
+                    Approve Case
+                  </Button>
+                  <Button
+                    disabled={!!busy || selected.state === "rejected"}
+                    onClick={() => submit("reject")}
+                  >
+                    Exclude Case
+                  </Button>
+                  <InfoTooltip label="Confidence measures historical linkage, not correctness. Verify each causal claim and exclude unrelated edits or pre-existing bugs." />
+                </div>
+                {selected.state !== "accepted" ? null : !keys.length ? (
                   <p>No saved model API keys available.</p>
                 ) : (
                   <fieldset disabled={!!busy} className="space-y-4">

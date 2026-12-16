@@ -1,0 +1,53 @@
+---
+title: "Code Review Benchmarks"
+description: "Turn historical fixes and applied review comments into private regression-detection tasks."
+---
+
+Open **Code Review** on a connected GitHub.com PR benchmark. Unlike a coding task, the reviewer sees a proposed change and reports defects rather than editing code. Cases and results are private, separate from coding pass rates and releases. Each operation requires workspace membership and current GitHub access.
+
+## Build and Approve Cases
+
+Choose **Bug Fixes** to trace a later fix to its introducing PR, or **Applied Review Comments** to find a substantive comment and the subsequent change on that line. Leave PR numbers blank for ranked discovery, or nominate up to ten merged PRs. For fixes, nominate the **fix**, not the introducing change. A scanned PR may qualify for one source but not the other.
+
+```sh
+sbench review generate --repo OWNER/NAME --source both
+sbench review generate --repo OWNER/NAME --source incident --pr 123 --pr 456
+sbench review results --repo OWNER/NAME
+sbench review approve CASE --repo OWNER/NAME
+sbench review reject CASE --repo OWNER/NAME
+```
+
+`CASE` is the full case ID. Inspect **Private Evidence** before approval. Confidence describes the strength of historical linkage, not whether the change introduced the bug. Verify the triggering state, causal code path and consequence. Exclude style edits, pre-existing defects, coincidental changes and ambiguous histories. Approval applies only to that version of the evidence. Exclusion stops new runs and downloads but keeps past results.
+
+## Compare Reviewers
+
+Choose a reviewer and a judge with saved model API keys. Running sends review-time code to the reviewer and private evidence and findings to a separate judge call. Use only trusted text endpoints without built-in retrieval, search or shared memory. Providers may charge for both. No repository code runs in this workflow.
+
+```sh
+sbench review run CASE --repo OWNER/NAME --context agent \
+  --credential KEY_ID --model MODEL_ID --judge JUDGE_ID
+```
+
+Use `--judge-credential KEY_ID` for a different key. `agent` and `agent-plus` can list paths, read files and search literal text within the full reviewed tree (three or eight requests respectively). `agent-plus` also asks for caller and edge-case analysis. `diff` and `files` are single-call baselines, the latter adding bounded head excerpts. The interactive diff limit is 120,000 characters. Exact commits must remain fetchable. No checkout, shell, Git history, PR metadata or grader tools reach the reviewer. A model may still remember public code.
+
+For each approved case, repeat with the same judge and different reviewer settings. Compare **Case Results** and expand each run to inspect findings and decisions. Recall counts distinct known defects independently explained, not repeated mentions. Near misses earn no credit. A false positive requires contradictory evidence; novel and unresolved findings are separate. Audit judge judgments before acting on close differences. Invalid reviewer output scores zero; infrastructure and judge failures are errors, not misses. Track those failures alongside completed runs. Reviewer latency and model cost exclude grading; unknown cost is not zero.
+
+## Private Harbor Export
+
+```sh
+sbench review export CASE review.tar.gz --repo OWNER/NAME
+```
+
+Keep the archive private: it contains the solution evidence. Import it as a private Harbor benchmark, select **Terminus 2** with an isolated backend, and configure the verifier-only OpenAI-compatible judge. Do not mount the archive inside a solver or override network isolation. The solver writes structured findings to `/logs/artifacts/review.json`. The separate verifier returns strict recall as the Harbor reward.
+
+## Repository API
+
+Under `/api/orgs/ORG/repos/OWNER/NAME/code-review`, use `GET` for the most recent 100 cases and 100 runs, `GET /CASE.tar.gz` for an approved private export and JSON `POST` for actions:
+
+| Action | Body |
+| --- | --- |
+| `/generate` | `{"source":"comment","pullNumbers":[123]}` (numbers optional) |
+| `/approve` or `/reject` | `{"caseId":"CASE"}` |
+| `/run` | `{"caseId":"CASE","context":"agent","reviewer":{"credentialId":"UUID","model":"ID"},"grader":{"credentialId":"UUID","model":"ID"}}` |
+
+Requests wait for completion. On timeout check results before retrying. Each API process limits generation, runs and exports to one at a time per workspace. Self-hosted API installations need Git and access to GitHub; runs also require the credential vault.
