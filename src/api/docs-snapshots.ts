@@ -1,4 +1,4 @@
-import { gzipSync } from "node:zlib";
+import { gzipSync } from "fflate";
 import { pack } from "tar-stream";
 import { z } from "zod";
 import { docsScript, safeDocsPath } from "../contracts/docs-checks.js";
@@ -22,7 +22,9 @@ async function snapshot(label: string, files: Map<string, Buffer>) {
   for (const [name, data] of files) archive.entry({ name, mtime: new Date(0), mode: 0o644 }, data);
   archive.finalize();
   await done;
-  const data = gzipSync(Buffer.concat(chunks)).toString("base64");
+  // Environment reuse compares the script byte for byte. Native gzip differs between
+  // the Bun API and Node CLI, so use one encoder with a fixed timestamp.
+  const data = Buffer.from(gzipSync(Buffer.concat(chunks), { mtime: 0 })).toString("base64");
   const script = docsScript(data);
   if (script.length > MAX_ENVIRONMENT_SCRIPT_BYTES)
     throw new Error("The docs exceed the 64 KB build limit. Select fewer files.");

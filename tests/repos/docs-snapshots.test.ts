@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { gunzipSync } from "node:zlib";
 import { docsChoices, docsSnapshots } from "../../src/api/docs-snapshots.js";
 import { docsPaths, docsScript } from "../../src/contracts/docs-checks.js";
@@ -106,4 +107,36 @@ test("picker excludes unsupported files and folders that cannot form snapshots",
   await expect(docsChoices(async () => ({ tree, truncated: true }), "main")).rejects.toThrow(
     "complete",
   );
+});
+
+test("the Node CLI and Bun API produce one reusable environment for the same docs", async () => {
+  const replies = {
+    "git/trees/main?recursive=1": {
+      truncated: false,
+      tree: [entry("packages/sdk/docs/use.md", shared)],
+    },
+    [`git/blobs/${shared}`]: {
+      encoding: "base64",
+      content: Buffer.from(shared).toString("base64"),
+    },
+  };
+  const api = await docsSnapshots(async (path) => replies[path], "main", ["packages/sdk/docs"]);
+  const cli = execFileSync(
+    "node",
+    [
+      "--import",
+      "tsx",
+      "--input-type=module",
+      "-e",
+      `
+    import { docsSnapshots } from "./src/api/docs-snapshots.ts";
+    import { readFileSync } from "node:fs";
+    const replies = JSON.parse(readFileSync(0, "utf8"));
+    const docs = await docsSnapshots(async path => replies[path], "main", ["packages/sdk/docs"]);
+    process.stdout.write(JSON.stringify(docs));
+  `,
+    ],
+    { input: JSON.stringify(replies), encoding: "utf8" },
+  );
+  expect(JSON.parse(cli)).toEqual(api);
 });
