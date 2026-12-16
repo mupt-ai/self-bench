@@ -41,6 +41,9 @@ test("review commands use the selected workspace, case and separate model keys",
   ]);
   for (const verb of ["approve", "reject"])
     expect(await command(verb, id)).toEqual([`POST ${base}/${verb} {"caseId":"${id}"}`]);
+  expect(await command("approve", id, "--revision", id)).toEqual([
+    `POST ${base}/approve {"caseId":"${id}","revision":"${id}"}`,
+  ]);
   expect(await command("results")).toEqual([`GET ${base}`]);
   expect(
     await command(

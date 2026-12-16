@@ -143,10 +143,11 @@ test("review cases are versioned and require both workspace membership and live 
     const archive = `/${first.id}.tar.gz`;
     expect((await call(archive)).status).toBe(409);
     expect((await call("/approve", { caseId: first.id })).status).toBe(200);
-    expect((await store.states()).get(first.id)).toBe("accepted");
+    expect((await store.states()).get(first.id)?.state).toBe("accepted");
     expect((await store.states()).get(revised.id)).toBeUndefined();
     expect((await call("/reject", { caseId: first.id })).status).toBe(200);
     expect((await call(archive)).status).toBe(409);
+    const previous = (await store.states()).get(first.id)?.revision;
     const waiting = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     pause = () => {
@@ -154,12 +155,17 @@ test("review cases are versioned and require both workspace membership and live 
       waiting.resolve();
       return resume.promise;
     };
-    const delayed = call("/approve", { caseId: first.id });
+    const delayed = call("/approve", { caseId: first.id, revision: previous });
     await waiting.promise;
     expect((await call("/reject", { caseId: first.id })).status).toBe(200);
     resume.resolve();
     expect((await delayed).status).toBe(409);
-    expect((await store.states()).get(first.id)).toBe("rejected");
+    expect((await store.states()).get(first.id)?.state).toBe("rejected");
+    const latest = (await reviewStore(artifacts, 7, 8).states()).get(first.id)?.revision;
+    expect(latest).not.toBe(previous);
+    expect((await call("/approve", { caseId: first.id })).status).toBe(409);
+    expect((await call("/approve", { caseId: first.id, revision: latest })).status).toBe(200);
+    expect((await store.states()).get(first.id)?.state).toBe("accepted");
     allowed = false;
     expect((await call()).status).toBe(403);
     member = false;

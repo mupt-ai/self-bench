@@ -8,6 +8,7 @@ import type { ReviewCase } from "./history/index.js";
 import type { ReviewContext } from "./runner.js";
 
 export interface ReviewCandidate extends ReviewCase {
+  revision: string;
   state: "needs_review" | "accepted" | "rejected";
 }
 export type ReviewRun = {
@@ -46,23 +47,52 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
     }
     return rows;
   }
+  // Exclusions win concurrent edits, independent of process clocks, auth delays
+  // and write order. An approval must acknowledge every observed exclusion.
   async function states() {
     const events = await artifacts.list(`${root}/decisions`);
-    const status = new Map<string, ReviewCandidate["state"]>();
-    for (const { key } of events.sort((a, b) => a.key.localeCompare(b.key))) {
-      const match = /-(\w{64})-(approve|reject)\.json$/.exec(key);
-      if (match?.[1]) status.set(match[1], match[2] === "approve" ? "accepted" : "rejected");
+    const records = new Map<string, { rejections: string[]; approved: Set<string> }>();
+    for (const { key } of events) {
+      const match =
+        /\/([a-f0-9]{64})-(reject|approve)-(initial|[a-f0-9]{64})-([a-f0-9-]+)\.json$/.exec(key);
+      if (!match?.[1] || !match[3]) continue;
+      const row = records.get(match[1]) ?? { rejections: [], approved: new Set<string>() };
+      if (match[2] === "reject") row.rejections.push(key);
+      else row.approved.add(match[3]);
+      records.set(match[1], row);
+    }
+    const status = new Map<string, Pick<ReviewCandidate, "state" | "revision">>();
+    for (const [id, row] of records) {
+      const revision = row.rejections.length
+        ? sha256(canonicalJson(row.rejections.sort()))
+        : "initial";
+      status.set(id, {
+        revision,
+        state: row.approved.has(revision)
+          ? "accepted"
+          : row.rejections.length
+            ? "rejected"
+            : "needs_review",
+      });
     }
     return status;
   }
   return {
     states,
-    decide: (caseId: string, decision: ReviewDecision, userId: number, arrivalMicros: number) =>
-      put(`decisions/${arrivalMicros}-${randomUUID()}-${caseId}-${decision}`, {
+    async decide(caseId: string, decision: ReviewDecision, userId: number, revision = "initial") {
+      if (
+        decision === "approve" &&
+        ((await states()).get(caseId)?.revision ?? "initial") !== revision
+      )
+        return false;
+      await put(`decisions/${caseId}-${decision}-${revision}-${randomUUID()}`, {
         userId,
         caseId,
         decision,
-      }),
+        revision,
+      });
+      return decision === "reject" || (await states()).get(caseId)?.state === "accepted";
+    },
     async saveCase(seed: ReviewCase): Promise<ReviewCase> {
       const version = { ...seed, id: sha256(canonicalJson(seed)) };
       await put(`cases/${version.id}`, version);
@@ -88,7 +118,7 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
       }
       const cases: ReviewCandidate[] = rows.map((c) => ({
         ...c,
-        state: status.get(c.id) ?? "needs_review",
+        ...(status.get(c.id) ?? { state: "needs_review", revision: "initial" }),
       }));
       return { cases, runs, counts: attemptCounts(runs) };
     },

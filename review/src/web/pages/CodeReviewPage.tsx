@@ -81,7 +81,10 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
             }
           : action === "run"
             ? { caseId: selected?.id, reviewer, grader, context }
-            : { caseId: selected?.id };
+            : {
+                caseId: selected?.id,
+                revision: action === "approve" ? selected?.revision : undefined,
+              };
       const result = await requestJson<{
         cases: { id: string }[];
         rejected: { pullNumber: number; reason: string }[];
@@ -102,7 +105,7 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
       setData(await requestJson<Data>(base));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Code review failed.");
-      if (action === "run") await requestJson<Data>(base).then(setData, () => {});
+      if (action !== "generate") await requestJson<Data>(base).then(setData, () => {});
     } finally {
       setBusy("");
     }

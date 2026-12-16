@@ -20,6 +20,12 @@ export const reviewHelp: Noun = {
       name: "approve",
       args: `CASE ${R}`,
       summary: "Accept the evidence for one candidate version",
+      flags: [
+        [
+          "--revision HASH",
+          "current revision from review results, required to reverse an exclusion",
+        ],
+      ],
     },
     { name: "reject", args: `CASE ${R}`, summary: "Exclude a candidate from runs and exports" },
     {
@@ -51,7 +57,9 @@ export async function reviewCommand([verb, ...args]: string[]) {
       ? { source: str, pr: { ...str, multiple: true } }
       : verb === "run"
         ? { model: str, credential: str, judge: str, "judge-credential": str, context: str }
-        : {},
+        : verb === "approve"
+          ? { revision: str }
+          : {},
   );
   const base = `${repositoryPath(values)}/code-review`;
   if (verb === "results") return passthrough("GET", base);
@@ -65,7 +73,7 @@ export async function reviewCommand([verb, ...args]: string[]) {
   const caseId = positional(positionals, 0, "CASE");
   if (!/^[a-f0-9]{64}$/.test(caseId)) throw new Error("Expected a case ID from review results.");
   if (verb === "approve" || verb === "reject")
-    return passthrough("POST", `${base}/${verb}`, { caseId });
+    return passthrough("POST", `${base}/${verb}`, { caseId, revision: flag(values, "revision") });
   if (verb === "export") {
     const path = positional(positionals, 1, "FILE");
     await writeFile(path, await requestBytes(`${base}/${caseId}.tar.gz`), {

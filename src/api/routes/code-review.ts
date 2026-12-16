@@ -26,16 +26,12 @@ const run = z.strictObject({
   grader: explanationSelectionSchema,
 });
 const active = new Set<number>();
-// Assign order on receipt, before any awaits. Slow authorization or artifact
-// writes must not make an older approval override a later exclusion.
-let lastArrival = 0;
-function arrivalMicros() {
-  lastArrival = Math.max(
-    lastArrival + 1,
-    Math.floor((performance.timeOrigin + performance.now()) * 1000),
-  );
-  return lastArrival;
-}
+const decisionSchema = run.pick({ caseId: true }).extend({
+  revision: z
+    .string()
+    .regex(/^(initial|[a-f0-9]{64})$/)
+    .optional(),
+});
 
 export async function codeReviewRoute(
   options: PullRequestRoutesOptions,
@@ -58,7 +54,6 @@ export async function codeReviewRoute(
     sendJson(response, 403, { error: "Same-origin JSON request required." });
     return true;
   }
-  const arrival = arrivalMicros();
   const connected = await connectedRepo(options, user, match[1], match[2], response);
   if (!connected) return true;
   const { tenant, repo } = connected;
@@ -115,26 +110,23 @@ export async function codeReviewRoute(
       return true;
     }
     const selection = action === "run" ? run.parse(body) : undefined;
-    const decision = deciding ? run.pick({ caseId: true }).parse(body) : undefined;
+    const decision = deciding ? decisionSchema.parse(body) : undefined;
     const seed = await store.readCase(selection?.caseId ?? decision?.caseId ?? action.slice(0, 64));
     if (!seed || seed.repository.toLowerCase() !== current.fullName.toLowerCase()) {
       sendJson(response, 404, { error: "Review case not found." });
       return true;
     }
     if (deciding) {
-      await store.decide(seed.id, action, user.id, arrival);
-      if (
-        (await store.states()).get(seed.id) !== (action === "approve" ? "accepted" : "rejected")
-      ) {
+      if (!(await store.decide(seed.id, action, user.id, decision?.revision))) {
         sendJson(response, 409, {
-          error: "A more recent decision superseded this one. Refresh the review cases.",
+          error: "This case has been excluded. Review the latest revision before approving.",
         });
         return true;
       }
       sendJson(response, 200, { caseId: seed.id, decision: action });
       return true;
     }
-    if ((await store.states()).get(seed.id) !== "accepted") {
+    if ((await store.states()).get(seed.id)?.state !== "accepted") {
       sendJson(response, 409, {
         error: "Approve the candidate evidence before running or exporting this case.",
       });
