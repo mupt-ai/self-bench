@@ -12,7 +12,7 @@ import type { PullRequestRoutesOptions } from "./pull-requests.js";
 
 const prNumber = z.int().positive().optional();
 const selection = z.union([
-  z.strictObject({ paths: z.string().max(5000), pr: prNumber }),
+  z.strictObject({ paths: z.string().max(5000), pr: prNumber, excerpt: z.boolean().optional() }),
   z.strictObject({ browse: z.literal(true), pr: prNumber }),
 ]);
 export async function docsSnapshotsRoute(
@@ -82,6 +82,7 @@ export async function docsSnapshotsRoute(
       current.defaultBranch,
       docsPaths(input.paths),
       input.pr,
+      input.excerpt,
     );
     sendJson(response, 200, { snapshots, repo: current.fullName });
   } catch (error) {

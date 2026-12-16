@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { readDocs } from "../src/api/cli/docs-github.js";
 import { selectDocs } from "../src/api/cli/docs-picker.js";
 import { cannedCli } from "./support/cli-replies.js";
@@ -258,5 +261,40 @@ test("Escape cancels alone or before a batched arrow without typing its suffix",
         ["docs/"],
       ),
     ).rejects.toThrow("canceled");
+  }
+});
+
+test("docs suggest works before a dataset exists; JSON can be edited and selected without prompting", async () => {
+  const path = `${repos}/acme/sdk/docs-suggestions`;
+  const suggestions = ["First", "Second", "Third"].map((title) => ({
+    title,
+    description: `Try ${title}`,
+    difficulty: "easy",
+  }));
+  const preview = await docs(["suggest", "--paths", "README.md"], {
+    [`GET ${repos}`]: { repos: [source] },
+    [`POST ${path}`]: { suggestions },
+  });
+  expect(preview.printed).toEqual({ repo: source.fullName, paths: "README.md", suggestions });
+  expect(preview.sent.filter((item) => item.method === "POST")).toEqual([
+    { path, method: "POST", body: { excerpt: "README.md\na", generation: expect.any(Object) } },
+  ]);
+  const file = join(tmpdir(), `ideas-${crypto.randomUUID()}.json`);
+  try {
+    preview.printed.suggestions[0].description = "Edited goal";
+    await Bun.write(file, JSON.stringify(preview.printed));
+    const args = ["add", "--paths", "README.md", "--from", file, "--pick"];
+    const result = await docs([...args, "1,3,1"], {
+      [`POST ${target}/tasks/from-scenario`]: { task },
+    });
+    expect(
+      result.sent.filter((item) => item.method === "POST").map((item) => item.body),
+    ).toMatchObject([
+      { title: "First", scenario: expect.stringContaining("Edited goal") },
+      { title: "Third" },
+    ]);
+    await expect(docs([...args, "4"])).rejects.toThrow("Choose task numbers");
+  } finally {
+    await unlink(file);
   }
 });

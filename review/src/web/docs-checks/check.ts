@@ -12,7 +12,12 @@ import { createEval } from "../evals-api";
 import { evaluationRequestId, evaluationUrl } from "../evaluation/api";
 import { addScenario, type ScenarioInput } from "../generation/task-start-api";
 import { submitRunBatch } from "../run/run-batch-submission";
-export async function loadDocs({ org, repo, paths }: Scope, pr?: number) {
+export async function loadDocs(
+  { org, repo, paths }: Scope,
+  pr?: number,
+  excerpt = false,
+  signal?: AbortSignal,
+) {
   docsPaths(paths);
   const { snapshots, repo: canonical } = await requestJson<{
     snapshots: DocsSnapshot[];
@@ -20,7 +25,8 @@ export async function loadDocs({ org, repo, paths }: Scope, pr?: number) {
   }>(`${repoPath(org, repo)}/docs-snapshots`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ paths, pr }),
+    body: JSON.stringify({ paths, pr, ...(excerpt && { excerpt: true }) }),
+    ...(signal && { signal }),
   });
   if (snapshots.length !== (pr ? 2 : 1)) throw new Error("Could not load both sides of the check.");
   return { snapshots, repo: canonical };
@@ -38,12 +44,13 @@ export async function addDocsTask(
   description: string,
   signal: AbortSignal,
   details?: Pick<ScenarioInput, "title" | "difficulty">,
+  source?: Awaited<ReturnType<typeof loadDocs>>,
 ): Promise<TaskItem> {
   const { org, dataset, paths, generation } = scope;
   const {
     snapshots: [docs],
     repo,
-  } = await loadDocs(scope);
+  } = source ?? (await loadDocs(scope, undefined, false, signal));
   if (!docs) throw new Error("No docs found.");
   signal.throwIfAborted();
   if (!exists) {

@@ -10,6 +10,7 @@ export async function readDocs(
   id: number,
   paths: string | undefined,
   pr?: number,
+  excerpt = false,
 ) {
   // The server can confirm the GitHub host, never choose a destination for a local token.
   const cloud = "https://api.github.com";
@@ -54,6 +55,6 @@ export async function readDocs(
     return metadata.get(path);
   };
   paths ??= await pickDocs(await docsChoices(cached, info.default_branch, pr));
-  const snapshots = await docsSnapshots(cached, info.default_branch, docsPaths(paths), pr);
+  const snapshots = await docsSnapshots(cached, info.default_branch, docsPaths(paths), pr, excerpt);
   return { repo: String(info.full_name), snapshots, paths };
 }

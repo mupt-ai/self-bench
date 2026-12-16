@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { approvedTasks, type Plan } from "../../../../src/api/docs-checks";
 import { docsPaths } from "../../../../src/contracts/docs-checks";
 import { useRepoRuns } from "../evaluation/RepoRuns";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
-import { AddScenarioSheet } from "../generation/AddScenarioSheet";
 import { AdvancedFields } from "../generation/GenerationAdvancedFields";
 import { generationSelectionProblem } from "../generation/generation-defaults";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
@@ -22,7 +21,8 @@ import { nextModelSelection, savedCustomModels, savedSelection } from "../run/mo
 import { runCredentials } from "../run/run-readiness";
 import { useOrg } from "../shell/SiteLayout";
 import { Actions } from "./Actions";
-import { addDocsTask, loadDocs, runCheck } from "./check";
+import { AddDocsTask } from "./AddDocsTask";
+import { loadDocs, runCheck } from "./check";
 import { useDocsData } from "./DocsLayout";
 import { DocsPicker, useDocsPicker } from "./DocsPicker";
 import { Tasks } from "./Tasks";
@@ -42,46 +42,6 @@ export function DocsChecksPage({ adding = false }: { adding?: boolean }) {
       <Tasks data={data} />
       {adding && <AddDocsTask />}
     </PageContent>
-  );
-}
-function AddDocsTask() {
-  const data = useDocsData();
-  const { org } = useOrg();
-  const { label: repo, repo: dataset = "", pages } = useEvaluationScope();
-  const { search } = useLocation();
-  const navigate = useNavigate();
-  const picker = useDocsPicker(org.login, repo);
-  const { paths } = picker;
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
-  const close = () => void navigate(pages + search, { replace: true });
-  return (
-    <AddScenarioSheet
-      org={org}
-      fullName={repo}
-      onClose={close}
-      onComplete={() => {
-        if (request.current?.signal.aborted) return;
-        data.reload();
-        void navigate(pages, { replace: true });
-      }}
-      docs={{
-        pathsField: <DocsPicker picker={picker} />,
-        error: data.error,
-        ready: !!paths.trim() && data.loaded && !data.error,
-        submit: async ({ scenario, ...details }, generation) => {
-          const controller = new AbortController();
-          request.current = controller;
-          await addDocsTask(
-            { org: org.login, repo, dataset, paths, generation },
-            data.exists,
-            scenario,
-            controller.signal,
-            details,
-          );
-        },
-      }}
-    />
   );
 }
 export function DocsRunPage() {

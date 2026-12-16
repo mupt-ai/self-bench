@@ -84,14 +84,20 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
         title="Dataset"
         description="Test whether your docs help agents use your tool in another project."
       >
-        <AddTasksLink pages={pages} custom search={location.search} />
+        {(!data.loaded || data.tasks.length > 0) && (
+          <AddTasksLink pages={pages} custom label="Add Tasks" search={location.search} />
+        )}
       </PageHeader>
       {data.error && <Notice className="mb-4">{data.error}</Notice>}
       {!data.loaded ? (
         !data.error && <TaskListSkeleton />
       ) : !data.tasks.length ? (
-        <EmptyState title="No Tasks Yet" visual={<GhostTasks />}>
-          Add a task that uses your tool, then review it before running a check.
+        <EmptyState
+          title="No Tasks Yet"
+          visual={<GhostTasks />}
+          action={<AddTasksLink pages={pages} custom label="Add Tasks" search={location.search} />}
+        >
+          Pick your docs and let an agent suggest tasks, or write your own.
         </EmptyState>
       ) : (
         <section className="panel overflow-clip" aria-label="Dataset">

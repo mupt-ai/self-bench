@@ -24,11 +24,22 @@ export const BENCHMARKS: Group = {
         { name: "connect", args: "OWNER/NAME", summary: "Connect a repository to Docs Checks" },
         { name: "disconnect", args: "OWNER/NAME", summary: "Remove a repository from Docs Checks" },
         {
+          name: "suggest",
+          args: R,
+          summary:
+            "Suggest tasks from selected docs. Pick tasks in a terminal or save --json for docs add.",
+          flags: [paths, ...WRITER_FLAGS],
+        },
+        {
           name: "add",
-          args: `${R} "TASK DESCRIPTION"`,
+          args: `${R} ("TASK DESCRIPTION" | --from FILE --pick 1,3)`,
           summary: "Generate a consumer task",
           flags: [
             paths,
+            [
+              "--from FILE --pick NUMBERS",
+              "generate selected tasks from docs suggest --json using the same --paths",
+            ],
             ["--title TITLE", "task title (defaults to the description)"],
             ["--difficulty LEVEL", "easy, medium (default), or hard"],
             ...WRITER_FLAGS,

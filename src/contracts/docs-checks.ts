@@ -28,6 +28,7 @@ export function safeDocsPath(path: string) {
 export interface DocsSnapshot {
   name: string;
   archive: string;
+  excerpt?: string;
 }
 
 export function docsScript(archive: string) {

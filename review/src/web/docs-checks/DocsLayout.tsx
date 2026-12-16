@@ -96,7 +96,7 @@ export function DocsResults() {
           title="No Runs Yet"
           action={
             <Link className={buttonStyles.primary} to={`${pages}/add-task`}>
-              Add Custom Task
+              Add Tasks
             </Link>
           }
         >

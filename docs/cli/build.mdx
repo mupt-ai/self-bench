@@ -100,11 +100,11 @@ Follow it with `task list`, or send it notes while it is written with [`task fee
 
 ## Docs Checks
 
-Test whether agents can use your tool in a separate project. Connect the repository once, then describe what the agent should accomplish. No merged PR or separate runner is needed.
+Test whether agents can use your tool in a separate project. Connect the repository once, then ask for task suggestions or write your own. No merged PR or separate runner is needed.
 
 ```bash
 sbench docs connect acme/sdk
-sbench docs add --repo acme/sdk --title "Message Delivery" --difficulty medium "Send a message from a new project and verify delivery"
+sbench docs suggest --repo acme/sdk
 sbench docs tasks --repo acme/sdk
 sbench docs show --repo acme/sdk RUN_ID/TASK_ID
 sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
@@ -116,7 +116,16 @@ Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files w
 
 `docs run` compares all approved tasks with and without docs. Add `--pr 17` to compare the PR's merge base and head instead. Keep the command running while SelfBench builds the environments. `--model` selects the evaluation model; `--author-model` selects the generation model. For a saved custom endpoint use `--custom-model MODEL_ID --credential CREDENTIAL_ID` instead of `--model`.
 
-`docs add`, `docs run` and `docs workflow` ask which files or folders to use. Search by package name, move with the arrow keys, toggle with Tab and confirm with Enter. Nothing is preselected. A folder includes everything inside it.
+`docs suggest` sends excerpts from your selected files to the author model. Model usage applies. Review the suggestions and enter task numbers (`1,3`) to generate drafts, or press Esc to skip. No tasks are approved or run automatically. To write your own, use `sbench docs add --repo acme/sdk "Send a message from a new project and verify delivery"`.
+
+For automation, save suggestions as JSON and review or edit them before generating any tasks. Select by number, starting at 1. `docs add` reads the files again, so it uses their current contents.
+
+```bash
+sbench docs suggest --repo acme/sdk --paths packages/sdk/docs --json > ideas.json
+sbench docs add --repo acme/sdk --paths packages/sdk/docs --from ideas.json --pick 1,3
+```
+
+`docs suggest`, `docs add`, `docs run` and `docs workflow` ask which files or folders to use. Search by package name, move with the arrow keys, toggle with Tab and confirm with Enter. Nothing is preselected. A folder includes everything inside it.
 
 Pass `--paths packages/sdk/README.md,packages/sdk/docs` to skip the picker. This is required for CI, `--json` and redirected input or output. The CLI reads GitHub directly and shares the selected files with SelfBench. For private repositories set `GH_TOKEN` or `GITHUB_TOKEN` with read access to the repository and its pull requests. On GitHub Enterprise Server, set `GITHUB_API_URL` to your trusted deployment API (for example `https://git.example.com/api/v3`) and use `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` instead. Only include files intended for the task author and agents.
 

@@ -41,6 +41,7 @@ import { temporalStarter, temporalTaskWorkflows } from "../generation/tasks/work
 import { projectRoot } from "../lib/project-paths.js";
 import { releasedTrials } from "../public/release-sources.js";
 import type { AuthConfig } from "./auth/config.js";
+import { createDocsSuggester } from "./docs-suggestions.js";
 import { createIndexNow } from "./indexnow.js";
 import { createRateLimiter } from "./rate-limit.js";
 import { releaseLineRoutes } from "./release-lines.js";
@@ -275,6 +276,9 @@ export async function openSite(
         : {}),
     }),
     pullRequests: createPullRequestRoutes({
+      ...(generationVault && {
+        suggestDocs: createDocsSuggester(database.db, generationVault, usage),
+      }),
       config,
       auth,
       ...(generationVault ? { vault: generationVault } : {}),

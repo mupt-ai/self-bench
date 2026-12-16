@@ -2,6 +2,7 @@ import { gzipSync } from "fflate";
 import { pack } from "tar-stream";
 import { z } from "zod";
 import { docsScript, safeDocsPath } from "../contracts/docs-checks.js";
+import { EXCERPT_LIMIT } from "../contracts/docs-suggestions.js";
 import { MAX_ENVIRONMENT_SCRIPT_BYTES } from "../contracts/variants.js";
 import { sha256 } from "../lib/hash.js";
 
@@ -86,6 +87,7 @@ export async function docsSnapshots(
   branch: string,
   paths: string[],
   pr?: number,
+  excerpt = false,
 ) {
   const cache = new Map<string, Buffer>();
   async function files(ref: string) {
@@ -121,7 +123,8 @@ export async function docsSnapshots(
   if (!pr) {
     const current = await files(branch);
     if (!current.size) throw new Error("No files match the documentation paths.");
-    return [await snapshot("With Docs", current)];
+    const docs = await snapshot("With Docs", current);
+    return [excerpt ? { ...docs, excerpt: docsExcerpt(current) } : docs];
   }
   const [baseRef, headRef] = await comparisonRefs(read, pr);
   const before = await snapshot(`PR ${pr} Before`, await files(baseRef));
@@ -129,4 +132,16 @@ export async function docsSnapshots(
   if (before.archive === after.archive)
     throw new Error("This PR does not change the selected docs.");
   return [before, after];
+}
+
+// Share the prompt budget across selected text files. Never extract an untrusted archive.
+export function docsExcerpt(files: Map<string, Buffer>) {
+  const text = [...files].filter(
+    ([, bytes]) => !bytes.includes(0) && bytes.toString("utf8").trim(),
+  );
+  if (!text.length) throw new Error("Choose documentation containing readable text.");
+  const limit = Math.floor(EXCERPT_LIMIT / text.length);
+  return text
+    .map(([name, bytes]) => `${name.slice(0, 240)}\n${bytes.toString("utf8")}`.slice(0, limit - 2))
+    .join("\n\n");
 }

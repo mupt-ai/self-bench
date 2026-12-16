@@ -23,25 +23,9 @@ export interface AddScenarioSheetProps {
   fullName: string;
   onClose: () => void;
   onComplete: () => void;
-  docs?: {
-    pathsField: React.ReactNode;
-    ready: boolean;
-    error: string;
-    submit: (
-      input: Pick<ScenarioInput, "title" | "difficulty" | "scenario">,
-      settings: ReturnType<typeof useGenerationSettings>["settings"],
-    ) => Promise<void>;
-  };
 }
 
 const COPY = {
-  docs: {
-    heading: "Add Custom Task",
-    about:
-      "Describe how someone would use this tool in another project. The task author uses your docs as a reference, but the agent only sees them when the check includes docs.",
-    titlePlaceholder: "Message Delivery",
-    scenarioPlaceholder: "Use the SDK in a new project to send a message and verify delivery.",
-  },
   files: {
     heading: "Add Custom Task",
     about:
@@ -60,16 +44,10 @@ const COPY = {
   },
 } as const;
 
-export function AddScenarioSheet({
-  org,
-  fullName,
-  onClose,
-  onComplete,
-  docs,
-}: AddScenarioSheetProps) {
+export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScenarioSheetProps) {
   const [kind, setKind] = React.useState<WorkspaceKind>("files");
   const greenfield = kind === "greenfield";
-  const copy = COPY[docs ? "docs" : kind];
+  const copy = COPY[kind];
   const [step, setStep] = React.useState<1 | 2>(1);
   const generation = useGenerationSettings(org.login, fullName);
   const { settings, valid } = generation;
@@ -82,34 +60,13 @@ export function AddScenarioSheet({
   const closeButton = React.useRef<HTMLButtonElement>(null);
   const bytes = files.reduce((total, file) => total + file.size, 0);
   const tooLarge = files.length > MAX_ATTACHMENTS || bytes > MAX_ATTACHMENT_BYTES;
-  const described =
-    title.trim().length > 0 && scenario.trim().length > 0 && !tooLarge && (!docs || docs.ready);
+  const described = title.trim().length > 0 && scenario.trim().length > 0 && !tooLarge;
 
-  const difficultyField = (
-    <label htmlFor="scenario-difficulty" className={fieldStyles}>
-      Difficulty
-      <Select
-        id="scenario-difficulty"
-        value={difficulty}
-        disabled={busy}
-        onChange={(event) => setDifficulty(event.target.value as ScenarioInput["difficulty"])}
-      >
-        <option value="easy">Easy</option>
-        <option value="medium">Medium</option>
-        <option value="hard">Hard</option>
-      </Select>
-    </label>
-  );
   const submit = async () => {
     if (busy || !described || !valid) return;
     setBusy(true);
     setError(null);
     try {
-      if (docs) {
-        await docs.submit({ title: title.trim(), difficulty, scenario: scenario.trim() }, settings);
-        onComplete();
-        return;
-      }
       const attachments = await Promise.all(
         files.map(async (file) => ({ name: file.name, content: await base64(file) })),
       );
@@ -136,9 +93,6 @@ export function AddScenarioSheet({
     <Dialog
       initialFocus={closeButton}
       onDismiss={onClose}
-      onKeyDown={(event) => {
-        if (docs && !busy && event.key === "Escape" && !event.defaultPrevented) onClose();
-      }}
       busy={busy}
       size="large"
       aria-labelledby="add-scenario-title"
@@ -156,14 +110,7 @@ export function AddScenarioSheet({
         <div className="px-4 pb-6 sm:px-6">
           {step === 1 ? (
             <div className="grid gap-4">
-              <div
-                className={cn(
-                  "grid gap-4",
-                  docs
-                    ? "sm:grid-cols-[minmax(0,1fr)_10rem]"
-                    : "sm:grid-cols-[minmax(0,1fr)_16rem]",
-                )}
-              >
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
                 <label htmlFor="scenario-title" className={fieldStyles}>
                   Title
                   <Input
@@ -175,26 +122,22 @@ export function AddScenarioSheet({
                     onChange={(event) => setTitle(event.target.value)}
                   />
                 </label>
-                {docs ? (
-                  difficultyField
-                ) : (
-                  <label htmlFor="scenario-kind" className={fieldStyles}>
-                    <span className="flex items-center gap-1.5">
-                      Task Kind
-                      <InfoTooltip label="Files to Work On: the author writes the files the agent starts with. Greenfield App: the agent builds an app from an empty workspace, in the stack its harness names." />
-                    </span>
-                    <Select
-                      id="scenario-kind"
-                      aria-label="Task Kind"
-                      value={kind}
-                      disabled={busy}
-                      onChange={(event) => setKind(event.target.value as WorkspaceKind)}
-                    >
-                      <option value="files">Files to Work On</option>
-                      <option value="greenfield">Greenfield App</option>
-                    </Select>
-                  </label>
-                )}
+                <label htmlFor="scenario-kind" className={fieldStyles}>
+                  <span className="flex items-center gap-1.5">
+                    Task Kind
+                    <InfoTooltip label="Files to Work On: the author writes the files the agent starts with. Greenfield App: the agent builds an app from an empty workspace, in the stack its harness names." />
+                  </span>
+                  <Select
+                    id="scenario-kind"
+                    aria-label="Task Kind"
+                    value={kind}
+                    disabled={busy}
+                    onChange={(event) => setKind(event.target.value as WorkspaceKind)}
+                  >
+                    <option value="files">Files to Work On</option>
+                    <option value="greenfield">Greenfield App</option>
+                  </Select>
+                </label>
               </div>
               <label htmlFor="scenario-text" className={fieldStyles}>
                 <span className="flex items-center gap-1.5">
@@ -204,8 +147,8 @@ export function AddScenarioSheet({
                 <textarea
                   id="scenario-text"
                   aria-label="Description"
-                  rows={docs ? 4 : 9}
-                  maxLength={docs ? 14000 : MAX_SCENARIO_LENGTH}
+                  rows={9}
+                  maxLength={MAX_SCENARIO_LENGTH}
                   placeholder={copy.scenarioPlaceholder}
                   className={cn(controlStyles, "h-auto resize-y py-2")}
                   value={scenario}
@@ -213,30 +156,40 @@ export function AddScenarioSheet({
                   onChange={(event) => setScenario(event.target.value)}
                 />
               </label>
-              {docs ? (
-                docs.pathsField
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
-                  {difficultyField}
-                  <label htmlFor="scenario-files" className={fieldStyles}>
-                    <span className="flex items-center gap-1.5">
-                      Attachments
-                      <InfoTooltip
-                        label={`Optional real files from the situation, such as a log, a design, or the emails: up to ${MAX_ATTACHMENTS} files and ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Details the task doesn't depend on are replaced with fictional ones.`}
-                      />
-                    </span>
-                    <Input
-                      id="scenario-files"
-                      aria-label="Attachments"
-                      type="file"
-                      multiple
-                      disabled={busy}
-                      className="py-1.5"
-                      onChange={(event) => setFiles([...(event.target.files ?? [])])}
+              <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
+                <label htmlFor="scenario-difficulty" className={fieldStyles}>
+                  Difficulty
+                  <Select
+                    id="scenario-difficulty"
+                    value={difficulty}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setDifficulty(event.target.value as ScenarioInput["difficulty"])
+                    }
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </Select>
+                </label>
+                <label htmlFor="scenario-files" className={fieldStyles}>
+                  <span className="flex items-center gap-1.5">
+                    Attachments
+                    <InfoTooltip
+                      label={`Optional real files from the situation, such as a log, a design, or the emails: up to ${MAX_ATTACHMENTS} files and ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB. Details the task doesn't depend on are replaced with fictional ones.`}
                     />
-                  </label>
-                </div>
-              )}
+                  </span>
+                  <Input
+                    id="scenario-files"
+                    aria-label="Attachments"
+                    type="file"
+                    multiple
+                    disabled={busy}
+                    className="py-1.5"
+                    onChange={(event) => setFiles([...(event.target.files ?? [])])}
+                  />
+                </label>
+              </div>
               {tooLarge && (
                 <Notice>
                   Attach at most {MAX_ATTACHMENTS} files, {MAX_ATTACHMENT_BYTES / 1024 / 1024} MB in
@@ -247,16 +200,12 @@ export function AddScenarioSheet({
           ) : (
             <GenerationPanel generation={generation} disabled={busy} />
           )}
-          {(error || docs?.error) && <Notice className="mt-4">{error || docs?.error}</Notice>}
+          {error && <Notice className="mt-4">{error}</Notice>}
         </div>
-        <DialogFooter className="sticky bottom-0 justify-end bg-card">
+        <DialogFooter className="sticky bottom-0 justify-end">
           <div className="flex gap-3">
             {step === 2 && (
-              <Button
-                variant={docs ? "secondary" : "ghost"}
-                disabled={busy}
-                onClick={() => setStep(1)}
-              >
+              <Button variant="ghost" disabled={busy} onClick={() => setStep(1)}>
                 Back
               </Button>
             )}

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { docsPaths } from "../../contracts/docs-checks.js";
+import { type DocsIdea, docsSuggestions } from "../../contracts/docs-suggestions.js";
 import { generationSettingsSchema } from "../../contracts/generation.js";
 import { approvedTasks, consumerScenario, type Plan, prepare, settings } from "../docs-checks.js";
 import { workflow } from "../docs-workflow.js";
 import { apiOrigin, requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath, type Values } from "./args.js";
 import { readDocs } from "./docs-github.js";
+import { renderIdeas, savedIdeas, selectIdeas } from "./docs-ideas.js";
 import { resultsCommand } from "./evaluations.js";
 import { GENERATION, generation } from "./generation.js";
 import { print, table } from "./output.js";
@@ -36,7 +38,9 @@ const review = [
 function options(action: string) {
   if (action === "revise")
     return { ...GENERATION, feedback: text, "feedback-file": text, draft: text };
-  if (action === "add") return { ...GENERATION, paths: text, title: text, difficulty: text };
+  if (action === "suggest") return { ...GENERATION, paths: text };
+  if (action === "add")
+    return { ...GENERATION, paths: text, title: text, difficulty: text, from: text, pick: text };
   if (action === "run" || action === "workflow")
     return {
       ...GENERATION,
@@ -67,7 +71,11 @@ function modelFor(values: Values): Plan["model"] {
 
 export async function docsCommand(args: string[]) {
   const [action = "", ...rest] = args;
-  if (![...review, "connect", "disconnect", "list", "add", "run", "workflow"].includes(action))
+  if (
+    ![...review, "connect", "disconnect", "list", "add", "suggest", "run", "workflow"].includes(
+      action,
+    )
+  )
     throw new Error("See sbench docs --help.");
   const { values, positionals } = parse(rest, options(action));
   if (values.custom || values.group || values.public)
@@ -94,8 +102,10 @@ export async function docsCommand(args: string[]) {
   const wantsTask = ["show", "pull", "revise", "approve", "reject", "unreview", "cancel"].includes(
     action,
   );
+  const imported = action === "add" && (values.from !== undefined || values.pick !== undefined);
+  const writing = action === "add" || action === "suggest";
   if (
-    positionals.length !== (wantsTask || action === "add" ? 1 : 0) &&
+    positionals.length !== (wantsTask || (action === "add" && !imported) ? 1 : 0) &&
     !(action === "pull" && positionals.length === 2)
   )
     throw new Error(`See sbench docs ${action} --help.`);
@@ -116,7 +126,7 @@ export async function docsCommand(args: string[]) {
   const exists = (items: Source[]) =>
     items.some((r) => r.kind === "eval" && r.fullName === dataset);
   const target = repositoryPath({ org: workspace, repo: dataset });
-  if (action !== "add" && !exists(repos)) {
+  if (!writing && !exists(repos)) {
     if (action === "tasks") return print(values, { tasks: [] }, () => "(none)");
     throw new Error("Add a docs task first with sbench docs add.");
   }
@@ -150,21 +160,42 @@ export async function docsCommand(args: string[]) {
   if (rawPr !== undefined && !/^[1-9]\d{0,9}$/.test(rawPr))
     throw new Error("Enter a positive PR number.");
   const pr = rawPr ? Number(rawPr) : undefined;
-  const author = action === "add" ? values.model : values["author-model"];
+  const author = writing ? values.model : values["author-model"];
   const selected = await generation({ ...values, model: author }, source);
   if (!selected.generation) throw new Error("This workspace does not offer generation settings.");
   const writer = generationSettingsSchema.parse(selected.generation);
-  if (action === "add") {
-    const {
-      repo,
-      paths,
-      snapshots: [docs],
-    } = await readDocs(connected.docsGithubApiUrl, fullName, connected.docsGithubId, requested);
+  if (writing) {
+    const { repo, paths, snapshots } = await readDocs(
+      connected.docsGithubApiUrl,
+      fullName,
+      connected.docsGithubId,
+      requested,
+      undefined,
+      action === "suggest",
+    );
+    const docs = snapshots[0];
     if (!docs) throw new Error("No docs found.");
-    const scenario = consumerScenario(repo, paths, positionals[0] ?? "", docs, {
-      title: flag(values, "title"),
-      difficulty: flag(values, "difficulty"),
-    });
+    let ideas: DocsIdea[] | undefined;
+    if (action === "suggest") {
+      if (!("excerpt" in docs)) throw new Error("Choose readable documentation.");
+      const { suggestions } = docsSuggestions.parse(
+        await requestJson(`${source}/docs-suggestions`, "POST", {
+          excerpt: docs.excerpt,
+          generation: writer,
+        }),
+      );
+      ideas = await selectIdeas(values, suggestions);
+      if (!ideas.length)
+        return print(values, { repo, paths, suggestions }, () => renderIdeas(suggestions));
+    } else if (imported) ideas = await savedIdeas(values, repo, paths);
+    const scenarios = ideas
+      ? ideas.map((idea) => consumerScenario(repo, paths, idea.description, docs, idea))
+      : [
+          consumerScenario(repo, paths, positionals[0] ?? "", docs, {
+            title: flag(values, "title"),
+            difficulty: flag(values, "difficulty"),
+          }),
+        ];
     if (!exists(repos)) {
       try {
         await requestJson(`${base}/evals`, "POST", { name: dataset.slice("evals/".length) });
@@ -172,12 +203,28 @@ export async function docsCommand(args: string[]) {
         if (!exists(await list())) throw error;
       }
     }
+    const started = [];
+    for (const scenario of scenarios) {
+      try {
+        started.push(
+          await requestJson(`${target}/tasks/from-scenario`, "POST", {
+            ...scenario,
+            generation: writer,
+          }),
+        );
+      } catch (error) {
+        if (!started.length) throw error;
+        throw new Error(
+          `${started.length} task(s) already submitted. Check sbench docs tasks before retrying. ${(error as Error).message}`,
+        );
+      }
+    }
+    if (!ideas) return print(values, started[0]);
     return print(
       values,
-      await requestJson(`${target}/tasks/from-scenario`, "POST", {
-        ...scenario,
-        generation: writer,
-      }),
+      { started },
+      () =>
+        `Started ${started.length} task${started.length === 1 ? "" : "s"}:\n${ideas.map((idea) => `  ${idea.title}`).join("\n")}`,
     );
   }
   const model = modelFor(values);
