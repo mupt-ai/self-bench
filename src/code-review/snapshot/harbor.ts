@@ -8,9 +8,9 @@ import { HARBOR_SCHEMA_VERSION } from "../../generation/task/constants.js";
 import { gradingSource, REVIEW_PROMPT, type ReviewBug } from "../grading/index.js";
 import type { ReviewSnapshot } from "./index.js";
 
-const instruction = `${REVIEW_PROMPT}
+const instruction = `Read the proposed patch at /review.diff and its resulting tree at /app. Do not run repository code or change the checkout. Write your review to /logs/artifacts/review.json. The following response format applies to that file, not the terminal interaction protocol.
 
-Read the proposed patch at /review.diff and its resulting tree at /app. Do not run repository code or change the checkout. Write the JSON object to /logs/artifacts/review.json.`;
+${REVIEW_PROMPT}`;
 
 // Only tests/ is sent to the separate verifier. No solver files are imported as code.
 const verify = `import {readFile, writeFile, lstat} from 'node:fs/promises';
@@ -105,11 +105,11 @@ export async function buildReviewDataset(
     [`${slug}/instruction.md`, instruction],
     [
       `${slug}/environment/Dockerfile`,
-      "FROM node:22-bookworm\nWORKDIR /app\nCOPY review.diff /review.diff\nADD repo.tar.gz /app/\n",
+      "FROM node:22-bookworm-slim\nWORKDIR /app\nRUN mkdir -p /logs/artifacts /logs/agent\nCOPY review.diff /review.diff\nADD repo.tar.gz /app/\n",
     ],
     [`${slug}/environment/review.diff`, snapshot.diff],
     [`${slug}/environment/repo.tar.gz`, await archive(tree(snapshot))],
-    [`${slug}/tests/Dockerfile`, "FROM node:22-bookworm\nWORKDIR /tests\nCOPY . /tests/\n"],
+    [`${slug}/tests/Dockerfile`, "FROM node:22-bookworm-slim\nWORKDIR /tests\nCOPY . /tests/\n"],
     [`${slug}/tests/test.sh`, "#!/bin/bash\nexec node /tests/verify.mjs\n", 0o755],
     [`${slug}/tests/verify.mjs`, verify],
     [`${slug}/tests/grading.mjs`, gradingSource()],

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { parse } from "smol-toml";
 import { LocalArtifactStore } from "../src/artifacts/index.js";
+import type { ReviewCase } from "../src/code-review/history/index.js";
+import { runReview } from "../src/code-review/runner.js";
 import {
   buildReviewDataset,
   materializeReviewSnapshot,
@@ -13,6 +15,7 @@ import {
 import { freezeImportedTask } from "../src/evaluation/benchmarks/import.js";
 import { indexDataset } from "../src/evaluation/benchmarks/import-archive.js";
 import { loadTask, resolveAgentNetwork } from "../src/harnesses/native/task-config.js";
+import { runNativeTrial } from "../src/harnesses/native/trial-runner.js";
 import { extractRegularArchive } from "../src/lib/archive.js";
 
 async function fixture(root: string) {
@@ -47,11 +50,15 @@ async function fixture(root: string) {
   const future = commit("future-canary");
   git("tag", "future-tag-canary");
   git("replace", headSha, future);
-  const seed = {
+  const seed: ReviewCase = {
+    id: "seed-canary",
+    source: "comment",
+    pullNumber: 1,
+    confidence: "high",
     repository: "private/repository-canary",
     baseSha,
     headSha,
-    provenance: [{ fixSha: future }],
+    provenance: [{ fixSha: future, fixPullNumber: 2, method: "replacement" }],
     bugs: [
       {
         id: "private-canary",
@@ -113,7 +120,9 @@ test("review snapshot is only the exact pair of commits, never a checkout, histo
     const task = await roundtrip(root, bytes);
     expect(task.verifierMode).toBe("separate");
     expect(task.verifierTestsBundled).toBe(true);
-    expect(resolveAgentNetwork(task.config)).toEqual({ mode: "no-network" });
+    expect(resolveAgentNetwork(task.config, ["gateway.invalid", "judge.invalid"])).toEqual({
+      mode: "no-network",
+    });
     const env = join(task.directory, "environment");
     expect((await readdir(env)).sort()).toEqual(["Dockerfile", "repo.tar.gz", "review.diff"]);
     const repo = join(env, "repo.tar.gz");
@@ -174,3 +183,98 @@ test("review snapshot is only the exact pair of commits, never a checkout, histo
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("all eight iterative read, list, search and error responses exclude history and grader canaries", async () => {
+  const root = await mkdtemp(join(tmpdir(), "review-tools-"));
+  try {
+    const { seed, localRepo } = await fixture(root);
+    const snapshot = await materializeReviewSnapshot(seed, { localRepo });
+    const calls = [
+      { tool: "list" },
+      { tool: "search", query: "price" },
+      { tool: "read", path: "price.ts" },
+      { tool: "read", path: "alias" },
+      { tool: "read", path: ".git/config" },
+      { tool: "read", path: "../tests/bugs.json" },
+      { tool: "read", path: "later" },
+      { tool: "search", query: "missing fee" },
+      { findings: [] },
+    ];
+    const prompts: string[] = [];
+    const result = await runReview({
+      seed,
+      snapshot,
+      context: "agent-plus",
+      reviewer: async (prompt) => {
+        prompts.push(prompt);
+        return { costUsd: null, text: JSON.stringify(calls.shift()) };
+      },
+      judge: async () => {
+        throw new Error("unexpected judge");
+      },
+    });
+    expect(result.valid).toBe(true);
+    expect(prompts).toHaveLength(9);
+    const log = prompts.join("\n");
+    expect(log).not.toContain("-canary");
+    expect(log).not.toContain(seed.provenance[0]?.fixSha ?? "");
+    const last = prompts.at(-1) ?? "";
+    expect(last).toContain("1: return price + fee");
+    expect(last).toContain("1: price.ts");
+    expect(last).toContain("No matches.");
+    expect(last.match(/Not a text file/g)).toHaveLength(3);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(process.env.REVIEW_DOCKER_TEST !== "1")(
+  "Terminus uses only host inference; Docker review container has loopback only",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "review-docker-"));
+    const original = globalThis.fetch;
+    try {
+      const { seed, localRepo } = await fixture(root);
+      const snapshot = await materializeReviewSnapshot(seed, { localRepo });
+      const task = await roundtrip(root, await buildReviewDataset(seed, snapshot));
+      const prompts: string[] = [];
+      globalThis.fetch = (async (_url, init) => {
+        prompts.push(String(init?.body));
+        const cmd = `test "$(ls /sys/class/net)" = lo && test ! -e /app/.git && test ! -e /tests && test -z "$OPENAI_API_KEY" && grep -F 'price + fee' /review.diff && grep -F 'price + fee' /app/price.ts && echo '{"findings":[]}' > /logs/artifacts/review.json && echo isolation-ok`;
+        const answer = {
+          analysis: "fixture",
+          commands: prompts.length === 1 ? [{ keystrokes: cmd }] : [],
+          task_complete: prompts.length > 1,
+        };
+        return Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] });
+      }) as typeof fetch;
+      const { trialDir, result } = await runNativeTrial({
+        taskPath: task.directory,
+        jobsPath: join(root, "jobs"),
+        jobName: "review",
+        environment: "docker",
+        agent: "terminus-2",
+        model: "openai/fixture",
+        extraAllowedHosts: ["gateway.invalid"],
+        env: {
+          PATH: process.env.PATH,
+          HOME: process.env.HOME,
+          OPENAI_API_KEY: "dummy",
+          OPENAI_BASE_URL: "https://gateway.invalid",
+        },
+      });
+      expect(result.exception_info).toBeNull();
+      expect(result.verifier_result).toEqual({ rewards: { reward: 0 } });
+      expect(prompts).toHaveLength(2);
+      expect(prompts[1]).toContain("isolation-ok");
+      expect(prompts.join("")).not.toContain("-canary");
+      expect((await readFile(join(trialDir, "artifacts/review.json"), "utf8")).trim()).toBe(
+        '{"findings":[]}',
+      );
+    } finally {
+      globalThis.fetch = original;
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  120000,
+);
