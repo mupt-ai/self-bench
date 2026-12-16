@@ -25,6 +25,7 @@ export function TaskGenerationControls({
     <div className="flex flex-wrap items-center justify-end gap-3" aria-live="polite">
       {(active || cancelled) && (
         <Button
+          className="max-sm:px-2"
           disabled={!active || visibleState === "pending" || visibleState === "requested"}
           onClick={async () => {
             setState("pending");
