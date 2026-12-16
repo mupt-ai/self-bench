@@ -39,7 +39,7 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
     return rows;
   }
   return {
-    async saveCase(seed: ReviewCase) {
+    async saveCase(seed: ReviewCase): Promise<ReviewCase> {
       const version = { ...seed, id: sha256(canonicalJson(seed)) };
       await put(`cases/${version.id}`, version);
       return version;

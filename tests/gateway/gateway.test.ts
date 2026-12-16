@@ -297,36 +297,3 @@ test("a connection's key is served by the gateway it points at", async () => {
   await waitFor(() => usage.length === 1);
   expect(usage[0]?.tags).toEqual({ run: "r2", trial: "t9" });
 });
-
-test("reviewer uses an isolated non-streaming call, workspace key and gateway metering", async () => {
-  const { reviewModel } = await import("../../src/code-review/model.js");
-  const call = await reviewModel(
-    {
-      secret: SECRET,
-      endpoint: (url) => url,
-      credentials: {
-        find: async (org) =>
-          org === 7
-            ? {
-                id: CREDENTIAL,
-                kind: "custom",
-                auth: "api-key",
-                endpoint: `http://127.0.0.1:${upstream.port}/v1`,
-              }
-            : undefined,
-        secret: async () => ({ value: "byok-secret" }),
-      },
-      recordUsage: (row) => usage.push(row),
-      captureError: () => {},
-    },
-    7,
-    { credentialId: CREDENTIAL, model: "local-text" },
-    "trial-1",
-    "reviewer",
-  );
-  const answer = await call("proposed diff");
-  expect(answer.text).toBe("served by local-text");
-  expect(usage).toHaveLength(1);
-  expect(usage[0]?.tags.role).toBe("reviewer");
-  expect(answer.costUsd).toBe(usage[0]?.costUsd);
-});

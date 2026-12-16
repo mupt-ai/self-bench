@@ -1,0 +1,112 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { codeReviewRoute } from "../src/api/routes/code-review.js";
+import type { PullRequestRoutesOptions } from "../src/api/routes/pull-requests.js";
+import { LocalArtifactStore } from "../src/artifacts/local.js";
+import { reviewStore } from "../src/code-review/store.js";
+import type { User } from "../src/db/users.js";
+
+test("review cases are versioned and require both workspace membership and live repository access", async () => {
+  const root = await mkdtemp(join(tmpdir(), "review-route-"));
+  try {
+    const artifacts = new LocalArtifactStore(root);
+    const store = reviewStore(artifacts, 7, 8);
+    const first = await store.saveCase({
+      id: "seed",
+      repository: "org/repo",
+      baseSha: "a".repeat(40),
+      headSha: "b".repeat(40),
+      source: "incident",
+      pullNumber: 1,
+      confidence: "high",
+      bugs: [
+        {
+          id: "bug",
+          path: "index.ts",
+          line: 1,
+          mechanism: "old",
+          impact: "crash",
+          evidence: "private",
+        },
+      ],
+      provenance: [],
+    });
+    const revised = await store.saveCase({ ...first, confidence: "medium" });
+    expect(first.id).not.toBe(revised.id);
+    expect(await store.readCase(first.id)).toEqual(first);
+    expect(await reviewStore(artifacts, 6, 8).readCase(first.id)).toBeUndefined();
+    expect(await reviewStore(artifacts, 7, 9).readCase(first.id)).toBeUndefined();
+    const publicUrl = "https://app.test";
+    let allowed = true;
+    let member = true;
+    const options = {
+      artifacts,
+      publicUrl,
+      auth: { githubApiUrl: "https://api.github.com" },
+      users: {
+        gitHubToken: async () => "mock",
+        orgsFor: async () =>
+          member ? [{ id: 7, login: "org", kind: "org", github: [{ login: "org" }] }] : [],
+      },
+      repos: {
+        find: async () => ({
+          id: 8,
+          kind: "github",
+          prBenchmark: true,
+          githubId: 11,
+          fullName: "org/repo",
+        }),
+      },
+      fetchImpl: async (input: string) => {
+        if (input.endsWith("/repos/org/repo"))
+          return Response.json({
+            full_name: "org/repo",
+            name: "repo",
+            id: allowed ? 11 : 12,
+            private: true,
+          });
+        if (input.endsWith("/pulls/3")) return Response.json({ number: 3, user: { type: "Bot" } });
+        throw new Error("unexpected GitHub read");
+      },
+    } as unknown as PullRequestRoutesOptions;
+    async function call(suffix = "", body?: unknown, origin = publicUrl) {
+      let status = 0;
+      let result = "";
+      const response = {
+        setHeader() {},
+        writeHead(n: number) {
+          status = n;
+        },
+        end(v: string) {
+          result = v;
+        },
+      } as unknown as ServerResponse;
+      const request = Object.assign(Readable.from(body ? [JSON.stringify(body)] : []), {
+        method: body ? "POST" : "GET",
+        headers: { origin, "content-type": "application/json" },
+      }) as IncomingMessage;
+      const url = new URL(`/api/orgs/org/repos/org/repo/code-review${suffix}`, publicUrl);
+      expect(
+        await codeReviewRoute(options, request, url, response, { id: 1, githubId: 2 } as User),
+      ).toBe(true);
+      return { status, data: JSON.parse(result) };
+    }
+    expect((await call()).data.cases).toHaveLength(2);
+    expect(
+      (await call("/generate", { source: "incident", pullNumbers: [3] })).data.rejected,
+    ).toHaveLength(1);
+    expect((await call("/generate", { source: "comment", token: "evil" })).status).toBe(400);
+    expect((await call("/run", { caseId: first.id, seed: first })).status).toBe(400);
+    expect((await call("/generate", {}, "https://not-app.test")).status).toBe(403);
+    allowed = false;
+    expect((await call()).status).toBe(403);
+    member = false;
+    expect((await call()).status).toBe(404);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
