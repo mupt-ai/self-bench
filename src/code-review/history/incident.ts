@@ -77,10 +77,10 @@ export async function incident(api: GitHub, fix: Pull, repository: string): Prom
   requireEvidence(block && blocks.length === 1, "Expected one localized fix");
   const { before, after } = replacement(block);
   // A later expansion of a list is not evidence the previous entry was faulty.
-  const words = before.match(/[a-zA-Z_][\w-]*/g) ?? [];
+  const list = /["'`]([\w-]+(?:,[\w-]+){2,})["'`]/.exec(before)?.[1];
+  const updated = new Set(after.match(/[\w-]+/g));
   requireEvidence(
-    explicit ||
-      !(before.includes(",") && words.length >= 4 && words.every((word) => after.includes(word))),
+    explicit || !list?.split(",").every((word) => updated.has(word)),
     "Additive list edit",
   );
   const path = change.filename;

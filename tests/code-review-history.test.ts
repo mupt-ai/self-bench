@@ -239,3 +239,13 @@ test("skip templated description and prevent attributing a list expansion to the
   );
   expect((await run(routes, options)).rejected[0]?.reason).toContain("Additive list");
 });
+test("wrapping a multi-argument call in a guard is not just adding a list entry", async () => {
+  const routes = fixture();
+  routes["pulls/2"] = { ...bugfix, body: null };
+  const call = 'return lookup(item, "value", fallback)';
+  const callIntro = patch(`-return item\n+${call}`);
+  routes["compare/base...merged"] = compare("base", callIntro);
+  routes["compare/base...final"] = compare("fork", callIntro);
+  routes["compare/merged...fixed"] = compare("merged", patch(`-${call}\n+if (item) ${call}`));
+  expect((await run(routes, { source: "incident", pullNumbers: [2] })).cases).toHaveLength(1);
+});
