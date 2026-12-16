@@ -10,7 +10,7 @@ The unit of recall is **one distinct functional defect at one frozen head**. The
 
 ## Decide Each Finding
 
-Read the finding on its own first. What behavior does it predict, under what input, and why? Then compare against the key and change. Never infer the missing explanation from another finding or the later fix. The judge must quote a verbatim substring of that finding's mechanism, impact or evidence. The verifier checks the substring, not whether the reasoning is correct.
+Read the finding on its own first. What behavior does it predict, under what input, and why? Then compare against the key and change. Never infer the missing explanation from another finding or the later fix. In `review-spans-v2` the verifier assigns each finding three span IDs: its zero-based index plus `m` (mechanism), `i` (impact) or `e` (evidence). The judge selects one, for example `"span":"0m"`. The verifier resolves it to the original field verbatim and records both `span` and `quote`. Missing, unknown or other-finding references and judge-authored quotes fail grading. This verifies attribution, not semantic correctness. Previously exported tasks using the original free-text quote protocol retain that verifier. Report results separately by protocol.
 
 | Decision | Standard | Example for `size = input.size || 50` replacing `??` |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Read the finding on its own first. What behavior does it predict, under what inp
 | Novel | Different demonstrable introduced defect, with its own diff evidence. | An unrelated added `page.slice(1)` discards the first result. |
 | Unjudged | Inconclusive, speculative, risk-only, insufficient context or unsupported novel/false-positive verdict. | “This area may become slow.” |
 
-One decision per finding, at most one bug per hit and one hit per bug. A missed bug contributes zero even if no findings were returned. A malformed submission earns zero with `valid: false`, distinct from a valid empty review. Missing, repeated or invented judge indices, unknown bug references, fabricated finding quotes and malformed judge output are grading failures, **not** reviewer failures. Retry or adjudicate these separately. Large diffs may be excerpted around cited locations; missing context never proves a claim false.
+One decision per finding, at most one bug per hit and one hit per bug. A missed bug contributes zero even if no findings were returned. A malformed submission earns zero with `valid: false`, distinct from a valid empty review. Missing, repeated or invented judge indices, unknown bug references, invalid evidence references and malformed judge output are grading failures, **not** reviewer failures. Retry or adjudicate these separately. Large diffs may be excerpted around cited locations; missing context never proves a claim false.
 
 ## Compare and Audit
 

@@ -58,11 +58,11 @@ const raw = (...findings: ReviewFinding[]) => JSON.stringify({ findings });
 function answer(...decisions: unknown[]) {
   return async () => JSON.stringify({ decisions });
 }
-const hit: ReviewDecision = {
+const hit: Omit<ReviewDecision, "quote"> = {
   finding: 0,
   verdict: "hit",
   bugId: "review",
-  quote: "0 is falsy",
+  span: "0m",
   reason: "The new fallback treats zero as missing on the page size path.",
 };
 
@@ -82,11 +82,11 @@ test("paraphrase earns strict credit, symptom-only and repeated reports do not",
       expect(prompt).toContain("affected code path");
       expect(prompt).toContain("Incident traced");
       expect(prompt).toContain("users.reverse()");
-      return answer({ ...hit, finding: 2, quote: repeat.mechanism }, hit, {
+      return answer({ ...hit, finding: 2, span: "2m" }, hit, {
         finding: 1,
         verdict: "near_miss",
         bugId: "incident",
-        quote: symptom.mechanism,
+        span: "1m",
         reason: "Does not identify the mutation",
       })();
     },
@@ -109,7 +109,7 @@ test("an identical finding cannot claim two different bug ids", async () => {
   const score = await gradeReview({
     ...trial,
     raw: raw(zero, zero),
-    judge: answer(hit, { ...hit, finding: 1, bugId: "incident" }),
+    judge: answer(hit, { ...hit, finding: 1, span: "1m", bugId: "incident" }),
   });
   expect(score).toMatchObject({ matched: 1, duplicates: 1 });
 });
@@ -121,7 +121,7 @@ test("multiple independent hits score identically with the standalone Node verif
       ...hit,
       finding: 1,
       bugId: "incident",
-      quote: mutation.mechanism,
+      span: "1e",
       reason: "Identifies mutation driving unstable ordering",
     },
   ];
@@ -136,6 +136,8 @@ console.log(JSON.stringify(result));`,
     }),
   );
   expect(standalone).toEqual(score);
+  expect(score.protocol).toBe("review-spans-v2");
+  expect(score.decisions.map((d) => d.quote)).toEqual([zero.mechanism, mutation.evidence]);
   expect(score.recall).toBe(1);
 });
 
@@ -152,7 +154,7 @@ test("only diff-supported contradictions count as false positives, never new bug
     finding,
     verdict,
     bugId: null,
-    quote: claims[finding],
+    span: `${finding}m`,
     reason,
     code,
   });
@@ -216,7 +218,10 @@ test("bad rubrics and malformed or fabricated judge evidence fail separately fro
     answer({ ...hit, finding: 1 }),
     answer({ ...hit, verdict: "maybe" }),
     answer({ ...hit, quote: mutation.mechanism }),
-    answer({ ...hit, quote: "" }),
+    answer({ ...hit, span: undefined }),
+    answer({ ...hit, span: "1m" }),
+    answer({ ...hit, span: "__proto__" }),
+    answer({ ...hit, span: "0n" }),
     answer({ ...hit, bugId: "unknown" }),
     async () => "invalid",
   ]) {
@@ -245,7 +250,16 @@ test("replay local judge calibration with all seven adjudicated findings", async
   const score = await gradeReview({
     ...trial,
     raw: raw(...fixture.findings),
-    judge: answer(...fixture.decisions),
+    // Convert the archived v1 quotes to their containing v2 spans, without changing verdicts.
+    judge: answer(
+      ...fixture.decisions.map(({ quote, ...row }: ReviewDecision) => {
+        const item = fixture.findings[row.finding];
+        const field = [item.mechanism, item.impact, item.evidence].findIndex((value) =>
+          value.includes(quote),
+        );
+        return { ...row, span: `${row.finding}${"mie"[field]}` };
+      }),
+    ),
   });
   expect(score.decisions.map((row) => row.verdict)).toEqual([
     "hit",
