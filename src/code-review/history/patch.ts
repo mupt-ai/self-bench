@@ -60,7 +60,11 @@ export function edits(change: FileChange) {
   return result;
 }
 export function added(change: FileChange) {
-  return edits(change).flatMap((e) => e.after);
+  // Git reports moved or reindented lines as additions. If the same line was
+  // already present in a removal anywhere in this file, do not claim authorship.
+  const blocks = edits(change);
+  const removed = new Set(blocks.flatMap((e) => e.before.map((r) => r.text.trim())));
+  return blocks.flatMap((e) => e.after).filter((r) => !removed.has(r.text.trim()));
 }
 export function meaningful(text: string) {
   return (

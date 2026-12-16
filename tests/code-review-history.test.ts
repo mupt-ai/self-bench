@@ -249,3 +249,15 @@ test("wrapping a multi-argument call in a guard is not just adding a list entry"
   routes["compare/merged...fixed"] = compare("merged", patch(`-${call}\n+if (item) ${call}`));
   expect((await run(routes, { source: "incident", pullNumbers: [2] })).cases).toHaveLength(1);
 });
+test("a reindented or moved line is not a new defect, even in a substantive patch", async () => {
+  const routes = fixture();
+  const moved = {
+    ...patch(`-   ${old}\n-previous()\n+${old}\n+different()`),
+    additions: 2,
+    deletions: 2,
+  };
+  routes["compare/base...merged"] = compare("base", moved);
+  routes["compare/base...reviewed"] = compare("fork", moved);
+  expect((await run(routes, { source: "incident", pullNumbers: [2] })).cases).toEqual([]);
+  expect((await run(routes)).cases).toEqual([]);
+});
