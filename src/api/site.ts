@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Client } from "@temporalio/client";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { SelfBenchConfig } from "../contracts/config/index.js";
@@ -27,6 +28,7 @@ import {
   modelSummarizer,
   taskAuditor,
 } from "../evaluation/start.js";
+import { gatewayDependencies } from "../gateway/serve.js";
 import { createGenerationBatches } from "../generation/batches/service.js";
 import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
@@ -275,6 +277,7 @@ export async function openSite(
         : {}),
     }),
     pullRequests: createPullRequestRoutes({
+      ...(vault ? { reviewGateway: gatewayDependencies(database.db, vault, randomUUID()) } : {}),
       config,
       auth,
       ...(generationVault ? { vault: generationVault } : {}),

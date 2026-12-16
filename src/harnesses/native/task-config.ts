@@ -220,6 +220,10 @@ export async function loadTask(
   };
 }
 
+export function isReviewTask(config: Record<string, unknown>) {
+  return isRecord(config.metadata) && config.metadata.source === "code_review";
+}
+
 /** Resolves the agent phase network policy from task.toml + trial extra allowed hosts. */
 export function resolveAgentNetwork(
   config: Record<string, unknown>,
@@ -227,6 +231,9 @@ export function resolveAgentNetwork(
 ): NetworkPolicy {
   const agent = isRecord(config.agent) ? config.agent : {};
   const environment = isRecord(config.environment) ? config.environment : {};
+  // Review agents use an out-of-container model loop. Never add even provider
+  // or judge addresses to the sandbox, including on a private Harbor import.
+  if (isReviewTask(config)) return { mode: "no-network" };
   const mode = str(agent, "network_mode") ?? str(environment, "network_mode");
   if (mode === "public") return { mode: "public" };
   if (mode === "no-network" || (mode === undefined && environment.allow_internet === false)) {

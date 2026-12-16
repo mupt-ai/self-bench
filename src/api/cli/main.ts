@@ -1,4 +1,5 @@
 import { customCommand, publicCommand } from "./benchmarks.js";
+import { reviewCommand } from "./code-review.js";
 import { readConfig } from "./config.js";
 import { credentialCommand } from "./credentials.js";
 import { environmentCommand } from "./environments.js";
@@ -37,6 +38,7 @@ const COMMANDS: Record<string, Command> = {
   public: publicCommand,
   task: taskCommand,
   harness: savedHarnessCommand,
+  review: reviewCommand,
   run: evaluationRunCommand,
   results: resultsCommand,
   release: releaseCommand,

@@ -10,6 +10,7 @@ import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../gateway/catalog.js";
 import { linkedCatalogModels } from "../../gateway/link-routes.js";
+import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import {
   startTaskFromPullRequest,
@@ -28,6 +29,7 @@ import {
 import { listMergedPullRequests, MAX_PR_PAGE } from "../../third_party/github/pull-requests.js";
 import type { AuthConfig } from "../auth/config.js";
 import { readBody, sendJson } from "../http.js";
+import { codeReviewRoute } from "./code-review.js";
 import { connectedRepo } from "./connected-repo.js";
 import { docsSnapshotsRoute } from "./docs-snapshots.js";
 import { environmentsRoute } from "./environments.js";
@@ -51,6 +53,7 @@ export interface PullRequestRoutesOptions {
   readonly start: WorkflowStarter;
   readonly fetchImpl?: typeof fetch;
   readonly vault?: Vault;
+  readonly reviewGateway?: SelfBenchGatewayDeps;
   readonly billing?: BillingStore;
   /** Where set, a browser's feedback must come from this origin (trustedMutation). */
   readonly publicUrl?: string;
@@ -80,6 +83,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
   const fetchImpl = options.fetchImpl ?? fetch;
   return {
     async handle(request, url, response, user) {
+      if (await codeReviewRoute(options, request, url, response, user)) return true;
       if (await docsSnapshotsRoute(options, request, url, response, user)) return true;
       if (await taskFeedbackRoute({ ...options, fetchImpl }, request, url, response, user))
         return true;
