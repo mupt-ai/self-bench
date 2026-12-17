@@ -47,6 +47,11 @@ variable "public_url" {
 variable "results_site_url" {
   type = string
 }
+variable "release_github_ids" {
+  description = "GitHub account ids whose workspaces may release groups."
+  type        = list(number)
+  default     = []
+}
 variable "github_oauth_client_id" {
   type = string
 }

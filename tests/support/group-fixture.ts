@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { sendApiError } from "../../src/api/http.js";
 import { createSiteAuth } from "../../src/api/routes/auth.js";
+import { createEvalReleaseRoutes } from "../../src/api/routes/eval-releases.js";
 import { createEvaluationRoutes } from "../../src/api/routes/evaluations.js";
 import { createGroupReleaseRoutes } from "../../src/api/routes/group-releases.js";
 import { createPublicReleaseRoutes } from "../../src/api/routes/public-releases.js";
@@ -23,6 +24,9 @@ import { releasedTrials } from "../../src/public/release-sources.js";
 import { sessionFetch } from "./session-fetch.js";
 import { type TestDatabase, testAuthConfig, testDatabase } from "./site-fixture.js";
 import { seedTasks } from "./task-rows.js";
+
+/** The GitHub account behind the suite's workspace, which the deployment lets release. */
+const WORKSPACE_GITHUB_ID = 900;
 
 /** What a test reads of the suite: set before its first test runs. */
 export const fixture = {
@@ -43,6 +47,8 @@ export const REPOS = [
 /** Registers the suite: a workspace with two connected repositories, each with two approved tasks. */
 export function groupSuite() {
   beforeAll(async () => {
+    // The workspace's GitHub account (900, below) is the one deployment config lets release.
+    process.env.SELFBENCH_RELEASE_GITHUB_IDS = String(WORKSPACE_GITHUB_ID);
     fixture.database = await testDatabase();
     fixture.artifacts = withEvaluationStore(
       new LocalArtifactStore(await mkdtemp(join(tmpdir(), "group-routes-"))),
@@ -54,7 +60,7 @@ export function groupSuite() {
       login: "priya",
       token: "token-priya",
       scopes: "repo",
-      orgs: [{ githubId: 900, login: "acme", role: "member" }],
+      orgs: [{ githubId: WORKSPACE_GITHUB_ID, login: "acme", role: "member" }],
     });
     const tenant = (await users.orgsFor(priya.id)).find((org) => org.login === "acme");
     if (!tenant) throw new Error("missing acme workspace");
@@ -128,6 +134,7 @@ export function groupSuite() {
       | {
           evaluations: ReturnType<typeof createEvaluationRoutes>;
           releases: ReturnType<typeof createGroupReleaseRoutes>;
+          evalReleases: ReturnType<typeof createEvalReleaseRoutes>;
         }
       | undefined;
     server = createServer(async (request, response) => {
@@ -137,6 +144,7 @@ export function groupSuite() {
         const user = await auth.authenticate(request);
         if (!user || !routes) return void response.writeHead(401).end();
         if (await routes.releases.handle(request, url, response, user)) return;
+        if (await routes.evalReleases.handle(request, url, response, user)) return;
         if (!(await routes.evaluations.handle(request, url, response, user)))
           response.writeHead(404).end();
       } catch (error) {
@@ -172,10 +180,21 @@ export function groupSuite() {
         fetchImpl: githubFetch,
         onPublicChange: () => publicRoutes.refresh(),
       }),
+      evalReleases: createEvalReleaseRoutes({
+        db: fixture.database.db,
+        artifacts: fixture.artifacts,
+        users,
+        repos,
+        releases: groupReleases,
+        publicUrl: origin,
+        resultsSiteUrl: "https://selfbench.example",
+        onPublicChange: () => publicRoutes.refresh(),
+      }),
     };
   });
 
   afterAll(async () => {
+    delete process.env.SELFBENCH_RELEASE_GITHUB_IDS;
     server.close();
     await fixture.database.close();
   });

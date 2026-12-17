@@ -1,6 +1,4 @@
 import { type ConnectedRepo, formatAgo } from "../api";
-import type { GroupView } from "../groups/api";
-import { GroupCard } from "../groups/GroupCard";
 import { repoPagePath } from "../paths";
 import { useGitHubUrl } from "../session";
 import { AddScopeButton, ScopeCard } from "../shell/ScopeCard";
@@ -42,30 +40,6 @@ export function RepositoryList({
       ))}
       <li>
         <AddScopeButton label="Connect a Repository" onClick={onConnect} />
-      </li>
-    </ul>
-  );
-}
-
-/** The Groups tab of Repositories: the workspace's repository groups, then a card to make one. */
-export function GroupCardList({
-  groups,
-  onRemoveGroup,
-  onNewGroup,
-}: {
-  groups: GroupView[];
-  onRemoveGroup(group: GroupView): void;
-  onNewGroup(): void;
-}) {
-  return (
-    <ul className={grid}>
-      {groups.map((group) => (
-        <li key={group.slug}>
-          <GroupCard group={group} onRemove={() => onRemoveGroup(group)} />
-        </li>
-      ))}
-      <li>
-        <AddScopeButton label="New Group" onClick={onNewGroup} />
       </li>
     </ul>
   );

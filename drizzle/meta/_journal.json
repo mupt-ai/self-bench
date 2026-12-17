@@ -29,6 +29,13 @@
       "when": 1795400000000,
       "tag": "0048_repo_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795500000000,
+      "tag": "0049_eval_releases",
+      "breakpoints": true
     }
   ]
 }

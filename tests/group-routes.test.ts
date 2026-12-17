@@ -105,3 +105,22 @@ test("a group with a disconnected member cannot be released", async () => {
   expect(response.status).toBe(400);
   expect((await response.json()).error).toContain("no longer connected");
 });
+
+test("groups and their releases belong to the GitHub accounts the deployment lists", async () => {
+  await create();
+  const paths = ["/api/orgs/acme/groups", "/api/orgs/acme/groups/python-web/releases"];
+  const configured = process.env.SELFBENCH_RELEASE_GITHUB_IDS;
+  try {
+    for (const listed of [undefined, "901"]) {
+      if (listed) process.env.SELFBENCH_RELEASE_GITHUB_IDS = listed;
+      else delete process.env.SELFBENCH_RELEASE_GITHUB_IDS;
+      for (const path of paths) {
+        expect((await request(path)).status).toBe(403);
+        expect((await request(path, { method: "POST", body: "{}" })).status).toBe(403);
+      }
+    }
+  } finally {
+    process.env.SELFBENCH_RELEASE_GITHUB_IDS = configured;
+  }
+  for (const path of paths) expect((await request(path)).status).toBe(200);
+});

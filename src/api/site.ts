@@ -51,6 +51,7 @@ import { createSiteAuth, type SiteAuth } from "./routes/auth.js";
 import { type BatchRoutes, createBatchRoutes } from "./routes/batches.js";
 import type { BenchmarkReleaseRoutes } from "./routes/benchmark-releases.js";
 import { type BillingRoutes, createBillingRoutes } from "./routes/billing.js";
+import type { EvalReleaseRoutes } from "./routes/eval-releases.js";
 import { createEvaluationRoutes } from "./routes/evaluations.js";
 import { createGitHubRepoRoutes, type GitHubRepoRoutes } from "./routes/github-repos.js";
 import type { GroupReleaseRoutes } from "./routes/group-releases.js";
@@ -77,6 +78,7 @@ interface Site {
   readonly releases: ReleaseRoutes;
   readonly groupReleases: GroupReleaseRoutes;
   readonly benchmarkReleases: BenchmarkReleaseRoutes;
+  readonly evalReleases: EvalReleaseRoutes;
   /** Routes that need no sign-in; selfbench.dev reads published releases from them. */
   readonly publicReleases: PublicReleaseRoutes;
   /** selfbench.dev itself, answered on its own host by this same server, when configured. */

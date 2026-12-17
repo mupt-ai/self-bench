@@ -21,6 +21,12 @@ test("release routes need a session and membership; the public routes need neith
   ).toBe(405);
 });
 
+test("a workspace the deployment does not list may not release a repository", async () => {
+  delete process.env.SELFBENCH_RELEASE_GITHUB_IDS;
+  expect((await server.request(`${server.base}/preview`)).status).toBe(403);
+  expect((await server.request(server.base)).status).toBe(403);
+});
+
 test("a first release is published, and the public API serves only its payload", async () => {
   const preview = await server.preview();
   expect(preview.head).toBeNull();

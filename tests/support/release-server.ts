@@ -47,6 +47,8 @@ export async function releaseServer(
   resultsSiteUrl: string | null = "https://selfbench.example",
 ) {
   const directory = await mkdtemp(join(tmpdir(), "release-routes-"));
+  // The workspaces below (GitHub accounts 900 and up) are the ones the deployment lets release.
+  process.env.SELFBENCH_RELEASE_GITHUB_IDS = "900,901,902,903";
   const database = shared ?? (await testDatabase());
   const artifacts = withEvaluationStore(new LocalArtifactStore(directory), database.db);
   if (shared)
@@ -249,6 +251,7 @@ export async function releaseServer(
       repo = await connect();
     },
     async close() {
+      delete process.env.SELFBENCH_RELEASE_GITHUB_IDS;
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       if (!shared) await database.close();
