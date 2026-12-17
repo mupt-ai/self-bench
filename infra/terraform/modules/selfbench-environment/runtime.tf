@@ -147,6 +147,7 @@ locals {
     SELFBENCH_EVAL_TASK_QUEUE           = var.generation_workers == null ? local.name : "${local.name}-evaluation"
     SELFBENCH_EXECUTION_BACKEND         = "modal"
     SELFBENCH_HARBOR_ENVIRONMENT        = "modal"
+    SELFBENCH_SUBSCRIPTIONS             = var.embedded_subscriptions ? "embedded" : null
     SELFBENCH_CUSTOM_MODEL_HOSTS        = var.environment == "prod" ? "routing.dari.dev,api.shift.ac,api.router.com,api.fireworks.ai,inference.baseten.co" : null
     SELFBENCH_SANDBOX_CALLBACK_URL      = var.public_url
     SELFBENCH_MANAGED_OFFERING          = var.managed_offering ? "true" : null

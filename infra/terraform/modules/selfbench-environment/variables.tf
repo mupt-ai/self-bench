@@ -118,6 +118,11 @@ variable "stripe_price_id" {
   type        = string
   default     = null
 }
+variable "embedded_subscriptions" {
+  description = "Enable private subscription sign-ins and trial dispatch. Requires permission for hosted credential storage from both providers."
+  type        = bool
+  default     = false
+}
 variable "dari_link_client_id" {
   description = "Client id of SelfBench's Dari Link app (Connect with Dari), registered in the dari.dev organization with this environment's /api/dari-link/callback. Setting it turns Connect with Dari on and requires the selfbench-dari-link-client-secret secret. Null leaves it off."
   type        = string
