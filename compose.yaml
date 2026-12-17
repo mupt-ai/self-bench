@@ -134,6 +134,8 @@ services:
         condition: service_healthy
     environment:
       <<: *selfbench-environment
+      # Non-executable, private subscription labels for the Credentials preview only.
+      SELFBENCH_SUBSCRIPTION_PREVIEW: ${SELFBENCH_SUBSCRIPTION_PREVIEW:-false}
       # Local CLI batches fetch PR metadata here, before Temporal dispatch.
       GH_TOKEN: ${GH_TOKEN:-}
       # selfbench.dev sign-in. Set the GitHub OAuth app in .env to serve the signed-in site;

@@ -28,6 +28,7 @@ import {
 } from "../model-keys.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openAdminOrg } from "./org-scope.js";
+import { previewEnabled } from "./subscription-preview.js";
 
 const pattern =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/credentials(?:\/([a-f0-9-]{36})\/(delete|limit|update|infer-limits|dari-status)|\/(dari-link)(\/token)?)?$/;
@@ -101,6 +102,7 @@ export async function credentialRoutes(
       const { gatewayUrl, clientId, redirectUri } = dariLink ?? {};
       sendJson(response, 200, {
         credentials: await credentials.list(org.id),
+        ...(previewEnabled(options, user) ? { subscriptionPreview: true } : {}),
         canManage: org.role === "admin",
         // What the browser's Connect with Dari needs; null when this deployment has no Dari Link.
         dariLink:

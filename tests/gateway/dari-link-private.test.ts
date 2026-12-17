@@ -213,3 +213,76 @@ test("a private grant is bound to the approving SelfBench user, subscription and
     await gateway.stop();
   }
 }, 60000);
+
+test.skipIf(!("restrictedLinkVersion" in sdk && sdk.restrictedLinkVersion === 1))(
+  "one SelfBench user can independently revoke one of four subscriptions across two gateway profiles",
+  async () => {
+    const g = await sdk.startStubGateway({
+      ...{ restrictedLink: true, keepModes: ["dari"], inference: "cloud" },
+      redirectUri: callback("https://selfbench.test"),
+      linkPlans: [...plans],
+      keys: ["openai", "anthropic"],
+      models: [CLAUDE, GPT],
+    });
+    try {
+      const broker = privateLink(),
+        owner = users[0];
+      const runs = [];
+      for (const user of [1, 2] as const)
+        for (const [kind, harness, model] of cases) {
+          const url = await broker.begin(g.app, owner, kind);
+          const opts = { user, deny: false };
+          const { message } = await g.approve(url, opts);
+          if (!message.state || !message.code) throw Error("missing approval");
+          const grant = await broker.finish(g.app, owner, message.state, message.code);
+          const trial = `${user}-${harness}`;
+          broker.jobs.set(trial, { ...owner, ...grant, model, harness, purpose: "trial" });
+          const issue = () =>
+            dariLinkConnection(broker.forJob(g.app, trial), {
+              orgId: owner.orgId,
+              credentialId: grant.grantId,
+              model,
+              tags: { trial, harness },
+            });
+          const invoke = async (child: Awaited<ReturnType<typeof issue>>) => {
+            const input = {
+              modelName: `dari-link/${model}`,
+              credentials: {
+                provider: "dari-link",
+                auth: "dari-link",
+                modelCredentialId: grant.grantId,
+              },
+            } as EvaluationInput;
+            const env = gatewayTrial(input, harness, model, {}, child).child;
+            const name = model.split("/")[1] ?? "";
+            const response = await (harness === "codex"
+              ? responses(env, name)
+              : messages(env, name));
+            await response.text();
+            return response.status;
+          };
+          const child = await issue();
+          expect(await invoke(child)).toBe(200);
+          expect(g.calls.at(-1)?.kind).toBe(kind);
+          runs.push({ ...grant, invoke, issue, child, identity: g.calls.at(-1)?.token });
+        }
+      expect(new Set(runs.map((r) => r.planId)).size).toBe(4);
+      expect(new Set(runs.map((r) => r.identity)).size).toBe(4);
+      if (!("restart" in g) || typeof g.restart !== "function") throw Error("missing restart");
+      await g.restart();
+      const [first, ...rest] = runs;
+      if (!first) throw Error("missing grant");
+      await broker.revoke(g.app, owner, first.grantId);
+      expect(await first.invoke(first.child)).toBe(401);
+      await expect(first.issue()).rejects.toThrow(denied);
+      for (const r of rest) {
+        expect(await r.invoke(await r.issue())).toBe(200);
+        expect(g.calls.at(-1)?.token === r.identity).toBeTrue();
+      }
+      expect(g.calls.some((c) => c.kind === "api_key")).toBeFalse();
+    } finally {
+      await g.stop();
+    }
+  },
+  30000,
+);
