@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
+import type { StubGateway } from "@mupt-ai/dari-gateway/bun";
 import { authorizeUrl } from "@mupt-ai/dari-gateway/link/client";
-import type { StubGateway } from "@mupt-ai/dari-gateway/self_host/stub_gateway";
 import { orgMembers } from "../../src/db/schema.js";
 import { createVault } from "../../src/db/vault.js";
 import { credentialExecution } from "../../src/evaluation/execution.js";
@@ -18,7 +18,6 @@ import { gzippedTar } from "./tar.js";
 // Test-only adapters. SelfBench still has workspace credentials in production.
 // Auth, batch HTTP routes, workflow/runner, SQL result storage and Link are real;
 // the two CLI processes, identity provider and remote sandbox are stand-ins.
-type Restricted = StubGateway & { restart(): Promise<void> };
 const cases = [
   [1, "anthropic_claude_code", "claude-code", CLAUDE],
   [2, "openai_codex", "codex", GPT],
@@ -90,7 +89,6 @@ function isolated(script: typeof solve | typeof verify, text: string) {
 }
 
 export async function benchmark(gateway: StubGateway) {
-  const restricted = gateway as Restricted;
   const app = gateway.app;
   const orgId = 1;
   const env = {
@@ -205,7 +203,7 @@ export async function benchmark(gateway: StubGateway) {
           harness,
         ),
       ).rejects.toThrow("Private subscription unavailable");
-      await restricted.restart();
+      await gateway.restart();
       await checkSetup(app, gateway.baseUrl, app.redirectUri);
       const prior = gateway.calls.length;
       let retry: (() => Promise<Response>) | undefined;
@@ -254,6 +252,15 @@ export async function benchmark(gateway: StubGateway) {
       if (githubId === 1) {
         const store = subscriptions(vault.records, { orgId, userId: owner.id }, app);
         const grantId = (await store.account(key.id)).secret.grant.grantId;
+        const execution = await credentialExecution(input, "/tmp", env, vault, harness);
+        const grant = await execution.subscriptionGrants?.(orgId, key.id);
+        if (!grant) throw Error("Missing grant");
+        const pinned = await grant.child({
+          models: [{ model, thinking: "default" }],
+          tags: { harness, run: input.id },
+        });
+        expect(pinned.models).toEqual([{ model: `dari/model/${model}`, thinking: null }]);
+        expect(pinned.planKind).toBe(kind);
         const update = await authorizeUrl({ ...app, plans: ["api_key"], grantId });
         const replacement = gateway.keyIds[harness === "codex" ? 0 : 1];
         if (!replacement) throw Error("No negative control");
@@ -262,9 +269,6 @@ export async function benchmark(gateway: StubGateway) {
         const edited = await retry();
         await edited.text();
         expect(edited.status).toBe(401);
-        const execution = await credentialExecution(input, "/tmp", env, vault, harness);
-        const grant = await execution.subscriptionGrants?.(orgId, key.id);
-        if (!grant) throw Error("Missing grant");
         await expect(
           grant.child({ models: [{ model }], tags: { harness, run: input.id } }),
         ).rejects.toThrow();

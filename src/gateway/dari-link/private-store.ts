@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link";
 import { createAuthorization, exchange } from "@mupt-ai/dari-gateway/link/client";
-import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link/connection";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { EncryptedRecordStore } from "../../db/encrypted-records.js";
 import { linkModelsOf } from "./connection.js";

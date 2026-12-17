@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
-import { resolveLinkModel } from "@mupt-ai/dari-gateway/link/models";
+import { resolveLinkModel } from "@mupt-ai/dari-gateway/link";
 import { judgeEnvironment } from "../../src/evaluation/trials/judge.js";
 import { gatewayConnection } from "../../src/gateway/connection.js";
 import { recordDariLinkUsage } from "../../src/gateway/dari-link/link.js";

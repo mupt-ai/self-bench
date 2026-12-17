@@ -1,4 +1,4 @@
-import { createLink } from "@mupt-ai/dari-gateway/link/connection";
+import { createLink } from "@mupt-ai/dari-gateway/link";
 import type { EvaluationInput } from "../../contracts/evaluation.js";
 import type { Vault } from "../../db/vault.js";
 import type { DariLinkGrants } from "./link.js";
@@ -100,13 +100,11 @@ export async function privateTrial(
         const [echo] = child.models;
         if (
           !child.accessToken.startsWith("dlk_ct_plan~") ||
-          !("planId" in child) ||
           child.planId !== pin.planId ||
-          !("planKind" in child) ||
           child.planKind !== pin.planKind ||
           child.models.length !== 1 ||
           echo?.model !== model ||
-          echo.thinking !== (item.thinking ?? null)
+          echo.thinking !== (item.thinking === "default" ? null : (item.thinking ?? null))
         )
           deny();
         await load();

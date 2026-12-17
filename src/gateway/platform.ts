@@ -1,4 +1,5 @@
-import { HttpError, type RequestSummary, type StrictGatewayOptions } from "@mupt-ai/dari-gateway";
+import { HttpError, type StrictGatewayOptions } from "@mupt-ai/dari-gateway";
+import type { RequestSummary } from "@mupt-ai/dari-gateway/platform";
 import { dariEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo, CredentialSecret } from "../db/credentials.js";
 import type { DariLinkGrants } from "./dari-link/link.js";

@@ -1,6 +1,7 @@
 // Synthetic contract only. No environment loader, production route or workspace credential.
+
+import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link";
 import { authorizeUrl, exchange, type LinkTokenSet } from "@mupt-ai/dari-gateway/link/client";
-import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link/connection";
 import type { DariLinkApp, DariLinkGrants } from "../../src/gateway/dari-link/link.js";
 
 import { deny, subscriptionPlan } from "../../src/gateway/dari-link/private-app.js";
@@ -155,13 +156,14 @@ export function privateLink() {
             const [echo] = child.models;
             if (
               !child.accessToken.startsWith("dlk_ct_plan~") ||
-              !("planId" in child) ||
               child.planId !== pin.planId ||
-              !("planKind" in child) ||
               child.planKind !== pin.planKind ||
               child.models.length !== 1 ||
               echo?.model !== model ||
-              echo.thinking !== (request.models[0]?.thinking ?? null)
+              echo.thinking !==
+                (request.models[0]?.thinking === "default"
+                  ? null
+                  : (request.models[0]?.thinking ?? null))
             )
               deny();
             return child;
