@@ -104,7 +104,14 @@ export async function credentialRoutes(
         canManage: org.role === "admin",
         // What the browser's Connect with Dari needs; null when this deployment has no Dari Link.
         dariLink:
-          gatewayUrl && clientId && redirectUri ? { gatewayUrl, clientId, redirectUri } : null,
+          gatewayUrl && clientId && redirectUri
+            ? {
+                gatewayUrl,
+                clientId,
+                redirectUri,
+                ...(dariLink?.selfHosted && { selfHosted: true }),
+              }
+            : null,
         // Runs need no sandbox credential where they may use the deployment's own Docker.
         dockerSandbox: dockerSandboxAllowed(options.env ?? process.env),
         // The model API key providers, and what a Bedrock role's trust policy must require: null

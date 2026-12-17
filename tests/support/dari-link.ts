@@ -16,15 +16,15 @@ type LinkPlanKind = "anthropic_claude_code" | "openai_codex";
  * sharing the plans kept by Dari.
  */
 export async function startDariLink(
-  options: { linkPlans?: LinkPlanKind[]; models?: string[] } = {},
+  options: { selfHosted?: boolean; linkPlans?: LinkPlanKind[]; models?: string[] } = {},
 ) {
   const dari = await startStubGateway({
     linkPlans: options.linkPlans ?? ["anthropic_claude_code", "openai_codex"],
-    keys: ["openrouter"],
+    keys: options.selfHosted ? ["openai"] : ["openrouter"],
     models: options.models ?? [CLAUDE, GPT],
     redirectUri: "https://selfbench.test/api/dari-link/callback",
   });
-  const app = dari.app;
+  const app = options.selfHosted ? { ...dari.app, selfHosted: true } : dari.app;
   const vault = memoryVault();
   const server = await evaluationServer(vault, { dariLinkApp: app });
   const [org] = await server.users.orgsFor(server.user.id);

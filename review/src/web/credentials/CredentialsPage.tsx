@@ -132,13 +132,15 @@ function CredentialsContent({ org }: { org: string }) {
             <div>
               <CredentialGroup
                 {...groupProps}
-                title="Subscriptions"
+                title={data?.dariLink?.selfHosted ? "Linked API Keys" : "Subscriptions"}
                 credentials={subscriptions}
                 addLabel={
                   dari.connecting
                     ? "Connecting…"
                     : subscriptions.length
-                      ? "Update Plans"
+                      ? data?.dariLink?.selfHosted
+                        ? "Update Keys"
+                        : "Update Plans"
                       : "Connect with Dari"
                 }
                 onEdit={setChanging}

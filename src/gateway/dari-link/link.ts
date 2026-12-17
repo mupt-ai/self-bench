@@ -3,18 +3,20 @@ import { LinkError } from "@mupt-ai/dari-gateway/link/client";
 import {
   createLink,
   type LinkAppOptions,
+  type LinkConnectionSecret,
   type LinkConnectionStore,
 } from "@mupt-ai/dari-gateway/link/connection";
 import type { TokenUsage } from "../../contracts/evaluation.js";
 import type { Vault } from "../../db/vault.js";
 import type { GatewayConnection } from "../connection.js";
 import type { GatewayUsage } from "../platform.js";
-import { dariModelId, isCloudLink, readDariLinkSecret } from "./connection.js";
+import { DARI_API_KEY, dariModelId, isCloudLink, readDariLinkSecret } from "./connection.js";
 
 /** Dari Link's redirect URI, reached only when the popup lost its opener (credentials.ts). */
 export const DARI_LINK_CALLBACK_PATH = "/api/dari-link/callback";
 
 export type DariLinkApp = LinkAppOptions & {
+  readonly selfHosted?: boolean;
   readonly redirectUri?: string;
 };
 
@@ -23,11 +25,27 @@ export function dariLinkApp(env: NodeJS.ProcessEnv): DariLinkApp | undefined {
   const clientId = env.SELFBENCH_DARI_LINK_CLIENT_ID?.trim();
   const clientSecret = env.SELFBENCH_DARI_LINK_CLIENT_SECRET?.trim();
   if (!gatewayUrl || !clientId || !clientSecret) return undefined;
+  const mode = env.SELFBENCH_DARI_LINK_MODE?.trim();
+  if (mode && mode !== "self-hosted") throw new Error("Unknown SELFBENCH_DARI_LINK_MODE");
   const publicUrl = env.SELFBENCH_PUBLIC_URL?.trim();
   const redirectUri =
     env.SELFBENCH_DARI_LINK_REDIRECT_URI?.trim() ||
     (publicUrl ? new URL(DARI_LINK_CALLBACK_PATH, publicUrl).toString() : undefined);
+  if (mode === "self-hosted") {
+    const url = new URL(gatewayUrl);
+    if (
+      url.protocol !== "https:" ||
+      url.origin !== gatewayUrl ||
+      url.hostname.replace(/\.$/, "") === "routing.dari.dev" ||
+      !redirectUri ||
+      new URL(redirectUri).protocol !== "https:"
+    )
+      throw new Error(
+        "Self-hosted Dari Link requires a dedicated HTTPS gateway origin and HTTPS callback.",
+      );
+  }
   return {
+    ...(mode === "self-hosted" && { selfHosted: true }),
     gatewayUrl,
     clientId,
     clientSecret,
@@ -45,8 +63,44 @@ export const DARI_JUDGE_TAG = "judge-trial";
 export type DariLinkGrants = ReturnType<typeof dariLinkGrants>;
 type Credentials = Pick<Vault["credentials"], "secret" | "renew">;
 
+export function sealLink(app: DariLinkApp, secret: LinkConnectionSecret): string {
+  const { gatewayUrl, clientId, selfHosted = false } = app;
+  return JSON.stringify({ ...secret, issuer: { gatewayUrl, clientId, selfHosted } });
+}
+
+/** Never send an existing grant to a different server, client or mode. Pre-binding
+ * records can only be used in the original (subscription) mode. */
+export function boundLink(app: DariLinkApp, value: string) {
+  const secret = readDariLinkSecret(value);
+  const issuer = secret?.issuer;
+  if (
+    !secret ||
+    (issuer
+      ? issuer.gatewayUrl !== app.gatewayUrl ||
+        issuer.clientId !== app.clientId ||
+        issuer.selfHosted !== !!app.selfHosted
+      : app.selfHosted)
+  )
+    throw new LinkError(
+      "issuer_mismatch",
+      "Restore the original Dari Link gateway, client and mode to use this connection.",
+      409,
+    );
+  return secret;
+}
+
+export function acceptsGrant(app: DariLinkApp, secret: LinkConnectionSecret) {
+  return (
+    isCloudLink(secret) &&
+    (!app.selfHosted ||
+      (secret.grant.plans.length > 0 &&
+        secret.grant.plans.every((plan) => plan.kind === DARI_API_KEY && !plan.device)))
+  );
+}
+
 /** Both approvals and refreshes must apply to the latest encrypted row. */
 export function linkStore(
+  app: DariLinkApp,
   credentials: Credentials,
   orgId: number,
   id: string,
@@ -54,12 +108,12 @@ export function linkStore(
   return {
     async load() {
       const value = (await credentials.secret(orgId, id))?.value;
-      return value ? readDariLinkSecret(value) : undefined;
+      return value ? boundLink(app, value) : undefined;
     },
     async update(change) {
       const updated = await credentials.renew(orgId, id, (value) => {
-        const current = value ? readDariLinkSecret(value) : undefined;
-        if (current) return JSON.stringify(change(current));
+        const current = value ? boundLink(app, value) : undefined;
+        if (current) return sealLink(app, change(current));
       });
       if (!updated) throw new LinkError("not_linked", "The Dari connection is gone", 401);
     },
@@ -69,16 +123,19 @@ export function linkStore(
 export function dariLinkGrants(credentials: Credentials, app: DariLinkApp | undefined) {
   const link = app && createLink(app);
   return async (orgId: number, id: string) => {
-    if (!link) throw new LinkError("not_configured", "Dari Link is not configured here", 503);
-    const store = linkStore(credentials, orgId, id);
+    if (!link || !app)
+      throw new LinkError("not_configured", "Dari Link is not configured here", 503);
+    const store = linkStore(app, credentials, orgId, id);
     return link.connection({
       ...store,
       async load() {
         const secret = await store.load();
-        if (secret && !isCloudLink(secret))
+        if (secret && !acceptsGrant(app, secret))
           throw new LinkError(
             "cloud_required",
-            "Choose Update Plans to reconnect with credentials kept by Dari.",
+            app.selfHosted
+              ? "Self-hosted Dari Link requires gateway-held API keys."
+              : "Choose Update Plans to reconnect with credentials kept by Dari.",
             403,
           );
         return secret;
@@ -91,7 +148,7 @@ export function dariLinkGrants(credentials: Credentials, app: DariLinkApp | unde
 export function dariRefusal(error: unknown): string | undefined {
   if (!(error instanceof LinkError)) return undefined;
   if (error.code === "not_configured") return "Dari Link is not configured on this worker.";
-  if (error.code === "cloud_required") return error.message;
+  if (error.code === "cloud_required" || error.code === "issuer_mismatch") return error.message;
   if (error.unlinked)
     return "This Dari connection was revoked or expired. Connect again under Credentials.";
   return error.status === 400 || error.status === 403

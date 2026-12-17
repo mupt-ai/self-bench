@@ -15,6 +15,9 @@ export const DARI_API_KEY = "api_key";
 const model = z.object({ id: z.string() }).loose();
 const secretSchema = z
   .object({
+    issuer: z
+      .object({ gatewayUrl: z.string(), clientId: z.string(), selfHosted: z.boolean() })
+      .optional(),
     refreshToken: z.string().startsWith("dlk_rt_"),
     grant: z
       .object({
@@ -27,10 +30,12 @@ const secretSchema = z
   })
   .strict();
 
-export function readDariLinkSecret(value: string): DariLinkSecret | undefined {
+type StoredLink = DariLinkSecret & Pick<z.infer<typeof secretSchema>, "issuer">;
+
+export function readDariLinkSecret(value: string): StoredLink | undefined {
   try {
     const parsed = secretSchema.safeParse(JSON.parse(value));
-    return parsed.success ? (parsed.data as unknown as DariLinkSecret) : undefined;
+    return parsed.success ? (parsed.data as unknown as StoredLink) : undefined;
   } catch {
     return undefined;
   }
@@ -109,6 +114,7 @@ export function linkedModel(
 
 /** What `DariLink.open` needs in the browser: nothing secret. */
 export interface DariLinkBrowserConfig {
+  readonly selfHosted?: boolean;
   readonly gatewayUrl: string;
   readonly clientId: string;
   readonly redirectUri: string;

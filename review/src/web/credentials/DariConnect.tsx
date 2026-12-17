@@ -6,7 +6,7 @@ import { evaluationRequest } from "../evaluation/api";
 /**
  * Connect with Dari: Dari opens in a popup on a link token SelfBench's server makes, where the user
  * picks the plans SelfBench may use (or changes the ones it has) and approves;
- * SelfBench's server redeems the code and keeps the plans' sign-ins. `onChange` runs once it is
+ * SelfBench's server redeems the code and stores the encrypted grant. `onChange` runs once it is
  * saved.
  */
 export function useDariConnect(
@@ -34,7 +34,7 @@ export function useDariConnect(
         if (cause instanceof LinkError && cause.code === "popup_closed") return;
         if (cause instanceof LinkError && cause.code === "grant_revoked") {
           // Disconnected in the popup: the connection here no longer serves.
-          setError("You disconnected SelfBench on Dari. Connect again to run on your plans.");
+          setError("You disconnected SelfBench on Dari. Connect again to resume runs.");
           try {
             await onChange?.();
           } catch {

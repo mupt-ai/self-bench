@@ -26,6 +26,28 @@ flowchart LR
 2. Set `SELFBENCH_DARI_LINK_URL`, `SELFBENCH_DARI_LINK_CLIENT_ID` and `SELFBENCH_DARI_LINK_CLIENT_SECRET` on the API and workers. Set them on a separate gateway service too if judges use Link. Keep the client secret out of browsers and sandboxes.
 3. In **Settings → Credentials**, choose **Connect with Dari**. Linked trial agents and generation stages need network access to the Dari gateway. They receive a child token, not the connection's refresh token. See [Credentials](/concepts/credentials) for storage options.
 
+#### Self-Hosted Link With API Keys Only
+
+For a fresh installation, use your own Dari gateway instead of the subscription flow. The gateway holds provider API keys. This mode does not support device inference, local ChatGPT sign-in, or server-side subscriptions.
+
+1. Run the gateway at a dedicated HTTPS origin reachable by browsers, workers, the API, the judge gateway and trial sandboxes. Persist `DARI_GATEWAY_DB`, protect `DARI_GATEWAY_ENCRYPTION_KEY` and `DARI_LINK_SESSION_SECRET`, and keep `DARI_GATEWAY_KEYS` on the gateway for administration only. Leave `link.plans` unset.
+2. Register a confidential client on that gateway (`POST /v1/link/register`), using the exact public HTTPS callback. For example:
+
+```json
+{
+  "client_name": "SelfBench",
+  "redirect_uris": ["https://bench.example.org/api/dari-link/callback"],
+  "token_endpoint_auth_method": "client_secret_basic",
+  "inference": "cloud",
+  "keep_modes": ["dari"]
+}
+```
+
+3. Set `SELFBENCH_DARI_LINK_MODE=self-hosted`, `SELFBENCH_DARI_LINK_URL=https://gateway.example.org` (no `/v1`) and the returned client ID and secret as above on every SelfBench service that uses Link. Here `cloud` means gateway inference and `dari` means storage on **your** gateway. SelfBench uses the SDK’s confidential link-token flow to request `api_key` only, without restricting providers.
+4. Under **Linked API Keys**, choose **Connect with Dari**. Use **Update Keys** to change the approval. **Add API Key** still stores a separate direct key in SelfBench.
+
+Leave the mode unset for existing subscription deployments. New grants are bound to the configured gateway URL, client ID and mode. Changing any of them blocks use, updates and remote revocation; restore the original settings before disconnecting. Older grants without this binding remain usable only in the default mode, which cannot verify their original gateway. Never repoint an existing deployment to migrate grants.
+
 ## Kubernetes (AWS EKS or On-Premises)
 
 Use the portable Helm chart in [`infra/helm/selfbench`](https://github.com/mupt-ai/self-bench/tree/main/infra/helm/selfbench) on any CNCF Kubernetes cluster:

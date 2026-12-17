@@ -5,8 +5,8 @@ import { CHATGPT_SIGN_IN_MAX_SANDBOXES } from "../../contracts/config/execution-
 import { credentialSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
-import { DARI_API_KEY, isCloudLink, readDariLinkSecret } from "./connection.js";
-import { type DariLinkApp, linkStore } from "./link.js";
+import { DARI_API_KEY, isCloudLink } from "./connection.js";
+import { acceptsGrant, boundLink, type DariLinkApp, linkStore, sealLink } from "./link.js";
 
 /** Update only cloud grants. Replacing a legacy grant requires fresh approval. */
 export async function dariLinkToken(
@@ -15,11 +15,12 @@ export async function dariLinkToken(
   app: DariLinkApp,
 ): Promise<{ gatewayUrl: string; linkToken: string }> {
   if (!app.redirectUri) throw new RecordStoreError(503, "Dari Link has no redirect URI here.");
-  const current = await currentConnection(vault, orgId);
+  const current = await currentConnection(vault, orgId, app);
   const options = {
     redirectUri: app.redirectUri,
-    // Ask only for plans. New API keys are stored in SelfBench directly.
-    plans: ["anthropic_claude_code", "openai_codex", "meta_muse", "opencode_go"],
+    plans: app.selfHosted
+      ? [DARI_API_KEY]
+      : ["anthropic_claude_code", "openai_codex", "meta_muse", "opencode_go"],
     purposes: {
       any_app:
         "Runs Pi, Codex, Claude Code and other agents on your repository's SelfBench benchmark tasks.",
@@ -43,13 +44,21 @@ export async function dariLinkToken(
 }
 
 /** The workspace's one Dari connection and what it seals. */
-async function currentConnection(vault: Vault, orgId: number) {
+async function currentConnection(vault: Vault, orgId: number, app: DariLinkApp) {
   const current = (await vault.credentials.list(orgId)).find(
     (credential) => credential.auth === "dari-link",
   );
   if (!current) return undefined;
-  const store = linkStore(vault.credentials, orgId, current.id);
-  return { credential: current, store, secret: await store.load() };
+  const store = linkStore(app, vault.credentials, orgId, current.id);
+  try {
+    const secret = await store.load();
+    if (!secret || (app.selfHosted && !acceptsGrant(app, secret)))
+      throw new RecordStoreError(409, "This connection cannot be updated on this gateway.");
+    return { credential: current, store, secret };
+  } catch (error) {
+    if (error instanceof LinkError) throw new RecordStoreError(error.status, error.message);
+    throw error;
+  }
 }
 
 /** `Dari · a@example.com`: the run picker lists credentials by name. */
@@ -68,7 +77,7 @@ export async function connectDari(
   approved: { code: string; codeVerifier?: string | undefined },
 ): Promise<{ id: string; name: string }> {
   if (!app.redirectUri) throw new RecordStoreError(503, "Dari Link has no redirect URI here.");
-  const connected = await currentConnection(vault, orgId);
+  const connected = await currentConnection(vault, orgId, app);
   const current = connected?.credential;
   let saved: { id: string; name: string; maxSandboxes?: number | undefined } | undefined;
   try {
@@ -80,13 +89,18 @@ export async function connectDari(
       },
       connected?.secret,
       async (secret, apply) => {
-        if (!isCloudLink(secret))
-          throw new RecordStoreError(400, "SelfBench requires credentials kept by Dari.");
+        if (!acceptsGrant(app, secret))
+          throw new RecordStoreError(
+            400,
+            app.selfHosted
+              ? "Self-hosted Dari Link requires gateway-held API keys."
+              : "SelfBench requires credentials kept by Dari.",
+          );
         const draft = credentialSchema.parse({
           name: credentialName(secret.grant),
           kind: "dari-link",
           auth: "dari-link",
-          value: JSON.stringify(secret),
+          value: sealLink(app, secret),
           ...(secret.grant.plans.some((plan) => plan.kind !== DARI_API_KEY)
             ? { maxSandboxes: CHATGPT_SIGN_IN_MAX_SANDBOXES }
             : {}),
@@ -103,7 +117,7 @@ export async function connectDari(
           if (connected.secret?.grant.grantId === secret.grant.grantId)
             throw new RecordStoreError(
               error instanceof RecordStoreError ? error.status : 500,
-              `Dari saved your changes, but SelfBench could not: ${(error as Error).message}. Choose Update Plans and connect again.`,
+              `Dari saved your changes, but SelfBench could not: ${(error as Error).message}. Choose ${app.selfHosted ? "Update Keys" : "Update Plans"} and connect again.`,
             );
           throw error;
         }
@@ -144,6 +158,5 @@ export async function revokeDari(
   app: DariLinkApp | null | undefined,
   value: string,
 ): Promise<void> {
-  const secret = readDariLinkSecret(value);
-  if (app && secret) await createLink(app).revoke(secret);
+  if (app) await createLink(app).revoke(boundLink(app, value));
 }

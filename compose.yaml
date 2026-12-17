@@ -39,6 +39,7 @@ x-selfbench-environment: &selfbench-environment
   # Hosts a Custom Endpoint credential may name: Dari's router, Applied Compute's Shift, Ramp's Router, Fireworks, and Baseten.
   SELFBENCH_CUSTOM_MODEL_HOSTS: ${SELFBENCH_CUSTOM_MODEL_HOSTS:-routing.dari.dev,api.shift.ac,api.router.com,api.fireworks.ai,inference.baseten.co}
   # Dari Link (Connect with Dari): the gateway and SelfBench's confidential client on it.
+  SELFBENCH_DARI_LINK_MODE: ${SELFBENCH_DARI_LINK_MODE:-}
   SELFBENCH_DARI_LINK_URL: ${SELFBENCH_DARI_LINK_URL:-}
   SELFBENCH_DARI_LINK_CLIENT_ID: ${SELFBENCH_DARI_LINK_CLIENT_ID:-}
   SELFBENCH_DARI_LINK_CLIENT_SECRET: ${SELFBENCH_DARI_LINK_CLIENT_SECRET:-}
