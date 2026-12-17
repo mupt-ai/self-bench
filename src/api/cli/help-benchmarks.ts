@@ -4,7 +4,7 @@ import { type Flag, type Group, R, WRITER_FLAGS } from "./help-spec.js";
 
 const paths: Flag = [
   "--paths FILES",
-  "comma-separated files or folders (prompt in a terminal, required otherwise); GH_TOKEN for private repos; GITHUB_API_URL and GH_ENTERPRISE_TOKEN for Enterprise Server",
+  "files or folders separated by commas, or @FILE for a newline list; up to 4,096 files, 1 MB each, 12 MB total; GH_TOKEN for private repos; GITHUB_API_URL and GH_ENTERPRISE_TOKEN for Enterprise Server",
 ];
 const docsRun: Flag[] = [
   paths,
@@ -24,11 +24,35 @@ export const BENCHMARKS: Group = {
         { name: "connect", args: "OWNER/NAME", summary: "Connect a repository to Docs Checks" },
         { name: "disconnect", args: "OWNER/NAME", summary: "Remove a repository from Docs Checks" },
         {
+          name: "suggest",
+          args: R,
+          summary: "Start a background sandbox job and return its ID. No tasks are generated.",
+          flags: [
+            paths,
+            ["--request-id UUID", "reuse an ID when retrying a submission"],
+            ...WRITER_FLAGS,
+          ],
+        },
+        {
+          name: "suggestions",
+          args: `${R} [JOB_ID]`,
+          summary: "List jobs or review a job without waiting",
+          flags: [
+            ["--retry", "restart a failed job"],
+            ["--from FILE", "save edits from this job’s --json output"],
+            ["--pick NUMBERS", "generate only these drafts, e.g. 1,3"],
+          ],
+        },
+        {
           name: "add",
-          args: `${R} "TASK DESCRIPTION"`,
+          args: `${R} ("TASK DESCRIPTION" | --from FILE --pick 1,3)`,
           summary: "Generate a consumer task",
           flags: [
             paths,
+            [
+              "--from FILE --pick NUMBERS",
+              "generate selected tasks from docs suggestions JOB_ID --json",
+            ],
             ["--title TITLE", "task title (defaults to the description)"],
             ["--difficulty LEVEL", "easy, medium (default), or hard"],
             ...WRITER_FLAGS,

@@ -9,7 +9,7 @@
     "src/temporal/workflows.ts!",
     "src/evaluation/workflow.ts!",
     "src/generation/extensions/{authoring,discovery,reviewer}.ts!",
-    "src/generation/programs/{check,compiler}.ts!",
+    "src/generation/programs/{check,compiler,suggestions}.ts!",
     "src/sandbox/programs/{verifier,task-operation,job}.ts!",
     "review/src/main.tsx!",
     "scripts/*.ts!",

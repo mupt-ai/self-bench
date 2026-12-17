@@ -103,6 +103,7 @@ test("picker excludes unsupported files and folders that cannot form snapshots",
     "README.md",
     "docs/guide/a.md",
     "docs/guide/",
+    "big/",
   ]);
   await expect(docsChoices(async () => ({ tree, truncated: true }), "main")).rejects.toThrow(
     "complete",

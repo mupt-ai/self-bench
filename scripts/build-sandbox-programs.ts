@@ -7,6 +7,7 @@ const outputDirectory = join(root, "dist");
 /** Each bundle's source folder: generation's own programs, and those any sandbox job runs. */
 const programs = {
   check: "generation/programs",
+  suggestions: "generation/programs",
   compiler: "generation/programs",
   verifier: "sandbox/programs",
   "task-operation": "sandbox/programs",

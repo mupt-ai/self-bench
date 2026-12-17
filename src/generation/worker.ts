@@ -6,6 +6,7 @@ import type { WorkerActivitiesByQueue, WorkerContext } from "../temporal/worker-
 import { createBatchActivities } from "./batches/activities.js";
 import { taskImageBuilder } from "./images/builder.js";
 import { createActivities } from "./pipeline/activities.js";
+import { suggestionActivities } from "./suggestions/activities.js";
 import { createTaskActivities } from "./tasks/activities.js";
 import { taskImageWorkerActivities } from "./tasks/task-images-activity.js";
 
@@ -29,7 +30,12 @@ export function generationWorkerActivities(context: WorkerContext): WorkerActivi
       : undefined,
   );
   return {
-    workflows: { ...generation, ...recordActivities(context, usage), ...taskImages },
+    workflows: {
+      ...generation,
+      ...suggestionActivities(context, usage),
+      ...recordActivities(context, usage),
+      ...taskImages,
+    },
     harbor: { verifyCompiled, ...rebuilds },
   };
 }

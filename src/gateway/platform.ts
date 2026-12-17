@@ -8,6 +8,8 @@ export { withManagedModel } from "./managed-model.js";
 
 /** One model call the gateway served for a trial, with what it cost. */
 export interface GatewayUsage {
+  /** From the signed grant, never user-supplied request tags. */
+  readonly docsModel?: string;
   readonly requestId: string;
   readonly orgId: number;
   readonly credentialId: string;
@@ -130,6 +132,7 @@ export function selfBenchOptions(deps: SelfBenchGatewayDeps): StrictGatewayOptio
       delete requestTags.judge;
       delete requestTags.subagent;
       deps.recordUsage({
+        ...(key.tags.docsModel && { docsModel: key.tags.docsModel }),
         requestId: summary.request_id,
         orgId: key.orgId,
         credentialId,

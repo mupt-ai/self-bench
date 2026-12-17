@@ -76,7 +76,10 @@ export function DocsScope({ org, dataset }: { org: string; dataset: string }) {
   return (
     <DocsContext.Provider value={dataset}>
       <TaskContext.Provider value={data}>
-        <ScopeLayout runsEnabled={data.exists} />
+        <ScopeLayout
+          afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
+          runsEnabled={data.exists}
+        />
       </TaskContext.Provider>
     </DocsContext.Provider>
   );

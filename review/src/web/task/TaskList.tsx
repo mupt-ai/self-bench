@@ -2,7 +2,7 @@ import { GitPullRequest, Layers, NotebookPen } from "lucide-react";
 import { Link } from "react-router";
 import type { TaskItem } from "../api";
 import { cn } from "../primitives/cn";
-import { queueState, taskPath } from "./review-queue";
+import { queueState, taskPagePath, taskPath } from "./review-queue";
 import { DifficultyStamp, StateStamp } from "./state";
 import { TaskRowActions } from "./TaskRowActions";
 import { taskKey } from "./task-deletion";
@@ -10,6 +10,7 @@ import { taskDetailsLayout, taskRowLayout } from "./task-list-layout";
 
 export function TaskList({
   fullName,
+  pages,
   tasks,
   selected,
   busy,
@@ -18,6 +19,7 @@ export function TaskList({
   back,
 }: {
   fullName: string;
+  pages?: string;
   tasks: TaskItem[];
   /** Where a task page returns to; its previous and next tasks follow this list's order. */
   back: string;
@@ -50,7 +52,7 @@ export function TaskList({
             />
             <Link
               className={cn(taskDetailsLayout, "py-3 text-foreground outline-offset-4")}
-              to={taskPath(fullName, task)}
+              to={pages ? taskPagePath(pages, task) : taskPath(fullName, task)}
               state={linkState}
             >
               <span className="flex min-w-0 flex-col gap-1">

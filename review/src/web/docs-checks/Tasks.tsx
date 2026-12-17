@@ -5,17 +5,19 @@ import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { AddTasksLink } from "../generation/AddTasksLink";
 import { GhostTasks } from "../primitives/ghosts";
 import { EmptyState, Notice, PageHeader } from "../primitives/ui";
-import { queueState, taskPagePath } from "../task/review-queue";
-import { DifficultyStamp, StateStamp } from "../task/state";
+import { useOrg } from "../shell/SiteLayout";
+import { ReviewTaskList } from "../task/ReviewTaskList";
 import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
 import { datasetExists } from "./check";
+import { GenerateDocsBatch } from "./DocsBatches";
 
 export function useDocsTasks(org: string, dataset: string) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [exists, setExists] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const { pathname } = useLocation();
   const [revision, setRevision] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: recheck the dataset after a task is submitted.
   useEffect(() => {
@@ -49,14 +51,26 @@ export function useDocsTasks(org: string, dataset: string) {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [org, dataset, revision]);
-  return { tasks, exists, error, loaded, reload: () => setRevision((n) => n + 1) };
+  }, [org, dataset, revision, pathname]);
+  return {
+    tasks,
+    exists,
+    error,
+    loaded,
+    reload: () => {
+      setLoaded(false);
+      setRevision((n) => n + 1);
+    },
+  };
 }
 
 export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const { pages } = useEvaluationScope();
+  const { org } = useOrg();
+  const [deleting, setDeleting] = useState(false);
+  const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null);
+  const { pages, repo } = useEvaluationScope();
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -76,66 +90,62 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
       )
     );
   });
-  const state = queueState(visible, location.pathname + location.search, "Dataset");
-  const row = "grid items-center gap-x-6 gap-y-1 px-4 md:grid-cols-[minmax(0,1fr)_5rem_7.5rem]";
   return (
     <>
-      <PageHeader
-        title="Dataset"
-        description="Test whether your docs help agents use your tool in another project."
-      >
-        <AddTasksLink pages={pages} custom search={location.search} />
+      <PageHeader title="Dataset" description="Approve tasks to use them in docs checks.">
+        <div className="grid w-full gap-2 min-[420px]:flex min-[420px]:items-center">
+          <GenerateDocsBatch pages={pages} secondary />
+          <AddTasksLink pages={pages} custom disabled={deleting} search={location.search} />
+        </div>
       </PageHeader>
       {data.error && <Notice className="mb-4">{data.error}</Notice>}
-      {!data.loaded ? (
-        !data.error && <TaskListSkeleton />
-      ) : !data.tasks.length ? (
-        <EmptyState title="No Tasks Yet" visual={<GhostTasks />}>
-          Add a task that uses your tool, then review it before running a check.
-        </EmptyState>
-      ) : (
-        <section className="panel overflow-clip" aria-label="Dataset">
-          <TaskFilters
-            counts={counts}
-            filter={filter}
-            onFilter={(f) => update("state", f)}
-            query={query}
-            onQuery={(q) => update("q", q)}
-            disabled={false}
-          />
-          <div
-            className={`${row} hidden border-b border-border bg-muted py-2.5 text-xs font-medium text-faint md:grid`}
-            aria-hidden="true"
+      <section className="panel overflow-clip" aria-label="Dataset">
+        <TaskFilters
+          counts={data.loaded ? counts : null}
+          filter={filter}
+          onFilter={(f) => update("state", f)}
+          query={query}
+          onQuery={(q) => update("q", q)}
+          disabled={deleting || !data.loaded}
+          actions={
+            <div
+              ref={setActionsTarget}
+              className="flex items-center gap-2 border-t border-border px-4 py-3 empty:hidden"
+            />
+          }
+        />
+        {!data.loaded && !data.error && <TaskListSkeleton />}
+        {data.loaded && !visible.length && (
+          <EmptyState
+            className="border-0 bg-transparent shadow-none"
+            title={data.tasks.length ? "No Matching Tasks" : "No Tasks Yet"}
+            visual={<GhostTasks />}
           >
-            <span>Task</span>
-            <span>Difficulty</span>
-            <span>Status</span>
-          </div>
-          <ul className="divide-y divide-border" aria-label="Dataset Tasks">
-            {visible.map((task) => (
-              <li key={`${task.runId}/${task.taskId}`}>
-                <Link
-                  className={`${row} py-3 transition-colors hover:bg-accent focus-visible:-outline-offset-2`}
-                  to={taskPagePath(pages, task)}
-                  state={state}
-                >
-                  <span className="grid min-w-0 gap-1 wrap-anywhere">
-                    <span className="font-mono text-sm font-medium wrap-anywhere">
-                      {task.taskId}
-                    </span>
-                    <span className="text-xs leading-5 text-muted-foreground">
-                      {task.title || task.runId}
-                    </span>
-                  </span>
-                  <span className="flex items-center gap-3 md:contents">
-                    <DifficultyStamp difficulty={task.difficulty} />
-                    <StateStamp state={task.state} />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {!visible.length && <p className="p-4 text-muted-foreground">No matching tasks.</p>}
+            {data.tasks.length ? (
+              "Try a different filter."
+            ) : (
+              <>
+                Open{" "}
+                <Link to={`${pages}/batches`} className="underline underline-offset-2">
+                  Batch Generation
+                </Link>{" "}
+                to discover tasks or check progress, or add a custom task.
+              </>
+            )}
+          </EmptyState>
+        )}
+        <ReviewTaskList
+          actionsTarget={actionsTarget}
+          org={org.login}
+          fullName={repo ?? ""}
+          pages={pages}
+          visible={visible}
+          back={location.pathname + location.search}
+          selectionScope={`${filter}/${query}`}
+          onDeleting={setDeleting}
+          onDeleted={data.reload}
+        />
+        {data.loaded && (
           <p
             className="border-t border-border px-4 py-3 text-xs tabular-nums text-muted-foreground"
             role="status"
@@ -143,8 +153,8 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
             {visible.length !== counts.all && `${visible.length} of `}
             {counts.all} {counts.all === 1 ? "Task" : "Tasks"}
           </p>
-        </section>
-      )}
+        )}
+      </section>
     </>
   );
 }

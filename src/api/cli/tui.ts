@@ -1,22 +1,16 @@
-/**
- * Full-screen prompts, as the Dari CLI draws them (dari-cli internal/cli/agent_tui.go): each
- * prompt takes over the terminal's alternate screen under a header box, and once answered the
- * terminal returns to its normal screen with a one-line ✓ summary.
- */
+import {
+  ansi,
+  Flow,
+  frame,
+  grayLine,
+  hints,
+  type Layout,
+  option,
+  promptLine,
+  wrap,
+} from "./inline.js";
 
-export const ansi = {
-  reset: "\x1b[0m",
-  bold: "\x1b[1m",
-  dim: "\x1b[2m",
-  coral: "\x1b[38;5;209m",
-  cyan: "\x1b[38;5;117m",
-  green: "\x1b[38;5;114m",
-  gray: "\x1b[38;5;245m",
-  red: "\x1b[38;5;203m",
-};
-
-const MARGIN = "  ";
-export const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+export { ansi, grayLine, promptLine, SPINNER } from "./inline.js";
 
 /** Whether prompts can draw: both the keyboard and the screen are a terminal. */
 export const interactive = () => process.stdin.isTTY === true && process.stderr.isTTY === true;
@@ -26,41 +20,9 @@ export function step(text: string): void {
   console.error(interactive() ? `${ansi.green}✓${ansi.reset} ${text}` : text);
 }
 
-export const promptLine = (prompt: string) =>
-  `${ansi.coral}◆${ansi.reset} ${ansi.bold}${prompt}${ansi.reset}`;
-export const hintLine = (...hints: string[]) => `  ${ansi.gray}${hints.join(" · ")}${ansi.reset}`;
-export const grayLine = (text: string) => `  ${ansi.gray}${text}${ansi.reset}`;
-export const cursor = (active: boolean) => (active ? `${ansi.coral}❯ ${ansi.reset}` : "  ");
-
-/** Printable cells, skipping escape sequences and hyperlinks. */
-function visibleWidth(text: string): number {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal escapes
-  return text.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").length;
-}
-
-/** The box at the top of every page, centered. */
-function pageHeader(width: number, subtitle: string): string[] {
-  const title = `${ansi.coral}◆${ansi.reset} ${ansi.bold}selfbench${ansi.reset}`;
-  const sub = `${ansi.gray}${subtitle}${ansi.reset}`;
-  const inner = Math.max(visibleWidth(title), visibleWidth(sub)) + 4;
-  const row = (text: string) => {
-    const pad = inner - visibleWidth(text);
-    const left = Math.floor(pad / 2);
-    return `${ansi.gray}│${ansi.reset}${" ".repeat(left)}${text}${" ".repeat(pad - left)}${ansi.gray}│${ansi.reset}`;
-  };
-  const indent = " ".repeat(Math.max(width - inner - 2, 0) >> 1);
-  return [
-    `${indent}${ansi.gray}╭${"─".repeat(inner)}╮${ansi.reset}`,
-    indent + row(title),
-    indent + row(sub),
-    `${indent}${ansi.gray}╰${"─".repeat(inner)}╯${ansi.reset}`,
-    "",
-  ];
-}
-
 /** A URL wrapped inside the page's indent; every piece links to the whole URL. */
 export function urlLines(url: string, width: number): string[] {
-  const per = Math.max(width - 3, 20);
+  const per = Math.max(width, 1);
   const pieces: string[] = [];
   for (let rest = url; rest; ) {
     if (rest.length <= per) {
@@ -73,21 +35,16 @@ export function urlLines(url: string, width: number): string[] {
     rest = rest.slice(cut);
   }
   return pieces.map(
-    (piece) => `  \x1b]8;;${url}\x1b\\${ansi.cyan}${piece}${ansi.reset}\x1b]8;;\x1b\\`,
+    (piece) => `\x1b]8;;${url}\x1b\\${ansi.cyan}${piece}${ansi.reset}\x1b]8;;\x1b\\`,
   );
 }
 
 export function inputDisplay(value: string, width: number, placeholder: string): string {
-  if (!value) return `${ansi.dim}${placeholder.slice(0, Math.max(width - 6, 10))}${ansi.reset}`;
-  const room = width - 6;
-  return room > 0 && value.length > room
-    ? `${ansi.gray}…${ansi.reset}${ansi.cyan}${value.slice(value.length - room + 1)}${ansi.reset}`
-    : `${ansi.cyan}${value}${ansi.reset}`;
-}
-
-function secretDisplay(value: string, width: number): string {
-  if (!value) return `${ansi.dim}Paste the secret${ansi.reset}`;
-  return `${ansi.cyan}${"•".repeat(Math.min(value.length, Math.max(width - 6, 8)))}${ansi.reset}`;
+  const room = Math.max(width - 1, 1);
+  const shown = value.length > room ? `…${value.slice(value.length - room + 1)}` : value;
+  if (!value && placeholder)
+    return `\x1b[7m${placeholder[0]}${ansi.reset}${grayLine(placeholder.slice(1, width))}`;
+  return `${shown}\x1b[7m ${ansi.reset}`;
 }
 
 /** Typed text, with backspace; reports enter, ctrl+c, and a lone esc. */
@@ -112,9 +69,24 @@ export class Cancelled extends Error {
   }
 }
 
-/** One page on the alternate screen, in raw mode, until `close`. */
+/** One inline question, in raw mode, until `close`. */
 export class Page {
-  readonly width: number;
+  get width() {
+    return Math.max(1, (process.stderr.columns || 80) - 4);
+  }
+  private live = 0;
+  private rewind() {
+    return `${this.live > 1 ? `\x1b[${this.live - 1}A` : ""}\r`;
+  }
+  private readonly resize = () => {
+    // The terminal may have reflowed or scrolled the old rows. Neither the next
+    // render nor close can safely move up from here. Start a fresh block once.
+    if (this.live) {
+      this.live = 0;
+      process.stderr.write("\r\n");
+    }
+    this.waiting?.();
+  };
   private readonly chunks: string[] = [];
   private waiting: (() => void) | undefined;
   private readonly onData = (data: Buffer) => {
@@ -122,19 +94,20 @@ export class Page {
     this.waiting?.();
   };
 
-  constructor(private readonly subtitle: string) {
-    this.width = (process.stderr.columns ?? 80) - MARGIN.length;
+  constructor(flow: Flow) {
+    flow.open();
+    process.stderr.on("resize", this.resize);
     process.stdin.setRawMode(true);
     process.stdin.resume();
     process.stdin.on("data", this.onData);
-    process.stderr.write("\x1b[?1049h\x1b[?25l");
+    process.stderr.write("\x1b[?25l");
   }
 
-  render(lines: string[]): void {
-    let frame = "\x1b[H\x1b[K\r\n";
-    for (const line of [...pageHeader(this.width, this.subtitle), ...lines])
-      frame += `${MARGIN}${line}${ansi.reset}\x1b[K\r\n`;
-    process.stderr.write(`${frame}\x1b[J`);
+  render(lines: string[], layout: Layout = {}) {
+    const rows = frame(lines, layout, this.width, process.stderr.rows || 24);
+    const content = rows.map((row) => `${row}${ansi.reset}\x1b[K`).join("\r\n");
+    process.stderr.write(`${this.rewind()}${content}\x1b[J`);
+    this.live = rows.length;
   }
 
   /** The next keys typed, or undefined after `ms` without any. */
@@ -152,17 +125,26 @@ export class Page {
     process.stdin.off("data", this.onData);
     process.stdin.setRawMode(false);
     process.stdin.pause();
-    process.stderr.write("\x1b[?25h\x1b[?1049l");
+    process.stderr.off("resize", this.resize);
+    process.stderr.write(`${this.rewind()}\x1b[J\x1b[?25h`);
   }
 }
 
 /** Runs `body` on a page, always restoring the terminal. */
-export async function onPage<T>(subtitle: string, body: (page: Page) => Promise<T>): Promise<T> {
-  const page = new Page(subtitle);
+export async function onPage<T>(
+  subtitle: string | Flow,
+  body: (page: Page) => Promise<T>,
+): Promise<T> {
+  const flow = typeof subtitle === "string" ? new Flow(subtitle) : subtitle;
+  const page = new Page(flow);
+  let completed = false;
   try {
-    return await body(page);
+    const result = await body(page);
+    completed = true;
+    return result;
   } finally {
     page.close();
+    if (!completed || typeof subtitle === "string") flow.close();
   }
 }
 
@@ -174,24 +156,27 @@ export interface Choice {
 
 /** One question: arrows or j/k move, enter or a number picks, esc or q cancels. */
 export async function choose(
-  subtitle: string,
+  subtitle: string | Flow,
   prompt: string,
   choices: Choice[],
   details: string[] = [],
 ) {
-  return await onPage(subtitle, async (page) => {
+  const index = await onPage(subtitle, async (page) => {
     let at = 0;
     for (;;) {
       const lines = [promptLine(prompt), ...details];
+      let focus = 0;
       choices.forEach((choice, index) => {
-        const label = `${index + 1}. ${choice.label}`;
-        let line =
-          cursor(index === at) + (index === at ? `${ansi.bold}${label}${ansi.reset}` : label);
-        if (choice.note) line += `  ${ansi.green}${choice.note}${ansi.reset}`;
-        lines.push(line);
-        if (choice.description) lines.push(`     ${ansi.gray}${choice.description}${ansi.reset}`);
+        if (index === at) focus = lines.length;
+        const [first, ...rest] = wrap(`${index + 1}. ${choice.label}`, page.width - 2);
+        lines.push(option(first ?? "", index === at), ...rest.map((l) => `  ${l}`));
+        const note = [choice.note, choice.description].filter(Boolean).join(" ");
+        if (note) lines.push(...wrap(note, page.width - 2).map((l) => `  ${grayLine(l)}`));
       });
-      page.render([...lines, hintLine("↑↓ move", "enter confirm", "esc cancel")]);
+      page.render(lines, {
+        focus,
+        footer: hints(page.width, "↑↓ move", "enter confirm", "esc cancel"),
+      });
       const keys = (await page.keys()) ?? "";
       if (keys === "\x1b[A" || keys === "k") at = (at - 1 + choices.length) % choices.length;
       else if (keys === "\x1b[B" || keys === "j") at = (at + 1) % choices.length;
@@ -200,6 +185,8 @@ export async function choose(
       else if (/^[1-9]$/.test(keys) && Number(keys) <= choices.length) return Number(keys) - 1;
     }
   });
+  if (subtitle instanceof Flow) subtitle.answer(prompt, choices[index]?.label ?? "");
+  return index;
 }
 
 /**
@@ -207,7 +194,7 @@ export async function choose(
  * another try. Esc returns undefined.
  */
 export async function ask(
-  subtitle: string,
+  subtitle: string | Flow,
   prompt: string,
   options: {
     details?: string[];
@@ -223,16 +210,18 @@ export async function ask(
     let status = "";
     for (;;) {
       const field = options.secret
-        ? secretDisplay(input.value, page.width)
+        ? inputDisplay("•".repeat(input.value.length), page.width, "Paste the secret")
         : inputDisplay(input.value, page.width, options.placeholder ?? "");
-      page.render([
+      const lines = [
         promptLine(prompt),
-        ...(options.details ?? []),
-        ...(options.details?.length ? [""] : []),
-        cursor(true) + field,
-        ...(status ? [`  ${ansi.red}${status}${ansi.reset}`] : []),
-        hintLine("enter confirm", "esc back"),
-      ]);
+        ...(options.details ?? []).flatMap((text) => wrap(text, page.width).map(grayLine)),
+        field,
+      ];
+      page.render(lines, {
+        focus: lines.length - 1,
+        problem: status,
+        footer: hints(page.width, "enter confirm", "esc back"),
+      });
       const outcome = input.feed((await page.keys()) ?? "");
       if (outcome === "cancel") throw new Cancelled();
       if (outcome === "back") return undefined;

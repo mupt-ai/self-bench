@@ -39,6 +39,11 @@ function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
 
 type ReposView = "repositories" | "docs";
 
+const SUBTITLES: Record<ReposView, string> = {
+  repositories: "Benchmark agents on tasks from merged pull requests.",
+  docs: "See whether your docs help agents use your tool in another project.",
+};
+
 const VIEWS: Record<ReposView, { path: string; label: string }> = {
   repositories: { path: "/repos", label: "PR Benchmarks" },
   docs: { path: "/docs-checks", label: "Docs Checks" },
@@ -125,16 +130,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     return <DocsChecksSetup repos={docsChecks} onConnect={() => connect("mine")} />;
   return (
     <PageFrame>
-      <PageHeader
-        title="Repositories"
-        // An element, not a string, so the description shows under the header instead of in a
-        // tooltip: a page header keeps its description in view.
-        description={
-          <span>
-            Benchmark agents on merged PRs or check whether a docs change helps them complete tasks.
-          </span>
-        }
-      >
+      <PageHeader title="Repositories" description={<span>{SUBTITLES[view]}</span>}>
         {/* Each tab connects to its own list: Docs Checks never adds to PR Benchmarks. */}
         <Button size="small" onClick={() => connect("public")}>
           <Plus className="mr-1 h-4 w-4" aria-hidden="true" />

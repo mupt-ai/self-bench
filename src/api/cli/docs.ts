@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { docsPaths } from "../../contracts/docs-checks.js";
 import { generationSettingsSchema } from "../../contracts/generation.js";
 import { approvedTasks, consumerScenario, type Plan, prepare, settings } from "../docs-checks.js";
@@ -6,6 +7,7 @@ import { workflow } from "../docs-workflow.js";
 import { apiOrigin, requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath, type Values } from "./args.js";
 import { readDocs } from "./docs-github.js";
+import { reviewIdeas, startSuggestions } from "./docs-ideas.js";
 import { resultsCommand } from "./evaluations.js";
 import { GENERATION, generation } from "./generation.js";
 import { print, table } from "./output.js";
@@ -36,7 +38,11 @@ const review = [
 function options(action: string) {
   if (action === "revise")
     return { ...GENERATION, feedback: text, "feedback-file": text, draft: text };
-  if (action === "add") return { ...GENERATION, paths: text, title: text, difficulty: text };
+  if (action === "suggestions")
+    return { retry: { type: "boolean" as const }, from: text, pick: text };
+  if (action === "suggest") return { ...GENERATION, paths: text, "request-id": text };
+  if (action === "add")
+    return { ...GENERATION, paths: text, title: text, difficulty: text, from: text, pick: text };
   if (action === "run" || action === "workflow")
     return {
       ...GENERATION,
@@ -67,7 +73,19 @@ function modelFor(values: Values): Plan["model"] {
 
 export async function docsCommand(args: string[]) {
   const [action = "", ...rest] = args;
-  if (![...review, "connect", "disconnect", "list", "add", "run", "workflow"].includes(action))
+  if (
+    ![
+      ...review,
+      "connect",
+      "disconnect",
+      "list",
+      "add",
+      "suggest",
+      "suggestions",
+      "run",
+      "workflow",
+    ].includes(action)
+  )
     throw new Error("See sbench docs --help.");
   const { values, positionals } = parse(rest, options(action));
   if (values.custom || values.group || values.public)
@@ -94,6 +112,10 @@ export async function docsCommand(args: string[]) {
   const wantsTask = ["show", "pull", "revise", "approve", "reject", "unreview", "cancel"].includes(
     action,
   );
+  const imported = action === "add" && (values.from !== undefined || values.pick !== undefined);
+  if (action === "suggestions" || imported)
+    return reviewIdeas(values, workspace, source, positionals, imported);
+  const writing = action === "add" || action === "suggest";
   if (
     positionals.length !== (wantsTask || action === "add" ? 1 : 0) &&
     !(action === "pull" && positionals.length === 2)
@@ -116,7 +138,7 @@ export async function docsCommand(args: string[]) {
   const exists = (items: Source[]) =>
     items.some((r) => r.kind === "eval" && r.fullName === dataset);
   const target = repositoryPath({ org: workspace, repo: dataset });
-  if (action !== "add" && !exists(repos)) {
+  if (!writing && !exists(repos)) {
     if (action === "tasks") return print(values, { tasks: [] }, () => "(none)");
     throw new Error("Add a docs task first with sbench docs add.");
   }
@@ -140,7 +162,10 @@ export async function docsCommand(args: string[]) {
   }
   if (!connected.docsGithubId || !connected.docsGithubApiUrl)
     throw new Error("Update the SelfBench server to use Docs Checks from the CLI.");
-  const requested = flag(values, "paths");
+  const rawPaths = flag(values, "paths");
+  const requested = rawPaths?.startsWith("@")
+    ? await readFile(rawPaths.slice(1), "utf8")
+    : rawPaths;
   if (requested !== undefined) docsPaths(requested);
   else if (values.json || !interactive() || !process.stdout.isTTY || process.env.CI)
     throw new Error(
@@ -150,17 +175,27 @@ export async function docsCommand(args: string[]) {
   if (rawPr !== undefined && !/^[1-9]\d{0,9}$/.test(rawPr))
     throw new Error("Enter a positive PR number.");
   const pr = rawPr ? Number(rawPr) : undefined;
-  const author = action === "add" ? values.model : values["author-model"];
+  const author = writing ? values.model : values["author-model"];
   const selected = await generation({ ...values, model: author }, source);
   if (!selected.generation) throw new Error("This workspace does not offer generation settings.");
   const writer = generationSettingsSchema.parse(selected.generation);
-  if (action === "add") {
-    const {
-      repo,
-      paths,
-      snapshots: [docs],
-    } = await readDocs(connected.docsGithubApiUrl, fullName, connected.docsGithubId, requested);
+  if (writing) {
+    const { repo, paths, snapshots } = await readDocs(
+      connected.docsGithubApiUrl,
+      fullName,
+      connected.docsGithubId,
+      requested === undefined ? undefined : docsPaths(requested).join(","),
+    );
+    const docs = snapshots[0];
     if (!docs) throw new Error("No docs found.");
+    if (action === "suggest") {
+      return startSuggestions(values, workspace, source, {
+        paths,
+        archive: docs.archive,
+        fileCount: docs.fileCount,
+        generation: writer,
+      });
+    }
     const scenario = consumerScenario(repo, paths, positionals[0] ?? "", docs, {
       title: flag(values, "title"),
       difficulty: flag(values, "difficulty"),
