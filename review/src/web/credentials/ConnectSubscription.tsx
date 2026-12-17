@@ -1,5 +1,5 @@
 import React from "react";
-import { evaluationRequest } from "../evaluation/api";
+import { EvaluationRequestError, evaluationRequest } from "../evaluation/api";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { Button, controlStyles, fieldStyles, Notice } from "../primitives/ui";
 
@@ -53,18 +53,33 @@ export function ConnectSubscription({
   React.useEffect(() => {
     if (!attempt || auth?.type !== "device_code") return;
     let stopped = false;
+    let failures = 0;
+    const expires = Date.parse(auth.expiresAt);
     let timer: ReturnType<typeof setTimeout>;
     function schedule(seconds: number) {
       timer = setTimeout(async () => {
         if (stopped) return;
+        if (Date.now() >= expires)
+          return setError("Sign-in expired. Close this window and start again.");
         try {
           const result = await evaluationRequest<Result>(url, { attempt: attempt?.attempt });
           if (stopped) return;
+          failures = 0;
+          setError("");
           if (result.status === "pending") return schedule(result.retryAfter);
           if (result.status === "connected") return await onApproved();
           setError("Sign-in expired. Close this window and start again.");
-        } catch {
-          if (!stopped) setError("Sign-in failed. Close this window and try again.");
+        } catch (error) {
+          if (stopped) return;
+          if (
+            !(error instanceof EvaluationRequestError) ||
+            error.status >= 500 ||
+            error.status === 429
+          ) {
+            setError("Could not reach the server. Retrying…");
+            return schedule(Math.max(seconds, Math.min(30, 2 ** ++failures)));
+          }
+          setError("Sign-in failed. Close this window and try again.");
         }
       }, seconds * 1000);
     }

@@ -129,6 +129,33 @@ test("embedded Claude: sealed per-member accounts, one exchange, serialized rota
       .values({ orgId, userId: outsider.id, role: "member", source: "invite" });
     expect(await (await site.request(path, {}, 2)).json()).toEqual([]);
     expect(await open().list()).toEqual([list[1]]);
+    // A transient rollback between the secret and index writes must not redeem the code twice.
+    const { memberRecords } = createVault(db, env.SELFBENCH_EVAL_CREDENTIAL_KEY);
+    if (!memberRecords) throw Error("Missing member storage");
+    let writes = 0;
+    const flaky = accounts(
+      {
+        memberRecords: (member, use) =>
+          memberRecords(member, (records) =>
+            use({
+              ...records,
+              write: async (path, value, version) => {
+                if (path === "subscriptions/index" && ++writes === 1)
+                  throw Error("transaction aborted");
+                return records.write(path, value, version);
+              },
+            }),
+          ),
+      },
+      owner,
+    );
+    const last = await begin("Retry");
+    const calls = script.requests.length;
+    script.queue.push(tokens("retry"));
+    expect(await flaky.finish(last.attempt, last.code)).toEqual({ status: "connected" });
+    expect(script.requests).toHaveLength(calls + 1);
+    expect(writes).toBe(2);
+    expect((await open().current(last.attempt)).accessToken).toBe("secret-access-retry");
   } finally {
     script.restore();
     await site.close();
@@ -158,6 +185,9 @@ test("embedded Codex: device secret stays sealed, polling respects slowdown and 
       const poll = { attempt: start.attempt };
       expect(await (await post(poll)).json()).toEqual({ status: "pending", retryAfter: 2 });
       now += 2000;
+      script.queue.push(Response.json({}, { status: 503 }));
+      expect(await (await post(poll)).json()).toEqual({ status: "pending", retryAfter: 5 });
+      now += 5000;
       script.queue.push(Response.json({ error: "slow_down" }, { status: 403 }));
       expect(await (await post(poll)).json()).toEqual({ status: "pending", retryAfter: 7 });
       now += 7000;
@@ -171,7 +201,7 @@ test("embedded Codex: device secret stays sealed, polling respects slowdown and 
         tokens(name),
       );
       expect(await (await post(poll)).json()).toEqual({ status: "connected" });
-      expect((await post(poll)).status).toBe(403);
+      expect(await (await post(poll)).json()).toEqual({ status: "connected" });
     }
     expect(await (await site.request(path)).json()).toHaveLength(2);
     script.queue.push(
@@ -180,7 +210,7 @@ test("embedded Codex: device secret stays sealed, polling respects slowdown and 
     const { attempt } = await (await post({ kind: codex, name: "Expired" })).json();
     now += 65000;
     expect(await (await post({ attempt })).json()).toEqual({ status: "expired" });
-    expect(script.requests).toHaveLength(11);
+    expect(script.requests).toHaveLength(13);
   } finally {
     clock.mockRestore();
     script.restore();
