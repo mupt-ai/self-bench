@@ -118,7 +118,7 @@ Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files w
 
 `docs run` compares all approved tasks with and without docs. Add `--pr 17` to compare the PR's merge base and head instead. Keep the command running while SelfBench builds the environments. `--model` selects the evaluation model; `--author-model` selects the generation model. For a saved custom endpoint use `--custom-model MODEL_ID --credential CREDENTIAL_ID` instead of `--model`.
 
-`docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **Task Suggestions** in the repository’s dataset.
+`docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **Batch Generation** in the repository’s Docs Checks.
 
 Review the ideas before generating any drafts. `--pick` uses numbers starting at 1 and the saved docs snapshot. No task is approved or run automatically. To skip suggestions, use `sbench docs add --repo acme/sdk "Send a message from a new project and verify delivery"`.
 

@@ -61,6 +61,7 @@ export function present(job: Job, version: number): SuggestionJob {
     suggestions,
     submitted,
     pending,
+    taskRuns: submitted.flatMap((n) => job.runs[n] ?? []),
     version,
   };
 }

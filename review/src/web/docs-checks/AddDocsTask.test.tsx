@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../test-globals";
+import { DocsBatches } from "./DocsBatches";
 import { DocsChecksPage } from "./DocsChecksPage";
 import { DocsScope } from "./DocsLayout";
 import { ReviewSuggestions } from "./Suggestions";
@@ -12,6 +13,8 @@ test("suggesting does not create tasks; leave and reopen a job before generating
   const browser = new Window({ url: "https://selfbench.test" });
   const submitted: number[] = [];
   let id = "";
+  const attempts: string[] = [];
+  let failed = true;
   let ready = false;
   let reads = 0;
   const datasets = 0;
@@ -45,14 +48,22 @@ test("suggesting does not create tasks; leave and reopen a job before generating
         });
       }
       if (url.includes("/docs-suggestions")) {
-        if (body.id) id = body.id;
+        if (body.id) {
+          id = body.id;
+          attempts.push(id);
+          if (attempts.length === 1)
+            await new Promise<void>((resolve) =>
+              init?.signal?.addEventListener("abort", () => resolve()),
+            );
+        }
+        if (body.action === "retry") failed = false;
         if (body.pick) submitted.push(...body.pick);
         const job = {
           id,
           paths: "docs",
           fileCount: 1200,
           createdAt: 1,
-          status: ready ? "ready" : "reading",
+          status: failed ? "failed" : ready ? "ready" : "reading",
           submitted,
           pending: [],
           count: 3,
@@ -83,33 +94,47 @@ test("suggesting does not create tasks; leave and reopen a job before generating
   try {
     await act(async () =>
       root.render(
-        <MemoryRouter initialEntries={["/docs-checks/acme/sdk/add-task"]}>
+        <MemoryRouter initialEntries={["/docs-checks/acme/sdk/batches/new"]}>
           <Routes>
             <Route element={<Outlet context={{ org: { login: "acme" }, orgs: [] }} />}>
               <Route
                 path="docs-checks/:owner/:name"
                 element={<DocsScope org="acme" dataset="evals/docs-12" />}
               >
-                <Route path="suggestions/:jobId" element={<ReviewSuggestions />} />
+                <Route path="batches/:jobId" element={<ReviewSuggestions />} />
                 <Route index element={<DocsChecksPage />} />
-                <Route path="add-task" element={<DocsChecksPage adding />} />
+                <Route path="batches/new" element={<DocsChecksPage adding batch />} />
+                <Route path="batches" element={<DocsBatches />} />
               </Route>
             </Route>
           </Routes>
         </MemoryRouter>,
       ),
     );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 15));
-    });
-    await click("Choose Files");
-    await click("docs/");
-    await click("Suggest Tasks");
+    const wait = async () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    const start = async () => {
+      await wait();
+      await click("Choose Files");
+      await click("docs/");
+      await click("Continue");
+      await click("Start Discovery");
+      await wait();
+    };
+    await start();
+    await click("Dataset");
+    await click("Generate Batch");
+    await start();
+    expect(attempts).toEqual([id, id]);
+    expect(id).not.toBe("");
+    await click("Retry Discovery");
     expect(datasets).toBe(0);
     expect(submitted).toEqual([]);
-    expect(container.textContent).toContain("Reading docs");
-    await click("Back to Dataset");
     expect(container.textContent).toContain("Reading Docs");
+    await click("Back to Batches");
+    expect(container.textContent).toContain("Discovering");
     ready = true;
     await click("Reading Docs");
     await click("Send");

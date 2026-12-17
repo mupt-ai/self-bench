@@ -198,12 +198,14 @@ test("suggestion route scopes model use to connected Docs Checks, members and el
     expect(await edit(generate)).toBe(409);
     await reopen();
     expect(result.submitted).toEqual([1]);
+    expect(result.taskRuns).toEqual([...rows.keys()].slice(0, 1));
     expect(result.pending).toEqual([3]);
     fail = false;
     expect(await edit({ ...generate, version: result.version, pick: [3] })).toBe(200);
     expect(started[2]).toBe(started[1]);
     expect(rows.size).toBe(2);
     expect(result.submitted).toEqual([1, 3]);
+    expect(result.taskRuns).toEqual([...rows.keys()]);
   } finally {
     process.env = { ...env };
   }

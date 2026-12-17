@@ -1,15 +1,13 @@
-import { ArrowRight } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { GhostBatches } from "../primitives/ghosts";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import { Button, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
+import { BatchHistory, BatchRow } from "./BatchHistory";
 import { useBatches } from "./BatchProvider";
 import { GenerateBatch } from "./GenerateBatch";
-import { BatchState, batchDate, batchName, batchPath } from "./presentation";
+import { BatchState, batchPath } from "./presentation";
 
-const columns =
-  "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_10rem_12rem_1rem]";
 export function BatchesPage() {
   const { repoId, runs, statuses, errors, error, refreshing, refresh } = useBatches();
   const navigate = useNavigate();
@@ -46,62 +44,38 @@ export function BatchesPage() {
         </EmptyState>
       )}
       {!!runs?.length && (
-        <section className="panel" aria-label="Batch History">
-          <div
-            className={`${columns} border-b border-border bg-muted px-4 py-2.5 text-xs font-medium text-faint max-md:hidden`}
-            aria-hidden="true"
-          >
-            <span>Batch</span>
-            <span>Status</span>
-            <span>Progress</span>
-            <span />
-          </div>
-          <ul className="divide-y divide-border">
-            {runs.map((run) => {
-              const status = statuses[run.runId];
-              return (
-                <li key={run.runId}>
-                  <Link
-                    to={batchPath(repoId.fullName, run.runId)}
-                    className={`${columns} items-center px-4 py-3 hover:bg-accent`}
-                  >
-                    <span className="min-w-0">
-                      <span className="block font-mono text-sm font-medium">
-                        {batchName(run.runId)}
-                      </span>
-                      <span className="mt-1 block truncate text-xs text-muted-foreground">
-                        <time dateTime={run.attachedAt}>{batchDate(run.attachedAt)}</time> ·{" "}
-                        {run.attachedBy}
-                      </span>
-                    </span>
-                    <span className="max-md:col-start-1 max-md:row-start-2">
-                      {errors[run.runId] ? (
-                        <span className="text-xs text-destructive">Status Unavailable</span>
-                      ) : (
-                        <BatchState phase={status?.phase} />
-                      )}
-                    </span>
-                    <span className="text-xs leading-5 text-muted-foreground tabular-nums max-md:col-start-1 max-md:row-start-3">
-                      {status ? (
-                        <>
-                          <span>{status.discovered ?? "—"} Discovered</span>
-                          <span className="mx-2 text-muted-foreground">/</span>
-                          <span>{status.accepted ?? "—"} Verified</span>
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </span>
-                    <ArrowRight
-                      className="size-4 text-muted-foreground max-md:col-start-2 max-md:row-start-1"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <BatchHistory>
+          {runs.map((run) => {
+            const status = statuses[run.runId];
+            return (
+              <BatchRow
+                key={run.runId}
+                id={run.runId}
+                to={batchPath(repoId.fullName, run.runId)}
+                date={run.attachedAt}
+                detail={run.attachedBy}
+                status={
+                  errors[run.runId] ? (
+                    <span className="text-xs text-destructive">Status Unavailable</span>
+                  ) : (
+                    <BatchState phase={status?.phase} />
+                  )
+                }
+                progress={
+                  status ? (
+                    <>
+                      <span>{status.discovered ?? "—"} Discovered</span>
+                      <span className="mx-2 text-muted-foreground">/</span>
+                      <span>{status.accepted ?? "—"} Verified</span>
+                    </>
+                  ) : (
+                    "—"
+                  )
+                }
+              />
+            );
+          })}
+        </BatchHistory>
       )}
     </PageContent>
   );

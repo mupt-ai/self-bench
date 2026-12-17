@@ -2,6 +2,7 @@ import { Pencil } from "lucide-react";
 import { useId, useState } from "react";
 import type { DocsIdea } from "../../../../src/contracts/docs-suggestions";
 import { Button, controlStyles, fieldStyles, Input, Select } from "../primitives/ui";
+import { DifficultyStamp } from "../task/state";
 
 export function IdeaFields({ idea, change }: { idea: DocsIdea; change: (idea: DocsIdea) => void }) {
   const id = useId();
@@ -61,22 +62,23 @@ export function Idea({
 }) {
   const [editing, setEditing] = useState(false);
   return (
-    <div
-      className={`grid min-w-0 gap-3 rounded-lg border p-3 ${selected ? "border-brand/60 bg-brand/5" : "border-border"}`}
-    >
-      <div className="flex items-start gap-2">
+    <div className={`grid min-w-0 gap-3 px-4 py-3 ${selected ? "bg-accent" : ""}`}>
+      <div className="flex items-center gap-3">
         <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 shrink-0 accent-brand"
+            className="mt-1 size-4 shrink-0 accent-foreground"
             checked={selected}
             onChange={toggle}
             aria-label={idea.title || "Untitled Task"}
           />
           <span className="min-w-0 wrap-anywhere">
-            <span className="text-sm font-medium">{idea.title || "Untitled Task"}</span>
+            <span className="flex flex-wrap items-center gap-x-3 text-sm font-medium">
+              {idea.title || "Untitled Task"}
+              <DifficultyStamp difficulty={idea.difficulty} />
+            </span>
             {!editing && (
-              <span className="mt-1 block text-sm leading-5 text-muted-foreground">
+              <span className="mt-1 block text-xs leading-5 text-muted-foreground">
                 {idea.description}
               </span>
             )}

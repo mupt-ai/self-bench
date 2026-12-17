@@ -76,7 +76,10 @@ export function DocsScope({ org, dataset }: { org: string; dataset: string }) {
   return (
     <DocsContext.Provider value={dataset}>
       <TaskContext.Provider value={data}>
-        <ScopeLayout runsEnabled={data.exists} />
+        <ScopeLayout
+          afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
+          runsEnabled={data.exists}
+        />
       </TaskContext.Provider>
     </DocsContext.Provider>
   );
@@ -96,7 +99,7 @@ export function DocsResults() {
           title="No Runs Yet"
           action={
             <Link className={buttonStyles.primary} to={`${pages}/add-task`}>
-              Add Tasks
+              Add Custom Task
             </Link>
           }
         >

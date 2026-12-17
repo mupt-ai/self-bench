@@ -35,9 +35,17 @@ function preference(key: string, fallback: string) {
   }
 }
 
-export function DocsChecksPage({ adding = false }: { adding?: boolean }) {
+export function DocsChecksPage({
+  adding = false,
+  batch = false,
+}: {
+  batch?: boolean;
+  adding?: boolean;
+}) {
   const data = useDocsData();
-  return <PageContent>{adding ? <AddDocsTask /> : <Tasks data={data} />}</PageContent>;
+  return (
+    <PageContent>{adding ? <AddDocsTask manual={!batch} /> : <Tasks data={data} />}</PageContent>
+  );
 }
 export function DocsRunPage() {
   const {

@@ -87,6 +87,7 @@ export async function docsSuggestionsRoute(
           paths: selectionLabel(job.paths),
           createdAt: job.createdAt,
           status: job.status,
+          taskRuns: job.submitted.flatMap((n) => job.runs[n] ?? []),
           count: job.suggestions.length - job.submitted.length,
         };
       };

@@ -1,110 +1,38 @@
-import { ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
 import { selectionLabel } from "../../../../src/contracts/docs-checks";
 import {
   coverageText,
   type DocsIdea,
   type SuggestionJob,
 } from "../../../../src/contracts/docs-suggestions";
-import { repoPath, requestJson } from "../api";
-import { useEvaluationScope } from "../evaluation/useEvaluationScope";
-import { Button, buttonStyles, Notice, PageContent, PageHeader } from "../primitives/ui";
-import { useOrg } from "../shell/SiteLayout";
+import { requestJson } from "../api";
+import { BatchMetrics } from "../batches/BatchProgress";
+import { BatchState, batchDate, batchName } from "../batches/presentation";
+import { GhostDiscovery } from "../primitives/ghosts";
+import {
+  Button,
+  buttonStyles,
+  EmptyState,
+  Notice,
+  PageContent,
+  PageHeader,
+  SectionHeader,
+} from "../primitives/ui";
+import { queueState, taskPagePath } from "../task/review-queue";
+import { DifficultyStamp, StateStamp } from "../task/state";
+import { active, DocsBatchState, useAddress } from "./DocsBatches";
 import { useDocsData } from "./DocsLayout";
 import { Idea } from "./Idea";
-
-type Summary = Pick<SuggestionJob, "id" | "paths" | "fileCount" | "createdAt" | "status"> & {
-  count: number;
-};
-const active = ({ status }: Pick<Summary, "status">) => status === "queued" || status === "reading";
-const state = {
-  queued: "Queued",
-  reading: "Reading Docs",
-  ready: "Review Suggestions",
-  failed: "Failed",
-};
-function useAddress() {
-  const { org } = useOrg();
-  const { pages, label } = useEvaluationScope();
-  return { pages, base: `${repoPath(org.login, label)}/docs-suggestions` };
-}
-export function SuggestionJobs() {
-  const { base, pages } = useAddress();
-  const [jobs, setJobs] = useState<Summary[]>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: number;
-    const refresh = async () => {
-      clearTimeout(timer);
-      try {
-        const reply = await requestJson<{ jobs: Summary[] }>(base, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        setJobs(reply.jobs);
-        setError("");
-        if (reply.jobs.some(active)) timer = window.setTimeout(refresh, 4000);
-      } catch (cause) {
-        if (!controller.signal.aborted) setError((cause as Error).message);
-      }
-    };
-    void refresh();
-    window.addEventListener("focus", refresh);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-      window.removeEventListener("focus", refresh);
-    };
-  }, [base]);
-  if (error) return <Notice>{error}</Notice>;
-  if (!jobs.length) return null;
-  const row = (job: Summary) => (
-    <Link
-      key={job.id}
-      className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm hover:bg-accent focus-visible:outline-offset-[-2px]"
-      to={`${pages}/suggestions/${job.id}`}
-    >
-      <span className="grid min-w-0 gap-1">
-        <span className="font-mono wrap-anywhere">{job.paths}</span>
-        <span className="text-xs text-muted-foreground">
-          {job.fileCount > 0 && `${job.fileCount.toLocaleString()} files · `}
-          {new Date(job.createdAt).toLocaleString()}
-        </span>
-      </span>
-      <span className="flex items-center gap-2 font-medium">
-        {active(job) && <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />}
-        {job.status === "ready" && !job.count ? "Submitted" : state[job.status]}
-        <ArrowRight aria-hidden className="size-4" />
-      </span>
-    </Link>
-  );
-  return (
-    <section className="panel mb-5 overflow-hidden" aria-label="Task Suggestions">
-      <h2 className="flex items-center gap-2 px-4 py-3 text-sm font-medium">
-        <Sparkles aria-hidden className="size-4" />
-        Task Suggestions
-      </h2>
-      {jobs.slice(0, 3).map(row)}
-      {jobs.length > 3 && (
-        <details>
-          <summary className="cursor-pointer border-t border-border px-4 py-3 text-sm">
-            Earlier Suggestions
-          </summary>
-          {jobs.slice(3).map(row)}
-        </details>
-      )}
-    </section>
-  );
-}
-
 export function ReviewSuggestions() {
   const { jobId } = useParams();
   const { base, pages } = useAddress();
   return <Review key={`${base}/${jobId}`} url={`${base}/${jobId}`} pages={pages} />;
 }
 function Review({ url, pages }: { url: string; pages: string }) {
-  const navigate = useNavigate();
   const data = useDocsData();
+  const top = useRef<HTMLAnchorElement>(null);
   const [job, setJob] = useState<SuggestionJob>();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -155,7 +83,8 @@ function Review({ url, pages }: { url: string; pages: string }) {
       if (action === "retry") setReload((n) => n + 1);
       if (action === "generate") {
         data.reload();
-        void navigate(pages);
+        setPick([]);
+        top.current?.scrollIntoView({ block: "start" });
       }
     } catch (cause) {
       setError((cause as Error).message);
@@ -165,107 +94,203 @@ function Review({ url, pages }: { url: string; pages: string }) {
     }
   }
   const valid = ideas.every((idea) => idea.title.trim() && idea.description.trim());
-  const description =
-    job && active(job)
-      ? "You can leave this page. Open Task Suggestions in the dataset to come back."
-      : job?.status === "ready"
-        ? "Edit the ideas and select which tasks to generate."
-        : undefined;
+  const tasks = data.tasks.filter((t) => job?.taskRuns?.includes(t.runId));
+  const review = tasks.filter((t) => t.state === "needs_review");
+  const running = tasks.filter((t) => t.state === "in_progress");
+  const back = `${pages}/batches/${job?.id}`;
+  const remaining = ideas.length - (job?.submitted.length ?? 0);
   return (
     <PageContent>
-      <PageHeader title="Task Suggestions" description={description}>
-        <Link className={buttonStyles.secondary} to={pages}>
-          Back to Dataset
-        </Link>
-      </PageHeader>
-      {error && (
+      <Link
+        ref={top}
+        className="mb-5 scroll-mt-8 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+        to={`${pages}/batches`}
+      >
+        <ArrowLeft className="size-3.5" aria-hidden />
+        Back to Batches
+      </Link>
+      {(error || data.error) && (
         <Notice>
-          {error} <Button onClick={() => setReload((n) => n + 1)}>Reload</Button>
+          {error || data.error}
+          <Button
+            onClick={() => {
+              setReload((n) => n + 1);
+              data.reload();
+            }}
+          >
+            Reload
+          </Button>
         </Notice>
       )}
-      {!job && !error && <p role="status">Loading suggestions…</p>}
+      {!job && !error && <p role="status">Loading batch…</p>}
       {job && (
-        <section className="panel grid min-w-0 gap-4 p-4 sm:p-5">
-          <div className="grid gap-1 border-b border-border pb-4 text-sm wrap-anywhere">
-            <span className="font-mono">{selectionLabel(job.paths)}</span>
-            <span className="text-muted-foreground">
-              {coverageText(job)} · {job.model} · {job.sandbox} sandbox
-            </span>
-          </div>
+        <>
+          <PageHeader
+            title={
+              <span className="inline-flex flex-wrap items-center gap-3">
+                <span className="font-mono font-medium">{batchName(job.id)}</span>
+                {!data.loaded && job.submitted.length ? (
+                  <BatchState />
+                ) : (
+                  <DocsBatchState job={job} tasks={tasks} />
+                )}
+              </span>
+            }
+            description={
+              <span className="wrap-anywhere">
+                {batchDate(new Date(job.createdAt).toISOString())} · {selectionLabel(job.paths)} ·{" "}
+                {job.model} · {job.sandbox}
+              </span>
+            }
+          >
+            {review[0] && (
+              <Link
+                className={buttonStyles.primary}
+                to={taskPagePath(pages, review[0])}
+                state={queueState(review, back, "Batch")}
+              >
+                Review Tasks
+                <ArrowRight aria-hidden />
+              </Link>
+            )}
+          </PageHeader>
           {active(job) && (
-            <p role="status" className="flex items-center gap-3 py-4 text-sm">
-              <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" />
-              {job.status === "queued"
-                ? "Waiting for a sandbox…"
-                : "Reading docs and suggesting tasks…"}
-            </p>
+            <EmptyState
+              visual={<GhostDiscovery />}
+              title={job.status === "queued" ? "Starting Discovery" : "Reading Docs"}
+            >
+              <span role="status">
+                Discovery runs in a separate sandbox. Return to Batch Generation to choose tasks.
+              </span>
+            </EmptyState>
           )}
           {job.status === "failed" && (
-            <>
-              <Notice>{job.error}</Notice>
-              <div className="flex flex-wrap justify-end gap-2">
-                <Link className={buttonStyles.secondary} to={`${pages}/add-task`}>
-                  Change Docs
-                </Link>
-                <Button variant="primary" disabled={busy} onClick={() => update("retry")}>
-                  Retry Suggestions
-                </Button>
-              </div>
-            </>
+            <Notice>
+              {job.error}
+              <Button disabled={busy} onClick={() => update("retry")}>
+                Retry Discovery
+              </Button>
+            </Notice>
           )}
           {job.status === "ready" && (
             <>
-              <fieldset disabled={busy} className="grid min-w-0 gap-3" aria-label="Suggested Tasks">
-                {ideas.map((idea, i) => {
-                  const n = i + 1;
-                  if (job.submitted.includes(n))
-                    return (
-                      <p key={n} className="text-sm text-muted-foreground wrap-anywhere">
-                        Submitted: {idea.title}
-                      </p>
-                    );
-                  const selected = pick.includes(n);
-                  const toggle = () =>
-                    setPick(selected ? pick.filter((v) => v !== n) : [...pick, n]);
-                  if (job.pending.includes(n))
-                    return (
-                      <label key={n} className="flex items-center gap-3 text-sm wrap-anywhere">
-                        <input type="checkbox" checked={selected} onChange={toggle} />
-                        Retry: {idea.title}
-                      </label>
-                    );
-                  return (
-                    <Idea
-                      key={n}
-                      idea={idea}
-                      selected={selected}
-                      toggle={toggle}
-                      change={(value) => setIdeas(ideas.map((old, j) => (j === i ? value : old)))}
-                    />
-                  );
-                })}
-              </fieldset>
-              {job.submitted.length < ideas.length && (
-                <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-                  <Button disabled={busy || !dirty || !valid} onClick={() => update("save")}>
-                    Save Edits
-                  </Button>
-                  <Button
-                    variant="primary"
-                    disabled={busy || !valid || !pick.length}
-                    onClick={() => update("generate")}
-                  >
-                    {busy
-                      ? "Submitting…"
-                      : pick.length
-                        ? `Generate ${pick.length} ${pick.length === 1 ? "Task" : "Tasks"}`
-                        : "Generate Tasks"}
-                  </Button>
-                </div>
+              {job.submitted.length > 0 && (
+                <BatchMetrics
+                  discovered={ideas.length}
+                  metrics={[
+                    ["In Progress", running.length, "text-warning"],
+                    ["Needs Review", review.length, "text-warning"],
+                    [
+                      "Accepted",
+                      tasks.filter((t) => t.state === "accepted").length,
+                      "text-success",
+                    ],
+                    [
+                      "Failed",
+                      tasks.filter((t) => t.state === "failed").length,
+                      "text-destructive",
+                    ],
+                  ]}
+                />
               )}
+              {job.submitted.length > 0 && (
+                <section className="mt-6">
+                  <SectionHeader title="Tasks">
+                    <Link
+                      to={pages}
+                      className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      View Dataset <ArrowRight className="size-3.5" aria-hidden />
+                    </Link>
+                  </SectionHeader>
+                  {tasks.length > 0 ? (
+                    <ul className="panel divide-y divide-border" aria-label="Batch Tasks">
+                      {tasks.map((task) => (
+                        <li key={task.runId}>
+                          <Link
+                            className="grid items-center gap-3 px-4 py-3 text-sm hover:bg-accent sm:grid-cols-[minmax(0,1fr)_6rem_8rem]"
+                            to={taskPagePath(pages, task)}
+                            state={queueState(tasks, back, "Batch")}
+                          >
+                            <span className="wrap-anywhere">{task.title || task.taskId}</span>
+                            <span className="flex items-center gap-4 sm:contents">
+                              <DifficultyStamp difficulty={task.difficulty} />
+                              <StateStamp state={task.state} />
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p role="status">
+                      {data.loaded ? "These tasks are no longer in the dataset." : "Loading tasks…"}
+                    </p>
+                  )}
+                </section>
+              )}
+              <section className="mt-6">
+                <SectionHeader
+                  title={job.submitted.length ? "Discovery" : "Choose Tasks to Generate"}
+                  description={<span>{coverageText(job)}</span>}
+                />
+                {remaining > 0 && (
+                  <fieldset
+                    disabled={busy}
+                    className="panel min-w-0 divide-y divide-border"
+                    aria-label="Discovered Tasks"
+                  >
+                    {ideas.map((idea, i) => {
+                      const n = i + 1;
+                      if (job.submitted.includes(n)) return null;
+                      const selected = pick.includes(n);
+                      const toggle = () =>
+                        setPick(selected ? pick.filter((v) => v !== n) : [...pick, n]);
+                      if (job.pending.includes(n))
+                        return (
+                          <label
+                            key={n}
+                            className="flex items-center gap-3 p-4 text-sm wrap-anywhere"
+                          >
+                            <input type="checkbox" checked={selected} onChange={toggle} />
+                            Retry: {idea.title}
+                          </label>
+                        );
+                      return (
+                        <Idea
+                          key={n}
+                          idea={idea}
+                          selected={selected}
+                          toggle={toggle}
+                          change={(value) =>
+                            setIdeas(ideas.map((old, j) => (j === i ? value : old)))
+                          }
+                        />
+                      );
+                    })}
+                    <div className="flex flex-wrap items-center justify-end gap-2 p-4">
+                      {dirty && (
+                        <Button disabled={busy || !valid} onClick={() => update("save")}>
+                          Save Edits
+                        </Button>
+                      )}
+                      <Button
+                        variant="primary"
+                        disabled={busy || !valid || !pick.length}
+                        onClick={() => update("generate")}
+                      >
+                        {busy
+                          ? "Submitting…"
+                          : pick.length
+                            ? `Generate ${pick.length} ${pick.length === 1 ? "Task" : "Tasks"}`
+                            : "Generate Tasks"}
+                      </Button>
+                    </div>
+                  </fieldset>
+                )}
+              </section>
             </>
           )}
-        </section>
+        </>
       )}
     </PageContent>
   );

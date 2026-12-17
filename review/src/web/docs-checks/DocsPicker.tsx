@@ -134,13 +134,12 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {selected.length > 4 && (
                 <>
-                  <Button size="small" onClick={() => setExpanded(!expanded)}>
+                  <Button onClick={() => setExpanded(!expanded)}>
                     {expanded
                       ? "Hide Selection"
                       : `Show ${selected.length.toLocaleString()} Selected Paths`}
                   </Button>
                   <Button
-                    size="small"
                     onClick={() => {
                       setSelection([]);
                       setExpanded(false);
@@ -181,7 +180,7 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
                   disabled={selected.length >= MAX_DOC_FILES}
                   onClick={() => setOpen(true)}
                 >
-                  <Plus />
+                  <Plus className="size-4" aria-hidden />
                   {selected.length ? "Add Files" : "Choose Files"}
                 </Button>
               )}

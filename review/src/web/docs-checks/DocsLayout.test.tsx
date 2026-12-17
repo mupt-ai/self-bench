@@ -37,13 +37,15 @@ test("Docs Checks keeps the benchmark frame across dataset, run and results", ()
     for (const path of ["", "/run", "/results"]) expect(html).toContain(`href="${base}${path}"`);
   }
   const dataset = show("");
-  expect(dataset).toContain("Add Tasks");
+  expect(dataset).toContain("Add Custom Task");
+  expect(dataset).toContain("Generate Batch");
+  expect(dataset).toContain(`href="${base}/batches"`);
   expect(dataset).not.toContain('aria-label="Documentation"');
   expect(dataset).not.toContain("Enable GitHub Actions");
   expect(dataset).toContain(`href="${base}/add-task"`);
   const add = show("/add-task");
   expect(add).not.toContain("<dialog");
-  for (const label of ["Suggest Tasks", "Write Your Own", 'aria-label="Documentation"'])
+  for (const label of ["Describe Task", "Configure Generation", 'aria-label="Documentation"'])
     expect(add).toContain(label);
   expect(add).not.toContain("Attachments");
   expect(add).not.toContain("Task Kind");

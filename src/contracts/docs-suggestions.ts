@@ -56,6 +56,7 @@ export const suggestionJob = z.object({
   status: z.enum(["queued", "reading", "ready", "failed"]),
   error: z.string().optional(),
   suggestions: editedIdeas.or(z.tuple([])),
+  taskRuns: z.array(z.string()).optional(),
   submitted: z.array(z.number()),
   pending: z.array(z.number()),
 });

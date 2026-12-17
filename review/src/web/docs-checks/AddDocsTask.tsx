@@ -1,20 +1,38 @@
-import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import type { DocsIdea } from "../../../../src/contracts/docs-suggestions";
 import { repoPath, requestJson } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { GenerationPanel } from "../generation/GenerationPanel";
+import { GenerationSteps } from "../generation/GenerationSteps";
 import { generationSelectionProblem } from "../generation/generation-defaults";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { Button, buttonStyles, Notice, PageHeader } from "../primitives/ui";
+import { useSession } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { addDocsTask } from "./check";
 import { useDocsData } from "./DocsLayout";
 import { DocsPicker, useDocsPicker } from "./DocsPicker";
 import { IdeaFields } from "./Idea";
 
-export function AddDocsTask() {
+// Keep the same server-side idempotency key through navigation, reloads and lost
+// responses. Persist neither the docs selection nor generation settings.
+async function pendingStart(scope: { paths: string }, user: number) {
+  const payload = JSON.stringify([user, { ...scope, paths: scope.paths.split(",").sort() }]);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+  const key = `selfbench:docs-start:${Array.from(new Uint8Array(hash)).join("-")}`;
+  const store = window.localStorage;
+  const id = store.getItem(key) ?? crypto.randomUUID();
+  store.setItem(key, id);
+  return {
+    id,
+    confirmed: () => {
+      if (store.getItem(key) === id) store.removeItem(key);
+    },
+  };
+}
+export function AddDocsTask({ manual }: { manual: boolean }) {
+  const { session } = useSession();
   const data = useDocsData();
   const {
     org: { login: org },
@@ -26,7 +44,7 @@ export function AddDocsTask() {
   const { paths } = picker;
   const generation = useGenerationSettings(org, repo);
   const scope = { org, repo, dataset, paths, generation: generation.settings };
-  const [manual, setManual] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
   const [custom, setCustom] = useState<DocsIdea>({
     title: "",
     description: "",
@@ -35,16 +53,16 @@ export function AddDocsTask() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
-  const submission = useRef<{ key: string; id: string } | null>(null);
+
   useEffect(() => () => request.current?.abort(), []);
   const problem =
     generation.options && generationSelectionProblem(generation.settings, generation.options);
-  const ready =
+  const described =
     paths &&
     data.loaded &&
     !data.error &&
-    generation.valid &&
     (!manual || (custom.title.trim() && custom.description.trim()));
+  const ready = described && generation.valid;
   const submit = async () => {
     if (request.current || !ready) return;
     setError("");
@@ -61,9 +79,11 @@ export function AddDocsTask() {
         }
         return;
       }
-      const key = JSON.stringify(scope);
-      if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
-      const { id } = submission.current;
+      const { id, confirmed } = await pendingStart(
+        scope,
+        session.status === "signed-in" ? session.user.githubId : 0,
+      );
+      signal.throwIfAborted();
       await requestJson(`${repoPath(org, repo)}/docs-suggestions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -74,7 +94,10 @@ export function AddDocsTask() {
           generation: scope.generation,
         }),
       });
-      if (!signal.aborted) void navigate(`${pages}/suggestions/${id}`, { replace: true });
+      if (!signal.aborted) {
+        confirmed();
+        void navigate(`${pages}/batches/${id}`, { replace: true });
+      }
     } catch (cause) {
       if (!signal.aborted) setError((cause as Error).message);
     } finally {
@@ -85,42 +108,57 @@ export function AddDocsTask() {
   return (
     <>
       <PageHeader
-        title={manual ? "Write a Task" : "Add Tasks"}
+        title={manual ? "Add Custom Task" : "Generate Batch"}
         description={
           manual
-            ? "Describe what an agent should do with your tool in another project."
-            : "An agent reads your docs in a separate sandbox. You choose which ideas become tasks."
+            ? "Describe a task an agent should complete using your docs."
+            : "Discover tasks in your docs, then choose which ones to generate."
         }
-      >
-        <Link className={buttonStyles.secondary} to={pages + search}>
-          Back to Dataset
-        </Link>
-      </PageHeader>
-      <section className="panel grid min-w-0 gap-5 p-4 sm:p-5">
-        <DocsPicker picker={picker} disabled={busy} />
-        {manual && (
-          <fieldset disabled={busy} className="min-w-0">
-            <IdeaFields idea={custom} change={setCustom} />
-          </fieldset>
-        )}
-        <div className="border-t border-border pt-4">
-          <GenerationPanel generation={generation} disabled={busy} />
+      />
+      <section className="panel">
+        <GenerationSteps step={step} firstStep={manual ? "Describe Task" : "Choose Docs"} />
+        <div className="grid gap-5 px-4 sm:px-6">
+          {step === 1 ? (
+            <>
+              <DocsPicker picker={picker} />
+              {manual && <IdeaFields idea={custom} change={setCustom} />}
+            </>
+          ) : (
+            <GenerationPanel generation={generation} disabled={busy} />
+          )}
+          {(error || data.error || (step === 2 && problem)) && (
+            <Notice>{error || data.error || problem}</Notice>
+          )}
         </div>
-        {(error || data.error || problem) && <Notice>{error || data.error || problem}</Notice>}
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-          <Button
-            disabled={busy}
-            onClick={() => {
-              setManual(!manual);
-              setError("");
-            }}
-          >
-            {manual ? "Back" : "Write Your Own"}
-          </Button>
-          <Button variant="primary" disabled={!ready || busy} onClick={submit}>
-            {!manual && <Sparkles aria-hidden="true" />}
-            {busy ? "Starting…" : manual ? "Generate Task" : "Suggest Tasks"}
-          </Button>
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-4 sm:px-6">
+          {step === 1 ? (
+            <>
+              <Link
+                className={buttonStyles.secondary}
+                to={manual ? pages + search : `${pages}/batches`}
+              >
+                Cancel
+              </Link>
+              <Button variant="primary" disabled={!described} onClick={() => setStep(2)}>
+                Continue
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setStep(1);
+                  setError("");
+                }}
+              >
+                Back
+              </Button>
+              <Button variant="primary" disabled={!ready || busy} onClick={submit}>
+                {busy ? "Starting…" : manual ? "Generate Task" : "Start Discovery"}
+              </Button>
+            </>
+          )}
         </div>
       </section>
     </>
