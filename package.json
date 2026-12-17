@@ -40,6 +40,7 @@
     "build": "bun run clean && bun run build:server && bun run build:review && bun run build:public",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "cli": "bun run src/api/cli/bin.ts",
+    "link:setup": "bun --no-env-file scripts/link-setup.ts",
     "build:public": "vite build --config review/vite.public.config.ts",
     "build:review": "vite build --config review/vite.config.ts",
     "build:server": "tsc -p tsconfig.build.json && bun scripts/build-sandbox-programs.ts && bun run build:metadata",

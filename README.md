@@ -91,6 +91,20 @@ SelfBench's reference deployment runs on GCP: Cloud Run serves the API, while GK
 
 For prerequisites, exact Terraform commands, runtime configuration, GitHub Actions setup, and GKE worker setup, see the [self-hosting and infrastructure guide](infra/README.md).
 
+### Test a Dedicated Link Gateway
+
+From a SelfBench checkout with dependencies installed, run this **synthetic rehearsal**. It needs a trusted local gateway checkout with dependencies installed and the restricted Link fixture (tested with `c2dbd866` in the Dari repository). The SDK pinned here doesn't have that fixture yet, so omitting `--sdk` stops before registration.
+
+```bash
+bun run link:setup --sdk ../dari/dari/packages/gateway
+```
+
+- Add `--check` for registration and capability checks only. Each run creates a disposable loopback gateway, checks the same confidential client twice and tears it down. No secrets to copy or JSON to edit.
+- Add `--origin https://bench.example.org` to test the exact `/api/dari-link/callback` for a different SelfBench origin. Enter only the public HTTPS origin, not credentials or the callback path. The command does not contact that site.
+- For offline Docker execution and grading, add `--docker` instead of `--check`. A local Docker daemon and cached `alpine:3.22` are required; the command never pulls images. Otherwise the exercise runs in memory.
+
+The full check uses two signed test sessions, synthetic Claude Code and Codex responses, and the SelfBench evaluation routes and runner. It restarts the gateway, reads the scores back from the test database and API, and checks that changing a subscription to an API key cannot redirect a trial. The consent adapter, private vault, CLI calls and sandbox orchestration are test fixtures. This does **not** enable subscription use, configure hosted Link or change existing grants. Live use would require provider approval and durable per-user authorization.
+
 ## Development
 
 Requires [Bun](https://bun.sh/) 1.3.14+ and Docker with Compose.
