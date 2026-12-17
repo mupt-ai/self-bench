@@ -72,7 +72,7 @@ export const responses = (
 export const messages = (
   env: NodeJS.ProcessEnv,
   model: string,
-  claudeCode: boolean | "legacy-beta" = true,
+  claudeCode = true,
   extra: Record<string, unknown> = {},
 ) =>
   fetch(`${env.ANTHROPIC_BASE_URL}/v1/messages`, {
@@ -85,7 +85,6 @@ export const messages = (
         ? {
             "user-agent": "claude-cli/2.1.0 (external, cli)",
             "x-app": "cli",
-            ...(claudeCode === "legacy-beta" ? { "anthropic-beta": "claude-code-20250219" } : {}),
             "x-claude-code-session-id": crypto.randomUUID(),
           }
         : {}),
