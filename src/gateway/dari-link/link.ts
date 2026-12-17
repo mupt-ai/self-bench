@@ -37,8 +37,8 @@ export function dariLinkApp(env: NodeJS.ProcessEnv): DariLinkApp | undefined {
       url.protocol !== "https:" ||
       url.origin !== gatewayUrl ||
       url.hostname.replace(/\.$/, "") === "routing.dari.dev" ||
-      !redirectUri ||
-      new URL(redirectUri).protocol !== "https:"
+      // Workers and the judge gateway never open approvals and need no callback.
+      (redirectUri && new URL(redirectUri).protocol !== "https:")
     )
       throw new Error(
         "Self-hosted Dari Link requires a dedicated HTTPS gateway origin and HTTPS callback.",

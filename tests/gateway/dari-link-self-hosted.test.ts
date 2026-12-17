@@ -19,6 +19,10 @@ const env = {
 
 test("self-hosted Link requires an explicit HTTPS origin and does not fall back", () => {
   expect(dariLinkApp(env)).toMatchObject({ gatewayUrl: "https://gateway.test", selfHosted: true });
+  const worker = dariLinkApp({ ...env, SELFBENCH_PUBLIC_URL: "" });
+  expect(worker?.selfHosted).toBe(true);
+  expect(worker?.redirectUri).toBeUndefined();
+  expect(() => dariLinkApp({ ...env, SELFBENCH_PUBLIC_URL: "http://bench.test" })).toThrow();
   for (const url of [
     "https://routing.dari.dev",
     "http://gateway.test",
