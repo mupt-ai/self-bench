@@ -4,6 +4,21 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { callback } from "../tests/support/link-setup.js";
 
+// Resolve the active Docker context before isolating HOME. Inspect reads local
+// metadata only. Never forward context files, registry auth or remote endpoints.
+function localDockerHost() {
+  const result = Bun.spawnSync(
+    ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 5000,
+    },
+  );
+  const host = result.stdout.toString().trim();
+  return result.success && /^unix:\/\/\/[^\r\n]+$/.test(host) ? host : undefined;
+}
+
 // No operator keys, provider credentials or live gateway URL are accepted. Keep
 // test diagnostics (which can contain request objects) out of operator output.
 function setup() {
@@ -61,10 +76,18 @@ function setup() {
       );
       args.push(`--tsconfig-override=${config}`);
     }
+    const dockerHost = values.docker ? localDockerHost() : undefined;
+    if (values.docker && !dockerHost) {
+      console.error(
+        "Select a local Docker context with a Unix socket. Remote daemons are not supported.",
+      );
+      return 2;
+    }
     const result = Bun.spawnSync([...args, "tests/gateway/dari-link-private.test.ts"], {
       cwd: process.cwd(),
       env: {
         PATH: process.env.PATH ?? "",
+        ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}),
         HOME: dir,
         TMPDIR: dir,
         SB_FIXTURE_DOCKER: values.docker ? "1" : "0",

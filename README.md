@@ -101,7 +101,7 @@ bun run link:setup --sdk ../dari/dari/packages/gateway
 
 - Add `--check` for registration and capability checks only. Each run creates a disposable loopback gateway, checks the same confidential client twice and tears it down. No secrets to copy or JSON to edit.
 - Add `--origin https://bench.example.org` to test the exact `/api/dari-link/callback` for a different SelfBench origin. Enter only the public HTTPS origin, not credentials or the callback path. The command does not contact that site.
-- For offline Docker execution and grading, add `--docker` instead of `--check`. A local Docker daemon and cached `alpine:3.22` are required; the command never pulls images. Otherwise the exercise runs in memory.
+- For offline Docker execution and grading, add `--docker` instead of `--check`. An active Docker context with a local Unix socket and cached `alpine:3.22` are required; the command never pulls images. Otherwise the exercise runs in memory.
 
 The full check uses two signed test sessions, synthetic Claude Code and Codex responses, and the SelfBench evaluation routes and runner. It restarts the gateway, reads the scores back from the test database and API, and checks that changing a subscription to an API key cannot redirect a trial. The consent adapter, private vault, CLI calls and sandbox orchestration are test fixtures. This does **not** enable subscription use, configure hosted Link or change existing grants. Live use would require provider approval and durable per-user authorization.
 
