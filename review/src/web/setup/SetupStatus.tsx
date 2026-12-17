@@ -1,13 +1,12 @@
 import React from "react";
 import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { DariLinkBrowserConfig } from "../../../../src/gateway/dari-link/connection";
 import { evaluationRequest } from "../evaluation/api";
 import { covered, setupCoverage } from "./readiness";
 
 type Loaded = {
   credentials: CredentialInfo[];
   canManage: boolean;
-  dariLink?: DariLinkBrowserConfig | null;
+  privateAccounts?: CredentialInfo[];
   /** The deployment runs sandboxes on its own Docker, so none needs a credential. */
   dockerSandbox?: boolean;
 };
@@ -16,8 +15,7 @@ interface SetupStatus {
   /** The organization's credentials, once loaded. */
   credentials?: CredentialInfo[];
   canManage: boolean;
-  /** What Connect with Dari needs, once loaded; null when this deployment has no Dari Link. */
-  dariLink?: DariLinkBrowserConfig | null;
+  subscriptions?: boolean;
   /** Whether runs may use the deployment's own Docker instead of a sandbox credential. */
   dockerSandbox: boolean;
   error?: string;
@@ -86,8 +84,12 @@ export function useSetupStatusSource(org: string, managedOffering: boolean): Set
   const current = loaded?.url === url ? loaded : undefined;
   const data = current?.data;
   const error = current?.error;
+  const credentials = React.useMemo(
+    () => data && [...data.credentials, ...(data.privateAccounts ?? [])],
+    [data],
+  );
   const coverage =
-    data && setupCoverage(data.credentials, { sandbox: data.dockerSandbox === true });
+    credentials && setupCoverage(credentials, { sandbox: data?.dockerSandbox === true });
   const incomplete =
     !managedOffering && !!coverage && !(covered(coverage.generate) && covered(coverage.evaluate));
   const [dialogOrg, setDialogOrg] = React.useState<string>();
@@ -104,9 +106,9 @@ export function useSetupStatusSource(org: string, managedOffering: boolean): Set
   }, [incomplete, data?.canManage, org]);
   return React.useMemo<SetupStatus>(
     () => ({
-      credentials: data?.credentials,
+      credentials,
       canManage: data?.canManage ?? false,
-      dariLink: data ? (data.dariLink ?? null) : undefined,
+      subscriptions: !!data?.privateAccounts,
       dockerSandbox: data?.dockerSandbox === true,
       error,
       incomplete,
@@ -118,7 +120,7 @@ export function useSetupStatusSource(org: string, managedOffering: boolean): Set
       },
       closeDialog: () => setDialogOrg(undefined),
     }),
-    [data, error, incomplete, load, dialogOrg, org],
+    [credentials, data, error, incomplete, load, dialogOrg, org],
   );
 }
 

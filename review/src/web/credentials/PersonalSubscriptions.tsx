@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Asterisk, SquareTerminal } from "lucide-react";
 import React from "react";
 import type { Account } from "../../../../src/gateway/subscriptions/accounts";
 import { evaluationRequest } from "../evaluation/api";
@@ -6,9 +6,21 @@ import { ConfirmDialog } from "../primitives/ConfirmDialog";
 import { Button, SectionHeader } from "../primitives/ui";
 import { ConnectSubscription } from "./ConnectSubscription";
 
-const providers = ["Claude Code", "Codex"] as const;
+const providers = [
+  { name: "Claude Code", kind: "anthropic_claude_code", icon: Asterisk },
+  { name: "Codex", kind: "openai_codex", icon: SquareTerminal },
+] as const;
 type Provider = (typeof providers)[number];
-const kinds = { "Claude Code": "anthropic_claude_code", Codex: "openai_codex" } as const;
+
+function accountName(provider: Provider, accounts: Account[]) {
+  const names = new Set(
+    accounts.filter((a) => a.subscription === provider.kind).map((a) => a.name.toLowerCase()),
+  );
+  let name = names.size ? `Account ${names.size + 1}` : "Personal";
+  for (let i = names.size + 2; names.has(name.toLowerCase()); i++) name = `Account ${i}`;
+  return name;
+}
+
 export function PersonalSubscriptions({
   org,
   accounts,
@@ -30,60 +42,68 @@ export function PersonalSubscriptions({
     }
   }
   return (
-    <section aria-label="My Subscriptions">
-      <SectionHeader title="My Subscriptions">
-        <span className="text-xs text-brand">Only You</span>
-      </SectionHeader>
-
-      <div className="panel divide-y divide-border">
+    <section className="min-w-0" aria-label="My Subscriptions">
+      <SectionHeader
+        title="My Subscriptions"
+        description="Use these accounts for your own benchmark runs. Generation and judges need a shared credential."
+      />
+      <div className="space-y-4">
         {providers.map((provider) => {
-          const rows = accounts.filter((a) => a.subscription === kinds[provider]);
+          const { name, kind, icon: Icon } = provider;
+          const rows = accounts.filter((a) => a.subscription === kind);
+          const action = rows.length ? "Add Account" : "Connect";
           return (
-            <div key={provider} className="px-4 py-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-medium">
-                    {provider} <span className="ml-1 text-xs text-faint">{rows.length}</span>
-                  </h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {provider === "Codex" ? "ChatGPT" : "Claude"} subscriptions
-                  </p>
-                </div>
+            <div key={kind} className="panel">
+              <div className="flex items-center justify-between gap-2 bg-foreground/[0.045] px-3 py-3 sm:px-4">
+                <h3 className="flex items-center gap-2 text-[15px] font-medium sm:gap-3">
+                  <Icon aria-hidden="true" className="size-5 shrink-0" />
+                  {name}
+                </h3>
                 <Button
                   size="small"
-                  aria-label={`Add ${provider} Subscription`}
+                  className="w-28"
+                  aria-label={rows.length ? `Add ${name} Account` : `Connect ${name}`}
                   onClick={() => setAdding(provider)}
                 >
-                  <Plus className="size-4" />
-                  Add Subscription
+                  {action}
                 </Button>
               </div>
-              {rows.map((row) => (
-                <div
-                  key={row.id}
-                  className="mt-3 flex items-center gap-3 border-t border-border pt-3 text-sm"
-                >
-                  <span title={row.name} className="min-w-0 flex-1 truncate">
-                    {row.name}
-                  </span>
-                  <Button
-                    size="small"
-                    variant="ghost"
-                    aria-label={`Disconnect ${provider} · ${row.name}`}
-                    onClick={() => setRemoving(row)}
-                  >
-                    Disconnect
-                  </Button>
-                </div>
-              ))}
+              {rows.length > 0 && (
+                <ul className="border-t divide-y divide-border ph-no-capture">
+                  {rows.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex min-h-12 items-center gap-2 pr-3 pl-6 sm:gap-3 sm:pr-4 sm:pl-12"
+                    >
+                      <span
+                        className="size-1.5 shrink-0 rounded-full bg-brand"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-sm" title={row.name}>
+                        {row.name}
+                      </span>
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        className="w-28 text-muted-foreground hover:text-destructive"
+                        aria-label={`Disconnect ${name} · ${row.name}`}
+                        onClick={() => setRemoving(row)}
+                      >
+                        Disconnect
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           );
         })}
       </div>
       {adding && (
         <ConnectSubscription
-          provider={adding}
-          kind={kinds[adding]}
+          provider={adding.name}
+          kind={adding.kind}
+          initialName={accountName(adding, accounts)}
           url={url}
           close={() => setAdding(undefined)}
           refresh={refresh}

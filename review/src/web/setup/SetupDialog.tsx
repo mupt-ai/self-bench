@@ -1,9 +1,8 @@
-import { Check, X } from "lucide-react";
+import { X } from "lucide-react";
 import React from "react";
+import { Link } from "react-router";
 import type { CredentialDraft, CredentialInfo } from "../../../../src/db/credentials";
-import type { DariLinkBrowserConfig } from "../../../../src/gateway/dari-link/connection";
-import { credentialAccess, isSandbox } from "../credentials/credential-presentation";
-import { useDariConnect } from "../credentials/DariConnect";
+import { isSandbox } from "../credentials/credential-presentation";
 import { evaluationRequest } from "../evaluation/api";
 import { cn } from "../primitives/cn";
 import { Dialog } from "../primitives/Dialog";
@@ -30,16 +29,11 @@ const sandboxes = [
   { id: "daytona", title: "Daytona", detail: "Generates tasks and runs evaluations." },
 ] as const;
 
-/**
- * First-run setup as one popup: add a model API key or connect an AI subscription with Dari,
- * connect a sandbox, then see what the organization can run. Each is the Credentials page's own
- * flow, started inline. API keys need no Dari Link.
- */
 export function SetupDialog({
   org,
   credentials,
   canManage,
-  dariLink,
+  subscriptions = false,
   dockerSandbox = false,
   refresh,
   onClose,
@@ -47,8 +41,7 @@ export function SetupDialog({
   org: string;
   credentials: CredentialInfo[];
   canManage: boolean;
-  /** What Connect with Dari needs; null when this deployment has no Dari Link. */
-  dariLink: DariLinkBrowserConfig | null;
+  subscriptions?: boolean;
   /** The deployment runs sandboxes on its own Docker, so a sandbox credential is optional. */
   dockerSandbox?: boolean;
   refresh(): Promise<void>;
@@ -82,9 +75,7 @@ export function SetupDialog({
   const heading = [
     {
       title: "Connect Your Models",
-      body: dariLink
-        ? "Add a model API key, or connect a Claude or ChatGPT plan with Dari, and SelfBench runs its agents on it. Runs are billed to your key, or count against your plan's usage limits."
-        : "Add a model API key, and SelfBench runs its agents on it. Runs are billed to your key.",
+      body: "Add a shared API key to generate tasks and run evaluations.",
     },
     {
       title: "Choose Where Tasks Run",
@@ -101,7 +92,7 @@ export function SetupDialog({
         }
       : {
           title: "Setup Needs an Admin",
-          body: `Only admins can connect credentials. Ask an admin of ${org} to connect ${dariLink ? "a model API key or plan" : "a model API key"}, and a sandbox.`,
+          body: `Ask an admin of ${org} to add a model API key and a sandbox.`,
         },
   ][step];
   return (
@@ -144,7 +135,7 @@ export function SetupDialog({
         >
           {heading.title}
         </h2>
-        <p id="setup-description" className="mt-2 max-w-md text-sm text-muted-foreground">
+        <p id="setup-description" className="mt-2 text-sm text-muted-foreground">
           {heading.body}
         </p>
         <div className="mt-6">
@@ -157,13 +148,14 @@ export function SetupDialog({
                 onToggle={setOpen}
                 render={(id) => <CredentialForm kind={id} onSave={(draft) => save(draft, 1)} />}
               />
-              {dariLink && (
-                <DariStep
-                  org={org}
-                  config={dariLink}
-                  linked={credentials.filter((entry) => entry.auth === "dari-link")}
-                  onConnected={() => connected(1)}
-                />
+              {subscriptions && (
+                <Link
+                  className="inline-flex text-sm font-medium text-brand hover:underline"
+                  to="/settings/credentials"
+                  onClick={onClose}
+                >
+                  Manage Private Subscriptions
+                </Link>
               )}
             </div>
           )}
@@ -176,7 +168,7 @@ export function SetupDialog({
               render={(id) => <CredentialForm kind={id} onSave={(draft) => save(draft, 2)} />}
             />
           )}
-          {step === 2 && <Status coverage={coverage} plans={!!dariLink} />}
+          {step === 2 && <Status coverage={coverage} plans={subscriptions} />}
         </div>
       </div>
       <footer className="flex items-center gap-2 border-t border-border bg-card px-5 py-4 sm:px-7">
@@ -201,53 +193,5 @@ export function SetupDialog({
         </div>
       </footer>
     </Dialog>
-  );
-}
-
-/** Setup's subscriptions: Connect with Dari, and what is already connected through it. */
-function DariStep({
-  org,
-  config,
-  linked,
-  onConnected,
-}: {
-  org: string;
-  config: DariLinkBrowserConfig;
-  linked: CredentialInfo[];
-  onConnected(): Promise<void>;
-}) {
-  const dari = useDariConnect(org, config, onConnected);
-  return (
-    <section className="space-y-4" aria-label="Subscriptions">
-      <h3 className="text-sm font-medium text-muted-foreground">
-        Or Connect a Claude or ChatGPT Plan
-      </h3>
-      {linked.length > 0 && (
-        <ul className="panel divide-y divide-border">
-          {linked.map((credential) => (
-            <li key={credential.id} className="flex items-center gap-2 px-4 py-3.5 text-sm">
-              <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
-              <span className="min-w-0 truncate">{credential.name}</span>
-              <span className="ml-auto truncate text-muted-foreground">
-                {credentialAccess(credential)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Button
-        variant="secondary"
-        className="w-full"
-        disabled={dari.connecting}
-        onClick={dari.connect}
-      >
-        {dari.connecting ? "Connecting…" : linked.length ? "Update Plans" : "Connect with Dari"}
-      </Button>
-      {dari.error && (
-        <p role="alert" className="text-sm leading-6 text-destructive">
-          {dari.error}
-        </p>
-      )}
-    </section>
   );
 }
