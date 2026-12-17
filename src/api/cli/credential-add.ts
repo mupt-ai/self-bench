@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 import { gateways } from "../../gateway/registry.js";
 import { requestJson } from "./api-client.js";
 import { flag, type Values } from "./args.js";
-import { ask, Cancelled, choose, grayLine, interactive, step } from "./tui.js";
-
-const SUBTITLE = "Connect a credential";
+import { Flow } from "./inline.js";
+import { ask, Cancelled, choose, interactive, step } from "./tui.js";
 
 /** A key a workspace can paste. Plans connect in the app, with Connect with Dari. */
 interface Provider {
@@ -79,11 +78,19 @@ export async function addCredential(
   base: string,
   values: Values,
 ): Promise<Record<string, unknown>> {
-  const provider = await pickProvider(values);
+  const flow = new Flow("Connect a Credential");
+  try {
+    return await connect(base, values, flow);
+  } finally {
+    flow.close();
+  }
+}
+async function connect(base: string, values: Values, flow: Flow) {
+  const provider = await pickProvider(values, flow);
   const name =
     flag(values, "name") ??
     (interactive() && !flag(values, "kind")
-      ? await ask(SUBTITLE, "Name this credential", {
+      ? await ask(flow, "Name This Credential", {
           placeholder: `${provider.label} (enter to keep)`,
           fallback: provider.label,
         })
@@ -96,7 +103,7 @@ export async function addCredential(
       field.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`),
     );
     const value =
-      given ?? (interactive() ? await ask(SUBTITLE, prompt, { placeholder: prompt }) : undefined);
+      given ?? (interactive() ? await ask(flow, prompt, { placeholder: prompt }) : undefined);
     if (!value)
       throw new Error(
         `${provider.label} needs --${field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
@@ -108,9 +115,9 @@ export async function addCredential(
   if (supplied) return await requestJson(base, "POST", body(supplied));
   if (!interactive()) throw new Error("pass the secret with --value-env NAME or --value-stdin");
   let saved: Record<string, unknown> | undefined;
-  const entered = await ask(SUBTITLE, provider.secretPrompt ?? `${provider.label}`, {
+  const entered = await ask(flow, provider.secretPrompt ?? `${provider.label}`, {
     secret: true,
-    details: [grayLine("Stored encrypted in your workspace; only its admins can change it.")],
+    details: ["Stored encrypted in your workspace; only its admins can change it."],
     submit: async (value) => {
       saved = await requestJson(base, "POST", body(value));
     },
@@ -119,7 +126,7 @@ export async function addCredential(
   return saved;
 }
 
-async function pickProvider(values: Values): Promise<Provider> {
+async function pickProvider(values: Values, flow: Flow): Promise<Provider> {
   const kind = flag(values, "kind");
   if (kind) {
     const found = PROVIDERS.find((provider) => provider.kind === kind);
@@ -131,7 +138,7 @@ async function pickProvider(values: Values): Promise<Provider> {
   }
   if (!interactive()) throw new Error("credential add needs --kind when not in a terminal");
   const sandbox =
-    (await choose(SUBTITLE, "What do you want to connect?", [
+    (await choose(flow, "What do you want to connect?", [
       { label: "Model Access", description: "An API key that runs models" },
       {
         label: "Sandbox",
@@ -140,7 +147,7 @@ async function pickProvider(values: Values): Promise<Provider> {
     ])) === 1;
   const offered = PROVIDERS.filter((provider) => (provider.sandbox === true) === sandbox);
   const index = await choose(
-    SUBTITLE,
+    flow,
     sandbox ? "Which sandbox?" : "Which model access?",
     offered.map((provider) => ({ label: provider.label, description: provider.description })),
   );
