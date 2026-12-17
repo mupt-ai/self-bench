@@ -162,6 +162,7 @@ test("embedded Claude: sealed per-member accounts, one exchange, serialized rota
     while (script.queue.length) await Bun.sleep(5);
     try {
       expect((await open().current(last.attempt)).accessToken).toBe("secret-access-retry");
+      expect((await post({ kind: claude, name: "Overlap" })).status).toBe(403);
       expect((await post({ cancel: delayed.attempt })).ok).toBeTrue();
     } finally {
       approval.resolve(tokens("delayed"));
@@ -226,6 +227,24 @@ test("embedded Codex: device secret stays sealed, polling respects slowdown and 
     now += 65000;
     expect(await (await post({ attempt })).json()).toEqual({ status: "expired" });
     expect(script.requests).toHaveLength(13);
+    script.queue.push(
+      Response.json({ device_auth_id: "private", user_code: "code", interval: 1, expires_in: 600 }),
+    );
+    const slow = await (await post({ kind: codex, name: "Slow" })).json();
+    now += 1000;
+    const reply = Promise.withResolvers<Response>();
+    script.queue.push(reply.promise);
+    const poll = { attempt: slow.attempt };
+    const first = post(poll);
+    while (script.queue.length) await Bun.sleep(5);
+    try {
+      now += 121000;
+      expect(await (await post(poll)).json()).toEqual({ status: "expired" });
+      expect(script.requests).toHaveLength(15);
+    } finally {
+      reply.resolve(Response.json({}, { status: 503 }));
+    }
+    expect((await first).status).toBe(403);
   } finally {
     clock.mockRestore();
     script.restore();

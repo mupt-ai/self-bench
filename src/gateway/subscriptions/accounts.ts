@@ -113,7 +113,9 @@ export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
       const interval = device ? authorization.interval : 0;
       const next = Date.now() + interval * 1000;
       await lock(owner, async (records) => {
+        ensureNew((await read(records)).value, kind, name);
         const prior = await records.read<Attempt>(pending);
+        if ((prior?.value.leasedUntil ?? 0) > Date.now()) invalid();
         await records.write(
           pending,
           { id, kind, name, state, expires, next, interval } satisfies Attempt,
@@ -147,7 +149,10 @@ export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
           if (!device) invalid();
           return { status: "pending" as const, retryAfter: intent.interval };
         }
-        if (intent.expires <= now) {
+        // Never redeem a possibly consumed code twice, even after a crash.
+        // The pinned SDK bounds OAuth requests to 30s each (at most two for
+        // Codex); after twice that total budget require a fresh authorization.
+        if (intent.leasedUntil || intent.expires <= now) {
           await records.destroy(pending);
           return { status: "expired" as const };
         }
