@@ -1,6 +1,11 @@
 import { FileText, Folder, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { docsPriority } from "../../../../src/contracts/docs-checks";
+import {
+  coveredPath,
+  DOC_LIMITS,
+  docsPriority,
+  MAX_DOC_FILES,
+} from "../../../../src/contracts/docs-checks";
 import { repoPath, requestJson } from "../api";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, SearchInput } from "../primitives/ui";
@@ -95,19 +100,22 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
   }, [open, close, choices, error]);
   const matches = useMemo(() => {
     if (!open || !choices) return [];
+    const chosen = new Set(selected);
     const needle = query.trim().toLowerCase();
     return choices.filter(
-      (path) =>
-        path.toLowerCase().includes(needle) &&
-        !selected.some((item) => clean(path) === item || path.startsWith(`${item}/`)),
+      (path) => path.toLowerCase().includes(needle) && !coveredPath(clean(path), chosen),
     );
   }, [open, choices, query, selected]);
+  const files = matches.filter((path) => !path.endsWith("/"));
+  const [expanded, setExpanded] = useState(false);
   const missing = selected.filter((path) => !available.has(path));
   return (
     <fieldset className={`${fieldStyles} min-w-0`} aria-label="Documentation" disabled={disabled}>
       <legend className="mb-1.5 flex items-center gap-1.5">
         Documentation{" "}
-        <InfoTooltip label="Pick up to 20 files or folders. A folder includes everything inside it. Only share files intended for the task author and agents. Up to 64 files, 1 MB total, 64 KB compressed and encoded." />
+        <InfoTooltip
+          label={`Folders include all contents. Only share files intended for task authors and agents. ${DOC_LIMITS} Runs require a 64 KB encoded environment.`}
+        />
       </legend>
       {!choices ? (
         <span role="status">Loading files…</span>
@@ -124,34 +132,55 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
         <>
           {(!open || selected.length > 0) && (
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              {selected.map((path) => {
-                const name = available.get(path);
-                const Icon = name?.endsWith("/") ? Folder : FileText;
-                return (
-                  <button
-                    key={path}
-                    type="button"
-                    aria-label={`Remove ${path}`}
+              {selected.length > 4 && (
+                <>
+                  <Button onClick={() => setExpanded(!expanded)}>
+                    {expanded
+                      ? "Hide Selection"
+                      : `Show ${selected.length.toLocaleString()} Selected Paths`}
+                  </Button>
+                  <Button
                     onClick={() => {
-                      setSelection(selected.filter((item) => item !== path));
-                      close();
+                      setSelection([]);
+                      setExpanded(false);
                     }}
-                    className={`inline-flex min-h-9 min-w-0 max-w-full items-center gap-2 rounded-md border border-input px-2.5 text-left font-mono text-xs hover:bg-accent ${name ? "text-foreground" : "text-destructive"}`}
                   >
-                    <Icon className="size-4 shrink-0" />
-                    <span className="wrap-anywhere">{name ?? path}</span>
-                    <X className="size-3.5 shrink-0" />
-                  </button>
-                );
-              })}
+                    Clear All
+                  </Button>
+                </>
+              )}
+              {(selected.length <= 4 || expanded) && (
+                <div className="flex max-h-44 min-w-0 flex-wrap gap-2 overflow-y-auto">
+                  {selected.map((path) => {
+                    const name = available.get(path);
+                    const Icon = name?.endsWith("/") ? Folder : FileText;
+                    return (
+                      <button
+                        key={path}
+                        type="button"
+                        aria-label={`Remove ${path}`}
+                        onClick={() => {
+                          setSelection(selected.filter((item) => item !== path));
+                          close();
+                        }}
+                        className={`inline-flex min-h-9 min-w-0 max-w-full items-center gap-2 rounded-md border border-input px-2.5 text-left font-mono text-xs hover:bg-accent ${name ? "text-foreground" : "text-destructive"}`}
+                      >
+                        <Icon className="size-4 shrink-0" />
+                        <span className="wrap-anywhere">{name ?? path}</span>
+                        <X className="size-3.5 shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {!open && choices.length > 0 && (
                 <Button
                   ref={trigger}
                   className="px-3"
-                  disabled={selected.length >= 20}
+                  disabled={selected.length >= MAX_DOC_FILES}
                   onClick={() => setOpen(true)}
                 >
-                  <Plus />
+                  <Plus className="size-4" aria-hidden />
                   {selected.length ? "Add Files" : "Choose Files"}
                 </Button>
               )}
@@ -186,6 +215,20 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
                 aria-label="Search Files and Folders"
                 placeholder="Search Files and Folders…"
               />
+              {files.length > 1 &&
+                (selected.length + files.length <= MAX_DOC_FILES ? (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setSelection([...selected, ...files]);
+                      close();
+                    }}
+                  >
+                    Select All {files.length.toLocaleString()} Matching Files
+                  </Button>
+                ) : (
+                  <span role="status">Narrow the search to select up to 4,096 files.</span>
+                ))}
               <div className="max-h-40 overflow-y-auto overscroll-contain">
                 {matches.slice(0, limit).map((path) => {
                   const Icon = path.endsWith("/") ? Folder : FileText;

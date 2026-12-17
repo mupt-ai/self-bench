@@ -1,4 +1,9 @@
-import { docsPriority } from "../../contracts/docs-checks.js";
+import {
+  coveredPath,
+  docsPriority,
+  MAX_DOC_FILES,
+  selectionLabel,
+} from "../../contracts/docs-checks.js";
 import { Flow, grayLine, hints, option, wrap } from "./inline.js";
 import { Cancelled, inputDisplay, onPage, type Page, promptLine, TextInput } from "./tui.js";
 
@@ -6,7 +11,7 @@ export async function pickDocs(choices: string[]) {
   if (!choices.length) throw new Error("No supported files found in this repository.");
   const flow = new Flow("Docs Checks");
   const answer = await onPage(flow, (page) => selectDocs(page, choices));
-  flow.answer("Choose Documentation", answer.split(",").join(", "));
+  flow.answer("Choose Documentation", selectionLabel(answer));
   flow.close();
   return answer;
 }
@@ -29,8 +34,9 @@ async function pickerKeys(page: Pick<Page, "keys">) {
   // Escape immediately preceding another escape sequence is a cancel, not an Alt chord.
   if (chunk.includes("\x03") || chunk.includes("\x1b\x1b")) throw new Cancelled();
   // Consume unsupported escape sequences (including Alt chords) as a unit.
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
-  const tokens = chunk.match(/\x1b[[O][0-?]*[ -/]*[@-~]|\x1b[\s\S]|[^\x1b\t\r\n]+|[\t\r\n]/g) ?? [];
+  const tokens =
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal control sequences
+    chunk.match(/\x1b[[O][0-?]*[ -/]*[@-~]|\x1b[\s\S]|[^\x1b\x01\t\r\n]+|[\x01\t\r\n]/g) ?? [];
   return tokens.flatMap((key) => {
     if (!key.startsWith("\x1b")) return [key];
     if (key === "\x1b[5~" || key === "\x1b[6~") return [key];
@@ -72,10 +78,17 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
         );
       }
       if (!path) lines.push(grayLine("No matches"));
-      const count = `${selected.size}/20 selected. Folders include all contents.`;
+      const count = `${selected.size} selected. Folders include all contents.`;
       const footer = [
         ...wrap(count, page.width).map(grayLine),
-        ...hints(page.width, "↑↓ move", "tab toggle", "enter confirm", "esc cancel"),
+        ...hints(
+          page.width,
+          "↑↓ move",
+          "tab toggle",
+          "ctrl+a matching files",
+          "enter confirm",
+          "esc cancel",
+        ),
       ];
       page.render(lines, { focus, pinned: 2, footer, problem: status });
       const tokens = await pickerKeys(page);
@@ -88,7 +101,12 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
     else if (keys === "\x1b[B") at = Math.max(0, Math.min(rows.length - 1, at + 1));
     else if (keys === "\x1b[5~") at = Math.max(0, at - size);
     else if (keys === "\x1b[6~") at = Math.max(0, Math.min(rows.length - 1, at + size));
-    else if (keys === "\t") {
+    else if (keys === "\x01") {
+      const files = rows.filter((path) => !path.endsWith("/") && !coveredPath(path, selected));
+      if (files.length + selected.size > MAX_DOC_FILES)
+        status = "Narrow the search to select up to 4,096 files.";
+      else for (const path of files) selected.add(path);
+    } else if (keys === "\t") {
       if (!path) {
         status = "No matching path to select.";
         continue;
@@ -102,7 +120,7 @@ export async function selectDocs(page: Pick<Page, "render" | "keys" | "width">, 
         )
       )
         status = "Remove the overlapping selection first.";
-      else if (selected.size === 20) status = "Select up to 20 paths.";
+      else if (selected.size === MAX_DOC_FILES) status = "Select up to 4,096 paths.";
       else selected.add(path);
     } else {
       const action = input.feed(keys);

@@ -4,11 +4,13 @@ import { buttonStyles } from "../primitives/ui";
 export function AddTasksLink({
   pages,
   custom,
+  label,
   disabled = false,
   search = "",
 }: {
   pages: string;
   custom: boolean;
+  label?: string;
   disabled?: boolean;
   search?: string;
 }) {
@@ -22,7 +24,7 @@ export function AddTasksLink({
       aria-disabled={disabled}
     >
       <Plus aria-hidden="true" />
-      {custom ? "Add Custom Task" : "Add PRs"}
+      {label ?? (custom ? "Add Custom Task" : "Add PRs")}
     </Link>
   );
 }

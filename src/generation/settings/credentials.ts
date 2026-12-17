@@ -39,6 +39,7 @@ import {
   managedModelPricing,
   managedRuns,
 } from "./models.js";
+import { generationRecordPath, readGenerationGitHubToken } from "./records.js";
 
 type ProviderCredential =
   | { role: "sandbox"; id: string | undefined; kind: HostedExecutionBackend }
@@ -67,44 +68,12 @@ function sandboxCredentials(settings: GenerationSettings): ProviderCredential[] 
   return credentials;
 }
 
-export function generationRecordPath(runId: string) {
-  if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(runId)) throw new Error("Invalid generation run ID");
-  return `generations/${runId}`;
-}
-
-/** The submitter's GitHub token for this run; the hosted worker has no GH_TOKEN of its own. */
-function generationGitHubTokenPath(runId: string) {
-  return `${generationRecordPath(runId)}/github-token`;
-}
-
-/** Persist the run's configuration and GitHub token before any paid work starts. */
-export async function saveGenerationRecords(
-  records: EncryptedRecordStore,
-  runId: string,
-  reference: GenerationReference,
-  /** None for a scenario, whose run never reads GitHub. */
-  githubToken: string | undefined,
-) {
-  await records.write(generationRecordPath(runId), reference, 0);
-  if (githubToken) await saveGenerationGitHubToken(records, runId, githubToken);
-}
-
-/** Persist the submitter's GitHub token for a run's worker; the hosted worker has none. */
-export async function saveGenerationGitHubToken(
-  records: EncryptedRecordStore,
-  runId: string,
-  githubToken: string,
-) {
-  await records.write(generationGitHubTokenPath(runId), { value: githubToken }, 0);
-}
-
-/** The submitter's saved GitHub token, when this run stored one. */
-export async function readGenerationGitHubToken(
-  records: EncryptedRecordStore,
-  runId: string,
-): Promise<string | undefined> {
-  return (await records.read<{ value: string }>(generationGitHubTokenPath(runId)))?.value.value;
-}
+export {
+  generationRecordPath,
+  readGenerationGitHubToken,
+  saveGenerationGitHubToken,
+  saveGenerationRecords,
+} from "./records.js";
 
 /** The organization whose credentials a run uses. */
 function credentialOrg(reference: GenerationReference): number {
@@ -261,8 +230,6 @@ export async function generationEnvironment(
   delete env.SELFBENCH_MANAGED_OPENROUTER_API_KEY;
   const github = await readGenerationGitHubToken(records, runId);
   if (github) env.GH_TOKEN = github;
-  // A worker's own provider credentials must never reach a generation sandbox.
-  for (const key of WORKER_PROVIDER_CREDENTIALS) delete env[key];
   // Model credential: managed platform access, or one stored credential per stage.
   if (settings.modelAccess === "managed") {
     env.OPENROUTER_API_KEY = managedModelKey(base);
@@ -278,6 +245,20 @@ export async function generationEnvironment(
     // A Dari connection's token is minted for each stage's model where the stage runs
     // (runtime.ts), since the grant's own tokens never enter a run's environment.
   }
+  return sandboxEnvironment(credentials, reference, env, base, managedHarbor);
+}
+
+/** Resolve only provider access for gateway-backed jobs. Never load the model key. */
+export async function sandboxEnvironment(
+  credentials: CredentialStore,
+  reference: GenerationReference,
+  env: NodeJS.ProcessEnv,
+  base: NodeJS.ProcessEnv,
+  managedHarbor: "modal" | "e2b",
+) {
+  const settings = reference.settings;
+  const orgId = credentialOrg(reference);
+  for (const key of WORKER_PROVIDER_CREDENTIALS) delete env[key];
   // Sandbox: the platform's managed E2B account, or one credential per role; the worker's own
   // Docker takes none.
   if (settings.sandbox === "managed") {

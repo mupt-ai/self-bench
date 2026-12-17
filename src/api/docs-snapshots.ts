@@ -1,8 +1,14 @@
 import { gzipSync } from "fflate";
 import { pack } from "tar-stream";
 import { z } from "zod";
-import { docsScript, safeDocsPath } from "../contracts/docs-checks.js";
-import { MAX_ENVIRONMENT_SCRIPT_BYTES } from "../contracts/variants.js";
+import {
+  DOC_LIMITS,
+  docsScript,
+  MAX_DOC_BYTES,
+  MAX_DOC_FILE_BYTES,
+  MAX_DOC_FILES,
+  safeDocsPath,
+} from "../contracts/docs-checks.js";
 import { sha256 } from "../lib/hash.js";
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
@@ -26,9 +32,7 @@ async function snapshot(label: string, files: Map<string, Buffer>) {
   // the Bun API and Node CLI, so use one encoder with a fixed timestamp.
   const data = Buffer.from(gzipSync(Buffer.concat(chunks), { mtime: 0 })).toString("base64");
   const script = docsScript(data);
-  if (script.length > MAX_ENVIRONMENT_SCRIPT_BYTES)
-    throw new Error("The docs exceed the 64 KB build limit. Select fewer files.");
-  return { name: `${label} ${sha256(script).slice(0, 10)}`, archive: data };
+  return { name: `${label} ${sha256(script).slice(0, 10)}`, archive: data, fileCount: files.size };
 }
 
 type Read = (path: string) => Promise<unknown>;
@@ -59,7 +63,7 @@ export async function docsChoices(read: Read, branch: string, pr?: number) {
         safeDocsPath(path) &&
         /^100(644|755)$/.test(mode) &&
         size !== undefined &&
-        size <= 1024 * 1024;
+        size <= MAX_DOC_FILE_BYTES;
       if (!valid) invalid.add(path);
       else if (path.length <= 240 && path === path.trim()) choices.add(path);
       for (let i = path.indexOf("/"); i >= 0 && i <= 240; i = path.indexOf("/", i + 1)) {
@@ -69,7 +73,8 @@ export async function docsChoices(read: Read, branch: string, pr?: number) {
         total.count++;
         total.bytes += size ?? 0;
         folders.set(folder, total);
-        if (!valid || total.count > 64 || total.bytes > 1024 * 1024) invalid.add(folder);
+        if (!valid || total.count > MAX_DOC_FILES || total.bytes > MAX_DOC_BYTES)
+          invalid.add(folder);
         else choices.add(`${folder}/`);
       }
     }
@@ -87,45 +92,74 @@ export async function docsSnapshots(
   paths: string[],
   pr?: number,
 ) {
-  const cache = new Map<string, Buffer>();
+  const cache = new Map<string, Promise<Buffer>>();
+  const selected = new Set(paths);
+  const matched = new Set<string>();
   async function files(ref: string) {
-    const entries = (await listTree(read, ref)).filter(
-      (entry) =>
-        paths.some((path) => entry.path === path || entry.path.startsWith(`${path}/`)) &&
-        entry.mode !== "040000",
-    );
-    if (entries.length > 64 || entries.reduce((sum, f) => sum + (f.size ?? 0), 0) > 1024 * 1024)
-      throw new Error("Select at most 64 docs files totaling 1 MB or less.");
-    const result = new Map<string, Buffer>();
-    for (const entry of entries) {
+    const entries = (await listTree(read, ref)).filter((entry) => {
+      if (entry.mode === "040000") return false;
+      let included = false;
+      for (let i = entry.path.length; i > 0; i = entry.path.lastIndexOf("/", i - 1)) {
+        const part = entry.path.slice(0, i);
+        if (selected.has(part)) {
+          matched.add(part);
+          included = true;
+        }
+      }
+      return included;
+    });
+    if (
+      entries.length > MAX_DOC_FILES ||
+      entries.some((e) => (e.size ?? 0) > MAX_DOC_FILE_BYTES) ||
+      entries.reduce((sum, f) => sum + (f.size ?? 0), 0) > MAX_DOC_BYTES
+    )
+      throw new Error(DOC_LIMITS);
+    for (const entry of entries)
       if (
         !safeDocsPath(entry.path) ||
         !/^100(644|755)$/.test(entry.mode) ||
-        entry.size === undefined
+        entry.size === undefined ||
+        entry.size < 0 ||
+        entry.path.length > 1024
       )
         throw new Error(`Unsupported documentation path: ${entry.path}`);
-      let bytes = cache.get(entry.sha);
-      if (!bytes) {
-        const blob = z
-          .object({ encoding: z.literal("base64"), content: z.string() })
-          .parse(await read(`git/blobs/${entry.sha}`));
-        bytes = Buffer.from(blob.content, "base64");
-        if (bytes.length !== entry.size)
-          throw new Error("GitHub returned incomplete file content.");
-        cache.set(entry.sha, bytes);
-      }
-      result.set(entry.path, bytes);
+    async function load(id: string) {
+      const blob = z
+        .object({ encoding: z.literal("base64"), content: z.string().max(2 * MAX_DOC_FILE_BYTES) })
+        .parse(await read(`git/blobs/${id}`));
+      return Buffer.from(blob.content, "base64");
+    }
+    const result = new Map<string, Buffer>();
+    // Bound parallel requests, coalesce duplicate blobs and preserve tree order.
+    for (let at = 0; at < entries.length; at += 8) {
+      const batch = await Promise.all(
+        entries.slice(at, at + 8).map(async (entry) => {
+          const pending = cache.get(entry.sha) ?? load(entry.sha);
+          cache.set(entry.sha, pending);
+          const bytes = await pending;
+          if (bytes.length !== entry.size)
+            throw new Error("GitHub returned incomplete file content.");
+          return [entry.path, bytes] as const;
+        }),
+      );
+      for (const [path, bytes] of batch) result.set(path, bytes);
     }
     return result;
+  }
+  function requireSelection() {
+    const missing = paths.find((path) => !matched.has(path));
+    if (missing) throw new Error(`No files match ${missing}. Check the selected paths.`);
   }
   if (!pr) {
     const current = await files(branch);
     if (!current.size) throw new Error("No files match the documentation paths.");
+    requireSelection();
     return [await snapshot("With Docs", current)];
   }
   const [baseRef, headRef] = await comparisonRefs(read, pr);
   const before = await snapshot(`PR ${pr} Before`, await files(baseRef));
   const after = await snapshot(`PR ${pr} After`, await files(headRef));
+  requireSelection();
   if (before.archive === after.archive)
     throw new Error("This PR does not change the selected docs.");
   return [before, after];

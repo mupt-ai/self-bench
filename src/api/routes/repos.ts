@@ -240,10 +240,14 @@ function repoResponse(
       ? {
           docsGithubId: repo.githubId,
           docsGithubApiUrl: githubApiUrl,
-          docsDataset: `${EVAL_OWNER}/docs-${sha256(`${repo.orgId}:${repo.githubId}`).slice(0, 20)}`,
+          docsDataset: docsDataset(repo),
         }
       : {}),
     connectedBy: repo.connectedBy.login,
     connectedAt: repo.connectedAt,
   };
+}
+
+export function docsDataset(repo: ConnectedRepo) {
+  return `${EVAL_OWNER}/docs-${sha256(`${repo.orgId}:${repo.githubId}`).slice(0, 20)}`;
 }
