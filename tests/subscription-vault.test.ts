@@ -18,7 +18,7 @@ const codex = "openai_codex";
 const env = { ...evaluationEnv, SELFBENCH_SUBSCRIPTIONS: "embedded" };
 function scripted(origin: string) {
   const original = globalThis.fetch;
-  const queue: Response[] = [];
+  const queue: (Response | Promise<Response>)[] = [];
   const requests: string[] = [];
   const spy = spyOn(globalThis, "fetch").mockImplementation((async (
     input: string | URL | Request,
@@ -155,6 +155,19 @@ test("embedded Claude: sealed per-member accounts, one exchange, serialized rota
     expect(await flaky.finish(last.attempt, last.code)).toEqual({ status: "connected" });
     expect(script.requests).toHaveLength(calls + 1);
     expect(writes).toBe(2);
+    const delayed = await begin("Delayed");
+    const approval = Promise.withResolvers<Response>();
+    script.queue.push(approval.promise);
+    const exchange = post(delayed);
+    while (script.queue.length) await Bun.sleep(5);
+    try {
+      expect((await open().current(last.attempt)).accessToken).toBe("secret-access-retry");
+      expect((await post({ cancel: delayed.attempt })).ok).toBeTrue();
+    } finally {
+      approval.resolve(tokens("delayed"));
+    }
+    expect((await exchange).status).toBe(403);
+    await expect(open().current(delayed.attempt)).rejects.toThrow();
     expect((await open().current(last.attempt)).accessToken).toBe("secret-access-retry");
   } finally {
     script.restore();
@@ -201,7 +214,9 @@ test("embedded Codex: device secret stays sealed, polling respects slowdown and 
         tokens(name),
       );
       expect(await (await post(poll)).json()).toEqual({ status: "connected" });
+      now += 65000;
       expect(await (await post(poll)).json()).toEqual({ status: "connected" });
+      now -= 65000;
     }
     expect(await (await site.request(path)).json()).toHaveLength(2);
     script.queue.push(

@@ -44,14 +44,15 @@ export function ConnectSubscription({
     try {
       await evaluationRequest(url, { cancel: attempt.attempt });
     } catch {
-      // Closing also stops client polling. The provider attempt expires independently.
-    } finally {
-      close();
-      await refresh();
+      setError("Could not cancel sign-in. Please try again.");
+      setBusy(false);
+      return;
     }
+    close();
+    await refresh();
   }
   React.useEffect(() => {
-    if (!attempt || auth?.type !== "device_code") return;
+    if (busy || !attempt || auth?.type !== "device_code") return;
     let stopped = false;
     let failures = 0;
     const expires = Date.parse(auth.expiresAt);
@@ -59,8 +60,7 @@ export function ConnectSubscription({
     function schedule(seconds: number) {
       timer = setTimeout(async () => {
         if (stopped) return;
-        if (Date.now() >= expires)
-          return setError("Sign-in expired. Close this window and start again.");
+        // Ask even after local expiry: the last approval response may have been lost.
         try {
           const result = await evaluationRequest<Result>(url, { attempt: attempt?.attempt });
           if (stopped) return;
@@ -76,6 +76,10 @@ export function ConnectSubscription({
             error.status >= 500 ||
             error.status === 429
           ) {
+            if (Date.now() >= expires)
+              return setError(
+                "Could not confirm sign-in. Close this window and check your accounts.",
+              );
             setError("Could not reach the server. Retrying…");
             return schedule(Math.max(seconds, Math.min(30, 2 ** ++failures)));
           }
@@ -88,7 +92,7 @@ export function ConnectSubscription({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [attempt, auth, url]);
+  }, [attempt, auth, url, busy]);
   const waiting = auth?.type === "device_code";
   return (
     <Dialog

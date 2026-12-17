@@ -29,6 +29,7 @@ type Attempt = {
   next: number;
   state: string;
   interval: number;
+  leasedUntil?: number;
 };
 const index = "subscriptions/index";
 const pending = "subscriptions/pending";
@@ -44,6 +45,19 @@ function ensureNew(rows: Account[], kind: Kind, name: string) {
     rows.some((a) => a.subscription === kind && a.name.toLowerCase() === name.toLowerCase())
   )
     invalid();
+}
+async function erase(records: EncryptedRecordStore, id: string, required: boolean) {
+  const { value, version } = await read(records);
+  if (!value.some((a) => a.id === id)) {
+    if (required) invalid();
+    return;
+  }
+  await records.destroy(secret(id));
+  await records.write(
+    index,
+    value.filter((a) => a.id !== id),
+    version,
+  );
 }
 function valid(c: SubscriptionCredentials, kind: Kind) {
   if (
@@ -111,53 +125,69 @@ export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
     async cancel(id: string) {
       await lock(owner, async (records) => {
         const row = await records.read<Attempt>(pending);
-        if (row?.value.id === id) await records.destroy(pending);
+        if (row?.value.id === id) return records.destroy(pending);
+        // Approval may have committed just before Cancel reached the server.
+        await erase(records, id, false);
       });
     },
     async finish(id: string, code?: string) {
-      // Hold the member lock through the exchange. A failed transaction leaves the
-      // attempt intact; a storage retry uses the issued result, not the single-use code.
-      let issued: AuthorizationResult | undefined;
-      const finish = () =>
+      // Claim only this version of the attempt. Never hold a member lock across
+      // an approval request; abandoned claims expire after a worker crash.
+      const claim = await lock(owner, async (records) => {
+        const { value } = await read(records);
+        if (!code && value.some((a) => a.id === id && a.subscription === "openai_codex"))
+          return { status: "connected" as const };
+        const row = await records.read<Attempt>(pending);
+        if (!row || row.value.id !== id) invalid();
+        const intent = row.value;
+        const device = intent.kind === "openai_codex";
+        if (device ? code !== undefined : !code || !/^[^#\s]+#[^#\s]+$/.test(code)) invalid();
+        const now = Date.now();
+        if ((intent.leasedUntil ?? 0) > now) {
+          if (!device) invalid();
+          return { status: "pending" as const, retryAfter: intent.interval };
+        }
+        if (intent.expires <= now) {
+          await records.destroy(pending);
+          return { status: "expired" as const };
+        }
+        if (intent.next > now)
+          return { status: "pending" as const, retryAfter: Math.ceil((intent.next - now) / 1000) };
+        ensureNew(value, intent.kind, intent.name);
+        await records.write(pending, { ...intent, leasedUntil: now + 120000 }, row.version);
+        return { status: "claimed" as const, intent, version: row.version + 1 };
+      });
+      if (claim.status !== "claimed") return claim;
+      const { intent } = claim;
+      let result: AuthorizationResult;
+      try {
+        result = await complete(intent.state, code ? { code } : undefined);
+      } catch (error) {
+        if (
+          intent.kind !== "openai_codex" ||
+          !(error instanceof DariError) ||
+          !["network_error", "rate_limited", "provider_error"].includes(error.code)
+        ) {
+          await lock(owner, async (records) => {
+            const row = await records.read<Attempt>(pending);
+            if (row?.value.id === id && row.version === claim.version)
+              await records.write(pending, { ...intent, leasedUntil: 0 }, row.version);
+          });
+          throw error;
+        }
+        result = {
+          status: "pending",
+          retryAfter: Math.max(intent.interval, error.code === "rate_limited" ? 30 : 5),
+        };
+      }
+      // Retry storage, never the single-use provider exchange. Cancellation,
+      // replacement and membership changes invalidate an outstanding claim.
+      const save = () =>
         lock(owner, async (records) => {
           const { value, version } = await read(records);
-          // A device poll may have committed even if its HTTP response was lost.
-          if (!code && value.some((a) => a.id === id && a.subscription === "openai_codex"))
-            return { status: "connected" as const };
+          if (value.some((a) => a.id === id)) return { status: "connected" as const };
           const row = await records.read<Attempt>(pending);
-          if (!row || row.value.id !== id) invalid();
-          const intent = row.value;
-          if (!issued && intent.expires <= Date.now()) {
-            await records.destroy(pending);
-            return { status: "expired" as const };
-          }
-          if (
-            intent.kind === "openai_codex"
-              ? code !== undefined
-              : !code || !/^[^#\s]+#[^#\s]+$/.test(code)
-          )
-            invalid();
-          if (intent.next > Date.now())
-            return {
-              status: "pending" as const,
-              retryAfter: Math.ceil((intent.next - Date.now()) / 1000),
-            };
-          ensureNew(value, intent.kind, intent.name);
-          try {
-            issued ??= await complete(intent.state, code ? { code } : undefined);
-          } catch (error) {
-            if (
-              intent.kind !== "openai_codex" ||
-              !(error instanceof DariError) ||
-              !["network_error", "rate_limited", "provider_error"].includes(error.code)
-            )
-              throw error;
-            issued = {
-              status: "pending",
-              retryAfter: Math.max(intent.interval, error.code === "rate_limited" ? 30 : 5),
-            };
-          }
-          const result = issued;
+          if (!row || row.value.id !== id || row.version !== claim.version) invalid();
           if (result.status === "pending") {
             const { retryAfter } = result;
             if (!Number.isSafeInteger(retryAfter) || retryAfter < 1) invalid();
@@ -165,6 +195,7 @@ export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
               pending,
               {
                 ...intent,
+                leasedUntil: 0,
                 state: result.state ?? intent.state,
                 interval: retryAfter,
                 next: Date.now() + retryAfter * 1000,
@@ -190,24 +221,12 @@ export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
           return { status: "connected" as const };
         });
       try {
-        return await finish();
-      } catch (error) {
-        if (!issued) throw error;
-        return finish();
+        return await save();
+      } catch {
+        return save();
       }
     },
-    async remove(id: string) {
-      await lock(owner, async (records) => {
-        const { value, version } = await read(records);
-        if (!value.some((a) => a.id === id)) invalid();
-        await records.destroy(secret(id));
-        await records.write(
-          index,
-          value.filter((a) => a.id !== id),
-          version,
-        );
-      });
-    },
+    remove: (id: string) => lock(owner, (records) => erase(records, id, true)),
     // Server only. A rotated token is committed before a second reader can use it.
     current: (id: string) =>
       lock(owner, async (records) => {
