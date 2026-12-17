@@ -12,10 +12,9 @@ import {
   dariLinkApp,
   dariLinkGrants,
 } from "../../gateway/dari-link/link.js";
-import { privateApp } from "../../gateway/dari-link/private-app.js";
-import { subscriptions } from "../../gateway/dari-link/private-store.js";
 import { dariLinkStatus } from "../../gateway/dari-link/status.js";
 import { readOrgSpendCap, spendCapUsdSchema, writeOrgSpendCap } from "../../gateway/spend-cap.js";
+import { accounts, embedded } from "../../gateway/subscriptions/accounts.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
 import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
@@ -76,14 +75,11 @@ export async function credentialRoutes(
       : options.dariLinkApp;
   const [credentialId, action] = [match[2], match[3]];
   const linking = match[4] !== undefined;
-  // A partial dedicated setup must not send new approvals to the legacy issuer.
-  const dedicated = !!(options.env ?? process.env).SELFBENCH_SUBSCRIPTION_GATEWAY;
   const infer = options.inferResourceLimits ?? inferResourceLimits;
   try {
     if (!options.vault) throw new RecordStoreError(503);
     const vault = options.vault;
     const { credentials, batches } = vault;
-    if (linking && dedicated) throw new RecordStoreError(403, "Workspace connections disabled.");
     if (linking && mutation && match[5]) {
       // Connect with Dari's link token: what the popup offers, and who keeps each sign-in.
       if (!dariLink) throw new RecordStoreError(503, "Dari Link is not configured here.");
@@ -104,24 +100,16 @@ export async function credentialRoutes(
       );
     } else if (!mutation && !credentialId && !linking) {
       const { gatewayUrl, clientId, redirectUri } = dariLink ?? {};
-      const app = !user.apiKey && privateApp(options.env ?? process.env);
+      const env = options.env ?? process.env;
       sendJson(response, 200, {
         credentials: await credentials.list(org.id),
-        ...(app
-          ? {
-              subscriptions: await subscriptions(
-                vault.records,
-                { orgId: org.id, userId: user.id },
-                app,
-              ).list(),
-            }
+        ...(!user.apiKey && embedded(env)
+          ? { privateAccounts: await accounts(vault, { orgId: org.id, userId: user.id }).list() }
           : {}),
         canManage: org.role === "admin",
         // What the browser's Connect with Dari needs; null when this deployment has no Dari Link.
         dariLink:
-          !dedicated && gatewayUrl && clientId && redirectUri
-            ? { gatewayUrl, clientId, redirectUri }
-            : null,
+          gatewayUrl && clientId && redirectUri ? { gatewayUrl, clientId, redirectUri } : null,
         // Runs need no sandbox credential where they may use the deployment's own Docker.
         dockerSandbox: dockerSandboxAllowed(options.env ?? process.env),
         // The model API key providers, and what a Bedrock role's trust policy must require: null

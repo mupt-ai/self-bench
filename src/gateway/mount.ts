@@ -36,10 +36,12 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
           );
       },
       rewriteBody: (payload) => callBody(payload, key),
-      handle: (call) =>
-        key?.judge?.provider === DARI_LINK_JUDGE
-          ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call, deps.captureError)
-          : gateway.fetch(call),
+      handle: async (call) =>
+        key?.subscription
+          ? (deps.subscription?.(key, call) ?? new Response(null, { status: 403 }))
+          : key?.judge?.provider === DARI_LINK_JUDGE
+            ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call, deps.captureError)
+            : gateway.fetch(call),
     });
   };
 }
@@ -58,6 +60,10 @@ function requestKey(headers: IncomingMessage["headers"], secret: string) {
 function callBody(payload: Record<string, unknown>, key: TrialKey | undefined) {
   // Judges too: an agent holding a judge's key could otherwise ask for search through it.
   let served = key?.webTools ? payload : withoutProviderNetworkTools(payload);
+  if (key?.subscription && key.thinking && key.tags.harness === "codex") {
+    const reasoning = typeof served.reasoning === "object" ? served.reasoning : {};
+    served = { ...served, reasoning: { ...reasoning, effort: key.thinking } };
+  }
   // Link resolves model aliases against the grant, not a single provider.
   if (key?.judge && key.judge.provider !== DARI_LINK_JUDGE)
     served = providerModelBody(served, key.judge.provider);

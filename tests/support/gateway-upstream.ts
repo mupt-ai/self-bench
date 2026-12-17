@@ -27,7 +27,7 @@ function sse(events: [event: string | null, data: unknown][]): Response {
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
 
-function responsesStream(model: string): Response {
+export function responsesStream(model: string): Response {
   const text = `served by ${model}`;
   const usage = {
     input_tokens: 8,
@@ -115,7 +115,7 @@ function responsesStream(model: string): Response {
   ]);
 }
 
-function messagesStream(model: string): Response {
+export function messagesStream(model: string): Response {
   return sse([
     [
       "message_start",

@@ -1,5 +1,6 @@
 import { and, asc, eq, notInArray, sql } from "drizzle-orm";
 import type { Database } from "./client.js";
+import { forgetMember } from "./member-records.js";
 import { orgInvites, orgMembers } from "./schema.js";
 
 /** How sign-in reconciles a user's workspace memberships with what GitHub lists. */
@@ -50,7 +51,10 @@ export async function leaveGitHub(
     .update(orgMembers)
     .set({ source: "invite" })
     .where(and(eq(orgMembers.userId, userId), eq(orgMembers.source, "github"), notKept));
-  for (const member of dropped) if (member.role === "admin") await keepAnAdmin(db, member.orgId);
+  for (const member of dropped) {
+    await forgetMember(db, { orgId: member.orgId, userId });
+    if (member.role === "admin") await keepAnAdmin(db, member.orgId);
+  }
 }
 
 /** Applies the user's pending invites. Someone already in through GitHub stays, now invited too. */

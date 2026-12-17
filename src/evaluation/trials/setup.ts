@@ -49,6 +49,7 @@ export async function setUpTrial(
   root: string,
   secrets: string[],
   options: RunnerOptions & {
+    claimId: string;
     command: typeof runCommand;
     env: NodeJS.ProcessEnv;
     setupSignal?: AbortSignal;
@@ -96,7 +97,7 @@ export async function setUpTrial(
   if (gatewayed && execution.auth === "dari-link") {
     // On the user's own plans through Dari: the trial calls Dari itself, on a child token minted
     // for it (gateway/dari-link/link.ts).
-    const grants = execution.subscriptionGrants ?? gatewayAt().dariLink;
+    const grants = gatewayAt().dariLink;
     if (!grants) throw refuseTrial("Dari Link is not configured on this worker");
     const thinking = pinnedThinking(trial.harness, input.thinking);
     connection = await dariLinkConnection(grants, {
@@ -125,6 +126,9 @@ export async function setUpTrial(
       orgId: execution.credential.orgId,
       credentialId: execution.credential.id,
       model: gatewayModelId(input),
+      ...(execution.privateOwner
+        ? { subscription: { userId: execution.privateOwner, claim: options.claimId, index } }
+        : {}),
       ...(input.subagent ? { subagent: subagentKey(input.subagent) } : {}),
       ...(thinking ? { thinking } : {}),
       // A custom endpoint is called in the harness's own protocol (or the BYO contract's).
@@ -209,15 +213,7 @@ export async function setUpTrial(
     modelAuth: execution.auth,
     ...(execution.subagentAuth ? { subagentAuth: execution.subagentAuth } : {}),
     // A gateway trial's cost is what the gateway recorded for its calls (runner.ts).
-    modelGateway:
-      gatewayed && options.gateway
-        ? {
-            orgId: execution.credential.orgId,
-            at: execution.subscriptionGrants
-              ? { ...options.gateway, dariLink: execution.subscriptionGrants }
-              : options.gateway,
-          }
-        : undefined,
+    ...(gatewayed ? { gatewayOrgId: execution.credential.orgId } : {}),
     // A judge on a Dari connection called Dari through the gateway: Dari reports its usage.
     ...(execution.judge?.provider === DARI_LINK_JUDGE
       ? {

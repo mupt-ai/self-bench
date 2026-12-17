@@ -11,7 +11,7 @@
         "@daytonaio/sdk": "0.227.3",
         "@earendil-works/pi-coding-agent": "0.84.0",
         "@google-cloud/storage": "^7.22.0",
-        "@mupt-ai/dari-gateway": "1.0.451",
+        "@mupt-ai/dari-gateway": "1.0.453",
         "@resvg/resvg-js": "2.6.2",
         "@sentry/node": "^11.1.0",
         "@sinclair/typebox": "0.34.41",
@@ -38,6 +38,7 @@
         "@biomejs/biome": "^2.5.11",
         "@earendil-works/pi-ai": "0.84.0",
         "@electric-sql/pglite": "0.3.15",
+        "@mupt-ai/dari-gateway-fixtures": "npm:@mupt-ai/dari-gateway@1.0.451",
         "@mupt-ai/dari-pareto": "0.7.0",
         "@pierre/diffs": "1.2.12",
         "@playwright/test": "1.56.1",
@@ -104,7 +105,7 @@
 
     "@aws-sdk/credential-provider-login": ["@aws-sdk/credential-provider-login@3.972.96", "", { "dependencies": { "@aws-sdk/core": "^3.981.4", "@aws-sdk/nested-clients": "^3.998.7", "@aws-sdk/types": "^3.975.2", "@smithy/core": "^3.42.0", "@smithy/types": "^4.21.0", "tslib": "^2.6.2" } }, "sha512-eh6FwSXyGOT9mA2M8XMnAmKXzYtFtqtjJ2d9mHm3lJe/6lKUphV2eYUCRDUm1uMPiuNJYGo++1E7zaJBbo3k9Q=="],
 
-    "@aws-sdk/credential-provider-node": ["@aws-sdk/credential-provider-node@3.972.102", "", { "dependencies": { "@aws-sdk/credential-provider-env": "^3.972.88", "@aws-sdk/credential-provider-http": "^3.972.91", "@aws-sdk/credential-provider-ini": "^3.973.35", "@aws-sdk/credential-provider-process": "^3.972.88", "@aws-sdk/credential-provider-sso": "^3.973.32", "@aws-sdk/credential-provider-web-identity": "^3.972.94", "@aws-sdk/types": "^3.975.2", "@smithy/core": "^3.42.0", "@smithy/credential-provider-imds": "^4.6.0", "@smithy/types": "^4.21.0", "tslib": "^2.6.2" } }, "sha512-3DjaZ556SIprdaZKxXgTZVjaBOZluAxdr8/IF4fq18U7bhsdKTYtKJ4hMDNljteX2LFOChcOvbU4BZSqWZYr1A=="],
+    "@aws-sdk/credential-provider-node": ["@aws-sdk/credential-provider-node@3.972.95", "", { "dependencies": { "@aws-sdk/credential-provider-env": "^3.972.83", "@aws-sdk/credential-provider-http": "^3.972.85", "@aws-sdk/credential-provider-ini": "^3.973.28", "@aws-sdk/credential-provider-process": "^3.972.83", "@aws-sdk/credential-provider-sso": "^3.973.27", "@aws-sdk/credential-provider-web-identity": "^3.972.89", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.39.0", "@smithy/credential-provider-imds": "^4.5.2", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-3IIZ78pwRVLy+d2xn1yRAyEXRc2eCYQ9r5zO4QqDQuVHbOHe01nTWGqLkEM5JAp/vA0pmQTjPojg8JZ10C668Q=="],
 
     "@aws-sdk/credential-provider-process": ["@aws-sdk/credential-provider-process@3.972.88", "", { "dependencies": { "@aws-sdk/core": "^3.981.4", "@aws-sdk/types": "^3.975.2", "@smithy/core": "^3.42.0", "@smithy/types": "^4.21.0", "tslib": "^2.6.2" } }, "sha512-A9gvYy2EppJSYfS1TPSEgc4pwBSBdXB3XSUTLu0MW4zKj7A2J7MLyNyuM/Bao8Cv3dPdlbp1H7vKaXrMSw3OXg=="],
 
@@ -390,7 +391,9 @@
 
     "@mistralai/mistralai": ["@mistralai/mistralai@2.2.6", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.40.0", "ws": "^8.18.0", "zod": "^3.25.0 || ^4.0.0", "zod-to-json-schema": "^3.25.0" }, "peerDependencies": { "@opentelemetry/api": "^1.9.0" }, "optionalPeers": ["@opentelemetry/api"] }, "sha512-W8pX7zHxjJvMIpw8JMxeJEleapXX0Q9NPszdNzqkM3MIEoIGPObdodujj+WHteXEvGfaP/AMwlNyRfEzSY6dQQ=="],
 
-    "@mupt-ai/dari-gateway": ["@mupt-ai/dari-gateway@1.0.451", "", { "dependencies": { "@aws-crypto/sha256-js": "5.2.0", "@aws-sdk/client-sts": "3.1063.0", "@aws-sdk/credential-provider-node": "3.972.95", "@mupt-ai/dari-router": "1.0.451", "@mupt-ai/pi-ai": "1.5.2-mupt.4", "@smithy/signature-v4": "5.7.5" }, "bin": { "dari-gateway": "dist/self_host/main.js", "dari-gateway-stub": "dist/self_host/stub_main.js" } }, "sha512-sy6dm+meF7H1UUSysLZLHA1JGt8ibroTZZ+ICARTz6/3ulfrWxFsvZIL41j50kSQw2eFmo19FFl8F03RV2UbiA=="],
+    "@mupt-ai/dari-gateway": ["@mupt-ai/dari-gateway@1.0.453", "", { "dependencies": { "@aws-crypto/sha256-js": "5.2.0", "@aws-sdk/client-sts": "3.1063.0", "@aws-sdk/credential-provider-node": "3.972.95", "@mupt-ai/dari-router": "1.0.453", "@mupt-ai/pi-ai": "1.5.2-mupt.4", "@smithy/signature-v4": "5.7.5" } }, "sha512-GaQ/4bwvovlMMfF3OVaTpezvKorXSYozc+ZP5ncEcAe4euvzsHCksq3KM6WlxhPtfYvOGFtJh2WNkV819hmmag=="],
+
+    "@mupt-ai/dari-gateway-fixtures": ["@mupt-ai/dari-gateway@1.0.451", "", { "dependencies": { "@aws-crypto/sha256-js": "5.2.0", "@aws-sdk/client-sts": "3.1063.0", "@aws-sdk/credential-provider-node": "3.972.95", "@mupt-ai/dari-router": "1.0.451", "@mupt-ai/pi-ai": "1.5.2-mupt.4", "@smithy/signature-v4": "5.7.5" }, "bin": { "dari-gateway": "dist/self_host/main.js", "dari-gateway-stub": "dist/self_host/stub_main.js" } }, "sha512-sy6dm+meF7H1UUSysLZLHA1JGt8ibroTZZ+ICARTz6/3ulfrWxFsvZIL41j50kSQw2eFmo19FFl8F03RV2UbiA=="],
 
     "@mupt-ai/dari-pareto": ["@mupt-ai/dari-pareto@0.7.0", "", { "peerDependencies": { "react": ">=18 <20", "react-dom": ">=18 <20" }, "optionalPeers": ["react-dom"] }, "sha512-5N38vHzXqQjRKWTkWK0EyBQZ7yEf+FHSDilp2A8/6A13nR13m7E77k2uYt5g+U8U18nPnycBTEQQJjg7aoU23A=="],
 
@@ -1698,7 +1701,11 @@
 
     "@aws-sdk/client-bedrock-runtime/@smithy/types": ["@smithy/types@4.16.1", "", { "dependencies": { "tslib": "^2.6.2" } }, "sha512-0JFs3V2y2M9tKW5na/qxe69Zv+uxLMO7QBbhxF/FHu/Gp2NFZAAL9tWl9PU02xxo07pb3G9FTyjNc6D5uZrJIg=="],
 
+    "@aws-sdk/client-ecr/@aws-sdk/credential-provider-node": ["@aws-sdk/credential-provider-node@3.972.102", "", { "dependencies": { "@aws-sdk/credential-provider-env": "^3.972.88", "@aws-sdk/credential-provider-http": "^3.972.91", "@aws-sdk/credential-provider-ini": "^3.973.35", "@aws-sdk/credential-provider-process": "^3.972.88", "@aws-sdk/credential-provider-sso": "^3.973.32", "@aws-sdk/credential-provider-web-identity": "^3.972.94", "@aws-sdk/types": "^3.975.2", "@smithy/core": "^3.42.0", "@smithy/credential-provider-imds": "^4.6.0", "@smithy/types": "^4.21.0", "tslib": "^2.6.2" } }, "sha512-3DjaZ556SIprdaZKxXgTZVjaBOZluAxdr8/IF4fq18U7bhsdKTYtKJ4hMDNljteX2LFOChcOvbU4BZSqWZYr1A=="],
+
     "@aws-sdk/client-ecr/@smithy/node-http-handler": ["@smithy/node-http-handler@4.14.2", "", { "dependencies": { "@smithy/core": "^3.39.0", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w=="],
+
+    "@aws-sdk/client-s3/@aws-sdk/credential-provider-node": ["@aws-sdk/credential-provider-node@3.972.102", "", { "dependencies": { "@aws-sdk/credential-provider-env": "^3.972.88", "@aws-sdk/credential-provider-http": "^3.972.91", "@aws-sdk/credential-provider-ini": "^3.973.35", "@aws-sdk/credential-provider-process": "^3.972.88", "@aws-sdk/credential-provider-sso": "^3.973.32", "@aws-sdk/credential-provider-web-identity": "^3.972.94", "@aws-sdk/types": "^3.975.2", "@smithy/core": "^3.42.0", "@smithy/credential-provider-imds": "^4.6.0", "@smithy/types": "^4.21.0", "tslib": "^2.6.2" } }, "sha512-3DjaZ556SIprdaZKxXgTZVjaBOZluAxdr8/IF4fq18U7bhsdKTYtKJ4hMDNljteX2LFOChcOvbU4BZSqWZYr1A=="],
 
     "@aws-sdk/client-s3/@smithy/node-http-handler": ["@smithy/node-http-handler@4.14.2", "", { "dependencies": { "@smithy/core": "^3.39.0", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w=="],
 
@@ -1816,7 +1823,7 @@
 
     "@mistralai/mistralai/zod": ["zod@4.4.3", "", {}, "sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ=="],
 
-    "@mupt-ai/dari-gateway/@aws-sdk/credential-provider-node": ["@aws-sdk/credential-provider-node@3.972.95", "", { "dependencies": { "@aws-sdk/credential-provider-env": "^3.972.83", "@aws-sdk/credential-provider-http": "^3.972.85", "@aws-sdk/credential-provider-ini": "^3.973.28", "@aws-sdk/credential-provider-process": "^3.972.83", "@aws-sdk/credential-provider-sso": "^3.973.27", "@aws-sdk/credential-provider-web-identity": "^3.972.89", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.39.0", "@smithy/credential-provider-imds": "^4.5.2", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-3IIZ78pwRVLy+d2xn1yRAyEXRc2eCYQ9r5zO4QqDQuVHbOHe01nTWGqLkEM5JAp/vA0pmQTjPojg8JZ10C668Q=="],
+    "@mupt-ai/dari-gateway/@mupt-ai/dari-router": ["@mupt-ai/dari-router@1.0.453", "", {}, "sha512-M5Lf3fDog9MW2d9rz497wKx68YXON2b55yMQNCwPLdILRDgBh6h2d38ih1/K/r1+XcEwXOZIC+Ty+L54LTHZzQ=="],
 
     "@mupt-ai/pi-ai/@anthropic-ai/sdk": ["@anthropic-ai/sdk@0.129.0", "", { "dependencies": { "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-MH7LB20kNpGLUpPTe2OG5XvL/KhX8HUO9XyBaFjgFk6TLS4Xjt0VPIuMKywe7POKKPslX+QxSlVok9e+8kG5Nw=="],
 

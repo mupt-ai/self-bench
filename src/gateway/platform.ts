@@ -28,6 +28,7 @@ export interface GatewayUsage {
 export interface SelfBenchGatewayDeps
   extends Pick<StrictGatewayOptions<TrialKey>, "modelConfig" | "modelPrice" | "servedModelCost"> {
   readonly secret: string;
+  readonly subscription?: (key: TrialKey, request: Request) => Promise<Response>;
   readonly credentials: {
     find(
       orgId: number,
@@ -66,7 +67,7 @@ export function selfBenchOptions(deps: SelfBenchGatewayDeps): StrictGatewayOptio
     ...(deps.servedModelCost && { servedModelCost: deps.servedModelCost }),
     resolveGrant({ token }) {
       const key = readTrialKey(token, deps.secret);
-      if (!key)
+      if (!key || key.subscription)
         throw new HttpError(401, "Invalid or expired SelfBench gateway key.", "invalid_api_key");
       const { model, credentialId, thinking, api, endpointEffort, subagent, judge } = key;
       return {

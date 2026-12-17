@@ -10,6 +10,8 @@ import { gatewayModelPrice, listedModelConfig, servedModelCost } from "./live-ca
 import { gatewayRoute } from "./mount.js";
 import { withManagedModel } from "./platform.js";
 import { createSpendCapGuard, readOrgSpendCap } from "./spend-cap.js";
+import { embedded } from "./subscriptions/accounts.js";
+import { subscriptionHandler } from "./subscriptions/dispatch.js";
 import { MANAGED_MODEL_CREDENTIAL } from "./trial-key.js";
 import { createGatewayUsageStore } from "./usage-store.js";
 
@@ -34,6 +36,7 @@ export function selfBenchGateway(
   });
   return gatewayRoute({
     secret,
+    ...(embedded(env) ? { subscription: subscriptionHandler(db, vault, usage) } : {}),
     credentials: withManagedModel(vault.credentials, platformModelKey(env)),
     modelConfig: listedModelConfig,
     modelPrice: gatewayModelPrice,

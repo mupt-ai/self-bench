@@ -1,16 +1,18 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { User } from "../../db/users.js";
-import { plans, privateApp } from "../../gateway/dari-link/private-app.js";
-import { subscriptions } from "../../gateway/dari-link/private-store.js";
+import { accounts, embedded, plans } from "../../gateway/subscriptions/accounts.js";
 import { readBody } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openOrgScope } from "./org-scope.js";
 
+const start = z.object({ kind: z.enum(plans), name: z.string().trim().min(1).max(48) }).strict();
+const remove = z.object({ remove: z.uuid() }).strict();
 const action = z.union([
-  z.object({ kind: z.enum(plans), name: z.string().trim().min(1).max(48) }).strict(),
-  z.object({ state: z.string().min(1).max(128), code: z.string().min(1).max(2048) }).strict(),
-  z.object({ remove: z.uuid() }).strict(),
+  start,
+  remove,
+  z.strictObject({ cancel: z.uuid() }),
+  z.strictObject({ attempt: z.uuid(), code: z.string().trim().min(1).max(2048).optional() }),
 ]);
 export async function subscriptionRoutes(
   options: EvaluationRoutesOptions,
@@ -21,25 +23,30 @@ export async function subscriptionRoutes(
 ) {
   const match = /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/subscriptions$/.exec(url.pathname);
   if (!match) return false;
-  const app = privateApp(options.env ?? process.env);
+  const env = options.env ?? process.env;
   const scope = await openOrgScope(
     options,
     request,
     response,
     user,
     match[1] ?? "",
-    !!app && !!options.vault && !user.apiKey,
+    embedded(env) && !!options.vault && !user.apiKey,
   );
-  if ("sent" in scope || !options.vault || !app) return true;
+  if ("sent" in scope || !options.vault) return true;
   const { tenant, send } = scope;
-  const store = subscriptions(options.vault.records, { orgId: tenant.id, userId: user.id }, app);
+  const owner = { orgId: tenant.id, userId: user.id };
   try {
+    const store = accounts(options.vault, owner);
     if (request.method === "GET") return send([200, await store.list()]);
     if (request.method !== "POST") return send([405, { error: "Method not allowed" }]);
     const body = action.parse(JSON.parse((await readBody(request, 4096)).toString()));
     if ("kind" in body) return send([200, await store.begin(body.kind, body.name)]);
-    if ("remove" in body) await store.revoke(body.remove);
-    else await store.finish(body.state, body.code);
+    if ("cancel" in body) {
+      await store.cancel(body.cancel);
+      return send([200, { status: "cancelled" }]);
+    }
+    if ("attempt" in body) return send([200, await store.finish(body.attempt, body.code)]);
+    await store.remove(body.remove);
     return send([200, await store.list()]);
   } catch (error) {
     if (error instanceof z.ZodError || error instanceof SyntaxError)
