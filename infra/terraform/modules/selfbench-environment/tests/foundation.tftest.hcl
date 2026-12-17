@@ -17,6 +17,14 @@ variables {
 run "dev_foundation" {
   command = plan
   assert {
+    condition = alltrue([for settings in [
+      google_cloud_run_v2_service.api.template[0].containers[0].env,
+      google_cloud_run_v2_worker_pool.worker[0].template[0].containers[0].env,
+      google_cloud_run_v2_service.gateway.template[0].containers[0].env,
+    ] : one([for env in settings : env.value if env.name == "SELFBENCH_SUBSCRIPTIONS"]) == null])
+    error_message = "Private subscriptions must be off by default."
+  }
+  assert {
     condition     = google_storage_bucket.artifacts.public_access_prevention == "enforced" && google_storage_bucket.artifacts.uniform_bucket_level_access
     error_message = "Artifacts must remain private."
   }
@@ -255,11 +263,20 @@ run "byok_only_ignores_billing_inputs" {
 run "prod_foundation" {
   command = plan
   variables {
+    embedded_subscriptions      = true
     project_id                  = "selfbench-prod-testing"
     environment                 = "prod"
     image                       = "us-central1-docker.pkg.dev/selfbench-prod-testing/selfbench/selfbench@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     cloud_sql_tier              = "db-custom-1-3840"
     cloud_sql_availability_type = "ZONAL"
+  }
+  assert {
+    condition = alltrue([for settings in [
+      google_cloud_run_v2_service.api.template[0].containers[0].env,
+      google_cloud_run_v2_worker_pool.worker[0].template[0].containers[0].env,
+      google_cloud_run_v2_service.gateway.template[0].containers[0].env,
+    ] : one([for env in settings : env.value if env.name == "SELFBENCH_SUBSCRIPTIONS"]) == "embedded"])
+    error_message = "The API, worker and gateway must enable private subscriptions together."
   }
   assert {
     condition     = google_cloud_run_v2_service.api.deletion_protection && google_cloud_run_v2_worker_pool.worker[0].deletion_protection && google_sql_database_instance.app[0].deletion_protection && google_sql_database_instance.app[0].settings[0].deletion_protection_enabled

@@ -13,6 +13,7 @@ locals {
   gateway_env = { for name, value in {
     SELFBENCH_API_HOST            = local.shared_env.SELFBENCH_API_HOST
     SELFBENCH_API_PORT            = local.shared_env.SELFBENCH_API_PORT
+    SELFBENCH_SUBSCRIPTIONS       = lookup(local.shared_env, "SELFBENCH_SUBSCRIPTIONS", null)
     SELFBENCH_CUSTOM_MODEL_HOSTS  = lookup(local.shared_env, "SELFBENCH_CUSTOM_MODEL_HOSTS", null)
     SELFBENCH_MANAGED_OFFERING    = lookup(local.shared_env, "SELFBENCH_MANAGED_OFFERING", null)
     SELFBENCH_DARI_LINK_URL       = lookup(local.shared_env, "SELFBENCH_DARI_LINK_URL", null)
