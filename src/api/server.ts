@@ -162,6 +162,7 @@ export async function startApi(
         if (await site.releases.handle(request, url, response, user)) return;
         if (await site.groupReleases.handle(request, url, response, user)) return;
         if (await site.benchmarkReleases.handle(request, url, response, user)) return;
+        if (await site.evalReleases.handle(request, url, response, user)) return;
         if (await site.batches.handle(request, url, response, user)) return;
         if (await site.tasks.handle(request, url, response, user)) return;
         if (await site.runArtifacts.handle(request, url, response, user)) return;

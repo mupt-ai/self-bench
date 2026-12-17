@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../test-globals";
 import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
-import { GroupCardList, RepositoryList } from "./RepositoryList";
+import { RepositoryList } from "./RepositoryList";
 import { ReposPage } from "./ReposPage";
 
 const repo = {
@@ -53,46 +53,6 @@ test("an empty list still offers the connect card", () => {
   expect(html).toContain('aria-label="Connect a Repository"');
 });
 
-const group = {
-  slug: "python-web",
-  name: "Python Web",
-  description: "",
-  logo: null,
-  repositories: [{ id: 1, fullName: "example/api", connected: false, tasks: 3 }],
-  tasks: 3,
-  updatedAt: "2026-09-18T00:00:00.000Z",
-  updatedBy: "example",
-};
-
-test("the PR Benchmarks tab lists only repositories, without groups or a new group card", () => {
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <RepositoryList repos={[repo]} stats={{}} onDisconnect={() => {}} onConnect={() => {}} />
-    </MemoryRouter>,
-  );
-  expect(html).not.toContain('href="/groups/');
-  expect(html).not.toContain('aria-label="New Group"');
-});
-
-test("the Groups tab lists groups linking to their pages, then the new group card", () => {
-  const removed: string[] = [];
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <GroupCardList
-        groups={[group]}
-        onRemoveGroup={(each) => removed.push(each.slug)}
-        onNewGroup={() => {}}
-      />
-    </MemoryRouter>,
-  );
-  expect(html).toContain('href="/groups/python-web"');
-  expect(html).toContain("Python Web");
-  expect(html).toContain("Disconnected");
-  expect(html).toContain('aria-label="New Group"');
-  expect(html).not.toContain('aria-label="Connect a Repository"');
-  expect(removed).toEqual([]);
-});
-
 function reposPageAt(path: string) {
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
@@ -100,7 +60,6 @@ function reposPageAt(path: string) {
         <Route element={<Outlet context={{ org: { login: "example" }, orgs: [] }} />}>
           <Route path="/repos" element={<ReposPage />} />
           <Route path="/docs-checks" element={<ReposPage view="docs" />} />
-          <Route path="/groups" element={<ReposPage view="groups" />} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -109,28 +68,20 @@ function reposPageAt(path: string) {
 
 const activeTab = (html: string) => html.match(/<a[^>]*aria-current="page"[^>]*>([A-Za-z ]+)/)?.[1];
 
-test("Repositories exposes PR benchmarks, docs checks, and groups at their own URLs", () => {
+test("Repositories exposes PR benchmarks and docs checks at their own URLs, without groups", () => {
   const repos = reposPageAt("/repos");
   expect(repos).toContain('aria-label="Repository Views"');
   expect(repos).toContain('href="/repos"');
-  expect(repos).toContain('href="/groups"');
-  expect(activeTab(repos)).toBe("PR Benchmarks");
   expect(repos).toContain('href="/docs-checks"');
+  expect(repos).not.toContain("Group");
+  expect(activeTab(repos)).toBe("PR Benchmarks");
 
   const docs = reposPageAt("/docs-checks");
   expect(activeTab(docs)).toBe("Docs Checks");
-  expect(docs).not.toContain("New Group");
   // Docs Checks connects repositories to its own list, with the same header actions.
   expect(docs).toContain("Connect Public Repo");
   expect(docs).toContain("Connect My Repo");
   expect(repos).toContain("Connect My Repo");
-  expect(repos).not.toContain("New Group");
-
-  const groups = reposPageAt("/groups");
-  expect(activeTab(groups)).toBe("Groups");
-  expect(groups).toContain("New Group");
-  expect(groups).not.toContain("Connect My Repo");
-  expect(groups).toContain('aria-label="Loading Groups"');
 });
 
 test("Docs Checks shows its repositories as boxes, each opening its setup", () => {
@@ -173,7 +124,6 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
     fetch: (async (input: string) => {
       const url = String(input);
       if (url === "/api/orgs/example/repos") return Response.json({ repos: connected });
-      if (url.includes("/groups")) return Response.json({ groups: [], repositories: [] });
       return Response.json({ counts: {} });
     }) as unknown as typeof fetch,
   });
@@ -214,11 +164,11 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
       "example/benchmark-two",
       "example/both",
     ]);
-    expect(benchmarks.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2", "Groups0"]);
+    expect(benchmarks.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2"]);
 
     const docs = await show("/docs-checks");
     expect(docs.names()).toEqual(["example/docs-only", "example/both"]);
-    expect(docs.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2", "Groups0"]);
+    expect(docs.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2"]);
   } finally {
     for (const root of mounted) await act(async () => root.unmount());
     uninstall();

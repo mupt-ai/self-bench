@@ -24,7 +24,8 @@ import {
 const NAME = "[A-Za-z0-9_.-]+";
 /** `[org, owner/name, section?, action?]`. */
 const route = new RegExp(
-  `^/api/orgs/(${NAME})/repos/(${NAME}/${NAME})/releases(?:/(preview|[a-f0-9-]{36}))?(?:/(withdraw))?$`,
+  // Not `evals/<name>`, a custom benchmark's, which eval-releases.ts answers.
+  `^/api/orgs/(${NAME})/repos/(?!evals/)(${NAME}/${NAME})/releases(?:/(preview|[a-f0-9-]{36}))?(?:/(withdraw))?$`,
 );
 
 export interface ReleaseRoutesOptions extends LineRoutesOptions {
@@ -60,7 +61,7 @@ export function createReleaseRoutes(options: ReleaseRoutesOptions) {
   const kind: LineKind<GitHubRepo> = {
     route,
     notFound: "Repository is not connected here",
-    // An eval has no repository on GitHub, so it is never released to selbench.dev.
+    // An eval has no repository on GitHub: its releases are eval-releases.ts's.
     find: async (tenant, fullName) => {
       const repo = await options.repos.find(tenant.id, fullName);
       return repo && isGitHubRepo(repo) ? repo : undefined;

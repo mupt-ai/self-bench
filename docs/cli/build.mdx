@@ -33,7 +33,7 @@ sbench repo update acme/app --agent-minutes 45
 
 ## Custom Benchmarks
 
-A custom benchmark is a collection of custom tasks with no repository behind it. Its author writes each task's starting files, and its tests read only what the agent leaves in `/app`. Custom benchmarks are never released.
+A custom benchmark is a collection of custom tasks with no repository behind it. Its author writes each task's starting files, and its tests read only what the agent leaves in `/app`. A custom benchmark's results can be released to selfbench.dev as a public benchmark's are.
 
 ```bash
 sbench custom create "Data Import Bugs"

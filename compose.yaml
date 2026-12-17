@@ -146,6 +146,8 @@ services:
       SELFBENCH_PUBLIC_URL: ${SELFBENCH_PUBLIC_URL:-http://127.0.0.1:8080}
       # Where released results are shown, for links from the Releases tab.
       SELFBENCH_RESULTS_SITE_URL: ${SELFBENCH_RESULTS_SITE_URL:-}
+      # GitHub account ids (not logins) whose workspaces may release groups; none when empty.
+      SELFBENCH_RELEASE_GITHUB_IDS: ${SELFBENCH_RELEASE_GITHUB_IDS:-}
       SELFBENCH_STRIPE_SECRET_KEY: ${SELFBENCH_STRIPE_SECRET_KEY:-}
       SELFBENCH_STRIPE_WEBHOOK_SECRET: ${SELFBENCH_STRIPE_WEBHOOK_SECRET:-}
       SELFBENCH_STRIPE_PRICE_ID: ${SELFBENCH_STRIPE_PRICE_ID:-}

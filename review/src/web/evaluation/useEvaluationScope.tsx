@@ -61,7 +61,7 @@ export function useEvaluationScope(): EvaluationScope {
       url: groupsUrl(org.login, slug, "/evaluations"),
       pages: `/groups/${slug}`,
       label: slug,
-      parent: { label: "Repositories", to: "/groups" },
+      parent: { label: "Release", to: "/releases" },
     };
   return benchmark
     ? {

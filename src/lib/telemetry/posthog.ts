@@ -27,7 +27,8 @@ type ServerEvent =
   | "repository group created"
   | "repository group deleted"
   | "group release published"
-  | "benchmark release published";
+  | "benchmark release published"
+  | "custom benchmark release published";
 
 let client: PostHog | undefined;
 let environment = "local";

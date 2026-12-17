@@ -6,7 +6,6 @@ import { BatchesPage } from "./batches/BatchesPage";
 import { BatchPage } from "./batches/BatchPage";
 import { BenchmarkDatasetPage } from "./benchmarks/BenchmarkDatasetPage";
 import { BenchmarkLayout } from "./benchmarks/BenchmarkLayout";
-import { BenchmarkReleasesPage } from "./benchmarks/BenchmarkReleasesPage";
 import { BenchmarksPage } from "./benchmarks/BenchmarksPage";
 import { BenchmarkTaskPage } from "./benchmarks/BenchmarkTaskPage";
 import { CredentialsPage } from "./credentials/CredentialsPage";
@@ -18,6 +17,9 @@ import { GroupDatasetPage } from "./groups/GroupDatasetPage";
 import { GroupLayout } from "./groups/GroupLayout";
 import { GroupReleasesPage } from "./groups/GroupReleasesPage";
 import { GroupSettingsPage } from "./groups/GroupSettingsPage";
+import { ReleaseGate } from "./groups/ReleaseGate";
+import { ReleasePage } from "./groups/ReleasePage";
+import { ReleaseTargetPage } from "./groups/ReleaseTargetPage";
 import { HarnessesPage } from "./harnesses/HarnessesPage";
 import { AddPrPage } from "./pages/AddPrPage";
 import { AddScenarioPage } from "./pages/AddScenarioPage";
@@ -29,7 +31,6 @@ import { ReposPage } from "./pages/ReposPage";
 import { TaskPage } from "./pages/TaskPage";
 import { ErrorBoundary } from "./primitives/ErrorBoundary";
 import { SiteSkeleton } from "./primitives/LoadingSkeleton";
-import { ReleasesPage } from "./releases/ReleasesPage";
 import { DemoRunPage } from "./run/DemoRunPage";
 import { RunPage } from "./run/RunPage";
 import {
@@ -120,8 +121,47 @@ export function WebApp() {
                     element={<MovedTo prefix="/custom" from={3} />}
                   />
                   <Route path="benchmarks/*" element={<MovedTo prefix="/public" from={2} />} />
-                  <Route path="groups" element={<ReposPage view="groups" />} />
-                  <Route path="groups/:slug" element={<GroupLayout />}>
+                  <Route path="groups" element={<Navigate to="/releases" replace />} />
+                  <Route
+                    path="releases"
+                    element={
+                      <ReleaseGate>
+                        <ReleasePage />
+                      </ReleaseGate>
+                    }
+                  />
+                  <Route
+                    path="releases/repos/:owner/:name"
+                    element={
+                      <ReleaseGate>
+                        <ReleaseTargetPage kind="repos" />
+                      </ReleaseGate>
+                    }
+                  />
+                  <Route
+                    path="releases/public/:owner/:name"
+                    element={
+                      <ReleaseGate>
+                        <ReleaseTargetPage kind="public" />
+                      </ReleaseGate>
+                    }
+                  />
+                  <Route
+                    path="releases/custom/:name"
+                    element={
+                      <ReleaseGate>
+                        <ReleaseTargetPage kind="custom" />
+                      </ReleaseGate>
+                    }
+                  />
+                  <Route
+                    path="groups/:slug"
+                    element={
+                      <ReleaseGate>
+                        <GroupLayout />
+                      </ReleaseGate>
+                    }
+                  >
                     <Route index element={<GroupDatasetPage />} />
                     <Route path="run" element={<RunPage />} />
                     <Route path="results" element={<EvaluationPage />} />
@@ -133,7 +173,7 @@ export function WebApp() {
                     <Route index element={<BenchmarkDatasetPage />} />
                     <Route path="run" element={<RunPage />} />
                     <Route path="results" element={<EvaluationPage />} />
-                    <Route path="releases" element={<BenchmarkReleasesPage />} />
+                    <Route path="releases" element={<ReleaseRedirect />} />
                   </Route>
                   <Route path="repos/:owner/:name" element={<RepoLayout />}>
                     <Route path="add-task" element={<Navigate to=".." replace />} />
@@ -186,7 +226,7 @@ function repoRoutes() {
       <Route path="add-prs" element={<AddPrPage />} />
       <Route path="evaluations" element={<EvaluationPage />} />
       <Route path="results" element={<EvaluationPage />} />
-      <Route path="releases" element={<ReleasesPage />} />
+      <Route path="releases" element={<ReleaseRedirect />} />
       <Route path="dataset" element={<Navigate to=".." replace />} />
       <Route path="run" element={<RunPage />} />
       <Route path="environments" element={<EnvironmentsPage />} />
@@ -197,6 +237,12 @@ function repoRoutes() {
       />
     </>
   );
+}
+
+/** A Releases tab's old address (`/repos/o/n/releases`): the same page under Release. */
+function ReleaseRedirect() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`/releases${pathname.replace(/\/releases$/, "")}${search}`} replace />;
 }
 
 /** An old address (`/benchmarks/...`, `/repos/evals/...`): the same page at its new one. */

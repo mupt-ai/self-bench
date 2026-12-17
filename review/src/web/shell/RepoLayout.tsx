@@ -6,7 +6,7 @@ import { useOrg } from "./SiteLayout";
 
 /**
  * A repository's pages: a benchmark's, plus the tabs that generate, publish, and tune its tasks,
- * and its environments. An eval has no pull requests to batch and is never released.
+ * and its environments. An eval has no pull requests to batch.
  */
 export function RepoLayout() {
   const { owner, name } = useRepoParams();
@@ -20,10 +20,7 @@ export function RepoLayout() {
           ...(evalScope ? [] : [{ path: "/batches", label: "Batch Generation" }]),
           { path: "/environments", label: "Repo Ablations" },
         ]}
-        afterResults={[
-          ...(evalScope ? [] : [{ path: "/releases", label: "Releases" }]),
-          { path: "/settings", label: "Settings" },
-        ]}
+        afterResults={[{ path: "/settings", label: "Settings" }]}
       />
     </BatchProvider>
   );

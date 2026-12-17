@@ -91,6 +91,12 @@ variable "public_url" {
     error_message = "Use an HTTPS origin such as https://app.selfbench.dev."
   }
 }
+variable "release_github_ids" {
+  description = "GitHub account ids whose workspaces may release groups; none by default."
+  type        = list(number)
+  default     = []
+}
+
 variable "results_site_url" {
   description = "The public results site's HTTPS origin."
   type        = string

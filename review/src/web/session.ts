@@ -14,6 +14,8 @@ export interface SiteOrg {
   role: "admin" | "member";
   name?: string;
   avatarUrl?: string;
+  /** Whether the workspace may release groups, which the Release page lists. */
+  canRelease?: boolean;
 }
 
 export type SessionState =

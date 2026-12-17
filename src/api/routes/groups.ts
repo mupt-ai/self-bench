@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { canRelease, RELEASE_REFUSED } from "../../contracts/config/release.js";
 import { GroupSlugTaken, type RepositoryGroup } from "../../db/groups.js";
 import { type ConnectedRepo, isPrBenchmark } from "../../db/repos.js";
 import { runnable } from "../../db/task-record.js";
@@ -63,6 +64,8 @@ export async function groupRoutes(
   const opened = await openOrgScope(options, request, response, user, login ?? "", !!store);
   if ("sent" in opened || !store) return true;
   const { tenant, send } = opened;
+  // Groups exist only to be released, so only a workspace that may release has them.
+  if (!canRelease(tenant)) return send([403, { error: RELEASE_REFUSED }]);
   const method = request.method ?? "GET";
   // A group gathers PR Benchmarks: an eval or a repository only on Docs Checks is never a member.
   const connected = (await options.repos.list(tenant.id)).filter(isPrBenchmark);

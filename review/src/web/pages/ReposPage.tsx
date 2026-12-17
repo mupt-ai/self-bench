@@ -9,21 +9,13 @@ import {
   fetchTaskCounts,
   type RepoTaskCounts,
 } from "../api";
-import {
-  deleteGroup,
-  type GroupList,
-  type GroupView,
-  groupRequest,
-  groupsUrl,
-} from "../groups/api";
-import { GroupDialog } from "../groups/GroupDialog";
 import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
 import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { ConnectRepoSheet } from "./ConnectRepoSheet";
 import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
-import { GroupCardList, type RepoStats, RepositoryList } from "./RepositoryList";
+import { type RepoStats, RepositoryList } from "./RepositoryList";
 
 /**
  * PR Benchmarks and Docs Checks are separate lists of the workspace's GitHub repositories: one can
@@ -45,12 +37,11 @@ function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
   };
 }
 
-type ReposView = "repositories" | "docs" | "groups";
+type ReposView = "repositories" | "docs";
 
 const VIEWS: Record<ReposView, { path: string; label: string }> = {
   repositories: { path: "/repos", label: "PR Benchmarks" },
   docs: { path: "/docs-checks", label: "Docs Checks" },
-  groups: { path: "/groups", label: "Groups" },
 };
 
 export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
@@ -59,52 +50,18 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const { key, search } = useLocation();
   useDocumentTitle(`${org.login} · SelfBench`);
   const [repos, setRepos] = React.useState<Repos>({ status: "loading" });
-  const [groups, setGroups] = React.useState<GroupList>();
-  // Each tab shows only its own list's errors, so a failed groups request never blanks Repositories.
-  const [errors, setErrors] = React.useState<Record<Exclude<ReposView, "docs">, string | null>>({
-    repositories: null,
-    groups: null,
-  });
-  const fail = React.useCallback(
-    (tab: Exclude<ReposView, "docs">, cause: Error) =>
-      setErrors((current) => ({ ...current, [tab]: cause.message })),
-    [],
-  );
+  const [error, setError] = React.useState<string | null>(null);
+  const fail = React.useCallback((cause: Error) => setError(cause.message), []);
   const [connecting, setConnecting] = React.useState<{
     mode: "mine" | "public";
     list: RepoList;
     key: string;
   } | null>(null);
   if (connecting && connecting.key !== key) setConnecting(null);
-  const [creatingGroup, setCreatingGroup] = React.useState(false);
   const [stats, setStats] = React.useState<Record<string, RepoStats>>({});
-  // Each groups request supersedes the ones before it, so a slow earlier response can't overwrite a later one.
-  const groupsSeq = React.useRef(0);
-  const loadGroups = React.useCallback(
-    (login: string) => {
-      const seq = ++groupsSeq.current;
-      groupRequest<GroupList>(groupsUrl(login)).then(
-        (next) => {
-          if (seq !== groupsSeq.current) return;
-          setGroups(next);
-          setErrors((current) => ({ ...current, groups: null }));
-        },
-        (cause: Error) => seq === groupsSeq.current && fail("groups", cause),
-      );
-    },
-    [fail],
-  );
-  // Reloads the groups after a change here, so the cards and the New Group picker stay current.
-  const reloadGroups = React.useCallback(() => loadGroups(org.login), [loadGroups, org.login]);
   React.useEffect(() => {
     let cancelled = false;
-    setGroups(undefined);
-    setErrors({ repositories: null, groups: null });
-    loadGroups(org.login);
-    // Invalidates the groups request in flight when the org changes.
-    const invalidate = () => {
-      groupsSeq.current++;
-    };
+    setError(null);
     fetchConnectedRepos(org.login).then(
       (found) => {
         if (cancelled) return;
@@ -123,13 +80,12 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
           () => undefined,
         );
       },
-      (cause: Error) => !cancelled && fail("repositories", cause),
+      (cause: Error) => !cancelled && fail(cause),
     );
     return () => {
       cancelled = true;
-      invalidate();
     };
-  }, [org.login, loadGroups, fail]);
+  }, [org.login, fail]);
 
   const closeSheet = React.useCallback(() => setConnecting(null), []);
   // Puts a repository's latest row in place, or first when new, dropping it once neither list
@@ -145,7 +101,6 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     });
   const onConnected = (repo: ConnectedRepo, sheetOpen: boolean) => {
     putRepo(repo);
-    void reloadGroups();
     if (!sheetOpen) return;
     if (connecting?.list === "docs-checks") navigate(docsChecksPath(repo.fullName));
     setConnecting(null);
@@ -153,30 +108,18 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const disconnect = (list: RepoList) => (repo: ConnectedRepo) => {
     const from = list === "docs-checks" ? "Docs Checks" : "PR Benchmarks";
     if (!window.confirm(`Disconnect ${repo.fullName} from ${from}?`)) return;
-    disconnectRepo(org.login, repo.fullName, list).then(
-      () => {
-        putRepo({
-          ...repo,
-          ...(list === "docs-checks" ? { docsCheck: false } : { prBenchmark: false }),
-        });
-        void reloadGroups();
-      },
-      (cause: Error) => fail("repositories", cause),
-    );
+    disconnectRepo(org.login, repo.fullName, list).then(() => {
+      putRepo({
+        ...repo,
+        ...(list === "docs-checks" ? { docsCheck: false } : { prBenchmark: false }),
+      });
+    }, fail);
   };
-  const removeGroup = (group: GroupView) =>
-    deleteGroup(org.login, group).then(
-      (deleted) => deleted && void reloadGroups(),
-      (cause: Error) => fail("groups", cause),
-    );
   const listed = (list: RepoList) =>
     repos.status === "ok" ? repos.github.filter((repo) => onList(repo, list)) : [];
   const prBenchmarks = listed("pr-benchmarks");
   const docsChecks = listed("docs-checks");
-  const connect = (mode: "mine" | "public") =>
-    view !== "groups" && setConnecting({ key, mode, list: LIST_OF[view] });
-
-  const error = errors[view === "docs" ? "repositories" : view];
+  const connect = (mode: "mine" | "public") => setConnecting({ key, mode, list: LIST_OF[view] });
 
   if (view === "docs" && new URLSearchParams(search).has("repo") && repos.status === "ok")
     return <DocsChecksSetup repos={docsChecks} onConnect={() => connect("mine")} />;
@@ -192,36 +135,20 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
           </span>
         }
       >
-        {view !== "groups" ? (
-          // Each tab connects to its own list: Docs Checks never adds to PR Benchmarks.
-          <>
-            <Button size="small" onClick={() => connect("public")}>
-              <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-              Connect Public Repo
-            </Button>
-            <Button size="small" variant="primary" onClick={() => connect("mine")}>
-              <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-              Connect My Repo
-            </Button>
-          </>
-        ) : (
-          // The picker needs the groups' repository list, so New Group waits for it to load.
-          <Button
-            size="small"
-            variant="primary"
-            disabled={!groups}
-            onClick={() => setCreatingGroup(true)}
-          >
-            <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-            New Group
-          </Button>
-        )}
+        {/* Each tab connects to its own list: Docs Checks never adds to PR Benchmarks. */}
+        <Button size="small" onClick={() => connect("public")}>
+          <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
+          Connect Public Repo
+        </Button>
+        <Button size="small" variant="primary" onClick={() => connect("mine")}>
+          <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
+          Connect My Repo
+        </Button>
       </PageHeader>
       <ReposTabs
         counts={{
           repositories: repos.status === "ok" ? prBenchmarks.length : undefined,
           docs: repos.status === "ok" ? docsChecks.length : undefined,
-          groups: groups?.groups.length,
         }}
       />
       {error && <Notice className="mb-4">{error}</Notice>}
@@ -247,16 +174,6 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         ) : (
           !error && <CardGridSkeleton label="Loading Repositories" />
         ))}
-      {view === "groups" &&
-        (groups ? (
-          <GroupCardList
-            groups={groups.groups}
-            onRemoveGroup={removeGroup}
-            onNewGroup={() => setCreatingGroup(true)}
-          />
-        ) : (
-          !error && <CardGridSkeleton label="Loading Groups" />
-        ))}
       {connecting && (
         <ConnectRepoSheet
           org={org}
@@ -265,14 +182,6 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
           connected={new Set(listed(connecting.list).map((repo) => repo.fullName.toLowerCase()))}
           onClose={closeSheet}
           onConnected={onConnected}
-        />
-      )}
-      {creatingGroup && groups && (
-        <GroupDialog
-          org={org.login}
-          repositories={groups.repositories}
-          onClose={() => setCreatingGroup(false)}
-          onSaved={(group) => navigate(`/groups/${group.slug}`)}
         />
       )}
     </PageFrame>
