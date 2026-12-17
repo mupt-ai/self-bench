@@ -11,10 +11,6 @@ export const providers = [
   { id: "custom", label: "Custom Endpoint" },
   { id: "dari-link", label: "Dari Link" },
 ] as const;
-/**
- * The provider sign-ins SelfBench took before Connect with Dari, by the label past runs and saved
- * credentials still show. Nothing new is made with them.
- */
 export const signIns = [
   { id: "codex-login", label: "ChatGPT Sign-In", harness: "Codex" },
   { id: "claude-login", label: "Claude Sign-In", harness: "Claude Code" },

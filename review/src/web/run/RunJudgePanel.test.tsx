@@ -63,5 +63,5 @@ test("the judge panel says what the judge reads, and offers the keys that can ca
   expect(html).toContain('<option value="dari">Dari · ChatGPT</option>');
   const none = render(credentials.slice(2, 3));
   expect(none).toContain("None of your credentials can call this judge.");
-  expect(none).toContain("Connect with Dari");
+  expect(none).toContain("Add an API Key");
 });

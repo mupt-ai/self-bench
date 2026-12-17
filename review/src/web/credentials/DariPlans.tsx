@@ -18,7 +18,7 @@ type Plan = Extract<DariLinkStatus, { plans: unknown }>["plans"][number];
 export function DariPlans({ org, credential }: { org: string; credential: CredentialInfo }) {
   const credentialId = credential.id;
   const [status, setStatus] = React.useState<DariLinkStatus>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a reloaded list is new objects; Update Plans keeps the id.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload plan status when credentials refresh, even if the id is unchanged.
   React.useEffect(() => {
     let live = true;
     evaluationRequest<DariLinkStatus>(

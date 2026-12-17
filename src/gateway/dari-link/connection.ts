@@ -108,13 +108,6 @@ export function linkedModel(
     : undefined;
 }
 
-/** What `DariLink.open` needs in the browser: nothing secret. */
-export interface DariLinkBrowserConfig {
-  readonly gatewayUrl: string;
-  readonly clientId: string;
-  readonly redirectUri: string;
-}
-
 /** Older gateways omit spend limits and may report user_limit as the state. */
 type DariKeyLimit = Partial<
   Pick<LinkPlan, "spent_usd" | "monthly_limit_usd" | "limit_resets_at">

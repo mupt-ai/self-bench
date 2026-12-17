@@ -15,10 +15,6 @@ const knownKeyProviders: readonly { id: string; label: string }[] = providers.fi
   (entry) => entry.id !== "custom" && entry.id !== "dari-link",
 );
 
-/**
- * Adds or replaces a provider or gateway API key, a sandbox account or a custom endpoint. Plans
- * (Claude, ChatGPT, Muse) connect with Connect with Dari, never here.
- */
 export function CredentialEditor({
   previous,
   kind = "modal",

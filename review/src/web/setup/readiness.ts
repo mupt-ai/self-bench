@@ -44,7 +44,7 @@ export function setupCoverage(
         ),
     },
     evaluate: {
-      // A provider sign-in saved before Connect with Dari runs nothing.
+      // Retired workspace sign-ins cannot run evaluations.
       model:
         !!managed.models ||
         has(
