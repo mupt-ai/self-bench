@@ -206,21 +206,23 @@ function TaskPageContent() {
             </p>
           ) : null}
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {queue && position && <QueueNav queue={queue} position={position} onGo={goTo} />}
-          <TaskGenerationControls
-            task={task}
-            org={org.login}
-            fullName={fullName}
-            onRequested={() => void refresh()}
-          />
-          <TaskActions
-            org={org.login}
-            fullName={fullName}
-            task={task}
-            onReview={onReview}
-            onDecided={onDecided}
-          />
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <TaskGenerationControls
+              task={task}
+              org={org.login}
+              fullName={fullName}
+              onRequested={() => void refresh()}
+            />
+            <TaskActions
+              org={org.login}
+              fullName={fullName}
+              task={task}
+              onReview={onReview}
+              onDecided={onDecided}
+            />
+          </div>
         </div>
       </header>
       <TaskView

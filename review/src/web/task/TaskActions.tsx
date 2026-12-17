@@ -40,7 +40,7 @@ export function TaskActions({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <Link
-        className={buttonStyles.secondary}
+        className={`${buttonStyles.secondary} max-sm:gap-1 max-sm:px-2`}
         to={feedbackLink("")}
         title={task.state === "in_progress" ? "Steer the author (F)" : "Revise this task (F)"}
       >
