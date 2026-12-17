@@ -1,4 +1,4 @@
-import { startStubGateway } from "@mupt-ai/dari-gateway/self_host/stub_gateway";
+import { startStubGateway } from "@mupt-ai/dari-gateway/bun";
 import type { CredentialInfo } from "../../src/db/credentials.js";
 import { dariLinkGrants } from "../../src/gateway/dari-link/link.js";
 import { evaluationServer } from "./evaluation-fixture.js";

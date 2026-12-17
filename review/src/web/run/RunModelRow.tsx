@@ -81,8 +81,10 @@ export function RunModelRow({
           onSelect={(nextModel) => {
             const custom = savedSelection(nextModel, credentials, selected.harnesses[0]);
             if (custom) return onChange(keepingSaved(custom));
-            const next = nextModelSelection(nextModel, credentials, selected.harnesses[0]) ??
-              nextModelSelection(nextModel, credentials) ?? {
+            // Changing models must not silently switch a personal account to a paid key.
+            const choices = credential?.subscription ? [credential] : credentials;
+            const next = nextModelSelection(nextModel, choices, selected.harnesses[0]) ??
+              nextModelSelection(nextModel, choices) ?? {
                 catalogId: nextModel.id,
                 credentialId: "",
                 harnesses: [],
@@ -124,7 +126,9 @@ export function RunModelRow({
             .filter((entry) => credentialRoute(model, entry))
             .map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.name}
+                {entry.subscription
+                  ? `${entry.subscription === "openai_codex" ? "Codex" : "Claude Code"} · ${entry.name}`
+                  : entry.name}
               </option>
             ))}
         </Select>

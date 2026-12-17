@@ -38,6 +38,8 @@ export interface CredentialInfo {
   models?: string[];
   /** What a Dari connection serves, as its grant last said; read, never typed. */
   linkModels?: DariLinkModels;
+  subscription?: "openai_codex" | "anthropic_claude_code";
+  revoking?: boolean;
   /** A model API key's last four characters and fingerprint, to tell keys apart unopened. */
   last4?: string;
   fingerprint?: string;

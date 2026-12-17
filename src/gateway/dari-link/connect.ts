@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link";
 import { LinkError } from "@mupt-ai/dari-gateway/link/client";
-import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link/connection";
 import { CHATGPT_SIGN_IN_MAX_SANDBOXES } from "../../contracts/config/execution-limits.js";
 import { credentialSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";

@@ -5,6 +5,7 @@ import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo } from "../db/credentials.js";
 import type { Vault } from "../db/vault.js";
+import { privateTrial } from "../gateway/dari-link/private-trial.js";
 import { modelApiKeyVariable } from "../gateway/registry.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
 import { MANAGED_MODEL_CREDENTIAL } from "../gateway/trial-key.js";
@@ -36,10 +37,12 @@ export async function credentialExecution(
   workflowInput: EvaluationInput,
   home: string,
   env: NodeJS.ProcessEnv,
-  { credentials, batches }: Pick<Vault, "credentials" | "batches">,
+  vault: Pick<Vault, "credentials" | "batches"> &
+    Partial<Pick<Vault, "records" | "scopeOrg" | "isMember">>,
   harness?: Harness,
 ) {
   // Workflows started before batches were named carry the batch's id as `comparisonId`.
+  const { credentials, batches } = vault;
   const input = withBatchId(workflowInput);
   const orgId = evaluationCredentialOrg(input);
   if (!input.credentials || !orgId || !input.batchId)
@@ -62,12 +65,19 @@ export async function credentialExecution(
   const localDocker = input.credentials.sandboxCredentialId === LOCAL_DOCKER_SANDBOX;
   if (localDocker && (input.sandbox !== "docker" || !dockerSandboxAllowed(env)))
     throw refuseTrial("Docker sandboxes are not enabled on this worker");
+  const subscription =
+    input.credentials.subscriptionUserId !== undefined
+      ? await privateTrial(vault, env, input, orgId, harness).catch(() => {
+          throw refuseTrial("Private subscription unavailable");
+        })
+      : undefined;
   const info =
-    harness === undefined
+    subscription?.info ??
+    (harness === undefined
       ? undefined
       : managedModel
         ? { id: MANAGED_MODEL_CREDENTIAL, kind: "openrouter" as const, auth: "api-key" as const }
-        : await credentials.find(orgId, input.credentials.modelCredentialId);
+        : await credentials.find(orgId, input.credentials.modelCredentialId));
   const sandbox =
     managedSandbox || localDocker
       ? { id: input.credentials.sandboxCredentialId, kind: input.sandbox }
@@ -128,6 +138,7 @@ export async function credentialExecution(
   );
   const judgeInfo = await trialJudge(input, orgId, credentials);
   return {
+    ...(subscription ? { subscriptionGrants: subscription.grants } : {}),
     profile: { model: input.modelName },
     child,
     secrets,

@@ -15,11 +15,13 @@ import { isSandbox } from "./credential-presentation";
 import { useDariConnect } from "./DariConnect";
 import { DariPlans } from "./DariPlans";
 import { DeleteCredentialDialog } from "./DeleteCredentialDialog";
+import { PersonalSubscriptions } from "./PersonalSubscriptions";
 
 type Editor = { previous?: CredentialInfo; kind?: CredentialDraft["kind"] };
 type Credentials = {
   credentials: CredentialInfo[];
   canManage: boolean;
+  subscriptions?: CredentialInfo[];
   /** What Connect with Dari needs; null when this deployment has no Dari Link. */
   dariLink: DariLinkBrowserConfig | null;
   /** The model API key providers, with what each key looks like. */
@@ -94,7 +96,14 @@ function CredentialsContent({ org }: { org: string }) {
   const retired = models.filter((entry) => entry.auth !== "api-key");
   return (
     <PageFrame>
-      <PageHeader title="Credentials" description={`Shared with ${org}.`}>
+      <PageHeader
+        title="Credentials"
+        description={
+          data?.subscriptions
+            ? `Your subscriptions are private. Workspace credentials are shared with ${org}.`
+            : `Shared with ${org}.`
+        }
+      >
         {returnTo && (
           <Link className={buttonStyles.secondary} to={returnTo}>
             Back to Run
@@ -113,10 +122,15 @@ function CredentialsContent({ org }: { org: string }) {
         </Notice>
       )}
       {data && !canManage && (
-        <p className="mb-6 text-sm text-muted-foreground">Only admins can manage credentials.</p>
+        <p className="mb-6 text-sm text-muted-foreground">
+          Only admins can manage {data.subscriptions ? "shared credentials" : "credentials"}.
+        </p>
       )}
       {(!error || data) && (
         <div className="grid gap-10">
+          {data?.subscriptions && (
+            <PersonalSubscriptions org={org} accounts={data.subscriptions} refresh={refresh} />
+          )}
           <CredentialGroup
             {...groupProps}
             title="Model API Keys"

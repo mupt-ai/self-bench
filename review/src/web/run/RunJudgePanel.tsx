@@ -12,7 +12,10 @@ import { fieldStyles, Select } from "../primitives/ui";
  */
 export function judgeCredentials(credentials: readonly CredentialInfo[]): CredentialInfo[] {
   return credentials.filter(
-    (credential) => credential.id !== "managed-model" && !judgeCredentialRefusal(credential),
+    (credential) =>
+      !credential.subscription &&
+      credential.id !== "managed-model" &&
+      !judgeCredentialRefusal(credential),
   );
 }
 

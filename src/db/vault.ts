@@ -1,15 +1,16 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
 import { type CredentialStore, createCredentialStore } from "./credentials.js";
 import { createEncryptedRecords, type EncryptedRecordStore } from "./encrypted-records.js";
 import { createRunBatchStore, type RunBatchStore } from "./run-batches.js";
 import { createSavedHarnessStore, type SavedHarnessStore } from "./saved-harnesses.js";
-import type { repos } from "./schema.js";
+import { orgMembers, type repos } from "./schema.js";
 import { scopeTables } from "./scope-tables.js";
 
 /** Everything sealed with the evaluation credential key, plus the batches that use it. */
 export interface Vault {
+  readonly isMember?: (orgId: number, userId: number) => Promise<boolean>;
   readonly records: EncryptedRecordStore;
   readonly credentials: CredentialStore;
   readonly batches: RunBatchStore;
@@ -28,6 +29,13 @@ export function createVault(db: Database, key: string): Vault {
     credentials: createCredentialStore(db, key),
     batches: createRunBatchStore(db),
     harnesses: createSavedHarnessStore(db),
+    async isMember(orgId, userId) {
+      const [row] = await db
+        .select({ id: orgMembers.userId })
+        .from(orgMembers)
+        .where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)));
+      return !!row;
+    },
     async scopeOrg(scope) {
       const { owner: table, id } = scopeTables(scope);
       // Each owning table has an id and the org it belongs to.

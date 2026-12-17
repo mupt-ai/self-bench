@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { conditionRunsOn } from "../../contracts/conditions.js";
 import type { ManagedOffer } from "../../contracts/config/managed.js";
-import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
+import { sameScope } from "../../contracts/evaluation-scope.js";
 import { dariRouterId } from "../../db/credential-endpoints.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
@@ -28,25 +28,10 @@ import {
   selectedSubagent,
 } from "./configurations.js";
 import type { RunBatchSelection } from "./create.js";
+import type { RunBatchOwner } from "./private.js";
 import { batchSandbox } from "./sandbox.js";
 
-/** Who a batch is for: its repository's or org's evaluations, and who asked. */
-export interface RunBatchOwner {
-  scope: EvaluationScope;
-  /** A repository's agent time; a benchmark's tasks run with their own limits instead. */
-  agentMinutes?: number;
-  orgId: number;
-  tenant: string;
-  login: string;
-  /**
-   * Whether the repository is private on GitHub. A public repository's failed trials are
-   * explained; also true for a private Harbor import.
-   */
-  privateRepo?: boolean;
-  /** Other scopes whose finished results a "missing only" batch skips too: a group's members. */
-  sources?: readonly EvaluationScope[];
-}
-
+export type { RunBatchOwner } from "./private.js";
 /**
  * Saves a batch of `selection`'s models over the tasks `freeze` returns, which it calls only
  * once the selection's sandbox checks out. `judge` picks the credential an LLM judge in those
@@ -109,6 +94,7 @@ export async function saveRunBatch(
   const byRow = await rowConditions(selection, frozen, known);
   const resourceWarnings = assertTasksFitSandbox(frozen, sandbox);
   const judgeCredentialId = judge?.(frozen, saved);
+  for (const account of owner.privateModels?.accounts ?? []) saved.set(account.id, account);
   const seen = new Set<string>();
   const createdAt = new Date().toISOString();
   const catalogModels = evaluationCatalog();
@@ -183,7 +169,18 @@ export async function saveRunBatch(
       }
     }
     const modelName = `${route.provider === "custom" ? "openai" : route.provider}/${route.model}`;
+    const personal = saved.get(credential.id)?.subscription;
+    if (
+      personal &&
+      (selected.subagent ||
+        conditions.some((c) => c.condition?.contract || c.condition?.subagent) ||
+        !owner.privateModels)
+    )
+      throw new BadRequestError("Subscriptions require the built-in agent without a subagent.");
     const runCredentials = {
+      ...(personal && owner.privateModels
+        ? { subscriptionUserId: owner.privateModels.userId }
+        : {}),
       modelCredentialId: credential.id,
       sandboxCredentialId: sandbox.id,
       provider: route.provider,
@@ -264,7 +261,8 @@ export async function saveRunBatch(
           createdAt,
           ...(pricing ? { pricing } : {}),
           // Private imports never opt into automatic explanations, even on managed access.
-          ...(owner.privateRepo === false || (managedModel && owner.scope.benchmarkId === undefined)
+          ...(!personal &&
+          (owner.privateRepo === false || (managedModel && owner.scope.benchmarkId === undefined))
             ? { explainFailures: true }
             : {}),
           credentialOrgId: owner.orgId,

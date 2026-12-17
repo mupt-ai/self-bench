@@ -96,7 +96,7 @@ export async function setUpTrial(
   if (gatewayed && execution.auth === "dari-link") {
     // On the user's own plans through Dari: the trial calls Dari itself, on a child token minted
     // for it (gateway/dari-link/link.ts).
-    const grants = gatewayAt().dariLink;
+    const grants = execution.subscriptionGrants ?? gatewayAt().dariLink;
     if (!grants) throw refuseTrial("Dari Link is not configured on this worker");
     const thinking = pinnedThinking(trial.harness, input.thinking);
     connection = await dariLinkConnection(grants, {
@@ -209,7 +209,15 @@ export async function setUpTrial(
     modelAuth: execution.auth,
     ...(execution.subagentAuth ? { subagentAuth: execution.subagentAuth } : {}),
     // A gateway trial's cost is what the gateway recorded for its calls (runner.ts).
-    ...(gatewayed ? { gatewayOrgId: execution.credential.orgId } : {}),
+    modelGateway:
+      gatewayed && options.gateway
+        ? {
+            orgId: execution.credential.orgId,
+            at: execution.subscriptionGrants
+              ? { ...options.gateway, dariLink: execution.subscriptionGrants }
+              : options.gateway,
+          }
+        : undefined,
     // A judge on a Dari connection called Dari through the gateway: Dari reports its usage.
     ...(execution.judge?.provider === DARI_LINK_JUDGE
       ? {

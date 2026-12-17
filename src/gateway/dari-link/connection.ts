@@ -1,13 +1,14 @@
 // What a Dari connection serves, shared with the web app, so no Node imports.
+
+import type { LinkConnectionSecret as DariLinkSecret } from "@mupt-ai/dari-gateway/link";
+import { linkModels } from "@mupt-ai/dari-gateway/link";
 import type { LinkGrant, LinkPlan } from "@mupt-ai/dari-gateway/link/client";
-import type { LinkConnectionSecret as DariLinkSecret } from "@mupt-ai/dari-gateway/link/connection";
-import { linkModels } from "@mupt-ai/dari-gateway/link/models";
 import { z } from "zod";
 
 export {
   linkModelId as dariModelId,
   linkRequestName as dariRequestName,
-} from "@mupt-ai/dari-gateway/link/models";
+} from "@mupt-ai/dari-gateway/link";
 
 /** Dari's kind for an API key on a grant. */
 export const DARI_API_KEY = "api_key";
@@ -51,7 +52,7 @@ export function linkModelsOf(value: string | undefined): DariLinkModels | undefi
  * The one harness a plan that serves only its vendor's own coding agent runs on: Claude Code for a
  * Claude plan, Muse Code for a Muse plan.
  */
-export type DariLinkOnly = "claude-code" | "muse-code";
+export type DariLinkOnly = "claude-code" | "muse-code" | "codex";
 const clientHarness: Readonly<Record<string, DariLinkOnly>> = {
   claude_code: "claude-code",
   muse_code: "muse-code",
