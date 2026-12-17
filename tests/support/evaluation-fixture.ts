@@ -83,7 +83,7 @@ export function evaluationInput(): EvaluationInput {
  */
 export async function evaluationServer(
   vault?: Vault,
-  { registryFetch, ...logins }: FixtureRoutes = {},
+  { registryFetch, sessionFixture, ...logins }: FixtureRoutes = {},
   env: NodeJS.ProcessEnv = evaluationEnv,
   github?: { private: boolean },
 ) {
@@ -183,6 +183,8 @@ export async function evaluationServer(
         response.end(JSON.stringify({ error: denied }));
         return;
       }
+      const sessionVault = await sessionFixture?.(signedIn.id, request, response);
+      if (response.writableEnded) return;
       const routes = createEvaluationRoutes({
         users,
         repos,
@@ -200,6 +202,7 @@ export async function evaluationServer(
             ? Response.json({ id: 1, full_name: "avyay/repo", private: github.private })
             : new Response(null, { status: 404 })) as unknown as typeof fetch,
         vault:
+          sessionVault ??
           vault ??
           createVault(
             database.db,

@@ -1,12 +1,15 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { EvaluationRoutesOptions } from "../../src/api/routes/evaluations.js";
 import type { ArtifactStore } from "../../src/artifacts/index.js";
 import type { BenchmarkStore } from "../../src/db/benchmarks.js";
+import type { Vault } from "../../src/db/vault.js";
 import { addBenchmarkWith, type BenchmarkAddInput } from "../../src/evaluation/benchmarks/add.js";
 import { createBenchmarkAddActivities } from "../../src/evaluation/benchmarks/add-activities.js";
 
 /** The fixture's route options, and a stand-in HTTP fetch for Harbor's public registry. */
 export type FixtureRoutes = Partial<EvaluationRoutesOptions> & {
   registryFetch?: typeof fetch;
+  sessionFixture?: (userId: number, req: IncomingMessage, res: ServerResponse) => Promise<Vault>;
 };
 
 /**
