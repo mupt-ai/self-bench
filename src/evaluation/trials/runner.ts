@@ -51,8 +51,7 @@ export interface RunnerOptions {
   pollMs?: number;
   /** The least time between saves of a running trial's live output; scales with trial count. */
   progressMs?: number;
-  vault?: Pick<Vault, "credentials" | "batches"> &
-    Partial<Pick<Vault, "records" | "scopeOrg" | "isMember">>;
+  vault?: Pick<Vault, "credentials" | "batches" | "memberRecords" | "scopeOrg">;
   /** Signs the snapshot links Modal image builds fetch; see unpackTrialTask. */
   snapshotLink?: SandboxCallback;
   gateway?: TrialGateway;
@@ -94,6 +93,7 @@ export async function executeTrial(
       ...(signals.length > 0 ? { setupSignal: AbortSignal.any(signals) } : {}),
       command,
       env: environment,
+      claimId: claim.claimId,
     });
     const separate = hasSeparateVerifier(await readTaskConfig(ready.taskPath));
     if (stopping?.aborted) throw new WorkerStoppingError();
@@ -209,7 +209,9 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
           {
             modelAuth: context.modelAuth,
             subagentAuth: context.subagentAuth,
-            ...(context.modelGateway ? { gateway: context.modelGateway } : {}),
+            ...(context.gatewayOrgId !== undefined && options.gateway
+              ? { gateway: { at: options.gateway, orgId: context.gatewayOrgId } }
+              : {}),
             ...(context.dariJudge && options.gateway
               ? { dariJudge: { at: options.gateway, ...context.dariJudge } }
               : {}),

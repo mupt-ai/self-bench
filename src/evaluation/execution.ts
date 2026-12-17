@@ -5,8 +5,8 @@ import { sameScope, withBatchId } from "../contracts/evaluation-scope.js";
 import { dariEndpoint, validateEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo } from "../db/credentials.js";
 import type { Vault } from "../db/vault.js";
-import { privateTrial } from "../gateway/dari-link/private-trial.js";
 import { modelApiKeyVariable } from "../gateway/registry.js";
+import { accounts, embedded } from "../gateway/subscriptions/accounts.js";
 import type { TrialJudge } from "../gateway/trial-key.js";
 import { MANAGED_MODEL_CREDENTIAL } from "../gateway/trial-key.js";
 import { dockerSandboxAllowed } from "../sandbox/local-docker.js";
@@ -37,12 +37,11 @@ export async function credentialExecution(
   workflowInput: EvaluationInput,
   home: string,
   env: NodeJS.ProcessEnv,
-  vault: Pick<Vault, "credentials" | "batches"> &
-    Partial<Pick<Vault, "records" | "scopeOrg" | "isMember">>,
+  vault: Pick<Vault, "credentials" | "batches" | "memberRecords" | "scopeOrg">,
   harness?: Harness,
 ) {
-  // Workflows started before batches were named carry the batch's id as `comparisonId`.
   const { credentials, batches } = vault;
+  // Workflows started before batches were named carry the batch's id as `comparisonId`.
   const input = withBatchId(workflowInput);
   const orgId = evaluationCredentialOrg(input);
   if (!input.credentials || !orgId || !input.batchId)
@@ -65,14 +64,38 @@ export async function credentialExecution(
   const localDocker = input.credentials.sandboxCredentialId === LOCAL_DOCKER_SANDBOX;
   if (localDocker && (input.sandbox !== "docker" || !dockerSandboxAllowed(env)))
     throw refuseTrial("Docker sandboxes are not enabled on this worker");
-  const subscription =
-    input.credentials.subscriptionUserId !== undefined
-      ? await privateTrial(vault, env, input, orgId, harness).catch(() => {
-          throw refuseTrial("Private subscription unavailable");
-        })
-      : undefined;
+  const privateOwner = input.credentials.subscriptionUserId;
+  let account: CredentialInfo | undefined;
+  if (privateOwner !== undefined) {
+    const unavailable = () => refuseTrial("Private subscription unavailable");
+    if (
+      !embedded(env) ||
+      !vault.memberRecords ||
+      input.credentials.provider !== "dari-link" ||
+      input.subagent ||
+      input.condition?.contract ||
+      (await vault.scopeOrg?.(input)) !== orgId
+    )
+      throw unavailable();
+    const rows = await accounts(vault, { orgId, userId: privateOwner })
+      .list()
+      .catch(() => {
+        throw unavailable();
+      });
+    account = rows.find((row) => row.id === input.credentials?.modelCredentialId);
+    const model = account?.linkModels?.models.find((m) => `dari-link/${m.id}` === input.modelName);
+    if (
+      !account ||
+      input.credentials.auth !== account.auth ||
+      !model?.only ||
+      input.harnesses.length !== 1 ||
+      input.harnesses[0] !== model.only ||
+      (harness && harness !== model.only)
+    )
+      throw unavailable();
+  }
   const info =
-    subscription?.info ??
+    account ??
     (harness === undefined
       ? undefined
       : managedModel
@@ -138,7 +161,7 @@ export async function credentialExecution(
   );
   const judgeInfo = await trialJudge(input, orgId, credentials);
   return {
-    ...(subscription ? { subscriptionGrants: subscription.grants } : {}),
+    privateOwner,
     profile: { model: input.modelName },
     child,
     secrets,

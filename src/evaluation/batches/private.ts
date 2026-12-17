@@ -3,8 +3,7 @@ import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { User } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
-import { privateApp } from "../../gateway/dari-link/private-app.js";
-import { subscriptions } from "../../gateway/dari-link/private-store.js";
+import { accounts, embedded } from "../../gateway/subscriptions/accounts.js";
 import { HttpError } from "../../lib/http-error.js";
 /** Who a batch is for: its repository's or org's evaluations, and who asked. */
 export interface RunBatchOwner {
@@ -30,14 +29,13 @@ export async function withSubscriptions(
   vault: Vault,
   env: NodeJS.ProcessEnv,
 ) {
-  const app = privateApp(env);
-  if (!app || user.apiKey) return owner;
+  if (!embedded(env) || user.apiKey) return owner;
   const actor = { orgId: owner.orgId, userId: user.id };
   return {
     ...owner,
     privateModels: {
       userId: user.id,
-      accounts: await subscriptions(vault.records, actor, app).list(),
+      accounts: await accounts(vault, actor).list(),
     },
   };
 }

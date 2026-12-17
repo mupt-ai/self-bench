@@ -10,12 +10,12 @@ import type { TrialRubric } from "./scoring.js";
 import type { TaskImages } from "./task.js";
 import type { TrialActivity } from "./trial-activity.js";
 
-/** Workspace API keys or gateway grants (including private subscriptions). */
+/** Workspace API keys or gateway grants. */
 export const connectableAuths = ["api-key", "dari-link"] as const;
 /**
  * Every auth a credential row or a past run may record: also the provider sign-ins (Codex's
  * ChatGPT, Claude Code's Claude, Muse Code's Meta) SelfBench took before Connect with Dari, which
- * results and cost accounting still read. Nothing creates or runs them any more.
+ * results and cost accounting still read. Private SDK runs also use the Codex and Claude auth labels.
  */
 export const credentialAuths = [
   ...connectableAuths,
@@ -176,7 +176,7 @@ export interface EvaluationInput extends EvaluationScope {
   batchId?: string;
   credentials?: {
     modelCredentialId: string;
-    /** Set by the API from the authenticated session, never from a draft. */
+    /** Bound to the authenticated member by the batch API, never read from the draft. */
     subscriptionUserId?: number;
     sandboxCredentialId: string;
     provider: CatalogProvider;

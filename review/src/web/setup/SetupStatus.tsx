@@ -136,14 +136,14 @@ export function useOrgCredentials(
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new shared list means a refetch.
   React.useEffect(() => {
     let disposed = false;
-    evaluationRequest<{ credentials: CredentialInfo[]; subscriptions?: CredentialInfo[] }>(
+    evaluationRequest<{ credentials: CredentialInfo[]; privateAccounts?: CredentialInfo[] }>(
       `/api/orgs/${encodeURIComponent(org)}/credentials`,
     ).then(
       (result) => {
         if (disposed) return;
         setCredentials(
           forTrial
-            ? [...result.credentials, ...(result.subscriptions ?? []).filter((a) => !a.revoking)]
+            ? [...result.credentials, ...(result.privateAccounts ?? [])]
             : result.credentials,
         );
         setError("");

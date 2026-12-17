@@ -14,6 +14,18 @@ const dari = (...ids: { id: string; only?: "claude-code" | "muse-code" }[]) => (
   linkModels: { models: ids, prefixes: [] },
 });
 
+test("private accounts count for trials but never generation", () => {
+  const coverage = setupCoverage([
+    {
+      ...dari({ id: "anthropic/claude-sonnet-5-5", only: "claude-code" }),
+      auth: "claude-login",
+      subscription: "anthropic_claude_code",
+    },
+  ]);
+  expect(coverage.evaluate.model).toBeTrue();
+  expect(coverage.generate.model).toBeFalse();
+});
+
 test("setup coverage follows what generation and evaluation each accept", () => {
   const cases: [string, ReturnType<typeof credential>[], object, string][] = [
     ["nothing", [], {}, "generate -- evaluate --"],

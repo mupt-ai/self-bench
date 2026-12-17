@@ -29,6 +29,13 @@ const thinking = z.enum(pinnedLevels).optional();
 const keySchema = z
   .object({
     orgId: z.number().int(),
+    subscription: z
+      .strictObject({
+        userId: z.number().int().positive(),
+        claim: z.uuid(),
+        index: z.number().int().nonnegative(),
+      })
+      .optional(),
     credentialId: credentialId.optional(),
     model: model.optional(),
     subagent: z.strictObject({ model, credentialId, thinking }).optional(),
@@ -54,6 +61,17 @@ const keySchema = z
     (key) =>
       (key.model && key.credentialId && !key.judge) ||
       (key.judge && !key.credentialId && !key.model && !key.subagent && !key.webTools),
+  )
+  .refine(
+    (key) =>
+      !key.subscription ||
+      (!!key.model &&
+        !!key.credentialId &&
+        key.credentialId !== MANAGED_MODEL_CREDENTIAL &&
+        !key.subagent &&
+        !key.judge &&
+        !key.api &&
+        !key.endpointEffort),
   )
   .refine((key) => !key.subagent || key.subagent.model !== key.model);
 
