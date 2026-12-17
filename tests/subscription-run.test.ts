@@ -126,14 +126,10 @@ for (const harness of ["codex", "claude-code"] as const)
             const vars = record.options.env;
             expect(JSON.stringify(vars)).not.toContain(token("chosen"));
             expect(JSON.stringify(vars)).not.toContain("refresh-chosen");
-            const call = (id: string) =>
-              codex ? responses(vars, id) : messages(vars, id, "legacy-beta");
-            // SDK 1.0.453 drops the session ID. A client without the beta must fail closed,
-            // not be upgraded to Claude Code by the server. See dari-mono #1563.
-            if (!codex) {
-              expect((await messages(vars, `dari/model/${model}`, false)).ok).toBeFalse();
-              expect((await messages(vars, `dari/model/${model}`)).status).toBe(401);
-            }
+            const call = (id: string) => (codex ? responses(vars, id) : messages(vars, id));
+            // The CLI sends a session ID without the legacy beta. Generic clients stay blocked.
+            if (!codex)
+              expect((await messages(vars, `dari/model/${model}`, false)).status).toBe(401);
             retry = () => call(`dari/model/${model}`);
             results.push((await call("dari/model/openai/other")).status);
             const response = await retry();
