@@ -47,13 +47,20 @@ export function GenerateDocsBatch({
 export function DocsBatchState({
   job,
   tasks,
+  data,
 }: {
   job: Pick<Summary, "status" | "taskRuns">;
-  tasks: TaskItem[];
+  tasks: Pick<TaskItem, "runId" | "state">[];
+  data: Pick<ReturnType<typeof useDocsData>, "loaded" | "error">;
 }) {
   if (job.status !== "ready")
     return <BatchState phase={job.status === "reading" ? "discovering" : job.status} />;
   if (!job.taskRuns?.length) return <BatchState phase="discovering" label="Choose Tasks" />;
+  if (data.error) return <BatchState phase="blocked" label="Status Unavailable" />;
+  if (!data.loaded) return <BatchState />;
+  const current = new Set(tasks.map((t) => t.runId));
+  if (job.taskRuns.some((id) => !current.has(id)))
+    return <BatchState phase="blocked" label={tasks.length ? "Tasks Missing" : "Tasks Removed"} />;
   if (tasks.some((t) => t.state === "needs_review"))
     return <BatchState phase="authoring" label="Needs Review" />;
   if (tasks.some((t) => t.state === "in_progress")) return <BatchState phase="authoring" />;
@@ -133,13 +140,7 @@ export function DocsBatches() {
                 to={`${pages}/batches/${job.id}`}
                 date={new Date(job.createdAt).toISOString()}
                 detail={job.paths}
-                status={
-                  data.loaded || !count ? (
-                    <DocsBatchState job={job} tasks={tasks} />
-                  ) : (
-                    <BatchState />
-                  )
-                }
+                status={<DocsBatchState job={job} tasks={tasks} data={data} />}
                 progress={
                   job.status === "ready"
                     ? `${job.count + count} Discovered / ${tasks.filter((t) => t.state === "accepted").length} Accepted`

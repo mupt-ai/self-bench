@@ -9,7 +9,7 @@ import {
 } from "../../../../src/contracts/docs-suggestions";
 import { requestJson } from "../api";
 import { BatchMetrics } from "../batches/BatchProgress";
-import { BatchState, batchDate, batchName } from "../batches/presentation";
+import { batchDate, batchName } from "../batches/presentation";
 import { GhostDiscovery } from "../primitives/ghosts";
 import {
   Button,
@@ -129,11 +129,7 @@ function Review({ url, pages }: { url: string; pages: string }) {
             title={
               <span className="inline-flex flex-wrap items-center gap-3">
                 <span className="font-mono font-medium">{batchName(job.id)}</span>
-                {!data.loaded && job.submitted.length ? (
-                  <BatchState />
-                ) : (
-                  <DocsBatchState job={job} tasks={tasks} />
-                )}
+                <DocsBatchState job={job} tasks={tasks} data={data} />
               </span>
             }
             description={
@@ -223,7 +219,11 @@ function Review({ url, pages }: { url: string; pages: string }) {
                     </ul>
                   ) : (
                     <p role="status">
-                      {data.loaded ? "These tasks are no longer in the dataset." : "Loading tasks…"}
+                      {data.error
+                        ? "Tasks unavailable."
+                        : data.loaded
+                          ? "These tasks are no longer in the dataset."
+                          : "Loading tasks…"}
                     </p>
                   )}
                 </section>
