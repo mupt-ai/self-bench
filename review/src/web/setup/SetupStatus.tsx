@@ -126,19 +126,26 @@ export function useSetupStatusSource(org: string, managedOffering: boolean): Set
  * The org's credential list for a form that offers them, fetched on its own and again whenever
  * the shared setup status changes, so finishing setup in the popup unblocks the form.
  */
-export function useOrgCredentials(org: string): [CredentialInfo[] | undefined, string] {
+export function useOrgCredentials(
+  org: string,
+  forTrial = false,
+): [CredentialInfo[] | undefined, string] {
   const changed = useSetupStatus().credentials;
   const [credentials, setCredentials] = React.useState<CredentialInfo[]>();
   const [error, setError] = React.useState("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new shared list means a refetch.
   React.useEffect(() => {
     let disposed = false;
-    evaluationRequest<{ credentials: CredentialInfo[] }>(
+    evaluationRequest<{ credentials: CredentialInfo[]; subscriptions?: CredentialInfo[] }>(
       `/api/orgs/${encodeURIComponent(org)}/credentials`,
     ).then(
       (result) => {
         if (disposed) return;
-        setCredentials(result.credentials);
+        setCredentials(
+          forTrial
+            ? [...result.credentials, ...(result.subscriptions ?? []).filter((a) => !a.revoking)]
+            : result.credentials,
+        );
         setError("");
       },
       (cause: Error) => {
@@ -148,6 +155,6 @@ export function useOrgCredentials(org: string): [CredentialInfo[] | undefined, s
     return () => {
       disposed = true;
     };
-  }, [org, changed]);
+  }, [org, changed, forTrial]);
   return [credentials, error];
 }

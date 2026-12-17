@@ -51,7 +51,7 @@ export function linkModelsOf(value: string | undefined): DariLinkModels | undefi
  * The one harness a plan that serves only its vendor's own coding agent runs on: Claude Code for a
  * Claude plan, Muse Code for a Muse plan.
  */
-export type DariLinkOnly = "claude-code" | "muse-code";
+export type DariLinkOnly = "claude-code" | "muse-code" | "codex";
 const clientHarness: Readonly<Record<string, DariLinkOnly>> = {
   claude_code: "claude-code",
   muse_code: "muse-code",

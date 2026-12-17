@@ -10,12 +10,7 @@ import type { TrialRubric } from "./scoring.js";
 import type { TaskImages } from "./task.js";
 import type { TrialActivity } from "./trial-activity.js";
 
-/**
- * An API key (a model provider's or gateway's, a sandbox's, or a custom endpoint's), which
- * SelfBench seals and uses itself, never through Dari Link; or a Dari Link grant: the user's
- * subscriptions, connected to Dari, which SelfBench may use until the user revokes it
- * (gateway/dari-link). Connect with Dari is the only way to connect a plan.
- */
+/** Workspace API keys or gateway grants (including private subscriptions). */
 export const connectableAuths = ["api-key", "dari-link"] as const;
 /**
  * Every auth a credential row or a past run may record: also the provider sign-ins (Codex's
@@ -181,6 +176,8 @@ export interface EvaluationInput extends EvaluationScope {
   batchId?: string;
   credentials?: {
     modelCredentialId: string;
+    /** Set by the API from the authenticated session, never from a draft. */
+    subscriptionUserId?: number;
     sandboxCredentialId: string;
     provider: CatalogProvider;
     auth?: CredentialAuth;

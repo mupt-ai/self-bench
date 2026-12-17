@@ -1,13 +1,9 @@
 // Synthetic contract only. No environment loader, production route or workspace credential.
-import {
-  authorizeUrl,
-  exchange,
-  LinkError,
-  type LinkGrant,
-  type LinkTokenSet,
-} from "@mupt-ai/dari-gateway/link/client";
+import { authorizeUrl, exchange, type LinkTokenSet } from "@mupt-ai/dari-gateway/link/client";
 import { createLink, type LinkConnectionSecret } from "@mupt-ai/dari-gateway/link/connection";
 import type { DariLinkApp, DariLinkGrants } from "../../src/gateway/dari-link/link.js";
+
+import { deny, subscriptionPlan } from "../../src/gateway/dari-link/private-app.js";
 
 type Subscription = "anthropic_claude_code" | "openai_codex";
 type Actor = { orgId: number; userId: number };
@@ -25,10 +21,6 @@ type Job = Actor & {
   harness: string;
   purpose: "trial" | "generation" | "judge";
 };
-function deny(): never {
-  throw new LinkError("private_grant_denied", "Private subscription unavailable", 403);
-}
-
 function check(binding: Binding, actor: Actor | undefined, app: App) {
   if (
     !actor ||
@@ -39,35 +31,6 @@ function check(binding: Binding, actor: Actor | undefined, app: App) {
     app.redirectUri !== binding.redirectUri
   )
     deny();
-}
-
-function subscriptionPlan(grant: LinkGrant, kind: Subscription) {
-  const [plan] = grant.plans;
-  if (kind !== "anthropic_claude_code" && kind !== "openai_codex") deny();
-  const claude = kind === "anthropic_claude_code";
-  if (
-    grant.scope !== "route" ||
-    grant.state !== "ready" ||
-    grant.plans.length !== 1 ||
-    !plan?.id ||
-    plan.kind !== kind ||
-    plan.state !== "ready" ||
-    plan.device ||
-    plan.kept_by !== "dari" ||
-    plan.client !== (claude ? "claude_code" : null) ||
-    plan.model_prefix ||
-    !plan.models.length
-  )
-    deny();
-  const prefix = claude ? "dari/model/anthropic/" : "dari/model/openai/";
-  if (
-    !plan.models.every((m) => m.id.startsWith(prefix)) ||
-    (claude
-      ? grant.models.length !== 0
-      : !grant.models.length || !grant.models.every((m) => plan.models.some((p) => p.id === m.id)))
-  )
-    deny();
-  return plan;
 }
 
 // Stand-ins for one-shot server state and an encrypted per-user store. The trusted job

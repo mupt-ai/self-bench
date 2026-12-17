@@ -12,6 +12,8 @@ import {
   dariLinkApp,
   dariLinkGrants,
 } from "../../gateway/dari-link/link.js";
+import { privateApp } from "../../gateway/dari-link/private-app.js";
+import { subscriptions } from "../../gateway/dari-link/private-store.js";
 import { dariLinkStatus } from "../../gateway/dari-link/status.js";
 import { readOrgSpendCap, spendCapUsdSchema, writeOrgSpendCap } from "../../gateway/spend-cap.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
@@ -28,7 +30,6 @@ import {
 } from "../model-keys.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openAdminOrg } from "./org-scope.js";
-import { previewEnabled } from "./subscription-preview.js";
 
 const pattern =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/credentials(?:\/([a-f0-9-]{36})\/(delete|limit|update|infer-limits|dari-status)|\/(dari-link)(\/token)?)?$/;
@@ -75,11 +76,14 @@ export async function credentialRoutes(
       : options.dariLinkApp;
   const [credentialId, action] = [match[2], match[3]];
   const linking = match[4] !== undefined;
+  // A partial dedicated setup must not send new approvals to the legacy issuer.
+  const dedicated = !!(options.env ?? process.env).SELFBENCH_SUBSCRIPTION_GATEWAY;
   const infer = options.inferResourceLimits ?? inferResourceLimits;
   try {
     if (!options.vault) throw new RecordStoreError(503);
     const vault = options.vault;
     const { credentials, batches } = vault;
+    if (linking && dedicated) throw new RecordStoreError(403, "Workspace connections disabled.");
     if (linking && mutation && match[5]) {
       // Connect with Dari's link token: what the popup offers, and who keeps each sign-in.
       if (!dariLink) throw new RecordStoreError(503, "Dari Link is not configured here.");
@@ -100,13 +104,24 @@ export async function credentialRoutes(
       );
     } else if (!mutation && !credentialId && !linking) {
       const { gatewayUrl, clientId, redirectUri } = dariLink ?? {};
+      const app = !user.apiKey && privateApp(options.env ?? process.env);
       sendJson(response, 200, {
         credentials: await credentials.list(org.id),
-        ...(previewEnabled(options, user) ? { subscriptionPreview: true } : {}),
+        ...(app
+          ? {
+              subscriptions: await subscriptions(
+                vault.records,
+                { orgId: org.id, userId: user.id },
+                app,
+              ).list(),
+            }
+          : {}),
         canManage: org.role === "admin",
         // What the browser's Connect with Dari needs; null when this deployment has no Dari Link.
         dariLink:
-          gatewayUrl && clientId && redirectUri ? { gatewayUrl, clientId, redirectUri } : null,
+          !dedicated && gatewayUrl && clientId && redirectUri
+            ? { gatewayUrl, clientId, redirectUri }
+            : null,
         // Runs need no sandbox credential where they may use the deployment's own Docker.
         dockerSandbox: dockerSandboxAllowed(options.env ?? process.env),
         // The model API key providers, and what a Bedrock role's trust policy must require: null
@@ -212,9 +227,9 @@ const CALLBACK_SCRIPT = `(() => {
   document.getElementById("status").textContent = "You can close this window and return to SelfBench.";
 })();`;
 const CALLBACK_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect with Dari</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect to SelfBench</title>
 <style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5}</style>
-</head><body><h1>Connect with Dari</h1><p id="status">Returning to SelfBench…</p>
+</head><body><h1>Connect to SelfBench</h1><p id="status">Returning to SelfBench…</p>
 <script>${CALLBACK_SCRIPT}</script></body></html>`;
 const CALLBACK_CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${createHash("sha256").update(CALLBACK_SCRIPT).digest("base64")}'`;
 

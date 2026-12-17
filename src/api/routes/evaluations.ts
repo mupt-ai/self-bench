@@ -32,7 +32,7 @@ import { groupRoutes } from "./groups.js";
 import { memberRoutes } from "./members.js";
 import { repoTaskReplaceRoute } from "./repo-task-replace.js";
 import { savedHarnessRoutes } from "./saved-harnesses.js";
-import { subscriptionPreview } from "./subscription-preview.js";
+import { subscriptionRoutes } from "./subscriptions.js";
 
 /** A repository's evaluations: what follows it is EVALUATIONS_PATH. */
 const repoRoute =
@@ -117,7 +117,7 @@ export function createEvaluationRoutes(options: EvaluationRoutesOptions) {
       user: User,
     ): Promise<boolean> {
       if (await credentialRoutes(options, request, url, response, user)) return true;
-      if (await subscriptionPreview(options, request, url, response, user)) return true;
+      if (await subscriptionRoutes(options, request, url, response, user)) return true;
       if (await orgSpendCapRoute(options, request, url, response, user)) return true;
       if (dariLinkCallbackRoute(request, url, response)) return true;
       if (await savedHarnessRoutes(options, request, url, response, user)) return true;

@@ -21,7 +21,7 @@ type Editor = { previous?: CredentialInfo; kind?: CredentialDraft["kind"] };
 type Credentials = {
   credentials: CredentialInfo[];
   canManage: boolean;
-  subscriptionPreview?: boolean;
+  subscriptions?: CredentialInfo[];
   /** What Connect with Dari needs; null when this deployment has no Dari Link. */
   dariLink: DariLinkBrowserConfig | null;
   /** The model API key providers, with what each key looks like. */
@@ -99,8 +99,8 @@ function CredentialsContent({ org }: { org: string }) {
       <PageHeader
         title="Credentials"
         description={
-          data?.subscriptionPreview
-            ? `Preview accounts are private. Workspace credentials are shared with ${org}.`
+          data?.subscriptions
+            ? `Your subscriptions are private. Workspace credentials are shared with ${org}.`
             : `Shared with ${org}.`
         }
       >
@@ -123,12 +123,14 @@ function CredentialsContent({ org }: { org: string }) {
       )}
       {data && !canManage && (
         <p className="mb-6 text-sm text-muted-foreground">
-          Only admins can manage {data.subscriptionPreview ? "shared credentials" : "credentials"}.
+          Only admins can manage {data.subscriptions ? "shared credentials" : "credentials"}.
         </p>
       )}
       {(!error || data) && (
         <div className="grid gap-10">
-          {data?.subscriptionPreview && <PersonalSubscriptions org={org} />}
+          {data?.subscriptions && (
+            <PersonalSubscriptions org={org} accounts={data.subscriptions} refresh={refresh} />
+          )}
           <CredentialGroup
             {...groupProps}
             title="Model API Keys"

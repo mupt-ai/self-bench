@@ -16,6 +16,7 @@ import {
   runBatchSchema,
   runBatchStatus,
 } from "../../evaluation/batches/create.js";
+import { authorizeRetry, withSubscriptions } from "../../evaluation/batches/private.js";
 import { runBatchProgress } from "../../evaluation/batches/progress.js";
 import { cancelEvaluation, cancelRunBatch, deleteEvaluation } from "../../evaluation/cancel.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
@@ -128,6 +129,7 @@ export async function handleScopedEvaluations(
       if (!options.vault) throw new RecordStoreError(503);
       const vault = options.vault;
       const resume = async (record: RunBatchRecord, message: string) => {
+        authorizeRetry(record.inputs, user);
         let submissionError: string | undefined;
         try {
           await dispatchRunBatch(artifacts, record, options.start);
@@ -150,7 +152,7 @@ export async function handleScopedEvaluations(
           dataset,
           artifacts,
           managedOffer(env),
-          owner,
+          await withSubscriptions(owner, user, vault, env),
           draft,
           env,
         );
