@@ -146,6 +146,10 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
     async countForOrg(orgId) {
       return [...saved.values()].filter((record) => record.orgId === orgId).length;
     },
+    async updateInputs(id, inputs) {
+      const record = saved.get(id);
+      if (record) record.inputs = structuredClone(inputs);
+    },
     async insert(record) {
       if (!saved.has(record.id)) saved.set(record.id, structuredClone(record));
       return structuredClone(saved.get(record.id) as RunBatchRecord);

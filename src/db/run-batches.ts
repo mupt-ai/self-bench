@@ -55,6 +55,13 @@ export function createRunBatchStore(db: Database) {
         .where(eq(runBatches.orgId, orgId));
       return total?.value ?? 0;
     },
+    /**
+     * Replaces a batch's saved inputs, the reservation every trial must match
+     * (credentialExecution). Re-grading against a task's current version rewrites its entry.
+     */
+    async updateInputs(id: string, inputs: EvaluationInput[]): Promise<void> {
+      await db.update(runBatches).set({ inputs }).where(eq(runBatches.id, id));
+    },
     /** Inserts once; a concurrent insert of the same ID returns the stored record. */
     async insert(value: RunBatchRecord): Promise<RunBatchRecord> {
       const { scope, ...fields } = value;
