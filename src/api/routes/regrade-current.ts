@@ -8,8 +8,9 @@ import type { Context } from "./regrade.js";
  * (gradeTrial), so its results count where the old version's no longer do.
  *
  * A task's entry is shared by every harness's trial of it, so all of them are graded together:
- * `indices` comes back widened to each selected task's trials. A task with a trial that can't be
- * graded is refused when `explicit` (the caller named trials), and otherwise left out.
+ * `indices` comes back widened to each selected task's trials. A task that can't be graded (a
+ * trial unfinished, or the task gone from the scope) is refused when `explicit` (the caller named
+ * trials), and otherwise left out.
  */
 export async function currentTaskInput(
   input: EvaluationInput,
@@ -33,25 +34,27 @@ export async function currentTaskInput(
   for (const position of new Set(indices.map((index) => Math.floor(index / width)))) {
     const frozen = tasks[position];
     if (!frozen) return { error: "Trial index out of range" };
+    const group = Array.from({ length: width }, (_, i) => position * width + i);
     const matches = current.filter((task) => task.taskId === frozen.taskId);
     const [latest] = matches;
-    if (!latest) return { error: `${frozen.taskId} is no longer in this benchmark.` };
-    if (matches.length > 1) return { error: `${frozen.taskId} is ambiguous in this benchmark.` };
-    const group = Array.from({ length: width }, (_, i) => position * width + i);
-    const ready = group.every((index) => {
+    const problem = !group.every((index) => {
       const trial = trials[index];
       return trial?.solverArchiveKey && trial.status !== "queued" && trial.status !== "running";
-    });
-    if (!ready) {
-      if (!explicit) continue;
-      return {
-        error: `${frozen.taskId} is graded on every harness together, and one has no finished trial with saved agent files.`,
-      };
+    })
+      ? `${frozen.taskId} is graded on every harness together, and one has no finished trial with saved agent files.`
+      : !latest
+        ? `${frozen.taskId} is no longer in this benchmark.`
+        : matches.length > 1
+          ? `${frozen.taskId} is ambiguous in this benchmark.`
+          : undefined;
+    if (problem || !latest) {
+      if (explicit) return { error: problem ?? "Task not found" };
+      continue;
     }
     for (const index of group) widened.add(index);
     if (latest.runId === frozen.runId) continue;
     tasks[position] = { ...latest, replaces: trials[position * width]?.runId ?? frozen.runId };
   }
-  if (widened.size === 0) return { error: "No task has finished trials on every harness." };
+  if (widened.size === 0) return { error: "No task can be re-graded against its current version." };
   return { input: { ...input, tasks }, indices: [...widened].sort((a, b) => a - b) };
 }
