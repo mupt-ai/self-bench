@@ -132,7 +132,7 @@ test("the regrade route's currentTask swaps in the scope's current task, and ref
 
   const gone = await invoke([{ ...old, taskId: "other-task" }]);
   expect(gone.status).toBe(409);
-  expect(gone.body.error).toContain("no longer in this benchmark");
+  expect(gone.body.error).toContain("No task can be re-graded");
   expect(gone.started).toEqual([]);
 
   // A write based on a stale reading of the reservation is refused, not applied.
@@ -161,6 +161,15 @@ test("the regrade route's currentTask swaps in the scope's current task, and ref
   expect(await currentTaskInput(environment, trials, [0], context, true)).toEqual({
     error: "A run in an environment can't be re-graded against the current task.",
   });
+  expect(
+    await currentTaskInput(
+      frozen,
+      trials,
+      [0],
+      { ...context, dataset: { select: async () => [] } },
+      true,
+    ),
+  ).toEqual({ error: `${old.taskId} is no longer in this benchmark.` });
   expect(
     await currentTaskInput(frozen, trials, [0], { ...context, scope: { groupId: 1 } }, true),
   ).toEqual({
