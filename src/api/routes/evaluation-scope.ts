@@ -209,14 +209,9 @@ export async function handleScopedEvaluations(
     return;
   }
   if (section && !SECTIONS.has(section) && !id && request.method === "POST") {
-    const context = {
-      scope,
-      orgId,
-      evaluationId: section,
-      user,
-      currentTasks: () => dataset.select(),
-    };
-    if (action === "regrade") await regradeEvaluation(options, request, response, context);
+    const context = { scope, orgId, evaluationId: section, user };
+    if (action === "regrade")
+      await regradeEvaluation(options, request, response, { ...context, dataset });
     else if (action === "resume") await resumeEvaluationRoute(options, request, response, context);
     else if (action === "cancel" || action === "delete") {
       const trusted = trustedMutation(request, options.publicUrl, user);

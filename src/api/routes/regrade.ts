@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
+import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { getEvaluation } from "../../evaluation/store.js";
 import type { EvaluationInput } from "../../evaluation/types.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -22,8 +23,8 @@ interface Context {
   orgId: number;
   evaluationId: string;
   user: User;
-  /** The scope's tasks as its evaluations would run them now (EvaluationDataset.select). */
-  currentTasks?: () => Promise<EvaluationInput["tasks"]>;
+  /** What a re-grade against the current task reads the scope's tasks from. */
+  dataset?: Pick<EvaluationDataset, "select">;
 }
 
 /**
@@ -156,9 +157,9 @@ async function withCurrentTasks(
   indices: readonly number[],
   context: Context,
 ): Promise<{ input: EvaluationInput } | { error: string }> {
-  if (!context.currentTasks)
+  if (!context.dataset)
     return { error: "Re-grading against the current task is unavailable here." };
-  const current = await context.currentTasks();
+  const current = await context.dataset.select();
   const tasks = [...input.tasks];
   for (const index of indices) {
     const position = Math.floor(index / input.harnesses.length);

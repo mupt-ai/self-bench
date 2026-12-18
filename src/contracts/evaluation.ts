@@ -87,11 +87,7 @@ export interface EvaluationTask {
   judge?: JudgeNeeds;
   /** What its task.toml asks of a sandbox, checked against the sandbox credential's limits. */
   resources?: ResourceRequest;
-  /**
-   * Set on a re-grade against the task's current version (`currentTask`): the run ID this entry
-   * was frozen under when the evaluation started. Trials of this task grade against this entry
-   * whichever version their results name, and are renamed to it when the grade finishes.
-   */
+  /** Set by a re-grade against the current version: trials grade on this entry, then join it. */
   replaces?: string;
 }
 
