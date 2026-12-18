@@ -120,14 +120,16 @@ export async function gradeTrial(
     delete graded.verifierTimedOut;
     applyVerifierScoring(graded, parsed, clean);
 
+    const now = new Date().toISOString();
+    // Stored files never change, so each grade, and each retry of one, writes its own folder.
+    const folder = `grade-${Date.parse(now)}`;
     const savedArtifacts = await saveTrialArtifacts(
       store,
       run,
       index,
-      new Map([...clean].map(([name, text]) => [`grade/${name}`, text])),
+      new Map([...clean].map(([name, text]) => [`${folder}/${name}`, text])),
     );
     const verifierSection = trialLog(redact(stdout), clean);
-    const now = new Date().toISOString();
     const material = run.explainFailures
       ? await failureMaterial(
           { taskPath: ready.taskPath, jobs: ready.jobs, files: clean, trial: graded },
@@ -144,6 +146,8 @@ export async function gradeTrial(
       const current = latest.trials[index];
       // A purge (purgeTrials) may have deleted the archive while this graded; its rows stay purged.
       if (!current?.solverArchiveKey) return false;
+      // Graded against the task's current version: the result now belongs to that version.
+      if (ready.task.replaces !== undefined) current.runId = ready.task.runId;
       current.rewards = graded.rewards;
       if (graded.rubric) current.rubric = graded.rubric;
       else delete current.rubric;
@@ -155,7 +159,11 @@ export async function gradeTrial(
       delete current.error;
       delete current.failureSummary;
       current.log = mergeGradingLog(current.log, verifierSection);
-      current.artifacts = [...new Set([...current.artifacts, ...savedArtifacts])];
+      // The trial lists only its latest grade's files.
+      const earlier = new RegExp(`^${index}/grade(-\\d+)?/`);
+      current.artifacts = [
+        ...new Set([...current.artifacts.filter((name) => !earlier.test(name)), ...savedArtifacts]),
+      ];
       if (latest.status === "failed" && latest.trials.every((t) => t.status === "completed"))
         latest.status = "completed";
     });
@@ -209,7 +217,9 @@ async function setUpGrading(
   secrets.push(...execution.secrets);
   const child = execution.child;
   options.setupSignal?.throwIfAborted();
-  const task = input.tasks.find((c) => c.runId === trial.runId && c.taskId === trial.taskId);
+  const task = input.tasks.find(
+    (c) => c.taskId === trial.taskId && (c.runId === trial.runId || c.replaces !== undefined),
+  );
   if (!task) throw refuseTrial("Evaluation task snapshot is missing");
   const [trialRoot, sourceDir, jobs] = [
     join(root, "trial"),
@@ -266,6 +276,7 @@ async function setUpGrading(
   if (pull.SELFBENCH_REGISTRY_PASSWORD) secrets.push(pull.SELFBENCH_REGISTRY_PASSWORD);
   const e2b = run.sandbox === "e2b" ? { SELFBENCH_E2B_TEMPLATES_PREPARED: "1" } : {};
   return {
+    task,
     taskPath,
     sourceDir,
     jobs,

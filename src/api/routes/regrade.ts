@@ -2,23 +2,29 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
+import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { getEvaluation } from "../../evaluation/store.js";
+import { HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
+import { currentTaskInput } from "./regrade-current.js";
 
 const regradeBodySchema = z
   .object({
     trials: z.array(z.number().int().nonnegative()).min(1).optional(),
+    currentTask: z.boolean().optional(),
   })
   .strict();
 
 type Options = Pick<EvaluationRoutesOptions, "artifacts" | "vault" | "publicUrl" | "regrade">;
 
-interface Context {
+export interface Context {
   scope: EvaluationScope;
   orgId: number;
   evaluationId: string;
   user: User;
+  /** What a re-grade against the current task reads the scope's tasks from. */
+  dataset?: Pick<EvaluationDataset, "select">;
 }
 
 /**
@@ -42,9 +48,12 @@ export async function regradeEvaluation(
   }
   const raw = (await readBody(request, 16_384)).toString().trim();
   let requested: number[] | undefined;
+  let currentTask = false;
   if (raw) {
     try {
-      requested = regradeBodySchema.parse(JSON.parse(raw)).trials;
+      const body = regradeBodySchema.parse(JSON.parse(raw));
+      requested = body.trials;
+      currentTask = body.currentTask === true;
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof SyntaxError) {
         sendJson(response, 400, { error: "Invalid regrade request body" });
@@ -107,8 +116,30 @@ export async function regradeEvaluation(
       return;
     }
   }
-  const started = await options.regrade(frozen, indices);
+  let input = frozen;
+  if (currentTask) {
+    try {
+      const swapped = await currentTaskInput(frozen, run.trials, indices, context, !!requested);
+      if ("error" in swapped) {
+        sendJson(response, 409, { error: swapped.error });
+        return;
+      }
+      ({ input, indices } = swapped);
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      sendJson(response, error.status, { error: error.message });
+      return;
+    }
+  }
+  // Trials run only what the batch reserved, so the batch names a swapped task from now on.
+  const swapped = input !== frozen && batch;
+  if (swapped && !(await options.vault?.batches.updateInput(swapped.id, input, frozen))) {
+    sendJson(response, 409, { error: "Another re-grade changed this evaluation. Try again." });
+    return;
+  }
+  const started = await options.regrade(input, indices);
   if (!started) {
+    if (swapped) await options.vault?.batches.updateInput(swapped.id, frozen, input);
     sendJson(response, 409, { error: "A re-grade is already running for this evaluation." });
     return;
   }

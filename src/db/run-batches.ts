@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { count, desc, eq } from "drizzle-orm";
 import type { EvaluationInput } from "../contracts/evaluation.js";
 import { type EvaluationScope, scopeOf, withBatchId } from "../contracts/evaluation-scope.js";
@@ -54,6 +55,32 @@ export function createRunBatchStore(db: Database) {
         .from(runBatches)
         .where(eq(runBatches.orgId, orgId));
       return total?.value ?? 0;
+    },
+    /**
+     * Replaces the saved input of the evaluation `input.id`, the reservation its trials must
+     * match (credentialExecution), leaving the batch's other evaluations as they are. Re-grading
+     * against a task's current version rewrites its tasks. It applies only while the saved tasks
+     * are still `replacing`'s, and says whether it did, so concurrent re-grades don't overwrite
+     * one another.
+     */
+    async updateInput(
+      id: string,
+      input: EvaluationInput,
+      replacing: EvaluationInput,
+    ): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select({ inputs: runBatches.inputs })
+          .from(runBatches)
+          .where(eq(runBatches.id, id))
+          .for("update");
+        const entries = (row?.inputs ?? []) as EvaluationInput[];
+        const saved = entries.find((entry) => entry.id === input.id);
+        if (!saved || !isDeepStrictEqual(saved.tasks, replacing.tasks)) return false;
+        const inputs = entries.map((entry) => (entry === saved ? input : entry));
+        await tx.update(runBatches).set({ inputs }).where(eq(runBatches.id, id));
+        return true;
+      });
     },
     /** Inserts once; a concurrent insert of the same ID returns the stored record. */
     async insert(value: RunBatchRecord): Promise<RunBatchRecord> {

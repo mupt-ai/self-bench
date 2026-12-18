@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { sameScope } from "../../src/contracts/evaluation-scope.js";
 import { credentialEndpoint } from "../../src/db/credential-endpoints.js";
 import {
@@ -145,6 +146,13 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
     },
     async countForOrg(orgId) {
       return [...saved.values()].filter((record) => record.orgId === orgId).length;
+    },
+    async updateInput(id, input, replacing) {
+      const record = saved.get(id);
+      const entry = record?.inputs.find((candidate) => candidate.id === input.id);
+      if (!record || !entry || !isDeepStrictEqual(entry.tasks, replacing.tasks)) return false;
+      record.inputs = record.inputs.map((each) => (each === entry ? structuredClone(input) : each));
+      return true;
     },
     async insert(record) {
       if (!saved.has(record.id)) saved.set(record.id, structuredClone(record));

@@ -148,6 +148,7 @@ async function evaluationCommand(args: string[]): Promise<void> {
   const { values, positionals } = parse(rest, {
     trial: { type: "string", multiple: true },
     apply: { type: "boolean" },
+    "current-task": { type: "boolean" },
   });
   const base = `${scopePath(values)}/evaluations`;
   if (action === "list") {
@@ -188,7 +189,10 @@ async function evaluationCommand(args: string[]): Promise<void> {
       if (!/^\d+$/.test(raw)) throw new Error(`invalid trial index: ${raw}`);
       return Number(raw);
     });
-    const body = trials.length > 0 ? { trials } : {};
+    const body = {
+      ...(trials.length > 0 ? { trials } : {}),
+      ...(values["current-task"] ? { currentTask: true } : {}),
+    };
     return print(values, await requestJson(`${path}/regrade`, "POST", body));
   }
   throw new Error(
