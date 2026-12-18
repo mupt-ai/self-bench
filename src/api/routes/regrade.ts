@@ -119,7 +119,7 @@ export async function regradeEvaluation(
   let input = frozen;
   if (currentTask) {
     try {
-      const swapped = await currentTaskInput(frozen, run.trials, indices, context);
+      const swapped = await currentTaskInput(frozen, run.trials, indices, context, !!requested);
       if ("error" in swapped) {
         sendJson(response, 409, { error: swapped.error });
         return;
@@ -133,10 +133,13 @@ export async function regradeEvaluation(
   }
   // Trials run only what the batch reserved, so the batch names a swapped task from now on.
   const swapped = input !== frozen && batch;
-  if (swapped) await options.vault?.batches.updateInput(swapped.id, input);
+  if (swapped && !(await options.vault?.batches.updateInput(swapped.id, input, frozen))) {
+    sendJson(response, 409, { error: "Another re-grade changed this evaluation. Try again." });
+    return;
+  }
   const started = await options.regrade(input, indices);
   if (!started) {
-    if (swapped) await options.vault?.batches.updateInput(swapped.id, frozen);
+    if (swapped) await options.vault?.batches.updateInput(swapped.id, frozen, input);
     sendJson(response, 409, { error: "A re-grade is already running for this evaluation." });
     return;
   }

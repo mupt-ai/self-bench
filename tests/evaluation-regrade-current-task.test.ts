@@ -51,7 +51,7 @@ test("a re-grade against the current task grades with its files and moves the tr
   await expect(gradeTrial(store, { ...input, tasks: [next] }, 0, options)).rejects.toThrow(
     "does not match the reserved batch",
   );
-  await vault.batches.updateInput(input.batchId ?? "", { ...input, tasks: [next] });
+  await vault.batches.updateInput(input.batchId ?? "", { ...input, tasks: [next] }, input);
 
   await gradeTrial(store, { ...input, tasks: [next] }, 0, options);
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
@@ -135,6 +135,9 @@ test("the regrade route's currentTask swaps in the scope's current task, and ref
   expect(gone.body.error).toContain("no longer in this benchmark");
   expect(gone.started).toEqual([]);
 
+  // A write based on a stale reading of the reservation is refused, not applied.
+  expect(await vault.batches.updateInput(input.batchId ?? "", input, input)).toBe(false);
+
   // A re-grade that can't start leaves the reservation as it was.
   const busy = await invoke([{ ...changed, runId: "harbor:sha256:v3" }], false);
   expect(busy.status).toBe(409);
@@ -155,11 +158,11 @@ test("the regrade route's currentTask swaps in the scope's current task, and ref
     ...frozen,
     condition: { id: "c", name: "c", skills: [], environment: { id: 1, name: "e" } },
   };
-  expect(await currentTaskInput(environment, trials, [0], context)).toEqual({
+  expect(await currentTaskInput(environment, trials, [0], context, true)).toEqual({
     error: "A run in an environment can't be re-graded against the current task.",
   });
   expect(
-    await currentTaskInput(frozen, trials, [0], { ...context, scope: { groupId: 1 } }),
+    await currentTaskInput(frozen, trials, [0], { ...context, scope: { groupId: 1 } }, true),
   ).toEqual({
     error: "A repository group's tasks can't be re-graded against their current version.",
   });
@@ -173,7 +176,7 @@ test("a task's trials on every harness are graded together against its current v
   if (!old) throw new Error("fixture has no task");
   const changed = { ...old, runId: "harbor:sha256:v2", bundleKey: "bundles/v2.tar.gz" };
   const dispatched: number[][] = [];
-  const call = async () => {
+  const call = async (named = true) => {
     let status = 0;
     const res = {
       writeHead: (code: number) => {
@@ -192,10 +195,13 @@ test("a task's trials on every harness are graded together against its current v
           return true;
         },
       },
-      Object.assign(Readable.from([JSON.stringify({ currentTask: true, trials: [0] })]), {
-        method: "POST",
-        headers: { origin: "https://app.selfbench.test", "content-type": "application/json" },
-      }) as unknown as IncomingMessage,
+      Object.assign(
+        Readable.from([JSON.stringify({ currentTask: true, ...(named ? { trials: [0] } : {}) })]),
+        {
+          method: "POST",
+          headers: { origin: "https://app.selfbench.test", "content-type": "application/json" },
+        },
+      ) as unknown as IncomingMessage,
       res,
       {
         scope: scopeOf(input),
@@ -216,5 +222,7 @@ test("a task's trials on every harness are graded together against its current v
     if (run.trials[1]) run.trials[1].status = "running";
   });
   expect(await call()).toBe(409);
+  expect(dispatched).toHaveLength(1);
+  expect(await call(false)).toBe(409);
   expect(dispatched).toHaveLength(1);
 });
