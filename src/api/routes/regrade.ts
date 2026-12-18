@@ -4,10 +4,10 @@ import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scop
 import type { User } from "../../db/users.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { getEvaluation } from "../../evaluation/store.js";
-import type { EvaluationInput } from "../../evaluation/types.js";
 import { HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
+import { currentTaskInput } from "./regrade-current.js";
 
 const regradeBodySchema = z
   .object({
@@ -18,7 +18,7 @@ const regradeBodySchema = z
 
 type Options = Pick<EvaluationRoutesOptions, "artifacts" | "vault" | "publicUrl" | "regrade">;
 
-interface Context {
+export interface Context {
   scope: EvaluationScope;
   orgId: number;
   evaluationId: string;
@@ -119,57 +119,26 @@ export async function regradeEvaluation(
   let input = frozen;
   if (currentTask) {
     try {
-      const swapped = await withCurrentTasks(frozen, run.trials, indices, context);
+      const swapped = await currentTaskInput(frozen, run.trials, indices, context);
       if ("error" in swapped) {
         sendJson(response, 409, { error: swapped.error });
         return;
       }
-      input = swapped.input;
-      // Trials run only what the batch reserved, so the batch names the swapped task from now on.
-      if (input !== frozen && batch)
-        await options.vault?.batches.updateInputs(
-          batch.id,
-          batch.inputs.map((entry) => (entry.id === run.id ? input : entry)),
-        );
+      ({ input, indices } = swapped);
     } catch (error) {
       if (!(error instanceof HttpError)) throw error;
       sendJson(response, error.status, { error: error.message });
       return;
     }
   }
+  // Trials run only what the batch reserved, so the batch names a swapped task from now on.
+  const swapped = input !== frozen && batch;
+  if (swapped) await options.vault?.batches.updateInput(swapped.id, input);
   const started = await options.regrade(input, indices);
   if (!started) {
+    if (swapped) await options.vault?.batches.updateInput(swapped.id, frozen);
     sendJson(response, 409, { error: "A re-grade is already running for this evaluation." });
     return;
   }
   sendJson(response, 202, { id: run.id, trials: indices });
-}
-
-/**
- * `input` with each selected trial's task swapped for the task's current version in the scope, so
- * a re-grade reads the ground truth, judge prompt and verifier as they are now. A task that is
- * unchanged keeps its frozen entry. The trials move to the new version when they finish
- * (gradeTrial), so its results count where the old version's no longer do.
- */
-async function withCurrentTasks(
-  input: EvaluationInput,
-  trials: readonly { runId: string; taskId: string }[],
-  indices: readonly number[],
-  context: Context,
-): Promise<{ input: EvaluationInput } | { error: string }> {
-  if (!context.dataset)
-    return { error: "Re-grading against the current task is unavailable here." };
-  const current = await context.dataset.select();
-  const tasks = [...input.tasks];
-  for (const index of indices) {
-    const position = Math.floor(index / input.harnesses.length);
-    const frozen = tasks[position];
-    const trial = trials[index];
-    if (!frozen || !trial) return { error: "Trial index out of range" };
-    const latest = current.find((task) => task.taskId === frozen.taskId);
-    if (!latest) return { error: `${frozen.taskId} is no longer in this benchmark.` };
-    if (latest.runId === frozen.runId) continue;
-    tasks[position] = { ...latest, replaces: trial.runId };
-  }
-  return { input: { ...input, tasks } };
 }

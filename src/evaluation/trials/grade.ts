@@ -121,8 +121,8 @@ export async function gradeTrial(
     applyVerifierScoring(graded, parsed, clean);
 
     const now = new Date().toISOString();
-    // Stored files never change, so each re-grade writes beside the earlier grades' files.
-    const folder = existing.gradedAt ? `grade-${Date.parse(now)}` : "grade";
+    // Stored files never change, so each grade, and each retry of one, writes its own folder.
+    const folder = `grade-${Date.parse(now)}`;
     const savedArtifacts = await saveTrialArtifacts(
       store,
       run,
