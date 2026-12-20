@@ -53,7 +53,7 @@ function attribution(text: string, repository: string) {
   requireEvidence(refs.size <= 1, "Conflicting introducing PRs");
   return [...refs][0];
 }
-export async function incident(api: GitHub, fix: Pull, repository: string): Promise<Candidate> {
+export function fixContext(fix: Pull) {
   const context = `${fix.title}\n${fix.body ?? ""}`
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/\r/g, "")
@@ -67,6 +67,10 @@ export async function incident(api: GitHub, fix: Pull, repository: string): Prom
       /\b(?:regression|introduced by|incident)\b/i.test(context),
     "Not a bug fix",
   );
+  return context;
+}
+export async function incident(api: GitHub, fix: Pull, repository: string): Promise<Candidate> {
+  const context = fixContext(fix);
   const explicit = attribution(context, repository);
   const parent = await api.landing(fix);
   const fixes = (await api.delta(parent, fix.merge_commit_sha)).filter((f) => source(f.filename));

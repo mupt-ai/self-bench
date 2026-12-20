@@ -7,7 +7,14 @@ import { incident, incidentCandidates } from "./incident.js";
 interface Evidence {
   fixPullNumber: number;
   fixSha: string;
-  method: "explicit" | "line-history" | "suggestion" | "replacement";
+  method: "explicit" | "line-history" | "suggestion" | "replacement" | "szz-pytest";
+  regression?: {
+    blamedSha: string;
+    parentSha: string;
+    image: string;
+    tests: string[];
+    testDigest: string;
+  };
   commentId?: number;
   reviewId?: number;
   submittedAt?: string;

@@ -9,14 +9,15 @@ import { reviewStore } from "../../code-review/store.js";
 import { isPrBenchmark } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
 import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
+import { regressionImage } from "../../generation/regressions/replay.js";
 import { sha256 } from "../../lib/hash.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
-import { lookupRepo } from "./github-repos.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
+import { reviewAccess } from "./review-source.js";
 
 const generate = z.strictObject({
-  source: z.enum(["incident", "comment", "both"]),
+  source: z.enum(["incident", "comment", "both", "regression"]),
   pullNumbers: z.array(z.int().positive()).min(1).max(10).optional(),
 });
 const run = z.strictObject({
@@ -41,7 +42,7 @@ export async function codeReviewRoute(
   user: User,
 ) {
   const match =
-    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(generate|approve|reject|run|[a-f0-9]{64}\.tar\.gz))?$/.exec(
+    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(regression|generate|approve|reject|run|[a-f0-9]{64}\.tar\.gz))?$/.exec(
       url.pathname,
     );
   if (!match?.[1] || !match[2]) return false;
@@ -61,26 +62,31 @@ export async function codeReviewRoute(
     sendJson(response, 409, { error: "Code review requires a connected GitHub.com PR benchmark." });
     return true;
   }
-  const token = await options.users.gitHubToken(user.githubId);
   const fetchImpl = options.fetchImpl ?? fetch;
-  const current = token && (await lookupRepo(options.auth, token, repo.fullName, fetchImpl));
-  if (
-    !token ||
-    !current ||
-    current.githubId !== repo.githubId ||
-    current.fullName.toLowerCase() !== repo.fullName.toLowerCase() ||
-    (current.private &&
-      tenant.kind === "org" &&
-      !tenant.github.some((account) =>
-        current.fullName.toLowerCase().startsWith(`${account.login.toLowerCase()}/`),
-      ))
-  ) {
+  const access = await reviewAccess(
+    options.users,
+    user.githubId,
+    tenant,
+    repo.fullName,
+    repo.githubId,
+    fetchImpl,
+  );
+  if (!access) {
     sendJson(response, 403, { error: "The connected GitHub repository is not accessible." });
     return true;
   }
+  const { token, current } = access;
   const store = reviewStore(options.artifacts, tenant.id, repo.id);
   if (!action) {
     sendJson(response, 200, await store.results());
+    return true;
+  }
+  if (action === "regression") {
+    sendJson(
+      response,
+      200,
+      (await options.regressions?.status(tenant.id, repo.id)) ?? { status: "DISABLED" },
+    );
     return true;
   }
   if (!deciding && active.has(tenant.id)) {
@@ -95,6 +101,28 @@ export async function codeReviewRoute(
     const body = post ? JSON.parse((await readBody(request, 8192)).toString()) : undefined;
     if (action === "generate") {
       const { source, pullNumbers } = generate.parse(body);
+      if (source === "regression") {
+        stage =
+          "Regression replay requires Docker, a pinned pytest image, the vault and a generation worker.";
+        regressionImage();
+        if (!options.regressions) throw new Error(stage);
+        stage = "Could not queue regression generation.";
+        const started = await options.regressions.start(
+          { orgId: tenant.id, repoId: repo.id, userId: user.id },
+          {
+            repository: current.fullName,
+            githubId: repo.githubId,
+            userGithubId: user.githubId,
+            ...(pullNumbers ? { pullNumbers: [...new Set(pullNumbers)] } : {}),
+          },
+        );
+        if (started) sendJson(response, 202, { status: "RUNNING" });
+        else
+          sendJson(response, 409, {
+            error: "Regression generation already running for this repository.",
+          });
+        return true;
+      }
       stage = "Could not read GitHub history. Check repository access, PR numbers and rate limits.";
       const mined = await generateReviewCases({
         repository: current.fullName,

@@ -2,6 +2,7 @@
 
 export { selfBenchBatchWorkflow } from "./batches/workflow.js";
 export * from "./pipeline/workflows.js";
+export { selfBenchReviewRegressionWorkflow } from "./regressions/workflow.js";
 export { selfBenchDocsSuggestionsWorkflow } from "./suggestions/workflow.js";
 export {
   selfBenchTaskConversionBackfillWorkflow,

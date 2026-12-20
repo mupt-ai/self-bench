@@ -98,3 +98,21 @@ git restore --source=4dff7154 -- src/code-review/grading
 ```
 
 The host fetches public Git objects via `materializeReviewSnapshot` before inference. No checkout, build or execution of repository code. `runReview` gives both agents the diff and literal read/list/search over only head snapshot bytes; no shell, network tool, Git history, proof, future patch or grader transcript. A allows three requests, P eight plus caller/contract/test tracing instructions. The adapter checks for the diff and preceding tool result in reviewer prompts. Only loopback model requests, fresh conversations for judging. Regrade calls `gradeReview` with the stored final reviewer text after checking seed and diff identity. Keep output private: traces include grader evidence. The ledger records hashes rather than distributing raw responses or third-party trees. Fresh model outputs and timings may vary.
+
+## Separate Regression Replay Smoke Test · December 20, 2026
+
+Not part of the 21 paired reviewer tasks. A local Temporal dev server ran generation and Harbor-queue workers with real GitHub REST/GraphQL reads, signed API callbacks, local artifact storage and four fresh Docker containers. Account, repository connection and member vault stores were in-memory test doubles. No reviewer, judge or paid inference. Python 3.13 slim, pytest 8.4.2, pretend 1.0.9 and tomli-w 1.2.0.
+
+- Automatic `pallets/click` discovery without PR numbers: **1 candidate / 20 scanned**, 19 rejected, 0 infrastructure failures. A separate nominated run on #2940 and #3504 produced the same candidate and rejected #2940. Do not add these overlapping samples.
+- [Fix #3504](https://github.com/pallets/click/pull/3504) → [introducing PR #3126](https://github.com/pallets/click/pull/3126), fish completion formatting. Blame commit `19fd4d6e18bc9fce451f92f422696b11169faa57`. Seven selected tests from `tests/test_shell_completion.py`. The same three `test_full_complete` fish parameters failed on both buggy revisions. One candidate, not three.
+
+| Point | Git revision | Passed | Failed |
+| --- | --- | ---: | ---: |
+| Merge base | `c69643b60cf971cd5d8e5d3902632807ceab9b8f` | 7 | 0 |
+| Reviewed head | `8e1c9170168fcdb67f867df88d16e498673e26f3` | 4 | 3 |
+| Fix parent | `bc36cd1a2b3bc18f401a98476154dbc5a2d212c9` | 4 | 3 |
+| Fixed | `c3535905c77a29afc84861b29d3ad366ce5451bd` | 7 | 0 |
+
+Exploratory `pypa/packaging` replays showed why the base control matters: #1555 had failures even before the blamed change. Other historical modules failed to import older APIs. These probes are not an unbiased estimate of mining yield.
+
+To reproduce the line tracing and four isolated replays independently of Temporal, configure the Docker flag and pinned image described in `docs/concepts/code-review.mdx`, supply `GITHUB_TOKEN` for GitHub GraphQL and run `node --import tsx scripts/review-validation/regression.ts`. The script checks the reviewed and fixed SHAs before replay and does not save a case.

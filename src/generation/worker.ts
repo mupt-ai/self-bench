@@ -6,6 +6,7 @@ import type { WorkerActivitiesByQueue, WorkerContext } from "../temporal/worker-
 import { createBatchActivities } from "./batches/activities.js";
 import { taskImageBuilder } from "./images/builder.js";
 import { createActivities } from "./pipeline/activities.js";
+import { regressionActivities } from "./regressions/activities.js";
 import { suggestionActivities } from "./suggestions/activities.js";
 import { createTaskActivities } from "./tasks/activities.js";
 import { taskImageWorkerActivities } from "./tasks/task-images-activity.js";
@@ -16,6 +17,7 @@ import { taskImageWorkerActivities } from "./tasks/task-images-activity.js";
  */
 export function generationWorkerActivities(context: WorkerContext): WorkerActivitiesByQueue {
   const { config, artifacts, db, vault, dariLink, sandboxApi } = context;
+  const { verifyReviewFix, ...regressions } = regressionActivities(context);
   const usage = vault && db ? createUsageStore(db) : undefined;
   const { verifyCompiled, ...generation } = createActivities(config, vault, usage, dariLink);
   // A rejected or deleted task's images go; the reconcile needs the task rows.
@@ -32,11 +34,12 @@ export function generationWorkerActivities(context: WorkerContext): WorkerActivi
   return {
     workflows: {
       ...generation,
+      ...regressions,
       ...suggestionActivities(context, usage),
       ...recordActivities(context, usage),
       ...taskImages,
     },
-    harbor: { verifyCompiled, ...rebuilds },
+    harbor: { verifyReviewFix, verifyCompiled, ...rebuilds },
   };
 }
 

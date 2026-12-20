@@ -133,6 +133,8 @@ test("review cases are versioned and require both workspace membership and live 
       ).toBe(true);
       return { status, data: JSON.parse(result) };
     }
+    expect((await call("/regression")).data.status).toBe("DISABLED");
+    expect((await call("/generate", { source: "regression" })).status).toBe(400);
     expect((await call()).data.cases).toHaveLength(2);
     expect(
       (await call("/generate", { source: "incident", pullNumbers: [3] })).data.rejected,

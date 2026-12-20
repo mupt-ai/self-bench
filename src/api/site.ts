@@ -32,6 +32,7 @@ import { createGenerationBatches } from "../generation/batches/service.js";
 import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
 import { startBillingDispatcher } from "../generation/billing/outbox.js";
+import { regressionClient } from "../generation/regressions/client.js";
 import { generationRecordPath } from "../generation/settings/credentials.js";
 import { suggestionClient } from "../generation/suggestions/client.js";
 import {
@@ -112,6 +113,7 @@ export async function openSite(
   const publicUrl = auth.publicUrl;
   const repos = createRepoStore(database.db);
   const tasks = createTaskStore(database.db);
+  const taskStores = { users, repos, tasks, artifacts };
   const runs = createRunStore(database.db);
   const usage = createUsageStore(database.db);
   const releases = createReleaseStore(database.db);
@@ -242,10 +244,7 @@ export async function openSite(
       billing: billingStore,
     }),
     tasks: createTaskRoutes({
-      users,
-      repos,
-      tasks,
-      artifacts,
+      ...taskStores,
       workflows: temporalTaskWorkflows(client),
       ...(config.taskImages
         ? {
@@ -280,14 +279,14 @@ export async function openSite(
     }),
     pullRequests: createPullRequestRoutes({
       ...(gateway && { reviewGateway: gateway }),
-      ...(generationVault && { suggestions: suggestionClient(database.db, client, queue) }),
+      ...(generationVault && {
+        suggestions: suggestionClient(database.db, client, queue),
+        regressions: regressionClient(client, queue, generationVault),
+      }),
       config,
       auth,
       ...(generationVault ? { vault: generationVault } : {}),
-      users,
-      repos,
-      tasks,
-      artifacts,
+      ...taskStores,
       billing: billingStore,
       publicUrl,
       workflows: temporalTaskWorkflows(client),

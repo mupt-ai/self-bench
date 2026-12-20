@@ -17,10 +17,11 @@ import {
 } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
+import { RegressionStatus } from "./RegressionStatus";
 import { ModelField } from "./ReviewModelField";
 import { ReviewResults } from "./ReviewResults";
 
-type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
+export type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
 export function CodeReviewPage() {
   const { org } = useOrg();
   const { label, url } = useEvaluationScope();
@@ -40,6 +41,7 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
   const [context, setContext] = useState("agent");
   const [reviewer, setReviewer] = useState({ credentialId: "", model: "" });
   const [grader, setGrader] = useState({ credentialId: "", model: "" });
+  const [refresh, setRefresh] = useState(0);
   const [report, setReport] = useState("");
   useEffect(() => {
     let live = true;
@@ -93,6 +95,12 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
+      if (action === "generate" && source === "regression") {
+        setCase("");
+        setReport("");
+        setRefresh((r) => r + 1);
+        return;
+      }
       if (action === "generate") {
         setCase(result.cases[0]?.id ?? "");
         setReport(
@@ -125,7 +133,8 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
             <label htmlFor="source" className={fieldStyles}>
               Evidence Source
               <Select id="source" value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="both">Both Sources</option>
+                <option value="both">Both Static Sources</option>
+                <option value="regression">Regression Replay (pytest)</option>
                 <option value="incident">Bug Fixes</option>
                 <option value="comment">Applied Review Comments</option>
               </Select>
@@ -147,6 +156,9 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
               {busy === "generate" ? "Generating…" : "Generate Cases"}
             </Button>
           </fieldset>
+          {source === "regression" && (
+            <RegressionStatus key={refresh} base={base} setData={setData} />
+          )}
           {report && (
             <p role="status" className="whitespace-pre-wrap text-sm text-muted-foreground">
               {report}
@@ -197,6 +209,11 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
                         {bug.path}:{bug.line} · PR #{selected.provenance[i]?.fixPullNumber} ·{" "}
                         {selected.confidence} confidence
                       </strong>
+                      {selected.provenance[i]?.regression?.tests.map((id) => (
+                        <div className="break-all font-mono text-xs" key={id}>
+                          {id}
+                        </div>
+                      ))}
                       <p>{bug.mechanism}</p>
                       <p>{bug.impact}</p>
                       <pre className="overflow-auto bg-muted p-2 text-xs">{bug.evidence}</pre>

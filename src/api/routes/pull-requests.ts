@@ -11,6 +11,7 @@ import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../gateway/catalog.js";
 import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
+import type { regressionClient } from "../../generation/regressions/client.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import type { suggestionClient } from "../../generation/suggestions/client.js";
 import {
@@ -57,6 +58,7 @@ export interface PullRequestRoutesOptions {
   readonly vault?: Vault;
   readonly reviewGateway?: SelfBenchGatewayDeps;
   readonly billing?: BillingStore;
+  readonly regressions?: ReturnType<typeof regressionClient>;
   readonly suggestions?: ReturnType<typeof suggestionClient>;
   /** Where set, a browser's feedback must come from this origin (trustedMutation). */
   readonly publicUrl?: string;

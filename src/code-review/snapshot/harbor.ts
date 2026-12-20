@@ -62,7 +62,7 @@ function config(name: string, judgeModel: string) {
   });
 }
 
-async function archive(entries: Iterable<[string, string | Buffer, number?]>) {
+export async function archive(entries: Iterable<[string, string | Buffer, number?]>) {
   const tar = pack();
   const output = buffer(tar.pipe(createGzip()));
   for (const [name, body, mode = 0o644] of entries)
@@ -71,7 +71,7 @@ async function archive(entries: Iterable<[string, string | Buffer, number?]>) {
   return output;
 }
 
-function* tree({ files, modes }: ReviewSnapshot): Generator<[string, Buffer, number]> {
+export function* tree({ files, modes }: ReviewSnapshot): Generator<[string, Buffer, number]> {
   for (const [name, bytes] of files) {
     if (/[\p{Cc}\\]/u.test(name) || name.split("/").some((p) => !p || /^\.{1,2}$|^\.git$/i.test(p)))
       throw new Error("Unsafe review path");

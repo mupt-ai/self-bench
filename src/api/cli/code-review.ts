@@ -12,7 +12,10 @@ export const reviewHelp: Noun = {
       args: R,
       summary: "Mine private review cases from GitHub",
       flags: [
-        ["--source incident|comment|both", "mine fixes, applied review comments or both (default)"],
+        [
+          "--source incident|comment|both|regression",
+          "both static sources (default), one source, or isolated pytest replay",
+        ],
         ["--pr NUMBER", "fix or reviewed PR (repeat up to ten times); otherwise scan recent PRs"],
       ],
     },
@@ -40,6 +43,11 @@ export const reviewHelp: Noun = {
         ["--judge-credential UUID", "judge key (defaults to reviewer key)"],
       ],
     },
+    {
+      name: "status",
+      args: R,
+      summary: "Show the latest regression workflow and rejected or failed PRs",
+    },
     { name: "results", args: R, summary: "List recent cases, private evidence and scored runs" },
     {
       name: "export",
@@ -62,6 +70,7 @@ export async function reviewCommand([verb, ...args]: string[]) {
           : {},
   );
   const base = `${repositoryPath(values)}/code-review`;
+  if (verb === "status") return passthrough("GET", `${base}/regression`);
   if (verb === "results") return passthrough("GET", base);
   if (verb === "generate") {
     const prs = list(values, "pr").map(Number);

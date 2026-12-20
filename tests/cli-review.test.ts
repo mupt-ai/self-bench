@@ -39,6 +39,10 @@ test("review commands use the selected workspace, case and separate model keys",
   expect(await command("generate", "--pr", "32", "--pr", "44")).toEqual([
     `POST ${base}/generate {"source":"both","pullNumbers":[32,44]}`,
   ]);
+  expect(await command("generate", "--source", "regression", "--pr", "3504")).toEqual([
+    `POST ${base}/generate {"source":"regression","pullNumbers":[3504]}`,
+  ]);
+  expect(await command("status")).toEqual([`GET ${base}/regression`]);
   for (const verb of ["approve", "reject"])
     expect(await command(verb, id)).toEqual([`POST ${base}/${verb} {"caseId":"${id}"}`]);
   expect(await command("approve", id, "--revision", id)).toEqual([
