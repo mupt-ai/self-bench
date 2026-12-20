@@ -82,6 +82,9 @@ function ApiKeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke(): void }) {
           <ShieldCheck className="size-3.5 text-faint" aria-hidden="true" />
           {scopeLabels[apiKey.scope]}
         </span>
+        {apiKey.subscriptions && (
+          <span className="mt-1 block text-xs text-muted-foreground">My Subscriptions</span>
+        )}
       </td>
       <td className="px-4 py-2.5 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">

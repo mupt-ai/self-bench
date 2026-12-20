@@ -21,7 +21,8 @@ let container: HTMLDivElement;
 let restoreGlobals: () => void;
 let restoreFetch: () => void;
 let requests: string[];
-let keys: (typeof key)[];
+let keys: (typeof key & { subscriptions?: true })[];
+let offered: boolean;
 
 beforeEach(async () => {
   browser = new Window({ url: "https://selfbench.test" });
@@ -36,14 +37,27 @@ beforeEach(async () => {
   restoreGlobals = uninstall;
   requests = [];
   keys = [];
+  offered = false;
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
     const path = String(input);
     const method = init?.method ?? "GET";
     requests.push(`${method} ${path}`);
-    if (method === "GET" && path === root_) return Response.json({ keys });
+    if (method === "GET" && path === root_) return Response.json({ keys, subscriptions: offered });
     if (method === "POST" && path === root_) {
-      const body = JSON.parse(String(init?.body)) as { name: string; scope: string };
-      keys = [{ ...key, name: body.name, scope: body.scope }];
+      const body = JSON.parse(String(init?.body)) as {
+        name: string;
+        scope: string;
+        subscriptions: boolean;
+      };
+      requests.push(`subscriptions ${body.subscriptions}`);
+      keys = [
+        {
+          ...key,
+          name: body.name,
+          scope: body.scope,
+          ...(body.subscriptions && { subscriptions: true }),
+        },
+      ];
       return Response.json({ key: keys[0], secret }, { status: 201 });
     }
     if (method === "DELETE" && path === `${root_}/1`) {
@@ -137,6 +151,28 @@ test("creates a key, reveals the secret exactly once, and revokes it from the li
   expect(container.textContent).toContain("API key revoked.");
 });
 
+test("a write key opts in to My Subscriptions only where the deployment offers them", async () => {
+  await createKey();
+  expect(requests).toContain("subscriptions false");
+  offered = true;
+  await act(async () => root.render(<ApiKeysPage key="offered" />));
+  await waitFor(() => !!container.querySelector('[data-testid="api-key-card"]'));
+  await click("Create Key");
+  await type("api-key-name", "Agent");
+  const optIn = container.querySelector<HTMLInputElement>("#api-key-subscriptions");
+  expect(optIn?.checked).toBe(false);
+  await act(async () => optIn?.click());
+  await act(async () => submit().click());
+  await waitFor(() => requests.includes("subscriptions true"));
+  await click("I’ve Saved It");
+  await waitFor(
+    () =>
+      container
+        .querySelector('[data-testid="api-key-card"]')
+        ?.textContent?.includes("My Subscriptions") ?? false,
+  );
+});
+
 test("reports a failed load and offers to reload", async () => {
   restoreFetch();
   const failing = spyOn(globalThis, "fetch").mockImplementation((async () =>
@@ -144,9 +180,16 @@ test("reports a failed load and offers to reload", async () => {
   await act(async () => root.render(<ApiKeysPage key="retry" />));
   await waitFor(() => !!container.querySelector('[role="alert"]'));
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("database unavailable");
-  expect(button("Reload List")).toBeDefined();
   failing.mockRestore();
   restoreFetch = () => undefined;
+  offered = true;
+  const recovered = spyOn(globalThis, "fetch").mockImplementation((async () =>
+    Response.json({ keys: [], subscriptions: true })) as unknown as typeof fetch);
+  await click("Reload List");
+  await waitFor(() => container.textContent?.includes("No API Keys Yet") ?? false);
+  await click("Create Key");
+  expect(container.querySelector("#api-key-subscriptions")).not.toBeNull();
+  recovered.mockRestore();
 });
 
 async function createKey() {

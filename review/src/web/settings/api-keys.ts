@@ -8,6 +8,8 @@ export interface ApiKey {
   name: string;
   prefix: string;
   scope: ApiKeyScope;
+  /** Whether the key may run its owner's My Subscriptions accounts. */
+  subscriptions?: true;
   createdAt: string;
   lastUsedAt?: string;
 }
@@ -19,11 +21,16 @@ export interface CreatedApiKey {
 
 const root = "/api/api-keys";
 
-export async function fetchApiKeys(): Promise<ApiKey[]> {
-  return (await requestJson<{ keys: ApiKey[] }>(root)).keys;
+/** The user's keys, and whether this deployment lets a new key run My Subscriptions. */
+export function fetchApiKeys(): Promise<{ keys: ApiKey[]; subscriptions?: boolean }> {
+  return requestJson<{ keys: ApiKey[]; subscriptions?: boolean }>(root);
 }
 
-export function createApiKey(input: { name: string; scope: ApiKeyScope }): Promise<CreatedApiKey> {
+export function createApiKey(input: {
+  name: string;
+  scope: ApiKeyScope;
+  subscriptions: boolean;
+}): Promise<CreatedApiKey> {
   return requestJson<CreatedApiKey>(root, {
     method: "POST",
     headers: { "content-type": "application/json" },

@@ -11,7 +11,7 @@ Install and first steps are in the [Quickstart](/quickstart). `sbench --help` li
 
 `login` saves a personal API key to `~/.config/self-bench/config.json`, readable only by you. On a remote machine, paste the address the browser lands on into the login page. `logout` revokes the key.
 
-In CI, skip `login` and set `SELFBENCH_API_KEY` (from **Settings → API Keys**) and `SELFBENCH_ORG`. `SELFBENCH_API_URL` or `login --api-url` points at a self-hosted deployment.
+In CI, skip `login` and set `SELFBENCH_API_KEY` (from **Settings → API Keys**) and `SELFBENCH_ORG`. Keys from `login` can't run your private subscription accounts; for those, set `SELFBENCH_API_KEY` to a key created with **Use My Subscriptions**. `SELFBENCH_API_URL` or `login --api-url` points at a self-hosted deployment.
 
 ## Command Shape
 

@@ -26,7 +26,7 @@ CLI: [Evaluate](/cli/evaluate).
 | --- | --- |
 | `POST {scope}/evaluations/batches` | `{ id (UUID you generate; retries never start twice), models: [{ catalogId, credentialId, harnesses, thinking?, harness? }] (≤12), sandbox, sandboxCredentialId, tasks?: [{ runId, taskId }], skipCompleted?, judgeCredentialId?, harnesses?: [id] (≤4), environments?: [id] (≤4), baseline? }` |
 
-`credentialId` in a model choice is a saved credential's ID, or `managed-model`. `models[].harnesses` are `pi`, `codex`, `claude-code`, `mini-swe-agent`, `terminus-2`, or `muse-code`. `thinking` is `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
+`credentialId` in a model choice is a saved credential's ID, a private account's ID from `privateAccounts` (a key needs `subscriptions`), or `managed-model`. `models[].harnesses` are `pi`, `codex`, `claude-code`, `mini-swe-agent`, `terminus-2`, or `muse-code`. `thinking` is `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
 
 ## Grade Again
 

@@ -87,9 +87,31 @@ describe("api key routes", () => {
       body: JSON.stringify({ name: "", scope: "admin" }),
     });
     expect(invalid.status).toBe(400);
+    const readRunner = await server.request("/api/api-keys", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "agent", scope: "read", subscriptions: true }),
+    });
+    expect(readRunner.status).toBe(400);
+    const runner = await mint(server, headers, { name: "agent", subscriptions: true });
+    expect(runner.key).toMatchObject({ scope: "write", subscriptions: true });
+    const me = await server.request("/api/me", {
+      headers: { authorization: `Bearer ${runner.secret}` },
+    });
+    expect((await me.json()).apiKey).toEqual({
+      name: "agent",
+      scope: "write",
+      subscriptions: true,
+    });
+    const { cookie: browser, origin: site } = headers;
+    await server.request(`/api/api-keys/${runner.key.id}`, {
+      method: "DELETE",
+      headers: { cookie: browser, origin: site },
+    });
 
     const { key, secret } = await mint(server, headers, { name: "CI" });
     expect(key.scope).toBe("write");
+    expect(key).not.toHaveProperty("subscriptions");
     const listed = await server.request("/api/api-keys", { headers });
     const list = (await listed.json()) as { keys: { id: number; prefix: string }[] };
     expect(list.keys.map((entry) => entry.id)).toEqual([key.id]);
