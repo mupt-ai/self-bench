@@ -180,9 +180,16 @@ test("reports a failed load and offers to reload", async () => {
   await act(async () => root.render(<ApiKeysPage key="retry" />));
   await waitFor(() => !!container.querySelector('[role="alert"]'));
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("database unavailable");
-  expect(button("Reload List")).toBeDefined();
   failing.mockRestore();
   restoreFetch = () => undefined;
+  offered = true;
+  const recovered = spyOn(globalThis, "fetch").mockImplementation((async () =>
+    Response.json({ keys: [], subscriptions: true })) as unknown as typeof fetch);
+  await click("Reload List");
+  await waitFor(() => container.textContent?.includes("No API Keys Yet") ?? false);
+  await click("Create Key");
+  expect(container.querySelector("#api-key-subscriptions")).not.toBeNull();
+  recovered.mockRestore();
 });
 
 async function createKey() {

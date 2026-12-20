@@ -18,13 +18,16 @@ export function ApiKeysPage() {
   const [created, setCreated] = React.useState<CreatedApiKey>();
   const [creating, setCreating] = React.useState(false);
   const [revoking, setRevoking] = React.useState<ApiKey>();
+  const show = (result: Awaited<ReturnType<typeof fetchApiKeys>>) => {
+    setKeys(result.keys);
+    setSubscriptions(result.subscriptions === true);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the first load runs once.
   React.useEffect(() => {
     let disposed = false;
     fetchApiKeys().then(
       (result) => {
-        if (disposed) return;
-        setKeys(result.keys);
-        setSubscriptions(result.subscriptions === true);
+        if (!disposed) show(result);
       },
       (cause) => {
         if (!disposed) setError(`Could not load API keys: ${cause.message}`);
@@ -36,7 +39,7 @@ export function ApiKeysPage() {
   }, []);
   const refresh = async () => {
     try {
-      setKeys((await fetchApiKeys()).keys);
+      show(await fetchApiKeys());
       setError("");
     } catch {
       setError("Could not refresh API keys. Reload the list to try again.");
