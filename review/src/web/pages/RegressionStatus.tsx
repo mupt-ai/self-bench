@@ -41,7 +41,7 @@ export function RegressionStatus({
         setData(data);
         setText(
           [
-            `Latest replay: ${result.cases?.length} candidates.`,
+            `Latest replay: ${result.cases?.length} ${result.cases?.length === 1 ? "candidate" : "candidates"}.`,
             ...(result.rejected ?? []).map((r) => `#${r.pullNumber}: ${r.reason}`),
             ...(result.failed ?? []).map(
               (n) =>
@@ -50,7 +50,9 @@ export function RegressionStatus({
           ].join("\n"),
         );
       } catch {
-        if (live) setText("Could not load regression replay status.");
+        if (!live) return;
+        setText("Could not load regression replay status. Retrying in 10 seconds…");
+        timer = setTimeout(poll, 10000);
       }
     }
     void poll();
