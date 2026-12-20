@@ -206,3 +206,29 @@ To turn it on:
 - The API and the worker run under separate service accounts and read only the secret values they need.
 - Roll back an image only when database migrations and Temporal workflow replay remain compatible.
 - Keep previous image digests and secret versions. Disable old secret versions only after the instances using them have been replaced. Never auto-roll back a database migration.
+
+### Hosted signup notifications via PostHog
+
+The API captures `user signed in` after successful GitHub OAuth when analytics is
+configured. `is_signup` is a boolean: true only for the transaction that created
+the user, false for returning users. Invitations alone emit nothing. The distinct
+ID is `github:<id>`; the server sets `login` and the browser can also set `name`.
+Neither supplies `email`. This is best-effort analytics, not a delivery guarantee.
+
+**Leave the destination disabled** unless an approved source already provides a
+verified `person.properties.email` at event time and the project enforces consent
+and opt-outs for this use. Confirm that only trusted events and profiles can
+trigger the destination: the public project key alone does not authenticate senders.
+Do not infer an email from a login, bypass exclusions, or replay old events.
+
+1. In the production PostHog project's Data pipelines → Destinations, create a
+   Slack destination with the approved workspace. Set **Channel to post to** to
+   `C09TL2XDDDY`. Check membership and grant the PostHog app access.
+2. Trigger on `user signed in` with **all** event filters: `environment` equals
+   `prod`, `via` equals `session`, `is_signup` equals boolean `true`. Require the
+   person property `email` to match `^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}$`
+   to skip absent values and Slack markup. Apply the project's consent exclusions.
+3. Clear default **Blocks** (`[]`) and attachments. Set **Plain text message** to
+   `BANG! {person.properties.email} signed up on Self-Bench`. Leave thread and
+   update timestamps empty. Preview with synthetic data only; verify a login and
+   a signup without email are excluded before considering activation.

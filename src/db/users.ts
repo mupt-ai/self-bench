@@ -56,6 +56,8 @@ interface SignedInProfile extends GitHubProfile {
 export interface UserStore extends WorkspaceStore {
   /** Creates or refreshes the user, re-seals the token, and syncs their GitHub-derived memberships. */
   upsert(profile: SignedInProfile): Promise<User>;
+  /** Reports creation only after the entire sign-in transaction commits. */
+  signIn(profile: SignedInProfile): Promise<{ user: User; created: boolean }>;
   /** Looks a session's subject up; touches `last_seen_at`. Undefined when the row is gone. */
   findByGitHubId(githubId: number): Promise<User | undefined>;
   /** The user's tenants: personal account first, then orgs by login. */
@@ -109,6 +111,9 @@ export function createUserStore(
   return {
     ...createWorkspaceStore(db),
     async upsert(profile) {
+      return (await this.signIn(profile)).user;
+    },
+    async signIn(profile) {
       return db.transaction(async (tx) => {
         const profileColumns = {
           login: profile.login,
@@ -118,11 +123,21 @@ export function createUserStore(
           githubScopes: profile.scopes,
           lastSeenAt: now(),
         };
-        const [row] = await tx
+        const [inserted] = await tx
           .insert(users)
           .values({ githubId: profile.githubId, ...profileColumns, createdAt: now() })
-          .onConflictDoUpdate({ target: users.githubId, set: profileColumns })
+          .onConflictDoNothing({ target: users.githubId })
           .returning();
+        // Only the winner of the unique GitHub ID insert can report a signup.
+        const row =
+          inserted ??
+          (
+            await tx
+              .update(users)
+              .set(profileColumns)
+              .where(eq(users.githubId, profile.githubId))
+              .returning()
+          )[0];
         if (!row) throw new Error("user upsert returned no row");
         // Each GitHub account the user belongs to maps to its workspace, made on first sight.
         const kept: number[] = [];
@@ -174,7 +189,7 @@ export function createUserStore(
         }
         await leaveGitHub(tx, row.id, kept);
         await acceptInvites(tx, row.id, profile.login, now());
-        return userFrom(row);
+        return { user: userFrom(row), created: !!inserted };
       });
     },
     async findByGitHubId(githubId) {

@@ -142,7 +142,7 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
       sendRedirect(response, loginPath("denied"));
       return;
     }
-    let signedIn: { user: User } | { error: LoginError };
+    let signedIn: { user: User; created: boolean } | { error: LoginError };
     try {
       const { token, scopes } = await exchangeCode(config, code, fetchImpl);
       const profile = await fetchProfile(config, token, fetchImpl);
@@ -151,7 +151,7 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
         console.warn(`Sign-in refused for ${profile.login}: no allowed organization membership`);
         signedIn = { error: "organization" };
       } else {
-        signedIn = { user: await users.upsert({ ...profile, token, scopes, orgs }) };
+        signedIn = await users.signIn({ ...profile, token, scopes, orgs });
       }
     } catch (error) {
       if (!(error instanceof GitHubOAuthError)) throw error;
@@ -162,12 +162,12 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
       sendRedirect(response, loginPath(signedIn.error));
       return;
     }
-    track(signedIn.user, "user signed in");
     setCookie(response, SESSION_COOKIE, signer.issue(signedIn.user.githubId), {
       maxAgeSeconds: SESSION_TTL_SECONDS,
       secure,
     });
     sendRedirect(response, next);
+    track(signedIn.user, "user signed in", { is_signup: signedIn.created });
   };
 
   const cliLogin = createCliLogin({
