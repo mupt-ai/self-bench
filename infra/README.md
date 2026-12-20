@@ -206,3 +206,22 @@ To turn it on:
 - The API and the worker run under separate service accounts and read only the secret values they need.
 - Roll back an image only when database migrations and Temporal workflow replay remain compatible.
 - Keep previous image digests and secret versions. Disable old secret versions only after the instances using them have been replaced. Never auto-roll back a database migration.
+
+### Optional hosted signup alerts
+
+Off by default. Only `https://app.selfbench.dev` accepts `SIGNUP_SLACK_WEBHOOK_URL`.
+Have a Slack admin create a dedicated incoming webhook bound to internal channel
+`C09TL2XDDDY`. Verify the channel and restrict membership before enabling: it will
+receive new users' verified primary GitHub email addresses. The webhook determines
+the destination; the API cannot check or override the channel.
+
+Store the URL in Secret Manager out of band. A separate operator change must bind
+that secret to the production API container only as `SIGNUP_SLACK_WEBHOOK_URL`.
+Never put the URL in source, Terraform values, client builds, workers, or logs.
+Remove the binding to disable alerts and revoke the webhook in Slack if exposed.
+
+Enabling adds `user:email` to GitHub OAuth consent. After the first successful
+sign-in, the API looks up the verified primary address without storing it and posts
+`BANG! user@example.com signed up on Self-Bench`. Delivery is best effort: missing
+addresses, interruption or service failures can lose an alert. There are no retries,
+login alerts, or backfills. Workspace invitations alone do not create users.

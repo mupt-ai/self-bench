@@ -80,13 +80,16 @@ function callbackUrl(config: Pick<AuthConfig, "publicUrl">): string {
 }
 
 export function authorizeUrl(
-  config: Pick<AuthConfig, "githubUrl" | "clientId" | "publicUrl">,
+  config: Pick<AuthConfig, "githubUrl" | "clientId" | "publicUrl" | "signupSlackWebhook">,
   state: string,
 ): string {
   const url = new URL("/login/oauth/authorize", `${config.githubUrl}/`);
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", callbackUrl(config));
-  url.searchParams.set("scope", OAUTH_SCOPES.join(" "));
+  url.searchParams.set(
+    "scope",
+    [...OAUTH_SCOPES, ...(config.signupSlackWebhook ? ["user:email"] : [])].join(" "),
+  );
   url.searchParams.set("state", state);
   return url.toString();
 }

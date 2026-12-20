@@ -19,6 +19,7 @@ import { createCliLogin } from "../auth/cli-login.js";
 import type { AuthConfig } from "../auth/config.js";
 import { clearCookie, parseCookies, sendRedirect, setCookie } from "../auth/cookies.js";
 import { createSessionSigner, SESSION_COOKIE, SESSION_TTL_SECONDS } from "../auth/session.js";
+import { notifySignup } from "../auth/signup-slack.js";
 import { bearerMatches, requireTrustedMutation, sendJson } from "../http.js";
 
 export const OAUTH_STATE_COOKIE = "selfbench_oauth_state";
@@ -142,7 +143,7 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
       sendRedirect(response, loginPath("denied"));
       return;
     }
-    let signedIn: { user: User } | { error: LoginError };
+    let signedIn: { user: User; signupToken?: string } | { error: LoginError };
     try {
       const { token, scopes } = await exchangeCode(config, code, fetchImpl);
       const profile = await fetchProfile(config, token, fetchImpl);
@@ -151,7 +152,8 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
         console.warn(`Sign-in refused for ${profile.login}: no allowed organization membership`);
         signedIn = { error: "organization" };
       } else {
-        signedIn = { user: await users.upsert({ ...profile, token, scopes, orgs }) };
+        const { user, created } = await users.signIn({ ...profile, token, scopes, orgs });
+        signedIn = created ? { user, signupToken: token } : { user };
       }
     } catch (error) {
       if (!(error instanceof GitHubOAuthError)) throw error;
@@ -168,6 +170,7 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
       secure,
     });
     sendRedirect(response, next);
+    if (signedIn.signupToken) void notifySignup(config, signedIn.signupToken, fetchImpl);
   };
 
   const cliLogin = createCliLogin({

@@ -40,6 +40,8 @@ export function initSentry(
     },
     beforeSend: redactEvent,
     beforeBreadcrumb: (breadcrumb) => {
+      // Incoming webhook paths are bearer secrets.
+      if (String(breadcrumb.data?.url).includes("hooks.slack.com/")) return null;
       if (breadcrumb.message) breadcrumb.message = redactSecrets(breadcrumb.message);
       // Console breadcrumbs repeat the message as raw arguments.
       if (breadcrumb.category === "console") delete breadcrumb.data;
