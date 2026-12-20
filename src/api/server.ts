@@ -5,7 +5,7 @@ import type { SelfBenchConfig } from "../contracts/config/index.js";
 import { apiKeyDenies } from "../db/api-keys.js";
 import { openDatabase } from "../db/client.js";
 import { createRegistryGrantStore } from "../db/registry-grants.js";
-import { selfBenchGateway } from "../gateway/serve.js";
+import { gatewayRoute } from "../gateway/mount.js";
 import { createGenerationBatches, RunNotFoundError } from "../generation/batches/service.js";
 import { createOciRegistryClient } from "../registry/index.js";
 import { connectTemporalClient } from "../temporal/connection.js";
@@ -51,7 +51,7 @@ export async function startApi(
   // Telemetry config for both sites' pages; empty unless keys are set.
   const head = telemetryMetaTag();
   const site = options.auth
-    ? await openSite(options.auth, config, client, artifacts, head)
+    ? await openSite(options.auth, config, client, artifacts, head, secret)
     : undefined;
   const localDatabase =
     !site && process.env.SELFBENCH_DATABASE_URL
@@ -86,7 +86,7 @@ export async function startApi(
   };
   // The model gateway trials call with a trial key. Hosted, the load balancer sends its path to
   // the gateway service instead (gateway/main.ts), so model streams never share the site's CPU.
-  const gateway = site?.vault ? selfBenchGateway(site.database.db, site.vault, secret) : undefined;
+  const gateway = site?.gateway && gatewayRoute(site.gateway);
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);

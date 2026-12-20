@@ -33,7 +33,7 @@ export function selfBenchGateway(
 export function gatewayDependencies(
   db: Database,
   vault: Vault,
-  secret: string = crypto.randomUUID(),
+  secret: string,
   env: NodeJS.ProcessEnv = process.env,
 ): SelfBenchGatewayDeps {
   const ledger = createUsageStore(db);

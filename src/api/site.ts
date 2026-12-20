@@ -87,6 +87,7 @@ interface Site {
   readonly database: OpenDatabase;
   /** The evaluation credential vault, when SELFBENCH_EVAL_CREDENTIAL_KEY is set. */
   readonly vault?: Vault;
+  readonly gateway?: ReturnType<typeof gatewayDependencies>;
   generationBatches: ReturnType<typeof createGenerationBatches>;
   close(): Promise<void>;
 }
@@ -98,6 +99,7 @@ export async function openSite(
   artifacts: ArtifactStore,
   /** Tags for the results site pages' head: the telemetry config. */
   head: string,
+  secret: string,
 ): Promise<Site> {
   const database = await openDatabase(auth.databaseUrl);
   artifacts = withEvaluationStore(artifacts, database.db);
@@ -144,12 +146,9 @@ export async function openSite(
   // Hosted generation also needs its own queue; without one only evaluations use the vault.
   const generationVault = generationQueue ? vault : undefined;
   const queue = generationQueue ?? config.temporal.taskQueue;
-  const batches = createGenerationBatches(
-    database.db,
-    client,
-    artifacts,
-    generationQueue ?? config.temporal.taskQueue,
-  );
+  const batches = createGenerationBatches(database.db, client, artifacts, queue);
+  // Trials and reviews share the same spend guard, including usage awaiting persistence.
+  const gateway = vault && gatewayDependencies(database.db, vault, secret);
   const exportRepository = config.taskImages?.repository;
   return {
     users,
@@ -253,7 +252,7 @@ export async function openSite(
             reviewChanged: async (taskRowId: number) => {
               await client.workflow.signalWithStart(selfBenchTaskImagesWorkflow, {
                 workflowId: taskImagesWorkflowId(taskRowId),
-                taskQueue: generationQueue ?? config.temporal.taskQueue,
+                taskQueue: queue,
                 args: [taskRowId],
                 signal: taskReviewChanged,
               });
@@ -280,7 +279,7 @@ export async function openSite(
         : {}),
     }),
     pullRequests: createPullRequestRoutes({
-      ...(vault ? { reviewGateway: gatewayDependencies(database.db, vault) } : {}),
+      ...(gateway && { reviewGateway: gateway }),
       ...(generationVault && { suggestions: suggestionClient(database.db, client, queue) }),
       config,
       auth,
@@ -295,6 +294,7 @@ export async function openSite(
       start: temporalStarter(client, queue),
     }),
     database,
+    ...(gateway && { gateway }),
     ...(vault ? { vault } : {}),
   };
 }
