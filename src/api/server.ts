@@ -24,6 +24,7 @@ import {
 } from "./http.js";
 import { sendIdentityError } from "./routes/auth.js";
 import { STRIPE_WEBHOOK_PATH } from "./routes/billing.js";
+import { stageBrowserDocs } from "./routes/docs-source.js";
 import { taskImageRegistry } from "./routes/registry.js";
 import { handleRegistryGrantRoute } from "./routes/registry-grants.js";
 import { handleRunArtifactRoute } from "./routes/run-artifacts.js";
@@ -123,6 +124,21 @@ export async function startApi(
       if (await handleSandboxRoute(request, url, response, { secret, store: artifacts, client }))
         return;
       if (await handleSnapshotRoute(request, url, response, { secret, store: artifacts })) return;
+      if (
+        site?.vault &&
+        options.auth &&
+        request.method === "POST" &&
+        url.pathname === "/api/docs-source"
+      ) {
+        const result = await stageBrowserDocs(request.headers.authorization, secret, {
+          users: site.users,
+          auth: options.auth,
+          db: site.database.db,
+          records: site.vault.records,
+        });
+        sendJson(response, result.status, result.body);
+        return;
+      }
       // With sign-in enabled the CLI's bearer token still works, but nothing is open by default.
       const user = site ? await site.auth.authenticate(request, config.apiToken) : undefined;
       const allowed = site
@@ -162,6 +178,7 @@ export async function startApi(
         if (await site.releases.handle(request, url, response, user)) return;
         if (await site.groupReleases.handle(request, url, response, user)) return;
         if (await site.benchmarkReleases.handle(request, url, response, user)) return;
+        if (await site.evalReleases.handle(request, url, response, user)) return;
         if (await site.batches.handle(request, url, response, user)) return;
         if (await site.tasks.handle(request, url, response, user)) return;
         if (await site.runArtifacts.handle(request, url, response, user)) return;

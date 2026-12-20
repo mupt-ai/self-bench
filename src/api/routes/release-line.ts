@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { canRelease, RELEASE_REFUSED } from "../../contracts/config/release.js";
 import {
   type AnyLine,
   currentOf,
@@ -241,6 +242,11 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
       response.setHeader("cache-control", "no-store");
       const [section, action] = [match[3], match[4]];
       const tenant = await tenantFor(users, user, match[1]);
+      // Releasing is only for the workspaces a deployment lists, whatever is released.
+      if (tenant && !canRelease(tenant)) {
+        sendJson(response, 403, { error: RELEASE_REFUSED });
+        return true;
+      }
       const subject = tenant ? await kind.find(tenant, match[2]) : undefined;
       if (!tenant || subject === undefined) {
         sendJson(response, 404, { error: kind.notFound });

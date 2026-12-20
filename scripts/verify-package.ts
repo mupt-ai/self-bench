@@ -78,6 +78,7 @@ try {
     "dist/generation/pipeline/prompts/authoring.md",
     "dist/evaluation/summaries/prompts/model-summaries.md",
     "dist/sandbox-check.bundle.js",
+    "dist/sandbox-suggestions.bundle.js",
     "dist/sandbox-compiler.bundle.js",
     "dist/sandbox-job.bundle.js",
     "dist/sandbox-task-operation.bundle.js",

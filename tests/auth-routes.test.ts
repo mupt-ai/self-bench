@@ -209,8 +209,15 @@ describe("/api/me and logout", () => {
           role: "admin",
           name: "Avyay",
           avatarUrl: "https://a/x.png",
+          canRelease: false,
         },
-        { login: "Mupt-AI", kind: "org", role: "admin", avatarUrl: "https://a/Mupt-AI.png" },
+        {
+          login: "Mupt-AI",
+          kind: "org",
+          role: "admin",
+          avatarUrl: "https://a/Mupt-AI.png",
+          canRelease: false,
+        },
       ],
     });
     const tampered = await site.request("/api/me", {

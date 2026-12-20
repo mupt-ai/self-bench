@@ -251,6 +251,8 @@ export const releases = pgTable(
     groupId: bigint("group_id", { mode: "number" }),
     /** The public benchmark a benchmark's line releases (benchmarks); null otherwise. */
     benchmarkId: bigint("benchmark_id", { mode: "number" }),
+    /** The custom benchmark (a repo of kind eval) an eval's line releases; null otherwise. */
+    evalRepoId: bigint("eval_repo_id", { mode: "number" }),
     /** The repository's `owner/name`, the benchmark's registry `org/name`, or the group's address. */
     fullName: text("full_name").notNull(),
     publisherLogin: text("publisher_login").notNull(),
@@ -271,12 +273,19 @@ export const releases = pgTable(
     index("releases_full_name").on(sql`lower(${table.fullName})`),
     // Only one successor per row, and only one first release per line.
     unique("releases_line_predecessor")
-      .on(table.orgId, table.githubRepoId, table.groupId, table.benchmarkId, table.predecessorId)
+      .on(
+        table.orgId,
+        table.githubRepoId,
+        table.groupId,
+        table.benchmarkId,
+        table.evalRepoId,
+        table.predecessorId,
+      )
       .nullsNotDistinct(),
     index("releases_group").on(table.groupId),
     check(
       "releases_line",
-      sql`num_nonnulls(${table.githubRepoId}, ${table.groupId}, ${table.benchmarkId}) = 1`,
+      sql`num_nonnulls(${table.githubRepoId}, ${table.groupId}, ${table.benchmarkId}, ${table.evalRepoId}) = 1`,
     ),
   ],
 );

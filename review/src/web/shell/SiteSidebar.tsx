@@ -7,6 +7,7 @@ import {
   LockKeyhole,
   type LucideIcon,
   Rocket,
+  Send,
   SlidersHorizontal,
   Users,
   X,
@@ -57,20 +58,17 @@ interface NavItem {
 const DOCS_URL = "https://docs.selfbench.dev";
 
 /** The sidebar's sections, in order: benchmarks, agents and what they run with, the workspace, help. */
-function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
+function sectionsOf(billing: boolean, releases: boolean): { label: string; items: NavItem[] }[] {
   return [
     {
       label: "Benchmarks",
       items: [
         {
-          // Repositories and groups of repositories, mined from coding repos.
+          // Repositories, mined from coding repos.
           label: "Repositories",
           to: "/repos",
           icon: FolderGit2,
-          active: (path) =>
-            path.startsWith("/repos") ||
-            path.startsWith("/groups") ||
-            /^\/docs-checks\/?$/.test(path),
+          active: (path) => path.startsWith("/repos") || /^\/docs-checks(?:\/|$)/.test(path),
         },
         {
           label: "Harbor Benchmarks",
@@ -114,6 +112,18 @@ function sectionsOf(billing: boolean): { label: string; items: NavItem[] }[] {
           icon: KeyRound,
           active: (path) => path.startsWith("/settings/api-keys"),
         },
+        // Groups of repositories, released to selfbench.dev: only a workspace that may release has them.
+        ...(releases
+          ? [
+              {
+                label: "Release",
+                to: "/releases",
+                icon: Send,
+                active: (path: string) =>
+                  path.startsWith("/releases") || path.startsWith("/groups"),
+              },
+            ]
+          : []),
         ...(billing
           ? [
               {
@@ -175,7 +185,7 @@ export function SiteSidebar({
               </SidebarMenu>
             </SidebarGroup>
           )}
-          {sectionsOf(billing).map((section, index) => {
+          {sectionsOf(billing, org.canRelease === true).map((section, index) => {
             const heading = `sidebar-section-${section.label.toLowerCase()}`;
             return (
               <SidebarGroup

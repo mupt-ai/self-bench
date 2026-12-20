@@ -166,7 +166,9 @@ export function createReleaseStore(db: Database, options: { now?: () => Date } =
               ? { groupId: release.line.groupId }
               : "benchmarkId" in release.line
                 ? { benchmarkId: release.line.benchmarkId }
-                : { githubRepoId: release.line.githubRepoId }),
+                : "evalRepoId" in release.line
+                  ? { evalRepoId: release.line.evalRepoId }
+                  : { githubRepoId: release.line.githubRepoId }),
             fullName: release.fullName,
             publisherLogin: release.publisherLogin,
             predecessorId: release.predecessorId ?? null,
@@ -232,6 +234,7 @@ export function createReleaseStore(db: Database, options: { now?: () => Date } =
           githubRepoId: releases.githubRepoId,
           groupId: releases.groupId,
           benchmarkId: releases.benchmarkId,
+          evalRepoId: releases.evalRepoId,
           members: sql<unknown>`${releases.payload} -> 'members'`,
           results: sql<unknown>`${releases.detail} -> 'results'`,
           settingsDetail: sql<unknown>`${releases.detail} -> 'settingsDetail'`,

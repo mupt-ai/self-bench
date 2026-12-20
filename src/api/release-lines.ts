@@ -6,12 +6,13 @@ import type { ReleaseStore } from "../db/releases.js";
 import type { RepoStore } from "../db/repos.js";
 import type { UserStore } from "../db/users.js";
 import { createBenchmarkReleaseRoutes } from "./routes/benchmark-releases.js";
+import { createEvalReleaseRoutes } from "./routes/eval-releases.js";
 import { createGroupReleaseRoutes } from "./routes/group-releases.js";
 import { createReleaseRoutes } from "./routes/releases.js";
 
 /**
  * The Releases tabs of each kind of line: a connected repository's, a repository group's, and a
- * public benchmark's. Each tells `publicChanged` the selfbench.dev pages its release or withdrawal
+ * public benchmark's, and a custom benchmark's. Each tells `publicChanged` the selfbench.dev pages its release or withdrawal
  * changed, which reads the public lines afresh and tells search engines.
  */
 export function releaseLineRoutes(deps: {
@@ -37,5 +38,6 @@ export function releaseLineRoutes(deps: {
     }),
     groupReleases: createGroupReleaseRoutes({ ...shared, onPublicChange: publicChanged }),
     benchmarkReleases: createBenchmarkReleaseRoutes({ ...shared, onPublicChange: publicChanged }),
+    evalReleases: createEvalReleaseRoutes({ ...shared, onPublicChange: publicChanged }),
   };
 }

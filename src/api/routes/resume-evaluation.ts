@@ -36,6 +36,11 @@ export async function resumeEvaluationRoute(
     sendJson(response, 404, { error: "Evaluation not found" });
     return;
   }
+  const owner = run.credentials?.subscriptionUserId;
+  if (owner !== undefined && (context.user.apiKey || owner !== context.user.id)) {
+    sendJson(response, 403, { error: "Only the subscription owner can resume this run." });
+    return;
+  }
   if (run.status !== "running" || !run.blocked) {
     sendJson(response, 409, { error: "This evaluation is not currently blocked." });
     return;

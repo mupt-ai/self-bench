@@ -43,6 +43,8 @@ x-selfbench-environment: &selfbench-environment
   SELFBENCH_DARI_LINK_CLIENT_ID: ${SELFBENCH_DARI_LINK_CLIENT_ID:-}
   SELFBENCH_DARI_LINK_CLIENT_SECRET: ${SELFBENCH_DARI_LINK_CLIENT_SECRET:-}
   SELFBENCH_DARI_LINK_REDIRECT_URI: ${SELFBENCH_DARI_LINK_REDIRECT_URI:-}
+  # Opt-in private sign-in through the embedded SDK.
+  SELFBENCH_SUBSCRIPTIONS: ${SELFBENCH_SUBSCRIPTIONS:-}
   # Managed generation: one switch turns on model access and sandboxes on SelfBench's own
   # accounts and the Billing page; with it on, each managed option follows from its key.
   # The OpenRouter key is worker-only; the E2B key is shared because the API runs managed
@@ -146,6 +148,8 @@ services:
       SELFBENCH_PUBLIC_URL: ${SELFBENCH_PUBLIC_URL:-http://127.0.0.1:8080}
       # Where released results are shown, for links from the Releases tab.
       SELFBENCH_RESULTS_SITE_URL: ${SELFBENCH_RESULTS_SITE_URL:-}
+      # GitHub account ids (not logins) whose workspaces may release groups; none when empty.
+      SELFBENCH_RELEASE_GITHUB_IDS: ${SELFBENCH_RELEASE_GITHUB_IDS:-}
       SELFBENCH_STRIPE_SECRET_KEY: ${SELFBENCH_STRIPE_SECRET_KEY:-}
       SELFBENCH_STRIPE_WEBHOOK_SECRET: ${SELFBENCH_STRIPE_WEBHOOK_SECRET:-}
       SELFBENCH_STRIPE_PRICE_ID: ${SELFBENCH_STRIPE_PRICE_ID:-}

@@ -14,6 +14,7 @@ import {
 } from "../../gateway/dari-link/link.js";
 import { dariLinkStatus } from "../../gateway/dari-link/status.js";
 import { readOrgSpendCap, spendCapUsdSchema, writeOrgSpendCap } from "../../gateway/spend-cap.js";
+import { accounts, embedded } from "../../gateway/subscriptions/accounts.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { reportError } from "../../lib/telemetry/sentry.js";
 import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
@@ -99,8 +100,12 @@ export async function credentialRoutes(
       );
     } else if (!mutation && !credentialId && !linking) {
       const { gatewayUrl, clientId, redirectUri } = dariLink ?? {};
+      const env = options.env ?? process.env;
       sendJson(response, 200, {
         credentials: await credentials.list(org.id),
+        ...(!user.apiKey && embedded(env)
+          ? { privateAccounts: await accounts(vault, { orgId: org.id, userId: user.id }).list() }
+          : {}),
         canManage: org.role === "admin",
         // What the browser's Connect with Dari needs; null when this deployment has no Dari Link.
         dariLink:
@@ -210,9 +215,9 @@ const CALLBACK_SCRIPT = `(() => {
   document.getElementById("status").textContent = "You can close this window and return to SelfBench.";
 })();`;
 const CALLBACK_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect with Dari</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect to SelfBench</title>
 <style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5}</style>
-</head><body><h1>Connect with Dari</h1><p id="status">Returning to SelfBench…</p>
+</head><body><h1>Connect to SelfBench</h1><p id="status">Returning to SelfBench…</p>
 <script>${CALLBACK_SCRIPT}</script></body></html>`;
 const CALLBACK_CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${createHash("sha256").update(CALLBACK_SCRIPT).digest("base64")}'`;
 

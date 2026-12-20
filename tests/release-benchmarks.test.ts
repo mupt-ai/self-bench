@@ -34,6 +34,8 @@ const request = sessionFetch(() => origin);
 
 /** Workspace acme, with Terminal-Bench added (tasks t1-t3) and two models run on all three. */
 beforeAll(async () => {
+  // Workspace acme's GitHub account (900, below) is the one the deployment lets release.
+  process.env.SELFBENCH_RELEASE_GITHUB_IDS = "900";
   database = await testDatabase();
   const artifacts = withEvaluationStore(
     new LocalArtifactStore(await mkdtemp(join(tmpdir(), "benchmark-releases-"))),
@@ -117,6 +119,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  delete process.env.SELFBENCH_RELEASE_GITHUB_IDS;
   server.close();
   await database.close();
 });

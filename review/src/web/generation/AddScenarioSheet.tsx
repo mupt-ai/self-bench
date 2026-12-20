@@ -101,7 +101,7 @@ export function AddScenarioSheet({ org, fullName, onClose, onComplete }: AddScen
         <DialogHeader
           title={copy.heading}
           titleId="add-scenario-title"
-          description={<span className="font-mono">{fullName}</span>}
+          description={<span className="font-mono wrap-anywhere">{fullName}</span>}
           onClose={onClose}
           closeRef={closeButton}
           busy={busy}

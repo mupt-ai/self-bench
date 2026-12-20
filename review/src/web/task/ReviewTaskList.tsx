@@ -9,6 +9,7 @@ import { deleteSelectedTasks, taskKey } from "./task-deletion";
 export function ReviewTaskList({
   org,
   fullName,
+  pages,
   visible,
   selectionScope,
   onDeleting,
@@ -20,6 +21,7 @@ export function ReviewTaskList({
   actionsTarget?: HTMLElement | null;
   org: string;
   fullName: string;
+  pages?: string;
   visible: TaskItem[];
   selectionScope: string;
   onDeleting: (deleting: boolean) => void;
@@ -126,6 +128,7 @@ export function ReviewTaskList({
       {visible.length > 0 && (
         <TaskList
           fullName={fullName}
+          {...(pages && { pages })}
           tasks={visible}
           back={back}
           selected={selected}

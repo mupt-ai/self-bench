@@ -6,13 +6,12 @@ import type { JudgeNeeds } from "../../../../src/harnesses/harbor/host-variables
 import { InfoTooltip } from "../primitives/tooltip";
 import { fieldStyles, Select } from "../primitives/ui";
 
-/**
- * The org's credentials that can call a benchmark's LLM judge (judgeCredentialRefusal): a Dari
- * connection, or a provider or gateway key saved before Connect with Dari.
- */
 export function judgeCredentials(credentials: readonly CredentialInfo[]): CredentialInfo[] {
   return credentials.filter(
-    (credential) => credential.id !== "managed-model" && !judgeCredentialRefusal(credential),
+    (credential) =>
+      !credential.subscription &&
+      credential.id !== "managed-model" &&
+      !judgeCredentialRefusal(credential),
   );
 }
 
@@ -77,9 +76,8 @@ export function RunJudgePanel({
             className="font-medium underline underline-offset-4"
             to={`/settings/credentials?return=${encodeURIComponent(`${pages}/run`)}`}
           >
-            Connect with Dari
-          </Link>{" "}
-          with an API key or a plan any app can use, such as ChatGPT.
+            Add an API Key
+          </Link>
         </p>
       )}
     </section>

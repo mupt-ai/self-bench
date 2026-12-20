@@ -2,7 +2,7 @@ import type { KeyProvider } from "@mupt-ai/dari-gateway/keys";
 import React from "react";
 import { Link, useSearchParams } from "react-router";
 import type { CredentialDraft, CredentialInfo } from "../../../../src/db/credentials";
-import type { DariLinkBrowserConfig } from "../../../../src/gateway/dari-link/connection";
+import type { Account } from "../../../../src/gateway/subscriptions/accounts";
 import { evaluationRequest } from "../evaluation/api";
 import { Button, buttonStyles, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
@@ -12,16 +12,15 @@ import { CredentialEditor } from "./CredentialEditor";
 import { CredentialGroup } from "./CredentialGroup";
 import { EditCredentialDialog } from "./CredentialSettings";
 import { isSandbox } from "./credential-presentation";
-import { useDariConnect } from "./DariConnect";
 import { DariPlans } from "./DariPlans";
 import { DeleteCredentialDialog } from "./DeleteCredentialDialog";
+import { PersonalSubscriptions } from "./PersonalSubscriptions";
 
 type Editor = { previous?: CredentialInfo; kind?: CredentialDraft["kind"] };
 type Credentials = {
   credentials: CredentialInfo[];
   canManage: boolean;
-  /** What Connect with Dari needs; null when this deployment has no Dari Link. */
-  dariLink: DariLinkBrowserConfig | null;
+  privateAccounts?: Account[];
   /** The model API key providers, with what each key looks like. */
   keyProviders?: readonly KeyProvider[];
   /** What a Bedrock role's trust policy must require; null where roles are not offered. */
@@ -76,10 +75,6 @@ function CredentialsContent({ org }: { org: string }) {
     setNotice("Credential saved.");
     await refresh();
   };
-  const dari = useDariConnect(org, data?.dariLink, async () => {
-    setNotice("Dari connected.");
-    await refresh();
-  });
   const canManage = data?.canManage ?? false;
   const credentials = data?.credentials ?? [];
   const groupProps = { loading: !data && !error, canManage, onDelete: setDeleting };
@@ -90,11 +85,18 @@ function CredentialsContent({ org }: { org: string }) {
   );
   // Provider and gateway API keys, which SelfBench seals itself: none of them goes through Dari.
   const keys = models.filter((entry) => entry.auth === "api-key");
-  // Provider sign-ins saved before Connect with Dari, which run nothing now: listed to delete.
+  // Show retired workspace sign-ins only so they can be removed.
   const retired = models.filter((entry) => entry.auth !== "api-key");
   return (
     <PageFrame>
-      <PageHeader title="Credentials" description={`Shared with ${org}.`}>
+      <PageHeader
+        title="Credentials"
+        description={
+          data?.privateAccounts
+            ? `Only you can use your subscriptions. Other credentials are shared with ${org}.`
+            : `Shared with ${org}.`
+        }
+      >
         {returnTo && (
           <Link className={buttonStyles.secondary} to={returnTo}>
             Back to Run
@@ -113,10 +115,15 @@ function CredentialsContent({ org }: { org: string }) {
         </Notice>
       )}
       {data && !canManage && (
-        <p className="mb-6 text-sm text-muted-foreground">Only admins can manage credentials.</p>
+        <p className="mb-6 text-sm text-muted-foreground">
+          Only admins can manage shared credentials.
+        </p>
       )}
       {(!error || data) && (
         <div className="grid gap-10">
+          {data?.privateAccounts && (
+            <PersonalSubscriptions org={org} accounts={data.privateAccounts} refresh={refresh} />
+          )}
           <CredentialGroup
             {...groupProps}
             title="Model API Keys"
@@ -126,31 +133,14 @@ function CredentialsContent({ org }: { org: string }) {
             onReplace={(previous) => setEditing({ previous })}
             onAdd={() => setEditing({ kind: "openai" })}
           />
-          {/* Claude, ChatGPT, Muse and OpenCode Go plans connect only through Dari Link; a
-              deployment without it shows no subscriptions, unless one was connected before. */}
-          {(!data || data.dariLink || subscriptions.length > 0) && (
-            <div>
-              <CredentialGroup
-                {...groupProps}
-                title="Subscriptions"
-                credentials={subscriptions}
-                addLabel={
-                  dari.connecting
-                    ? "Connecting…"
-                    : subscriptions.length
-                      ? "Update Plans"
-                      : "Connect with Dari"
-                }
-                onEdit={setChanging}
-                detail={(credential) => <DariPlans org={org} credential={credential} />}
-                {...(data?.dariLink ? { onAdd: dari.connect } : {})}
-              />
-              {dari.error && (
-                <p role="alert" className="mt-3 text-sm text-destructive">
-                  {dari.error}
-                </p>
-              )}
-            </div>
+          {subscriptions.length > 0 && (
+            <CredentialGroup
+              {...groupProps}
+              title="Workspace Connections"
+              credentials={subscriptions}
+              onEdit={setChanging}
+              detail={(credential) => <DariPlans org={org} credential={credential} />}
+            />
           )}
           <CredentialGroup
             {...groupProps}

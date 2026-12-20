@@ -1,9 +1,5 @@
 import type { RegistryDataset } from "../../../../src/contracts/harbor-registry";
-import {
-  IMPORT_CHUNK_BYTES,
-  MAX_IMPORT_BYTES,
-  PRIVATE_IMPORT_REF,
-} from "../../../../src/contracts/harbor-registry";
+import { IMPORT_CHUNK_BYTES, MAX_IMPORT_BYTES } from "../../../../src/contracts/harbor-registry";
 import type { TaskFiles } from "../../types";
 import { requestJson } from "../api";
 
@@ -101,11 +97,4 @@ export async function importBenchmark(
     progress(Math.floor((100 * end) / file.size));
   }
   throw new Error("Upload incomplete");
-}
-
-export async function canReleaseBenchmark(org: string, name: string) {
-  const { benchmark } = await requestJson<{ benchmark: Pick<Benchmark, "ref"> }>(
-    `${benchmarksPath(org)}/${name}`,
-  );
-  return benchmark.ref !== PRIVATE_IMPORT_REF;
 }

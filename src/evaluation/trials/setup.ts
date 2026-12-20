@@ -49,6 +49,7 @@ export async function setUpTrial(
   root: string,
   secrets: string[],
   options: RunnerOptions & {
+    claimId: string;
     command: typeof runCommand;
     env: NodeJS.ProcessEnv;
     setupSignal?: AbortSignal;
@@ -125,6 +126,9 @@ export async function setUpTrial(
       orgId: execution.credential.orgId,
       credentialId: execution.credential.id,
       model: gatewayModelId(input),
+      ...(execution.privateOwner
+        ? { subscription: { userId: execution.privateOwner, claim: options.claimId, index } }
+        : {}),
       ...(input.subagent ? { subagent: subagentKey(input.subagent) } : {}),
       ...(thinking ? { thinking } : {}),
       // A custom endpoint is called in the harness's own protocol (or the BYO contract's).

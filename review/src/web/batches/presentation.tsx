@@ -24,7 +24,7 @@ const labels: Record<BatchStatus["phase"], string> = {
   cancelled: "Cancelled",
   cancelling: "Cancelling",
 };
-export function BatchState({ phase }: { phase?: BatchStatus["phase"] }) {
+export function BatchState({ phase, label }: { phase?: BatchStatus["phase"]; label?: string }) {
   const tone =
     phase === "failed" || phase === "blocked"
       ? "border-destructive/40 bg-destructive/10 text-destructive"
@@ -40,7 +40,7 @@ export function BatchState({ phase }: { phase?: BatchStatus["phase"] }) {
         tone,
       )}
     >
-      {phase ? labels[phase] : "Loading Status…"}
+      {phase ? (label ?? labels[phase]) : "Loading Status…"}
     </span>
   );
 }

@@ -9,8 +9,9 @@ function renderSidebar(
   kind: SiteOrg["kind"] = "org",
   billing = true,
   onSetup?: () => void,
+  canRelease = false,
 ) {
-  const org: SiteOrg = { login: "example-account", kind, role: "admin" };
+  const org: SiteOrg = { login: "example-account", kind, role: "admin", canRelease };
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
       <SiteSidebar
@@ -101,6 +102,7 @@ test("sidebar preserves active navigation across repository and settings routes"
   for (const [path, href] of [
     ["/repos", "/repos"],
     ["/docs-checks", "/repos"],
+    ["/docs-checks/example/sdk/results", "/repos"],
     ["/repos/example-account/example-repo", "/repos"],
     ["/public/terminal-bench/terminal-bench-2", "/public"],
     ["/custom", "/public"],
@@ -110,14 +112,22 @@ test("sidebar preserves active navigation across repository and settings routes"
     ["/settings/members", "/settings/members"],
     ["/settings/billing", "/settings/billing"],
     ["/harnesses", "/harnesses"],
-    // Groups are part of Repositories.
-    ["/groups/python-web/results", "/repos"],
+    // Groups are only for releasing.
+    ["/releases", "/releases"],
+    ["/groups/python-web/results", "/releases"],
   ]) {
-    const html = renderSidebar(path);
+    const html = renderSidebar(path, "org", true, undefined, true);
     const active = html.match(/<a[^>]*data-active="true"[^>]*>/g) ?? [];
     expect(active).toHaveLength(1);
     expect(active[0]).toContain(`href="${href}"`);
   }
+});
+
+test("only a workspace that may release has a Release page", () => {
+  expect(renderSidebar("/")).not.toContain('aria-label="Release"');
+  const html = renderSidebar("/", "org", true, undefined, true);
+  expect(html).toContain('aria-label="Release"');
+  expect(html).toContain('href="/releases"');
 });
 
 test("account picker keeps its menu affordance and readable personal account label", () => {

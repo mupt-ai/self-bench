@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { canRelease } from "../../contracts/config/release.js";
 import { ApiKeyError, type ApiKeyStore, presentedApiKey } from "../../db/api-keys.js";
 import type { EncryptedRecordStore } from "../../db/encrypted-records.js";
 import type { Org, User, UserStore } from "../../db/users.js";
@@ -247,11 +248,13 @@ function publicOrg(org: Org): {
   role: "admin" | "member";
   name?: string;
   avatarUrl?: string;
+  canRelease: boolean;
 } {
   return {
     login: org.login,
     kind: org.kind,
     role: org.role,
+    canRelease: canRelease(org),
     ...(org.name ? { name: org.name } : {}),
     ...(org.avatarUrl ? { avatarUrl: org.avatarUrl } : {}),
   };

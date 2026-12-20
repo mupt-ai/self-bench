@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+import { type Plan, settings } from "../../../../src/api/docs-checks";
+import { workflow } from "../../../../src/api/docs-workflow";
 import { installGlobals } from "../../test-globals";
-import { addDocsTask, type Plan, runCheck, settings } from "./check";
-import { workflow } from "./workflow";
+import { addDocsTask, runCheck } from "./check";
 
 const plan: Plan = {
   org: "org",

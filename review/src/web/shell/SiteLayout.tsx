@@ -165,7 +165,7 @@ export function SiteLayout({
               org={org.login}
               credentials={setup.credentials}
               canManage={setup.canManage}
-              dariLink={setup.dariLink ?? null}
+              subscriptions={setup.subscriptions}
               dockerSandbox={setup.dockerSandbox}
               refresh={setup.refresh}
               onClose={setup.closeDialog}

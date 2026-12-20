@@ -121,7 +121,7 @@ test("a Claude plan connected with Dari alone asks for a model, with the reason 
     expect(button("Generate").disabled).toBe(true);
     expect(
       container.querySelector(
-        '[aria-label="A ChatGPT or OpenCode Go plan connected with Dari, or any model API key, runs generation. A Claude or Muse plan only runs evaluations."]',
+        '[aria-label="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."]',
       ),
     ).not.toBeNull();
   } finally {

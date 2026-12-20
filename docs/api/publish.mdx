@@ -1,11 +1,11 @@
 ---
 title: "API: Publish and Export"
 sidebarTitle: "Publish and Export"
-description: "Release a public repository's, group's, or public benchmark's results to selfbench.dev, and export tasks for customers."
+description: "Release a public repository's, group's, public benchmark's, or custom benchmark's results to selfbench.dev, and export tasks for customers."
 icon: "globe"
 ---
 
-Public repositories, groups of them, and public benchmarks can be released to selfbench.dev; custom benchmarks can't. CLI: [Publish](/cli/publish).
+Public repositories, groups of them, public benchmarks, and custom benchmarks can be released to selfbench.dev. A custom benchmark's page is `/evals/{workspace}/{name}`, beside the registry's. Releasing, and groups, are only for the workspaces a deployment lists in `SELFBENCH_RELEASE_GITHUB_IDS` (GitHub account ids; none by default): other workspaces' release routes and `/groups` answer `403`. CLI: [Publish](/cli/publish).
 
 | Method | Route | Does |
 | --- | --- | --- |

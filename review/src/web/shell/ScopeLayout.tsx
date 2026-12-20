@@ -19,9 +19,11 @@ export interface ScopeTab {
  * same Dataset, Run, and Results tabs; a repository adds the tabs that edit and publish its tasks.
  */
 export function ScopeLayout({
+  runsEnabled = true,
   afterDataset = [],
   afterResults = [],
 }: {
+  runsEnabled?: boolean;
   afterDataset?: readonly ScopeTab[];
   afterResults?: readonly ScopeTab[];
 }) {
@@ -34,7 +36,13 @@ export function ScopeLayout({
     ...afterResults,
   ];
   return (
-    <RepoRunsProvider key={url} org={context.org.login} url={url} {...(repo ? { repo } : {})}>
+    <RepoRunsProvider
+      enabled={runsEnabled}
+      key={url}
+      org={context.org.login}
+      url={url}
+      {...(repo ? { repo } : {})}
+    >
       <main className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
         {/* Both parts reserve the scrollbar's slot, so the tabs and the page below them line up
             whether or not the page is tall enough to scroll. */}

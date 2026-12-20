@@ -4,12 +4,13 @@ import { MAX_FEEDBACK_LENGTH } from "../../../../src/generation/tasks/feedback-l
 import { Block } from "../../components/Script";
 import { sheetBody, viewerLink } from "../../components/viewer-ui";
 import { formatAgo, sendTaskFeedback, type TaskItem } from "../api";
+import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { GenerationPanel } from "../generation/GenerationPanel";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { cn } from "../primitives/cn";
 import { Button, controlStyles, fieldStyles, Notice } from "../primitives/ui";
 import { useFeedbackRequest } from "./feedback-link";
-import { taskPath } from "./review-queue";
+import { taskPagePath } from "./review-queue";
 import { SteeringForm } from "./SteeringForm";
 import { StateStamp } from "./state";
 
@@ -30,6 +31,7 @@ export function FeedbackSheet({
   revisions: TaskItem[];
   onSent: (revision: TaskItem) => void;
 }) {
+  const { pages } = useEvaluationScope();
   const finished = task.state !== "in_progress";
   const generation = useGenerationSettings(org, fullName, finished);
   const { settings, valid } = generation;
@@ -69,7 +71,7 @@ export function FeedbackSheet({
         <Block
           title="Revised From"
           detail={
-            <Link className={viewerLink} to={taskPath(fullName, task.revisedFrom)}>
+            <Link className={viewerLink} to={taskPagePath(pages, task.revisedFrom)}>
               {task.revisedFrom.taskId}
             </Link>
           }
@@ -100,7 +102,7 @@ export function FeedbackSheet({
             {sent && !error && (
               <Notice tone="success">
                 <span>Revision started.</span>
-                <Link className={viewerLink} to={taskPath(fullName, sent)}>
+                <Link className={viewerLink} to={taskPagePath(pages, sent)}>
                   Open Revision
                 </Link>
               </Notice>
@@ -121,7 +123,7 @@ export function FeedbackSheet({
             {revisions.map((revision) => (
               <li key={`${revision.runId}/${revision.taskId}`} className="grid gap-1.5 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Link className={cn(viewerLink, "font-mono")} to={taskPath(fullName, revision)}>
+                  <Link className={cn(viewerLink, "font-mono")} to={taskPagePath(pages, revision)}>
                     {revision.runId}
                   </Link>
                   <StateStamp state={revision.state} />

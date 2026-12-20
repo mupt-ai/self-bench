@@ -1,4 +1,5 @@
-import { HttpError, type RequestSummary, type StrictGatewayOptions } from "@mupt-ai/dari-gateway";
+import { HttpError, type StrictGatewayOptions } from "@mupt-ai/dari-gateway";
+import type { RequestSummary } from "@mupt-ai/dari-gateway/platform";
 import { dariEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo, CredentialSecret } from "../db/credentials.js";
 import type { DariLinkGrants } from "./dari-link/link.js";
@@ -8,6 +9,8 @@ export { withManagedModel } from "./managed-model.js";
 
 /** One model call the gateway served for a trial, with what it cost. */
 export interface GatewayUsage {
+  /** From the signed grant, never user-supplied request tags. */
+  readonly docsModel?: string;
   readonly requestId: string;
   readonly orgId: number;
   readonly credentialId: string;
@@ -25,6 +28,7 @@ export interface GatewayUsage {
 export interface SelfBenchGatewayDeps
   extends Pick<StrictGatewayOptions<TrialKey>, "modelConfig" | "modelPrice" | "servedModelCost"> {
   readonly secret: string;
+  readonly subscription?: (key: TrialKey, request: Request) => Promise<Response>;
   readonly credentials: {
     find(
       orgId: number,
@@ -63,7 +67,7 @@ export function selfBenchOptions(deps: SelfBenchGatewayDeps): StrictGatewayOptio
     ...(deps.servedModelCost && { servedModelCost: deps.servedModelCost }),
     resolveGrant({ token }) {
       const key = readTrialKey(token, deps.secret);
-      if (!key)
+      if (!key || key.subscription)
         throw new HttpError(401, "Invalid or expired SelfBench gateway key.", "invalid_api_key");
       const { model, credentialId, thinking, api, endpointEffort, subagent, judge } = key;
       return {
@@ -130,6 +134,7 @@ export function selfBenchOptions(deps: SelfBenchGatewayDeps): StrictGatewayOptio
       delete requestTags.judge;
       delete requestTags.subagent;
       deps.recordUsage({
+        ...(key.tags.docsModel && { docsModel: key.tags.docsModel }),
         requestId: summary.request_id,
         orgId: key.orgId,
         credentialId,

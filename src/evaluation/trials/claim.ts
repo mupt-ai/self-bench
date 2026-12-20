@@ -22,6 +22,7 @@ export async function claimTrial(store: ArtifactStore, input: EvaluationInput, i
   const evaluations = requireEvaluations(store);
   const { run, trial } = await evaluations.claimTrial(input, input.id, index, id);
   return {
+    claimId: id,
     run,
     trial,
     save: () => evaluations.saveTrial(input, input.id, index, id, trial).then(() => undefined),

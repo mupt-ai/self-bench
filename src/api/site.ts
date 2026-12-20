@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Client } from "@temporalio/client";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { SelfBenchConfig } from "../contracts/config/index.js";
@@ -34,6 +33,7 @@ import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
 import { startBillingDispatcher } from "../generation/billing/outbox.js";
 import { generationRecordPath } from "../generation/settings/credentials.js";
+import { suggestionClient } from "../generation/suggestions/client.js";
 import {
   selfBenchTaskImagesWorkflow,
   taskImagesWorkflowId,
@@ -52,6 +52,7 @@ import { createSiteAuth, type SiteAuth } from "./routes/auth.js";
 import { type BatchRoutes, createBatchRoutes } from "./routes/batches.js";
 import type { BenchmarkReleaseRoutes } from "./routes/benchmark-releases.js";
 import { type BillingRoutes, createBillingRoutes } from "./routes/billing.js";
+import type { EvalReleaseRoutes } from "./routes/eval-releases.js";
 import { createEvaluationRoutes } from "./routes/evaluations.js";
 import { createGitHubRepoRoutes, type GitHubRepoRoutes } from "./routes/github-repos.js";
 import type { GroupReleaseRoutes } from "./routes/group-releases.js";
@@ -78,6 +79,7 @@ interface Site {
   readonly releases: ReleaseRoutes;
   readonly groupReleases: GroupReleaseRoutes;
   readonly benchmarkReleases: BenchmarkReleaseRoutes;
+  readonly evalReleases: EvalReleaseRoutes;
   /** Routes that need no sign-in; selfbench.dev reads published releases from them. */
   readonly publicReleases: PublicReleaseRoutes;
   /** selfbench.dev itself, answered on its own host by this same server, when configured. */
@@ -141,6 +143,7 @@ export async function openSite(
     : undefined;
   // Hosted generation also needs its own queue; without one only evaluations use the vault.
   const generationVault = generationQueue ? vault : undefined;
+  const queue = generationQueue ?? config.temporal.taskQueue;
   const batches = createGenerationBatches(
     database.db,
     client,
@@ -277,7 +280,8 @@ export async function openSite(
         : {}),
     }),
     pullRequests: createPullRequestRoutes({
-      ...(vault ? { reviewGateway: gatewayDependencies(database.db, vault, randomUUID()) } : {}),
+      ...(vault ? { reviewGateway: gatewayDependencies(database.db, vault) } : {}),
+      ...(generationVault && { suggestions: suggestionClient(database.db, client, queue) }),
       config,
       auth,
       ...(generationVault ? { vault: generationVault } : {}),
@@ -288,7 +292,7 @@ export async function openSite(
       billing: billingStore,
       publicUrl,
       workflows: temporalTaskWorkflows(client),
-      start: temporalStarter(client, generationQueue ?? config.temporal.taskQueue),
+      start: temporalStarter(client, queue),
     }),
     database,
     ...(vault ? { vault } : {}),

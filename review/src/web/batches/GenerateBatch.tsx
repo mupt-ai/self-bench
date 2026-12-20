@@ -232,7 +232,7 @@ export function GenerateBatch({
                   <SetupCallout
                     coverage={coverage}
                     action="generate tasks"
-                    hint="A ChatGPT or OpenCode Go plan connected with Dari, or any model API key, runs generation. A Claude or Muse plan only runs evaluations."
+                    hint="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."
                     onOpen={() => setOpen(false)}
                   />
                 ) : (

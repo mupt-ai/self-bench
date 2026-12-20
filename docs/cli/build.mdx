@@ -33,7 +33,7 @@ sbench repo update acme/app --agent-minutes 45
 
 ## Custom Benchmarks
 
-A custom benchmark is a collection of custom tasks with no repository behind it. Its author writes each task's starting files, and its tests read only what the agent leaves in `/app`. Custom benchmarks are never released.
+A custom benchmark is a collection of custom tasks with no repository behind it. Its author writes each task's starting files, and its tests read only what the agent leaves in `/app`. A custom benchmark's results can be released to selfbench.dev as a public benchmark's are.
 
 ```bash
 sbench custom create "Data Import Bugs"
@@ -97,3 +97,48 @@ Follow it with `task list`, or send it notes while it is written with [`task fee
 | `--sandbox KIND` · `--sandbox-credential ID` | Where tasks are built and checked: `managed`, `modal`, `e2b`, `daytona`, or `vercel` (which also needs a `sandboxImage`, so pass it in `--generation`), or `docker` with no credential where the deployment allows it. Default: `managed` |
 | `--harbor ENV` · `--harbor-credential ID` | The Harbor environment that checks tasks (`modal`, `e2b`, `daytona`, or `vercel`), and its credential |
 | `--generation JSON\|@FILE` | The whole [`generation`](/api/overview#conventions) object, in place of the flags |
+
+## Docs Checks
+
+Test whether agents can use your tool in a separate project. Connect the repository once, then ask for task suggestions or write your own. No merged PR or separate runner is needed.
+
+```bash
+sbench docs connect acme/sdk
+sbench docs suggest --repo acme/sdk
+sbench docs suggestions --repo acme/sdk JOB_ID
+sbench docs suggestions --repo acme/sdk JOB_ID --pick 1,3
+sbench docs tasks --repo acme/sdk
+sbench docs show --repo acme/sdk RUN_ID/TASK_ID
+sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
+sbench docs run --repo acme/sdk --model gpt-6.1-sol
+sbench docs results --repo acme/sdk
+```
+
+Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files with `docs pull --repo acme/sdk RUN_ID/TASK_ID` or request changes with `docs revise --repo acme/sdk RUN_ID/TASK_ID --feedback "Describe the expected result"`. Use `docs reject`, `docs unreview` or `docs cancel` with the same ID. `docs list` shows connected repositories. `docs disconnect acme/sdk` removes the Docs Checks connection without changing PR Benchmarks.
+
+`docs run` compares all approved tasks with and without docs. Add `--pr 17` to compare the PR's merge base and head instead. Keep the command running while SelfBench builds the environments. `--model` selects the evaluation model; `--author-model` selects the generation model. For a saved custom endpoint use `--custom-model MODEL_ID --credential CREDENTIAL_ID` instead of `--model`.
+
+`docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **Batch Generation** in the repository’s Docs Checks.
+
+Review the ideas before generating any drafts. `--pick` uses numbers starting at 1 and the saved docs snapshot. No task is approved or run automatically. To skip suggestions, use `sbench docs add --repo acme/sdk "Send a message from a new project and verify delivery"`.
+
+```bash
+sbench docs suggest --repo acme/sdk --paths packages/sdk/docs --json
+# Once ready, edit the titles, descriptions or difficulty in ideas.json.
+sbench docs suggestions --repo acme/sdk JOB_ID --json > ideas.json
+sbench docs suggestions --repo acme/sdk JOB_ID --from ideas.json
+sbench docs suggestions --repo acme/sdk JOB_ID --pick 1,3
+```
+
+`docs suggest`, `docs add`, `docs run` and `docs workflow` ask which files or folders to use. Search by package name, move with the arrow keys, toggle with Tab, select all matching files with Ctrl+A and confirm with Enter. Nothing is preselected. A folder includes everything inside it.
+
+Pass `--paths packages/sdk/README.md,packages/sdk/docs` or `--paths @files.txt` (one path per line) to skip the picker. Select up to 4,096 files, 1 MB each and 12 MB total. A selected path can have up to 240 characters. GitHub’s tree and request limits apply. Suggestions read the complete archive in the sandbox. Up to eight batches of 32,000 characters share space across readable files, sampling the beginning and end of longer files when needed. A final model call may combine ideas. Job details report sampling and skipped binary or empty files. Manual tasks use the full archive. Running a comparison still requires the encoded environment script to fit 64 KB.
+
+Passing `--paths` skips the picker. This is required for CI, `--json` and redirected input or output. The CLI reads GitHub directly and shares the selected files with SelfBench. For private repositories set `GH_TOKEN` or `GITHUB_TOKEN` with read access to the repository and its pull requests. On GitHub Enterprise Server, set `GITHUB_API_URL` to your trusted deployment API (for example `https://git.example.com/api/v3`) and use `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` instead. Only include files intended for the task author and agents.
+
+For optional GitHub automation, save a SelfBench API key as the `SELFBENCH_API_KEY` Actions secret. Generate and commit the workflow below. It captures the currently approved tasks and a catalog model. Regenerate it to change the selection. Without `--json`, `docs workflow` prints YAML even when piped.
+
+```bash
+mkdir -p .github/workflows
+sbench docs workflow --repo acme/sdk --paths docs --model gpt-6.1-sol > .github/workflows/docs-checks.yml
+```

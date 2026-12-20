@@ -30,12 +30,6 @@ const modal: CredentialInfo = {
   auth: "api-key",
   createdAt: "",
 };
-const dariLink = {
-  gatewayUrl: "https://routing.dari.test",
-  clientId: "lnk_selfbench",
-  redirectUri: "https://selfbench.test/api/dari-link/callback",
-};
-
 let browser: Window;
 let container: HTMLDivElement;
 let root: Root;
@@ -75,11 +69,7 @@ afterEach(async () => {
   await browser.happyDOM.close();
 });
 
-async function render(
-  credentials: CredentialInfo[],
-  canManage = true,
-  config: typeof dariLink | null = dariLink,
-) {
+async function render(credentials: CredentialInfo[], canManage = true, subscriptions = true) {
   await act(async () => {
     root.render(
       <MemoryRouter>
@@ -87,7 +77,7 @@ async function render(
           org="team"
           credentials={credentials}
           canManage={canManage}
-          dariLink={config}
+          subscriptions={subscriptions}
           refresh={refresh}
           onClose={onClose}
         />
@@ -132,14 +122,13 @@ async function submit() {
   });
 }
 
-test("a new org starts at its models: an API key saved here, or a plan connected with Dari", async () => {
+test("setup offers a shared key and links to private subscriptions", async () => {
   await render([]);
   expect(heading()).toBe("Connect Your Models");
   expect(button("Connect OpenAI")).toBeDefined();
-  expect(button("Connect with Dari")).toBeDefined();
+  expect(button("Connect with Dari")).toBeUndefined();
+  expect(container.querySelector("a")?.getAttribute("href")).toBe("/settings/credentials");
   expect(button("Skip for Now")).toBeDefined();
-  // No provider sign-in is pasted here: plans connect only on Dari.
-  expect(container.textContent).not.toContain("Sign-In");
 });
 
 test("an API key saves straight to SelfBench, without Dari, and moves on to sandboxes", async () => {
@@ -156,17 +145,17 @@ test("an API key saves straight to SelfBench, without Dari, and moves on to sand
   expect(heading()).toBe("Choose Where Tasks Run");
 });
 
-test("without Dari Link on the deployment, the first step offers API keys alone", async () => {
-  await render([], true, null);
+test("without private subscriptions on the deployment, the first step offers API keys alone", async () => {
+  await render([], true, false);
   expect(button("Connect with Dari")).toBeUndefined();
   expect(button("Connect OpenAI")).toBeDefined();
-  expect(container.textContent).not.toContain("Dari");
+  expect(container.querySelector("a")).toBeNull();
 });
 
-test("without Dari Link, what is missing names only an API key, never a plan", async () => {
-  await render([], false, null);
+test("without private subscriptions, what is missing names only an API key, never a plan", async () => {
+  await render([], false, false);
   expect(container.textContent).toContain("Needs a model API key.");
-  expect(container.textContent).toContain("to connect a model API key, and a sandbox.");
+  expect(container.textContent).toContain("to add a model API key and a sandbox.");
   expect(container.textContent).not.toContain("plan");
 });
 
@@ -185,14 +174,12 @@ test("after connecting a Claude plan, a sandbox finishes evaluation but not gene
   ]);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(heading()).toBe("Almost There");
-  expect(container.textContent).toContain(
-    "Needs a model that can write tasks, such as a model API key or a ChatGPT plan connected with Dari. Claude and Muse plans only run evaluations.",
-  );
+  expect(container.textContent).toContain("Needs a model API key.");
 });
 
 test("an OpenAI API key alone, with a sandbox, is ready to generate and evaluate", async () => {
   const openai: CredentialInfo = { ...modal, id: "openai", name: "OpenAI", kind: "openai" };
-  await render([openai, modal], true, null);
+  await render([openai, modal], true, false);
   expect(heading()).toBe("You're Set");
 });
 

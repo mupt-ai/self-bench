@@ -135,7 +135,7 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
           githubId: null,
           fullName: `${EVAL_OWNER}/${input.slug}`,
           defaultBranch: "",
-          // An eval is never released to selbench.dev, which shows only public repositories.
+          // An eval has no GitHub repository to be public: it is released as a benchmark is.
           private: true,
           connectedBy: input.createdBy,
           connectedAt: now(),

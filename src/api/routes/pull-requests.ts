@@ -12,6 +12,7 @@ import { evaluationCatalog } from "../../gateway/catalog.js";
 import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
+import type { suggestionClient } from "../../generation/suggestions/client.js";
 import {
   startTaskFromPullRequest,
   taskRunId,
@@ -32,6 +33,7 @@ import { readBody, sendJson } from "../http.js";
 import { codeReviewRoute } from "./code-review.js";
 import { connectedRepo } from "./connected-repo.js";
 import { docsSnapshotsRoute } from "./docs-snapshots.js";
+import { docsSuggestionsRoute } from "./docs-suggestions.js";
 import { environmentsRoute } from "./environments.js";
 import { requestedGeneration } from "./generation-request.js";
 import { scenarioRoute } from "./scenarios.js";
@@ -55,6 +57,7 @@ export interface PullRequestRoutesOptions {
   readonly vault?: Vault;
   readonly reviewGateway?: SelfBenchGatewayDeps;
   readonly billing?: BillingStore;
+  readonly suggestions?: ReturnType<typeof suggestionClient>;
   /** Where set, a browser's feedback must come from this origin (trustedMutation). */
   readonly publicUrl?: string;
   /** Cancels a variant's check; without it, cancelling one answers that it is unavailable. */
@@ -84,6 +87,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
   return {
     async handle(request, url, response, user) {
       if (await codeReviewRoute(options, request, url, response, user)) return true;
+      if (await docsSuggestionsRoute(options, request, url, response, user)) return true;
       if (await docsSnapshotsRoute(options, request, url, response, user)) return true;
       if (await taskFeedbackRoute({ ...options, fetchImpl }, request, url, response, user))
         return true;

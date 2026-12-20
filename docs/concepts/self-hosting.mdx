@@ -20,11 +20,17 @@ flowchart LR
     Mount -->|Link forward| Dari
 ```
 
-### Optional Dari Link Setup
+### Private Subscription Storage
 
-1. Register SelfBench as a confidential Link app on your Dari gateway. Register the callback at your public SelfBench origin plus `/api/dari-link/callback`. If you override it with `SELFBENCH_DARI_LINK_REDIRECT_URI`, register that exact URI instead.
+The API handles authorization and the model gateway runs inference through the embedded SDK. It needs no gateway registration, client secret or callback. `SELFBENCH_SUBSCRIPTIONS=embedded` enables private sign-ins. It is off by default. Set it consistently on the API, worker and model gateway. The embedded SDK forwards Claude Code’s session ID without requiring the legacy beta header. Never inject client identity headers. Use only with a build containing `@mupt-ai/dari-gateway/sdk` and provider permission for server-side credential storage. Do not turn it on for real accounts during development.
+
+Keep `SELFBENCH_EVAL_CREDENTIAL_KEY` stable across all three services. SelfBench seals each account separately in the existing vault, scoped to a user and workspace. Removing a membership deletes its saved sign-ins. Old private gateway grants are not migrated and cannot be used to resume runs. Disconnect before disabling the feature. See [My Subscriptions](/concepts/credentials#my-subscriptions).
+
+### Existing Workspace Connections
+
+1. Keep the original confidential client registration and callback for any existing Dari Link grants. Private subscriptions do not use this registration.
 2. Set `SELFBENCH_DARI_LINK_URL`, `SELFBENCH_DARI_LINK_CLIENT_ID` and `SELFBENCH_DARI_LINK_CLIENT_SECRET` on the API and workers. Set them on a separate gateway service too if judges use Link. Keep the client secret out of browsers and sandboxes.
-3. In **Settings → Credentials**, choose **Connect with Dari**. Linked trial agents and generation stages need network access to the Dari gateway. They receive a child token, not the connection's refresh token. See [Credentials](/concepts/credentials) for storage options.
+3. Linked trial agents and generation stages need network access to the Dari gateway. They receive a child token, not the connection's refresh token. See [Credentials](/concepts/credentials) for storage options.
 
 ## Kubernetes (AWS EKS or On-Premises)
 

@@ -1,10 +1,99 @@
 /** Help for the Benchmarks commands. */
 
-import { type Group, R, WRITER_FLAGS } from "./help-spec.js";
+import { type Flag, type Group, R, WRITER_FLAGS } from "./help-spec.js";
 
+const paths: Flag = [
+  "--paths FILES",
+  "files or folders separated by commas, or @FILE for a newline list; up to 4,096 files, 1 MB each, 12 MB total; GH_TOKEN for private repos; GITHUB_API_URL and GH_ENTERPRISE_TOKEN for Enterprise Server",
+];
+const docsRun: Flag[] = [
+  paths,
+  ["--credential ID", "evaluation credential (default managed)"],
+  ["--harness NAME", "agent harness (default pi)"],
+  ["--author-model ID", "model for environment generation"],
+  ...WRITER_FLAGS.slice(1),
+];
 export const BENCHMARKS: Group = {
   title: "Benchmarks",
   nouns: [
+    {
+      name: "docs",
+      summary: "Check whether docs help agents use a tool in another project",
+      verbs: [
+        { name: "list", summary: "List Docs Checks repositories" },
+        { name: "connect", args: "OWNER/NAME", summary: "Connect a repository to Docs Checks" },
+        { name: "disconnect", args: "OWNER/NAME", summary: "Remove a repository from Docs Checks" },
+        {
+          name: "suggest",
+          args: R,
+          summary: "Start a background sandbox job and return its ID. No tasks are generated.",
+          flags: [
+            paths,
+            ["--request-id UUID", "reuse an ID when retrying a submission"],
+            ...WRITER_FLAGS,
+          ],
+        },
+        {
+          name: "suggestions",
+          args: `${R} [JOB_ID]`,
+          summary: "List jobs or review a job without waiting",
+          flags: [
+            ["--retry", "restart a failed job"],
+            ["--from FILE", "save edits from this job’s --json output"],
+            ["--pick NUMBERS", "generate only these drafts, e.g. 1,3"],
+          ],
+        },
+        {
+          name: "add",
+          args: `${R} ("TASK DESCRIPTION" | --from FILE --pick 1,3)`,
+          summary: "Generate a consumer task",
+          flags: [
+            paths,
+            [
+              "--from FILE --pick NUMBERS",
+              "generate selected tasks from docs suggestions JOB_ID --json",
+            ],
+            ["--title TITLE", "task title (defaults to the description)"],
+            ["--difficulty LEVEL", "easy, medium (default), or hard"],
+            ...WRITER_FLAGS,
+          ],
+        },
+        { name: "tasks", args: R, summary: "List consumer tasks" },
+        {
+          name: "pull",
+          args: `${R} RUN_ID/TASK_ID [DIR]`,
+          summary: "Download a task draft for review",
+        },
+        {
+          name: "revise",
+          args: `${R} RUN_ID/TASK_ID (--feedback TEXT | --feedback-file FILE)`,
+          summary: "Revise a task from feedback",
+          flags: [["--draft DIR", "your edits to start from"], ...WRITER_FLAGS],
+        },
+        ...["show", "approve", "reject", "unreview", "cancel"].map((name) => ({
+          name,
+          args: `${R} RUN_ID/TASK_ID`,
+          summary: `${name[0]?.toUpperCase()}${name.slice(1)} a docs task`,
+        })),
+        {
+          name: "run",
+          args: `${R} --model ID`,
+          summary: "Run all approved tasks with and without docs",
+          flags: [
+            ...docsRun,
+            ["--pr NUMBER", "compare docs before and after a PR instead"],
+            ["--custom-model ID", "use a custom endpoint with --credential instead of --model"],
+          ],
+        },
+        { name: "results", args: R, summary: "Show docs results" },
+        {
+          name: "workflow",
+          args: `${R} --model ID`,
+          summary: "Print the optional GitHub Actions workflow as YAML",
+          flags: docsRun,
+        },
+      ],
+    },
     {
       name: "repo",
       summary: "Repo Benchmarks: tasks from a connected repository's merged PRs",

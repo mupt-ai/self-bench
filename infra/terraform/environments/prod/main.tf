@@ -38,7 +38,9 @@ module "selfbench" {
   public_url                  = var.public_url
   results_site_url            = var.results_site_url
   github_oauth_client_id      = var.github_oauth_client_id
+  release_github_ids          = var.release_github_ids
   stripe_price_id             = var.stripe_price_id
+  embedded_subscriptions      = true
   managed_offering            = var.managed_offering
   dari_link_client_id         = var.dari_link_client_id
   sentry_dsn                  = var.sentry_dsn

@@ -24,6 +24,8 @@ export interface EvaluationScope {
   parent: { label: string; to: string };
 }
 
+// Docs Checks have their own pages but store tasks and runs in a custom dataset.
+export const DocsContext = React.createContext<string | null>(null);
 const BenchmarkContext = React.createContext(false);
 const GroupContext = React.createContext(false);
 
@@ -43,13 +45,23 @@ export function useEvaluationScope(): EvaluationScope {
   const benchmark = React.useContext(BenchmarkContext);
   const group = React.useContext(GroupContext);
   const full = `${owner}/${name}`;
+  const dataset = React.useContext(DocsContext);
+  if (dataset)
+    return {
+      kind: "repository",
+      repo: dataset,
+      url: evaluationUrl(org.login, dataset),
+      pages: `/docs-checks/${full}`,
+      label: full,
+      parent: { label: "Docs Checks", to: "/docs-checks" },
+    };
   if (group)
     return {
       kind: "group",
       url: groupsUrl(org.login, slug, "/evaluations"),
       pages: `/groups/${slug}`,
       label: slug,
-      parent: { label: "Repositories", to: "/groups" },
+      parent: { label: "Release", to: "/releases" },
     };
   return benchmark
     ? {

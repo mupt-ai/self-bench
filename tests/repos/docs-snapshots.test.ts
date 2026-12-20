@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { gunzipSync } from "node:zlib";
-import { docsSnapshots } from "../../src/api/routes/docs-snapshots.js";
+import { docsChoices, docsSnapshots } from "../../src/api/docs-snapshots.js";
 import { docsPaths, docsScript } from "../../src/contracts/docs-checks.js";
 
 const base = "a".repeat(40);
@@ -61,4 +62,82 @@ test("reject traversal, shell input, symlinks, incomplete trees and oversized do
   await expect(load([{ ...file, mode: "120000" }])).rejects.toThrow("Unsupported");
   await expect(load([], true)).rejects.toThrow("complete");
   await expect(load([{ ...file, size: 1024 * 1024 + 1 }])).rejects.toThrow("1 MB");
+});
+
+test("documentation picker combines both PR trees without downloading any blobs", async () => {
+  const { read, reads } = github(true);
+  const options = await docsChoices(
+    async (path) => {
+      if (!path.startsWith("git/trees")) return read(path);
+      reads.push(path);
+      return {
+        truncated: false,
+        tree: [
+          entry("readme.MD", shared),
+          entry(path.includes(head) ? "docs/new.md" : "docs/old.md", head),
+        ],
+      };
+    },
+    "main",
+    17,
+  );
+  expect(options.sort()).toEqual(["docs/", "docs/new.md", "docs/old.md", "readme.MD"]);
+  expect(reads).toEqual([
+    "pulls/17",
+    `compare/${base}...${head}?per_page=1`,
+    `git/trees/${ancestor}?recursive=1`,
+    `git/trees/${head}?recursive=1`,
+  ]);
+});
+test("picker excludes unsupported files and folders that cannot form snapshots", async () => {
+  const tree = [
+    entry("README.md", head),
+    entry("docs/guide/a.md", head),
+    { ...entry("docs/link", head), mode: "120000" },
+    entry("bad,path", head),
+    { ...entry("bin/major", head), size: 1024 * 1024 + 1 },
+    ...Array.from({ length: 65 }, (_, i) => entry(`big/file${i}`, head)),
+  ];
+  const options = await docsChoices(async () => ({ tree, truncated: false }), "main");
+  expect(options.filter((s) => !s.startsWith("big/file"))).toEqual([
+    "README.md",
+    "docs/guide/a.md",
+    "docs/guide/",
+    "big/",
+  ]);
+  await expect(docsChoices(async () => ({ tree, truncated: true }), "main")).rejects.toThrow(
+    "complete",
+  );
+});
+
+test("the Node CLI and Bun API produce one reusable environment for the same docs", async () => {
+  const replies = {
+    "git/trees/main?recursive=1": {
+      truncated: false,
+      tree: [entry("packages/sdk/docs/use.md", shared)],
+    },
+    [`git/blobs/${shared}`]: {
+      encoding: "base64",
+      content: Buffer.from(shared).toString("base64"),
+    },
+  };
+  const api = await docsSnapshots(async (path) => replies[path], "main", ["packages/sdk/docs"]);
+  const cli = execFileSync(
+    "node",
+    [
+      "--import",
+      "tsx",
+      "--input-type=module",
+      "-e",
+      `
+    import { docsSnapshots } from "./src/api/docs-snapshots.ts";
+    import { readFileSync } from "node:fs";
+    const replies = JSON.parse(readFileSync(0, "utf8"));
+    const docs = await docsSnapshots(async path => replies[path], "main", ["packages/sdk/docs"]);
+    process.stdout.write(JSON.stringify(docs));
+  `,
+    ],
+    { input: JSON.stringify(replies), encoding: "utf8" },
+  );
+  expect(JSON.parse(cli)).toEqual(api);
 });

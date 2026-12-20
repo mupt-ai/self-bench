@@ -12,7 +12,7 @@ export interface Coverage {
   sandbox: boolean;
 }
 
-type Credential = Pick<CredentialInfo, "kind" | "auth" | "linkModels">;
+type Credential = Pick<CredentialInfo, "kind" | "auth" | "linkModels" | "subscription">;
 
 /**
  * What an organization's credentials let it run, by the same rules the generation and
@@ -44,13 +44,15 @@ export function setupCoverage(
         ),
     },
     evaluate: {
-      // A provider sign-in saved before Connect with Dari runs nothing.
+      // Retired workspace sign-ins cannot run evaluations.
       model:
         !!managed.models ||
         has(
           (credential) =>
             !isSandbox(credential.kind) &&
-            (credential.auth === "api-key" || credential.auth === "dari-link"),
+            (credential.auth === "api-key" ||
+              credential.auth === "dari-link" ||
+              !!credential.subscription),
         ),
       sandbox:
         !!managed.sandbox ||

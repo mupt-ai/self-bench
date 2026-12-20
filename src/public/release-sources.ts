@@ -166,6 +166,7 @@ export function releasedTrials(db: Database, artifacts: ArtifactStore): TrialSou
    */
   const scopesOf = async (line: TrialLine): Promise<EvaluationScope[]> => {
     if ("benchmarkId" in line) return [{ benchmarkId: line.benchmarkId }];
+    if ("evalRepoId" in line) return [{ repoId: line.evalRepoId }];
     const githubIds = "groupId" in line ? (line.members ?? []) : [line.githubRepoId];
     const members = await Promise.all(githubIds.map((id) => repoIdOf(line.orgId, id)));
     return [

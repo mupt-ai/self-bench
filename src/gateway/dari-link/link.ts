@@ -1,10 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { LinkError } from "@mupt-ai/dari-gateway/link/client";
 import {
   createLink,
   type LinkAppOptions,
   type LinkConnectionStore,
-} from "@mupt-ai/dari-gateway/link/connection";
+} from "@mupt-ai/dari-gateway/link";
+import { LinkError } from "@mupt-ai/dari-gateway/link/client";
 import type { TokenUsage } from "../../contracts/evaluation.js";
 import type { Vault } from "../../db/vault.js";
 import type { GatewayConnection } from "../connection.js";

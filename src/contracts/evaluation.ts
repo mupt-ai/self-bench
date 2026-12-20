@@ -10,17 +10,12 @@ import type { TrialRubric } from "./scoring.js";
 import type { TaskImages } from "./task.js";
 import type { TrialActivity } from "./trial-activity.js";
 
-/**
- * An API key (a model provider's or gateway's, a sandbox's, or a custom endpoint's), which
- * SelfBench seals and uses itself, never through Dari Link; or a Dari Link grant: the user's
- * subscriptions, connected to Dari, which SelfBench may use until the user revokes it
- * (gateway/dari-link). Connect with Dari is the only way to connect a plan.
- */
+/** Workspace API keys or gateway grants. */
 export const connectableAuths = ["api-key", "dari-link"] as const;
 /**
  * Every auth a credential row or a past run may record: also the provider sign-ins (Codex's
  * ChatGPT, Claude Code's Claude, Muse Code's Meta) SelfBench took before Connect with Dari, which
- * results and cost accounting still read. Nothing creates or runs them any more.
+ * results and cost accounting still read. Private SDK runs also use the Codex and Claude auth labels.
  */
 export const credentialAuths = [
   ...connectableAuths,
@@ -92,6 +87,8 @@ export interface EvaluationTask {
   judge?: JudgeNeeds;
   /** What its task.toml asks of a sandbox, checked against the sandbox credential's limits. */
   resources?: ResourceRequest;
+  /** Set by a re-grade against the current version: trials grade on this entry, then join it. */
+  replaces?: string;
 }
 
 /**
@@ -181,6 +178,8 @@ export interface EvaluationInput extends EvaluationScope {
   batchId?: string;
   credentials?: {
     modelCredentialId: string;
+    /** Bound to the authenticated member by the batch API, never read from the draft. */
+    subscriptionUserId?: number;
     sandboxCredentialId: string;
     provider: CatalogProvider;
     auth?: CredentialAuth;

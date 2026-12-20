@@ -1,6 +1,8 @@
 import { ArrowUpRight } from "lucide-react";
 import React from "react";
 import { useSearchParams } from "react-router";
+import { isEvalName } from "../../../../src/contracts/evals";
+import { BENCHMARKS } from "../../../../src/public/paths";
 import { formatAgo, plural } from "../api";
 import { useRepoParams } from "../paths";
 import { ConfirmDialog } from "../primitives/ConfirmDialog";
@@ -50,6 +52,24 @@ function useRepositoryTarget(): ReleaseTarget {
   const { org } = useOrg();
   const { owner = "", name = "" } = useRepoParams();
   const repo = `${owner}/${name}`;
+  // A custom benchmark is released as a public benchmark is: under Public Benchmarks, by its
+  // workspace's name and its own, with no pull requests behind its tasks.
+  if (isEvalName(repo)) {
+    const page = `${org.login}/${name}`;
+    return {
+      url: releasesUrl(org.login, repo),
+      label: name,
+      repo,
+      pageUrl: (site, release) =>
+        publicPageUrl(site, `${BENCHMARKS}/${release.fullName}`, release.publisher),
+      releaseSummary:
+        "Publish this benchmark's results on selfbench.dev, where anyone can see them.",
+      subject: { name: "the benchmark", pullRequests: false },
+      description:
+        "Publish this benchmark's results on selfbench.dev, under Public Benchmarks. Each release is kept.",
+      empty: `Nothing from this workspace is public for ${page}. Release Results publishes accuracy and cost for the settings you choose.`,
+    };
+  }
   return {
     url: releasesUrl(org.login, repo),
     label: repo,

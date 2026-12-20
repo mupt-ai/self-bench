@@ -62,7 +62,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
   });
   const [models, setModels] = React.useState<CatalogModel[]>([]);
   const [sandboxes, setSandboxes] = React.useState<EvaluationSandboxChoice[]>([]);
-  const [credentials, credentialsError] = useOrgCredentials(org.login);
+  const [credentials, credentialsError] = useOrgCredentials(org.login, true);
   const [managed, setManaged] = React.useState<{ models: boolean; sandbox: boolean }>();
   const [availableTasks, setAvailableTasks] = React.useState<EvaluationOptions["tasks"]>([]);
   const [judge, setJudge] = React.useState<JudgeNeeds>();

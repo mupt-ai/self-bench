@@ -16,7 +16,11 @@ export interface ReviewQueue {
 }
 
 export function taskPath(fullName: string, task: TaskRef): string {
-  return `${repoPagePath(fullName)}/tasks/${encodeURIComponent(task.runId)}/${encodeURIComponent(task.taskId)}`;
+  return taskPagePath(repoPagePath(fullName), task);
+}
+
+export function taskPagePath(pages: string, task: TaskRef) {
+  return `${pages}/tasks/${encodeURIComponent(task.runId)}/${encodeURIComponent(task.taskId)}`;
 }
 
 export function queueState(

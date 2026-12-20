@@ -1,5 +1,6 @@
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Database } from "./client.js";
+import { forgetMember } from "./member-records.js";
 import { githubConnections, orgInvites, orgMembers, orgs, users } from "./schema.js";
 
 type WorkspaceRole = "admin" | "member";
@@ -169,11 +170,20 @@ export function createWorkspaceStore(db: Database): WorkspaceStore {
           `${login} is a member through a connected GitHub organization; remove them there`,
         );
       await assertOtherAdmin(orgId, userId);
-      const rows = await db
-        .delete(orgMembers)
-        .where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)))
-        .returning({ userId: orgMembers.userId });
-      return rows.length > 0;
+      return db.transaction(async (tx) => {
+        const rows = await tx
+          .delete(orgMembers)
+          .where(
+            and(
+              eq(orgMembers.orgId, orgId),
+              eq(orgMembers.userId, userId),
+              eq(orgMembers.source, "invite"),
+            ),
+          )
+          .returning({ userId: orgMembers.userId });
+        if (rows.length) await forgetMember(tx, { orgId, userId });
+        return rows.length > 0;
+      });
     },
     async create(login, name, userId) {
       return db.transaction(async (tx) => {

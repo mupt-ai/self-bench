@@ -1,9 +1,9 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import React from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { isEvalName } from "../../../../src/contracts/evals";
 import { fetchTask, type TaskItem } from "../api";
-import { repoPagePath, useRepoParams } from "../paths";
+import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { useRepoParams } from "../paths";
 import { GitHubMark } from "../primitives/GitHubMark";
 import { pageGutter } from "../primitives/layout";
 import { Breadcrumbs, Button, Notice, PageFrame } from "../primitives/ui";
@@ -18,7 +18,7 @@ import {
   type ReviewQueue,
   readQueue,
   type TaskRef,
-  taskPath,
+  taskPagePath,
 } from "../task/review-queue";
 import { prefetchTaskFiles, rowFor, siteTaskSource } from "../task/site-source";
 import { TaskActions } from "../task/TaskActions";
@@ -48,7 +48,7 @@ function TaskPageContent() {
   const { org } = useOrg();
   const githubUrl = useGitHubUrl();
   const { owner = "", name = "", runId = "", taskId = "" } = useRepoParams();
-  const fullName = `${owner}/${name}`;
+  const { label, pages, parent, repo: fullName = `${owner}/${name}` } = useEvaluationScope();
   const [task, setTask] = React.useState<TaskItem | null | undefined>(undefined);
   const [revisions, setRevisions] = React.useState<TaskItem[]>([]);
   // Sending feedback starts a revision, which the page then follows until it finishes.
@@ -103,9 +103,9 @@ function TaskPageContent() {
   // Replacing keeps the browser's Back button one step from the list, however many tasks were seen.
   const goTo = React.useCallback(
     (target: TaskRef) => {
-      if (queue) void navigate(taskPath(fullName, target), { state: { queue }, replace: true });
+      if (queue) void navigate(taskPagePath(pages, target), { state: { queue }, replace: true });
     },
-    [navigate, fullName, queue],
+    [navigate, pages, queue],
   );
   const onDecided = () => {
     if (position?.next) goTo(position.next);
@@ -125,12 +125,13 @@ function TaskPageContent() {
       </PageFrame>
     );
   }
-  if (task === undefined) return <TaskSkeleton fullName={fullName} taskId={taskId} />;
+  if (task === undefined)
+    return <TaskSkeleton fullName={label} pages={pages} parent={parent} taskId={taskId} />;
   if (task === null || !source) {
     return (
       <PageFrame>
         <Notice>
-          Task not found. <Link to={repoPagePath(fullName)}>Back to {fullName}</Link>
+          Task not found. <Link to={pages}>Back to {label}</Link>
         </Notice>
       </PageFrame>
     );
@@ -143,18 +144,15 @@ function TaskPageContent() {
         <div className="min-w-0">
           <Breadcrumbs
             items={[
-              isEvalName(fullName)
-                ? { label: "Harbor Benchmarks", to: "/custom" }
-                : { label: "Repositories", to: "/repos" },
+              parent,
               {
-                label: fullName,
-                to: queue?.backLabel === "Dataset" ? queue.back : repoPagePath(fullName),
+                label,
+                to: queue?.backLabel === "Dataset" ? queue.back : pages,
                 mono: true,
               },
-              {
-                label: "Batch",
-                to: `${repoPagePath(fullName)}/batches/${encodeURIComponent(task.runId)}`,
-              },
+              pages.startsWith("/docs-checks/")
+                ? { label: "Task" }
+                : { label: "Batch", to: `${pages}/batches/${encodeURIComponent(task.runId)}` },
             ]}
           />
           <h1
@@ -208,21 +206,23 @@ function TaskPageContent() {
             </p>
           ) : null}
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {queue && position && <QueueNav queue={queue} position={position} onGo={goTo} />}
-          <TaskGenerationControls
-            task={task}
-            org={org.login}
-            fullName={fullName}
-            onRequested={() => void refresh()}
-          />
-          <TaskActions
-            org={org.login}
-            fullName={fullName}
-            task={task}
-            onReview={onReview}
-            onDecided={onDecided}
-          />
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <TaskGenerationControls
+              task={task}
+              org={org.login}
+              fullName={fullName}
+              onRequested={() => void refresh()}
+            />
+            <TaskActions
+              org={org.login}
+              fullName={fullName}
+              task={task}
+              onReview={onReview}
+              onDecided={onDecided}
+            />
+          </div>
         </div>
       </header>
       <TaskView

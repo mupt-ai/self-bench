@@ -147,6 +147,7 @@ locals {
     SELFBENCH_EVAL_TASK_QUEUE           = var.generation_workers == null ? local.name : "${local.name}-evaluation"
     SELFBENCH_EXECUTION_BACKEND         = "modal"
     SELFBENCH_HARBOR_ENVIRONMENT        = "modal"
+    SELFBENCH_SUBSCRIPTIONS             = var.embedded_subscriptions ? "embedded" : null
     SELFBENCH_CUSTOM_MODEL_HOSTS        = var.environment == "prod" ? "routing.dari.dev,api.shift.ac,api.router.com,api.fireworks.ai,inference.baseten.co" : null
     SELFBENCH_SANDBOX_CALLBACK_URL      = var.public_url
     SELFBENCH_MANAGED_OFFERING          = var.managed_offering ? "true" : null
@@ -161,6 +162,7 @@ locals {
     SELFBENCH_PUBLIC_URL         = var.public_url
     SELFBENCH_RESULTS_SITE_URL   = var.results_site_url
     SELFBENCH_RESULTS_SITE_INDEX = var.environment == "prod" ? "true" : null
+    SELFBENCH_RELEASE_GITHUB_IDS = length(var.release_github_ids) > 0 ? join(",", var.release_github_ids) : null
     SELFBENCH_STRIPE_PRICE_ID    = var.managed_offering ? var.stripe_price_id : null
     SENTRY_BROWSER_DSN           = var.sentry_browser_dsn
     POSTHOG_API_KEY              = var.posthog_api_key
