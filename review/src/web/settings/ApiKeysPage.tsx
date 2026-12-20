@@ -12,6 +12,7 @@ import { RevokeApiKeyDialog } from "./RevokeApiKeyDialog";
 export function ApiKeysPage() {
   useDocumentTitle("API Keys");
   const [keys, setKeys] = React.useState<ApiKey[]>();
+  const [subscriptions, setSubscriptions] = React.useState(false);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [created, setCreated] = React.useState<CreatedApiKey>();
@@ -21,7 +22,9 @@ export function ApiKeysPage() {
     let disposed = false;
     fetchApiKeys().then(
       (result) => {
-        if (!disposed) setKeys(result);
+        if (disposed) return;
+        setKeys(result.keys);
+        setSubscriptions(result.subscriptions === true);
       },
       (cause) => {
         if (!disposed) setError(`Could not load API keys: ${cause.message}`);
@@ -33,7 +36,7 @@ export function ApiKeysPage() {
   }, []);
   const refresh = async () => {
     try {
-      setKeys(await fetchApiKeys());
+      setKeys((await fetchApiKeys()).keys);
       setError("");
     } catch {
       setError("Could not refresh API keys. Reload the list to try again.");
@@ -103,6 +106,7 @@ export function ApiKeysPage() {
       )}
       {creating && (
         <CreateApiKeyDialog
+          subscriptions={subscriptions}
           onCancel={() => setCreating(false)}
           onCreated={async (result) => {
             setCreating(false);

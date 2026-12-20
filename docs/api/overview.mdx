@@ -5,7 +5,7 @@ description: "Authenticate with an API key, and the conventions every route shar
 icon: "code"
 ---
 
-The app and the CLI use these routes. Base URL `https://app.selfbench.dev`. Send `Authorization: Bearer $SELFBENCH_API_KEY` (or `X-API-Key`). Create keys under **Settings → API Keys**; the secret is shown once. A `read` key may only `GET`. A key acts as its owner, with the owner's workspace roles. Keys can be listed with a key but only minted or revoked from a signed-in browser, so a leaked key can't issue more keys.
+The app and the CLI use these routes. Base URL `https://app.selfbench.dev`. Send `Authorization: Bearer $SELFBENCH_API_KEY` (or `X-API-Key`). Create keys under **Settings → API Keys**; the secret is shown once. A `read` key may only `GET`. A key acts as its owner, with the owner's workspace roles. Only a write key created with **Use My Subscriptions** can see and run the owner's private [subscription](/concepts/credentials#my-subscriptions) accounts; no key can connect or remove one. Keys can be listed with a key but only minted or revoked from a signed-in browser, so a leaked key can't issue more keys.
 
 ```bash
 curl https://app.selfbench.dev/api/me -H "Authorization: Bearer $SELFBENCH_API_KEY"

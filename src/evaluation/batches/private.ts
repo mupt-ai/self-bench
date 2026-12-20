@@ -1,5 +1,6 @@
 import type { EvaluationInput } from "../../contracts/evaluation.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
+import { mayRunSubscriptions } from "../../db/api-keys.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { User } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
@@ -29,7 +30,7 @@ export async function withSubscriptions(
   vault: Vault,
   env: NodeJS.ProcessEnv,
 ) {
-  if (!embedded(env) || user.apiKey) return owner;
+  if (!embedded(env) || !mayRunSubscriptions(user)) return owner;
   const actor = { orgId: owner.orgId, userId: user.id };
   return {
     ...owner,
@@ -45,7 +46,7 @@ export function authorizeRetry(
 ) {
   for (const { credentials } of inputs) {
     const id = credentials?.subscriptionUserId;
-    if (id !== undefined && (id !== user.id || user.apiKey))
+    if (id !== undefined && (id !== user.id || !mayRunSubscriptions(user)))
       throw new HttpError(403, "Only the subscription owner can resume this run.");
   }
 }

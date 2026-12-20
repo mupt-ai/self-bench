@@ -5,14 +5,19 @@ import { Button, fieldStyles, Input, Select } from "../primitives/ui";
 import { type ApiKeyScope, type CreatedApiKey, createApiKey, scopeLabels } from "./api-keys";
 
 export function CreateApiKeyDialog({
+  subscriptions: offered = false,
   onCreated,
   onCancel,
 }: {
+  /** Whether this deployment offers My Subscriptions for a key to run. */
+  subscriptions?: boolean;
   onCreated(created: CreatedApiKey): void;
   onCancel(): void;
 }) {
   const [name, setName] = React.useState("");
   const [scope, setScope] = React.useState<ApiKeyScope>("write");
+  const [subscriptions, setSubscriptions] = React.useState(false);
+  const runsSubscriptions = offered && scope === "write" && subscriptions;
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const nameField = React.useRef<HTMLInputElement>(null);
@@ -40,7 +45,9 @@ export function CreateApiKeyDialog({
           setBusy(true);
           setError("");
           try {
-            onCreated(await createApiKey({ name: name.trim(), scope }));
+            onCreated(
+              await createApiKey({ name: name.trim(), scope, subscriptions: runsSubscriptions }),
+            );
           } catch (cause) {
             setError(cause instanceof Error ? cause.message : "Could not create the key");
           } finally {
@@ -76,6 +83,21 @@ export function CreateApiKeyDialog({
               <option value="read">{scopeLabels.read}</option>
             </Select>
           </label>
+          {offered && scope === "write" && (
+            <label className="flex items-center gap-2 text-sm" htmlFor="api-key-subscriptions">
+              <input
+                id="api-key-subscriptions"
+                type="checkbox"
+                aria-label="Use My Subscriptions"
+                checked={subscriptions}
+                onChange={(event) => setSubscriptions(event.target.checked)}
+              />
+              <span className="flex items-center gap-1.5">
+                Use My Subscriptions
+                <InfoTooltip label="The key can start and resume runs on your private Codex and Claude Code accounts. It can't connect or remove them." />
+              </span>
+            </label>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

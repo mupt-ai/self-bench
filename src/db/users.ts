@@ -11,6 +11,8 @@ export interface ApiKeyRef {
   readonly id: number;
   readonly name: string;
   readonly scope: "read" | "write";
+  /** Set on a write key its owner let run their own My Subscriptions accounts. */
+  readonly subscriptions?: true;
 }
 
 /** The user as routes see it. The GitHub token is deliberately not here. */

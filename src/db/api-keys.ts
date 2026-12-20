@@ -16,6 +16,7 @@ interface ApiKeyInfo {
   readonly name: string;
   readonly prefix: string;
   readonly scope: ApiKeyScope;
+  readonly subscriptions?: true;
   readonly createdAt: string;
   readonly lastUsedAt?: string;
 }
@@ -24,7 +25,7 @@ export interface ApiKeyStore {
   /** Mints a key; the returned secret is the only copy that will ever exist in plaintext. */
   create(
     userId: number,
-    input: { name: string; scope: ApiKeyScope },
+    input: { name: string; scope: ApiKeyScope; subscriptions?: boolean },
   ): Promise<{
     key: ApiKeyInfo;
     secret: string;
@@ -64,6 +65,15 @@ export function apiKeyDenies(user: User, method: string | undefined): string | u
   return "this API key is read-only";
 }
 
+/**
+ * Whether the request may list, start and resume runs on the user's own private subscription
+ * accounts: a browser session, or a write key minted with subscriptions. Connecting, cancelling
+ * and removing accounts stay with the browser session.
+ */
+export function mayRunSubscriptions(user: User): boolean {
+  return !user.apiKey || (user.apiKey.scope === "write" && user.apiKey.subscriptions === true);
+}
+
 function hashApiKey(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
 }
@@ -81,6 +91,7 @@ export function createApiKeyStore(db: Database, options: { now?: () => Date } = 
           prefix: secret.slice(0, DISPLAY_PREFIX_LENGTH),
           keyHash: hashApiKey(secret),
           scope: input.scope,
+          subscriptions: input.scope === "write" && input.subscriptions === true,
           createdAt: now(),
         })
         .returning();
@@ -118,7 +129,12 @@ export function createApiKeyStore(db: Database, options: { now?: () => Date } = 
         login: found.user.login,
         ...(found.user.name ? { name: found.user.name } : {}),
         ...(found.user.avatarUrl ? { avatarUrl: found.user.avatarUrl } : {}),
-        apiKey: { id: found.key.id, name: found.key.name, scope: found.key.scope },
+        apiKey: {
+          id: found.key.id,
+          name: found.key.name,
+          scope: found.key.scope,
+          ...(found.key.subscriptions ? { subscriptions: true as const } : {}),
+        },
       };
     },
   };
@@ -130,6 +146,7 @@ function infoFrom(row: typeof apiKeys.$inferSelect): ApiKeyInfo {
     name: row.name,
     prefix: row.prefix,
     scope: row.scope,
+    ...(row.subscriptions ? { subscriptions: true as const } : {}),
     createdAt: row.createdAt.toISOString(),
     ...(row.lastUsedAt ? { lastUsedAt: row.lastUsedAt.toISOString() } : {}),
   };

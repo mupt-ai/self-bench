@@ -217,7 +217,15 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
           auth: user.apiKey ? "api-key" : "session",
           managedOffering: options.managedOffering === true,
           githubUrl: config.githubUrl,
-          ...(user.apiKey ? { apiKey: { name: user.apiKey.name, scope: user.apiKey.scope } } : {}),
+          ...(user.apiKey
+            ? {
+                apiKey: {
+                  name: user.apiKey.name,
+                  scope: user.apiKey.scope,
+                  ...(user.apiKey.subscriptions ? { subscriptions: true } : {}),
+                },
+              }
+            : {}),
         });
         return true;
       }

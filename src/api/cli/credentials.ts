@@ -24,18 +24,18 @@ export async function credentialCommand(args: string[]): Promise<void> {
   switch (action) {
     case "list": {
       const reply = await requestJson(base);
-      const credentials = reply.credentials as {
-        id: string;
-        name: string;
-        kind: string;
-        auth: string;
-      }[];
+      type Row = { id: string; name: string; kind: string; auth: string; subscription?: string };
+      // Your own private accounts follow, when the key may run them (Use My Subscriptions).
+      const rows = [
+        ...(reply.credentials as Row[]),
+        ...((reply.privateAccounts as Row[] | undefined) ?? []),
+      ];
       return print(values, reply, () =>
-        table(credentials, [
+        table(rows, [
           ["ID", (entry) => entry.id],
           ["NAME", (entry) => entry.name],
-          ["KIND", (entry) => entry.kind],
-          ["AUTH", (entry) => entry.auth],
+          ["KIND", (entry) => entry.subscription ?? entry.kind],
+          ["AUTH", (entry) => (entry.subscription ? "private" : entry.auth)],
         ]),
       );
     }

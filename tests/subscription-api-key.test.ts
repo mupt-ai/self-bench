@@ -1,0 +1,140 @@
+import { expect, spyOn, test } from "bun:test";
+import { orgMembers } from "../src/db/schema.js";
+import { createVault } from "../src/db/vault.js";
+import { initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
+import { evaluationEnv, evaluationServer } from "./support/evaluation-fixture.js";
+import { gzippedTar } from "./support/tar.js";
+
+const env = { ...evaluationEnv, SELFBENCH_SUBSCRIPTIONS: "embedded" };
+const path = "/api/orgs/avyay/subscriptions";
+
+// Only a write key its owner opted in may list, start and resume runs on that owner's accounts.
+test("an opted-in key runs its owner's private account; other keys and owners cannot", async () => {
+  const site = await evaluationServer(undefined, {}, env);
+  const original = globalThis.fetch;
+  const spy = spyOn(globalThis, "fetch").mockImplementation((async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.origin === site.origin) return original(input, init);
+    return Response.json({
+      access_token: "secret-access",
+      refresh_token: "secret-refresh",
+      expires_in: 3600,
+      account: { email_address: "owner@private.test" },
+    });
+  }) as typeof fetch);
+  const post = (route: string, body: unknown) =>
+    site.request(route, { method: "POST", body: JSON.stringify(body) });
+  try {
+    const { db, user, outsider, apiKeys } = site;
+    const orgId = site.repo.orgId;
+    await db
+      .insert(orgMembers)
+      .values({ orgId, userId: outsider.id, role: "admin", source: "invite" });
+    const start = await (await post(path, { kind: "anthropic_claude_code", name: "Work" })).json();
+    const state = new URL(start.authorization.url).searchParams.get("state");
+    const code = `approval#${state}`;
+    expect((await post(path, { attempt: start.attempt, code })).ok).toBeTrue();
+    const [account] = await (await site.request(path)).json();
+
+    const plain = await apiKeys.create(user.id, { name: "plain", scope: "write" });
+    const opted = await apiKeys.create(user.id, {
+      name: "runs",
+      scope: "write",
+      subscriptions: true,
+    });
+    const reader = await apiKeys.create(user.id, { name: "r", scope: "read", subscriptions: true });
+    const other = await apiKeys.create(outsider.id, {
+      name: "o",
+      scope: "write",
+      subscriptions: true,
+    });
+    expect(opted.key.subscriptions).toBeTrue();
+    expect(reader.key.subscriptions).toBeUndefined();
+    const as = (secret: string, route: string, body?: unknown) =>
+      site.request(
+        route,
+        {
+          ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+          headers: { authorization: `Bearer ${secret}` },
+        },
+        null,
+      );
+
+    const listed = async (secret: string) =>
+      (await (await as(secret, "/api/orgs/avyay/credentials")).json()).privateAccounts;
+    expect(await listed(plain.secret)).toBeUndefined();
+    expect(await listed(reader.secret)).toBeUndefined();
+    expect(await listed(other.secret)).toEqual([]);
+    const visible = await (await as(opted.secret, "/api/orgs/avyay/credentials")).json();
+    expect(visible.privateAccounts).toEqual([account]);
+    expect(JSON.stringify(visible)).not.toMatch(/secret-access|secret-refresh|private\.test/);
+    // Connecting, cancelling and removing accounts stay with the signed-in browser.
+    expect((await as(opted.secret, path)).ok).toBeFalse();
+    expect((await as(opted.secret, path, { remove: account.id })).ok).toBeFalse();
+    expect((await as(opted.secret, path, { kind: "openai_codex", name: "Key" })).ok).toBeFalse();
+    expect(await (await site.request(path)).json()).toEqual([account]);
+
+    await site.artifacts.put(
+      "tasks/task.tar.gz",
+      await gzippedTar({
+        "harbor-task/task.toml": 'version = "1.0"',
+        "harbor-task/instruction.md": "Read the greeting.",
+        "harbor-task/tests/test.sh": "#!/bin/sh\n",
+      }),
+      "application/gzip",
+    );
+    const vault = createVault(db, env.SELFBENCH_EVAL_CREDENTIAL_KEY);
+    const sandbox = await vault.credentials.create(
+      orgId,
+      { name: "Sandbox", kind: "e2b", auth: "api-key", value: "test-sandbox" },
+      {},
+    );
+    const draft = {
+      id: crypto.randomUUID(),
+      tasks: [{ runId: "run-one", taskId: "task-one" }],
+      models: [
+        {
+          catalogId: "anthropic/claude-sonnet-5-5",
+          credentialId: account.id,
+          harnesses: ["claude-code"],
+        },
+      ],
+      sandbox: "e2b",
+      sandboxCredentialId: sandbox.id,
+    };
+    const batches = `${site.base}/batches`;
+    expect((await as(plain.secret, batches, draft)).status).toBe(400);
+    expect((await as(other.secret, batches, draft)).status).toBe(400);
+    const started = await as(opted.secret, batches, draft);
+    if (started.status !== 202) throw Error(await started.text());
+    const input = site.starts.at(-1);
+    if (!input) throw Error("Missing run");
+    expect(input.credentials?.subscriptionUserId).toBe(user.id);
+
+    const resume = `${batches}/${draft.id}/resume`;
+    expect((await as(plain.secret, resume, {})).status).toBe(403);
+    expect((await as(other.secret, resume, {})).status).toBe(403);
+    expect((await as(opted.secret, resume, {})).status).toBe(202);
+    const run = initialEvaluation(input, "Claude");
+    run.status = "running";
+    run.blocked = {
+      category: "infra",
+      reason: "Docker Hub 429",
+      blockedAt: run.createdAt,
+      failedTrialIndex: 0,
+      retryableGradingCount: 0,
+      transient: true,
+    };
+    await saveEvaluation(site.artifacts, run);
+    const unblock = `${site.base}/${input.id}/resume`;
+    expect((await as(plain.secret, unblock, {})).status).toBe(403);
+    expect((await as(other.secret, unblock, {})).status).toBe(403);
+    expect((await as(opted.secret, unblock, {})).status).toBe(202);
+  } finally {
+    spy.mockRestore();
+    await site.close();
+  }
+});
