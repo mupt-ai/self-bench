@@ -4,7 +4,6 @@ export function redactSecrets(value: string): string {
       /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
       "[REDACTED PRIVATE KEY]",
     ],
-    [/https:\/\/hooks\.slack\.com\/services\/[^\s]+/gi, "[REDACTED WEBHOOK]"],
     [/Authorization\s*:\s*Bearer\s+[^\s,;]+/gi, "Authorization: Bearer [REDACTED]"],
     [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, "AWS_ACCESS_KEY_ID=[REDACTED]"],
     [/AWS_SECRET_ACCESS_KEY\s*[:=]\s*[^\s,;]+/gi, "AWS_SECRET_ACCESS_KEY=[REDACTED]"],

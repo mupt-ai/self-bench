@@ -41,7 +41,6 @@ const environmentSchema = z.object({
 });
 
 export interface AuthConfig {
-  readonly signupSlackWebhook?: string;
   readonly clientId: string;
   readonly clientSecret: string;
   /** At least 32 characters; derives the cookie-signing and token-sealing keys. */
@@ -68,22 +67,15 @@ export function loadAuthConfig(
   if (sessionSecret.length < 32) {
     throw new Error("SELFBENCH_SESSION_SECRET must be at least 32 characters for GitHub sign-in");
   }
-  const publicUrl = (
-    value.SELFBENCH_PUBLIC_URL ?? fail("SELFBENCH_PUBLIC_URL is required for GitHub sign-in")
-  ).replace(/\/+$/, "");
-  const webhook = environment.SIGNUP_SLACK_WEBHOOK_URL?.trim();
   return {
-    ...(publicUrl === "https://app.selfbench.dev" &&
-    webhook &&
-    /^https:\/\/hooks\.slack\.com\/services\/[\w-]+\/[\w-]+\/[\w-]+$/.test(webhook)
-      ? { signupSlackWebhook: webhook }
-      : {}),
     clientId: value.GITHUB_OAUTH_CLIENT_ID,
     clientSecret:
       value.GITHUB_OAUTH_CLIENT_SECRET ??
       fail("GITHUB_OAUTH_CLIENT_SECRET is required for GitHub sign-in"),
     sessionSecret,
-    publicUrl,
+    publicUrl: (
+      value.SELFBENCH_PUBLIC_URL ?? fail("SELFBENCH_PUBLIC_URL is required for GitHub sign-in")
+    ).replace(/\/+$/, ""),
     databaseUrl:
       value.SELFBENCH_DATABASE_URL ?? fail("SELFBENCH_DATABASE_URL is required for GitHub sign-in"),
     githubUrl: (value.GITHUB_URL ?? DEFAULT_GITHUB_URL).replace(/\/+$/, ""),

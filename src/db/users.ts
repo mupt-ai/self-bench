@@ -56,6 +56,7 @@ interface SignedInProfile extends GitHubProfile {
 export interface UserStore extends WorkspaceStore {
   /** Creates or refreshes the user, re-seals the token, and syncs their GitHub-derived memberships. */
   upsert(profile: SignedInProfile): Promise<User>;
+  /** Reports creation only after the entire sign-in transaction commits. */
   signIn(profile: SignedInProfile): Promise<{ user: User; created: boolean }>;
   /** Looks a session's subject up; touches `last_seen_at`. Undefined when the row is gone. */
   findByGitHubId(githubId: number): Promise<User | undefined>;
@@ -107,90 +108,89 @@ export function createUserStore(
 ): UserStore {
   const box = createSecretBox(deriveKey(options.secret, "token-sealing"));
   const now = options.now ?? (() => new Date());
-  async function signIn(profile: SignedInProfile) {
-    return db.transaction(async (tx) => {
-      const profileColumns = {
-        login: profile.login,
-        name: profile.name ?? null,
-        avatarUrl: profile.avatarUrl ?? null,
-        githubToken: Buffer.from(box.seal(profile.token)).toString("base64"),
-        githubScopes: profile.scopes,
-        lastSeenAt: now(),
-      };
-      const [inserted] = await tx
-        .insert(users)
-        .values({ githubId: profile.githubId, ...profileColumns, createdAt: now() })
-        .onConflictDoNothing({ target: users.githubId })
-        .returning();
-      // Only the winner of the unique GitHub ID insert can report a signup.
-      const row =
-        inserted ??
-        (
-          await tx
-            .update(users)
-            .set(profileColumns)
-            .where(eq(users.githubId, profile.githubId))
-            .returning()
-        )[0];
-      if (!row) throw new Error("user upsert returned no row");
-      // Each GitHub account the user belongs to maps to its workspace, made on first sight.
-      const kept: number[] = [];
-      for (const account of accountsOf(profile)) {
-        const [connection] = await tx
-          .update(githubConnections)
-          .set({ login: account.login, updatedAt: now() })
-          .where(eq(githubConnections.githubId, account.githubId))
-          .returning({ orgId: githubConnections.orgId });
-        let orgId = connection?.orgId;
-        if (orgId === undefined) {
-          const [org] = await tx
-            .insert(orgs)
-            .values({
-              login: await freeSlug(tx, account.login),
-              kind: account.kind,
-              name: account.name ?? null,
-              avatarUrl: account.avatarUrl ?? null,
-              createdAt: now(),
-              updatedAt: now(),
-            })
-            .returning({ id: orgs.id });
-          if (!org) throw new Error("workspace insert returned no row");
-          orgId = org.id;
-          await tx.insert(githubConnections).values({
-            githubId: account.githubId,
-            orgId,
-            login: account.login,
-            kind: account.kind,
-            createdAt: now(),
-            updatedAt: now(),
-          });
-        }
-        kept.push(orgId);
-        // GitHub's role seeds a new membership; after that the workspace's own role stands.
-        await tx
-          .insert(orgMembers)
-          .values({
-            orgId,
-            userId: row.id,
-            role: account.role,
-            source: "github",
-            syncedAt: now(),
-          })
-          .onConflictDoUpdate({
-            target: [orgMembers.orgId, orgMembers.userId],
-            set: { source: "github", syncedAt: now() },
-          });
-      }
-      await leaveGitHub(tx, row.id, kept);
-      await acceptInvites(tx, row.id, profile.login, now());
-      return { user: userFrom(row), created: !!inserted };
-    });
-  }
   return {
     ...createWorkspaceStore(db),
-    signIn,
     async upsert(profile) {
-      return (await signIn(profile)).user;
+      return (await this.signIn(profile)).user;
+    },
+    async signIn(profile) {
+      return db.transaction(async (tx) => {
+        const profileColumns = {
+          login: profile.login,
+          name: profile.name ?? null,
+          avatarUrl: profile.avatarUrl ?? null,
+          githubToken: Buffer.from(box.seal(profile.token)).toString("base64"),
+          githubScopes: profile.scopes,
+          lastSeenAt: now(),
+        };
+        const [inserted] = await tx
+          .insert(users)
+          .values({ githubId: profile.githubId, ...profileColumns, createdAt: now() })
+          .onConflictDoNothing({ target: users.githubId })
+          .returning();
+        // Only the winner of the unique GitHub ID insert can report a signup.
+        const row =
+          inserted ??
+          (
+            await tx
+              .update(users)
+              .set(profileColumns)
+              .where(eq(users.githubId, profile.githubId))
+              .returning()
+          )[0];
+        if (!row) throw new Error("user upsert returned no row");
+        // Each GitHub account the user belongs to maps to its workspace, made on first sight.
+        const kept: number[] = [];
+        for (const account of accountsOf(profile)) {
+          const [connection] = await tx
+            .update(githubConnections)
+            .set({ login: account.login, updatedAt: now() })
+            .where(eq(githubConnections.githubId, account.githubId))
+            .returning({ orgId: githubConnections.orgId });
+          let orgId = connection?.orgId;
+          if (orgId === undefined) {
+            const [org] = await tx
+              .insert(orgs)
+              .values({
+                login: await freeSlug(tx, account.login),
+                kind: account.kind,
+                name: account.name ?? null,
+                avatarUrl: account.avatarUrl ?? null,
+                createdAt: now(),
+                updatedAt: now(),
+              })
+              .returning({ id: orgs.id });
+            if (!org) throw new Error("workspace insert returned no row");
+            orgId = org.id;
+            await tx.insert(githubConnections).values({
+              githubId: account.githubId,
+              orgId,
+              login: account.login,
+              kind: account.kind,
+              createdAt: now(),
+              updatedAt: now(),
+            });
+          }
+          kept.push(orgId);
+          // GitHub's role seeds a new membership; after that the workspace's own role stands.
+          await tx
+            .insert(orgMembers)
+            .values({
+              orgId,
+              userId: row.id,
+              role: account.role,
+              source: "github",
+              syncedAt: now(),
+            })
+            .onConflictDoUpdate({
+              target: [orgMembers.orgId, orgMembers.userId],
+              set: { source: "github", syncedAt: now() },
+            });
+        }
+        await leaveGitHub(tx, row.id, kept);
+        await acceptInvites(tx, row.id, profile.login, now());
+        return { user: userFrom(row), created: !!inserted };
+      });
     },
     async findByGitHubId(githubId) {
       const [row] = await db

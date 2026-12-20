@@ -207,21 +207,28 @@ To turn it on:
 - Roll back an image only when database migrations and Temporal workflow replay remain compatible.
 - Keep previous image digests and secret versions. Disable old secret versions only after the instances using them have been replaced. Never auto-roll back a database migration.
 
-### Optional hosted signup alerts
+### Hosted signup notifications via PostHog
 
-Off by default. Only `https://app.selfbench.dev` accepts `SIGNUP_SLACK_WEBHOOK_URL`.
-Have a Slack admin create a dedicated incoming webhook bound to internal channel
-`C09TL2XDDDY`. Verify the channel and restrict membership before enabling: it will
-receive new users' verified primary GitHub email addresses. The webhook determines
-the destination; the API cannot check or override the channel.
+The API captures `user signed in` after successful GitHub OAuth when analytics is
+configured. `is_signup` is a boolean: true only for the transaction that created
+the user, false for returning users. Invitations alone emit nothing. The distinct
+ID is `github:<id>`; the server sets `login` and the browser can also set `name`.
+Neither supplies `email`. This is best-effort analytics, not a delivery guarantee.
 
-Store the URL in Secret Manager out of band. A separate operator change must bind
-that secret to the production API container only as `SIGNUP_SLACK_WEBHOOK_URL`.
-Never put the URL in source, Terraform values, client builds, workers, or logs.
-Remove the binding to disable alerts and revoke the webhook in Slack if exposed.
+**Leave the destination disabled** unless an approved source already provides a
+verified `person.properties.email` at event time and the project enforces consent
+and opt-outs for this use. Confirm that only trusted events and profiles can
+trigger the destination: the public project key alone does not authenticate senders.
+Do not infer an email from a login, bypass exclusions, or replay old events.
 
-Enabling adds `user:email` to GitHub OAuth consent. After the first successful
-sign-in, the API looks up the verified primary address without storing it and posts
-`BANG! user@example.com signed up on Self-Bench`. Delivery is best effort: missing
-addresses, interruption or service failures can lose an alert. There are no retries,
-login alerts, or backfills. Workspace invitations alone do not create users.
+1. In the production PostHog project's Data pipelines → Destinations, create a
+   Slack destination with the approved workspace. Set **Channel to post to** to
+   `C09TL2XDDDY`. Check membership and grant the PostHog app access.
+2. Trigger on `user signed in` with **all** event filters: `environment` equals
+   `prod`, `via` equals `session`, `is_signup` equals boolean `true`. Require the
+   person property `email` to match `^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}$`
+   to skip absent values and Slack markup. Apply the project's consent exclusions.
+3. Clear default **Blocks** (`[]`) and attachments. Set **Plain text message** to
+   `BANG! {person.properties.email} signed up on Self-Bench`. Leave thread and
+   update timestamps empty. Preview with synthetic data only; verify a login and
+   a signup without email are excluded before considering activation.
