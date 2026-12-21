@@ -223,7 +223,9 @@ async function readSafeFile(
   }
 }
 
-function packArchive(entries: ReadonlyArray<{ name: string; content: Buffer }>): Promise<Buffer> {
+export function packArchive(
+  entries: ReadonlyArray<{ name: string; content: Buffer }>,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const packer = pack();
     const chunks: Buffer[] = [];

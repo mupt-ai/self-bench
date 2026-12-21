@@ -18,6 +18,7 @@ CLI: [Evaluate](/cli/evaluate).
 | `GET` | `{scope}/evaluations/{id}/artifacts?name=…` | A file a trial's agent left |
 | `POST` | `{scope}/evaluations/{id}/cancel` · `/delete` | Stop or delete one |
 | `POST` | `{scope}/evaluations/{id}/regrade` | [Grade trials again](#grade-again) without running the model |
+| `PUT` | `{scope}/evaluations/{id}/trials/{index}/output` | [Import the output](#import-output) of a finished trial that saved none |
 | `POST` | `{scope}/evaluations/purge` | [Delete the files of hidden results](#purge-hidden-results); dry run unless `?apply=true` |
 
 ## Request Body
@@ -32,11 +33,32 @@ CLI: [Evaluate](/cli/evaluate).
 
 ## Grade Again
 
-`POST {scope}/evaluations/{id}/regrade` runs the verifier again on the files each trial's agent left, without running the model. The body is optional: `{ trials?: [index] (positions in the run's `trials`), currentTask?: boolean }`. It answers `202` with the trials it started, and `409` for a trial that is running, has no saved agent files, or whose run has a re-grade going. Read the new scores from [results](/api/inspect).
+`POST {scope}/evaluations/{id}/regrade` runs the verifier again on the files each trial's agent left, without running the model. The body is optional: `{ trials?: [index] (positions in the run's `trials`), currentTask?: boolean, sandboxCredentialId?, judgeCredentialId? }`. It answers `202` with the trials it started, and `409` for a trial that is running, has no saved agent files, or whose run has a re-grade going. Read the new scores from [results](/api/inspect).
 
 By default each trial grades against the task as it was when the run started. With `currentTask: true` it grades against the task's current version: the ground truth, judge prompt and tests you last [replaced](/api/benchmarks-and-groups) the task with. The trial then belongs to that version, so its result counts in current results where the old version's no longer do. A task's trials on every harness are graded together, so `trials` widens to them, and all must be finished with saved agent files. A task the benchmark no longer has is refused with `409`, as is a run in an environment or a repository group's run; a task that hasn't changed keeps its own files.
 
+`sandboxCredentialId` and `judgeCredentialId` grade with those credentials in place of the ones the run saved, for a run whose own were deleted. They are checked as a new batch checks them (your organization's, a sandbox credential of the run's provider, a judge the tasks' variables accept, or your own Codex account from `privateAccounts`), and the run keeps them for later re-grades. A re-grade never needs the run's model credential, because it doesn't call the model. A judge credential on tasks with no judge is refused with `400`.
+
 Only tasks with a separate verifier can be graded again: `[verifier] environment_mode = "separate"` (or a `tests/Dockerfile`), with the files the verifier reads listed in `artifacts` in `task.toml`, which the verifier finds under `/logs/artifacts`. A run made before the task listed them has nothing to grade again.
+
+## Import Output
+
+`PUT {scope}/evaluations/{id}/trials/{index}/output` gives a finished trial that never saved its agent's files the text you send, so it can be [graded again](#grade-again). Use it for trials that ran before their task listed the files its verifier reads. Only an organization admin can, in the app or with a write key (and for a run judged on a private Codex account, only that account's owner).
+
+| Field | Detail |
+| --- | --- |
+| `files` | `{ "app/feedback.md": "text" }`: paths under the agent's artifacts (the verifier finds them under `/logs/artifacts`), no `..`, no leading `/`; at most 16 files, 256 KiB each, 1 MiB in all |
+| `source` | A short label for where the text came from, such as `rebuilt from transcript` (≤200 characters) |
+
+It answers `201` with `importedOutput`, or `200` with `unchanged: true` when the same files were already imported. It answers `409` for a trial that is queued or running, or that already has saved files: output the agent left is never replaced, and imported output is not replaced by different files. It answers `404` for a trial or run that does not exist or was deleted, and `400` for a bad path, size, or body.
+
+The trial then carries `importedOutput: { by, at, source, sha256, files }` beside its `solverArchiveKey`, so imported files are never taken for what the agent left. The marker stays after a re-grade, and goes with the files when [purged](#purge-hidden-results). The text is stored and given to the verifier as data, never run by SelfBench. A trial's re-grade then counts in [results](/api/inspect) like any other.
+
+```bash
+curl -X PUT "$API/api/orgs/acme/benchmarks/golf-bench/evaluations/$ID/trials/3/output" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"files":{"app/feedback.md":"…"},"source":"rebuilt from transcript"}'
+```
 
 ## Batches
 

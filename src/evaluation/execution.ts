@@ -64,7 +64,9 @@ export async function credentialExecution(
   const localDocker = input.credentials.sandboxCredentialId === LOCAL_DOCKER_SANDBOX;
   if (localDocker && (input.sandbox !== "docker" || !dockerSandboxAllowed(env)))
     throw refuseTrial("Docker sandboxes are not enabled on this worker");
-  const privateOwner = input.credentials.subscriptionUserId;
+  // Grading and building images (no harness) call no model, so a private model account that
+  // is gone or has changed does not stop them.
+  const privateOwner = harness === undefined ? undefined : input.credentials.subscriptionUserId;
   let account: CredentialInfo | undefined;
   if (privateOwner !== undefined) {
     const unavailable = () => refuseTrial("Private subscription unavailable");

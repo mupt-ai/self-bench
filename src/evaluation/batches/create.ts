@@ -143,7 +143,7 @@ export async function createRunBatch(
  * The credential the tasks' LLM judge calls with: an API key whose provider gives the judge
  * variables the tasks read (judgeCredentialRefusal). None when no task has a judge.
  */
-function judgeCredential(
+export function judgeCredential(
   tasks: EvaluationInput["tasks"],
   saved: ReadonlyMap<string, CredentialInfo>,
   id: string | undefined,
