@@ -217,6 +217,11 @@ test("migration 0046 migrates legacy summaries and lazily hydrates legacy bucket
 
     // Apply migration 0046_evaluations.sql.
     await client.exec(await readFile(join(migrationsFolder(), "0046_evaluations.sql"), "utf8"));
+    // Later migrations add columns the current schema reads (such as a trial's judge grant).
+    for (const { tag } of journal.entries.slice(
+      journal.entries.findIndex((entry) => entry.tag === "0046_evaluations") + 1,
+    ))
+      await client.exec(await readFile(join(migrationsFolder(), `${tag}.sql`), "utf8"));
 
     const db = drizzle(client, { schema });
     // Legacy summary tables are gone.

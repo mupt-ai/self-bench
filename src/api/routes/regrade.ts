@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
+import { authorizeRegrade } from "../../evaluation/batches/private.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { getEvaluation } from "../../evaluation/store.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -76,6 +77,14 @@ export async function regradeEvaluation(
     sendJson(response, 409, {
       error: "This evaluation's task snapshot is unavailable for re-grading.",
     });
+    return;
+  }
+  try {
+    // A re-grade calls a private subscription judge on its owner's plan.
+    authorizeRegrade(frozen, context.user);
+  } catch (error) {
+    if (!(error instanceof HttpError)) throw error;
+    sendJson(response, error.status, { error: error.message });
     return;
   }
   let indices: number[];

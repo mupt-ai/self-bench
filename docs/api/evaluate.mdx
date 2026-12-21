@@ -28,6 +28,8 @@ CLI: [Evaluate](/cli/evaluate).
 
 `credentialId` in a model choice is a saved credential's ID, a private account's ID from `privateAccounts` (a key needs `subscriptions`), or `managed-model`. `models[].harnesses` are `pi`, `codex`, `claude-code`, `mini-swe-agent`, `terminus-2`, or `muse-code`. `thinking` is `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
 
+`judgeCredentialId` is a saved credential's ID, or the ID of your own Codex account from `privateAccounts` (a key needs `subscriptions`). A Codex account judges only with OpenAI models it serves, from the batch's owner; a Claude Code account never judges. Its calls run on your plan only while a trial is being graded, so only you can start the batch, resume it, or re-grade its trials.
+
 ## Grade Again
 
 `POST {scope}/evaluations/{id}/regrade` runs the verifier again on the files each trial's agent left, without running the model. The body is optional: `{ trials?: [index] (positions in the run's `trials`), currentTask?: boolean }`. It answers `202` with the trials it started, and `409` for a trial that is running, has no saved agent files, or whose run has a re-grade going. Read the new scores from [results](/api/inspect).

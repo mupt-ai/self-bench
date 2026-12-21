@@ -142,10 +142,8 @@ export async function executeTrial(
     }
   }
   options.signal?.throwIfAborted();
-  return {
-    needsGrading,
-    outcome: solverTrialOutcome(trial, { needsGrading, solverStarted: solving }),
-  };
+  const outcome = solverTrialOutcome(trial, { needsGrading, solverStarted: solving });
+  return { needsGrading, outcome };
 }
 
 type RunTrialContext = {
@@ -268,6 +266,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
         conditionArguments: conditionArguments(run.condition, context.trial.harness),
         extraAllowedHosts: context.extraAllowedHosts,
         verifierEnv: context.verifierEnv,
+        ...(context.judgeWindow ? { judgeWindow: context.judgeWindow } : {}),
         disableVerification: context.separate,
         env: child,
         signal: trialSignal,

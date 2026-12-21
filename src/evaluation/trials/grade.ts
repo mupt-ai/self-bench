@@ -26,6 +26,7 @@ import { saveTrialArtifacts } from "./artifacts.js";
 import { WorkerStoppingError } from "./claim.js";
 import { gatewayTrialTag } from "./gateway.js";
 import { judgeCompatibilityRefusal, judgeEnvironment, judgeTrial } from "./judge.js";
+import { judgeAccess } from "./judge-grant.js";
 import {
   applyVerifierScoring,
   collectOutput,
@@ -102,6 +103,7 @@ export async function gradeTrial(
         trialName: "grade",
         environment: run.sandbox,
         verifierEnv: ready.verifierEnv,
+        ...(ready.judgeWindow ? { judgeWindow: ready.judgeWindow } : {}),
         env: ready.child,
         signal: regradeSignal,
         ...(options.taskEnvFactory ? { taskEnvFactory: options.taskEnvFactory } : {}),
@@ -237,11 +239,14 @@ async function setUpGrading(
     throw refuseTrial(`This task ${fit.errors.join(", ")} (the sandbox credential's limits)`);
   if (task.registry && execution.judge && !options.gateway)
     throw refuseTrial("The model gateway is not configured on this worker");
+  // A live trial is graded under its claim; a finished one being re-graded has none.
+  const claim = trial.status === "running" ? trial.claim : undefined;
+  const judging = judgeAccess(execution, store, input, run, index, claim);
   const judgeConnection =
-    task.registry && execution.judge && options.gateway
+    task.registry && judging.judge && options.gateway
       ? gatewayConnection(options.gateway.api.url, options.gateway.api.secret, {
           orgId: execution.credential.orgId,
-          judge: execution.judge,
+          judge: judging.judge,
           tags: { run: run.id, trial: gatewayTrialTag(run, index), harness: trial.harness },
         })
       : undefined;
@@ -282,6 +287,7 @@ async function setUpGrading(
     jobs,
     child: { ...judged.child, ...pull, ...e2b },
     verifierEnv: judged.verifierEnv,
+    ...(task.registry && judging.window ? { judgeWindow: judging.window } : {}),
     guard: prepared.guard,
   };
 }

@@ -37,7 +37,7 @@ sbench run create --repo acme/app \
 | `--sandbox managed\|e2b\|modal\|daytona\|vercel\|docker` and `--sandbox-credential ID` | the managed sandbox; `docker` (where the deployment allows it) takes no credential |
 | `--task TASK` (repeatable) | every approved task |
 | `--skip-completed`: leave out tasks a configuration already finished | run everything again |
-| `--judge-credential ID` | required for tasks graded by an LLM judge |
+| `--judge-credential ID`: a saved credential, or your [Codex subscription](/concepts/credentials#my-subscriptions) | required for tasks graded by an LLM judge |
 | `--saved-harness ID` (repeatable): a [saved harness](/cli/harnesses) | none |
 | `--environment ID` (repeatable): a repo [environment](/cli/environments) | none |
 | `--no-baseline`: leave out the tasks and agents as they are | the baseline runs too |

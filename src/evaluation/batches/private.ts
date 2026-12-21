@@ -40,13 +40,21 @@ export async function withSubscriptions(
     },
   };
 }
+function ownedBy(user: User, id: number | undefined, action: string) {
+  if (id !== undefined && (id !== user.id || !mayRunSubscriptions(user)))
+    throw new HttpError(403, `Only the subscription owner can ${action} this run.`);
+}
+/** Resuming a run calls its owner's private subscriptions again, so only the owner may. */
 export function authorizeRetry(
   inputs: readonly Pick<EvaluationInput, "credentials">[],
   user: User,
 ) {
   for (const { credentials } of inputs) {
-    const id = credentials?.subscriptionUserId;
-    if (id !== undefined && (id !== user.id || !mayRunSubscriptions(user)))
-      throw new HttpError(403, "Only the subscription owner can resume this run.");
+    ownedBy(user, credentials?.subscriptionUserId, "resume");
+    ownedBy(user, credentials?.judgeSubscriptionUserId, "resume");
   }
+}
+/** A re-grade calls only the judge, so only a private judge's owner may start one. */
+export function authorizeRegrade(input: Pick<EvaluationInput, "credentials">, user: User) {
+  ownedBy(user, input.credentials?.judgeSubscriptionUserId, "re-grade");
 }

@@ -159,7 +159,7 @@ export async function credentialExecution(
         }),
     managedModal ? { MODAL_ENVIRONMENT: managedModal.MODAL_ENVIRONMENT } : {},
   );
-  const judgeInfo = await trialJudge(input, orgId, credentials);
+  const judgeInfo = await trialJudge(input, orgId, vault, env);
   return {
     privateOwner,
     profile: { model: input.modelName },
@@ -178,6 +178,8 @@ export async function credentialExecution(
     sandboxLimits: "resourceLimits" in sandbox ? sandbox.resourceLimits : undefined,
     judge: judgeInfo?.judge,
     judgeCredential: judgeInfo?.credential,
+    /** The member whose private subscription judges; the judge's key is bound to a grading attempt. */
+    judgeOwner: judgeInfo?.owner,
   };
 }
 
@@ -209,15 +211,34 @@ async function subagentCredential(
   return info;
 }
 
-/** The credential a benchmark's LLM judge calls with through the gateway, if it has one. */
+/**
+ * The credential a benchmark's LLM judge calls with through the gateway, if it has one: a saved
+ * API key or Dari connection, or the owner's private Codex subscription, checked as the batch
+ * checked it (the same owner, an embedded deployment, an account still connected that serves OpenAI).
+ */
 async function trialJudge(
   input: EvaluationInput,
   orgId: number,
-  credentials: Vault["credentials"],
-): Promise<{ judge: TrialJudge; credential: CredentialInfo } | undefined> {
+  vault: Pick<Vault, "credentials" | "memberRecords" | "scopeOrg">,
+  env: NodeJS.ProcessEnv,
+): Promise<{ judge: TrialJudge; credential: CredentialInfo; owner?: number } | undefined> {
   const id = input.credentials?.judgeCredentialId;
   if (!id) return undefined;
-  const info = await credentials.find(orgId, id);
+  const owner = input.credentials?.judgeSubscriptionUserId;
+  if (owner !== undefined) {
+    const unavailable = () => refuseTrial("Private judge subscription unavailable");
+    if (!embedded(env) || !vault.memberRecords || (await vault.scopeOrg?.(input)) !== orgId)
+      throw unavailable();
+    const rows = await accounts(vault, { orgId, userId: owner })
+      .list()
+      .catch(() => {
+        throw unavailable();
+      });
+    const account = rows.find((row) => row.id === id);
+    if (!account || judgeCredentialRefusal(account)) throw unavailable();
+    return { judge: { credentialId: account.id, provider: "openai" }, credential: account, owner };
+  }
+  const info = await vault.credentials.find(orgId, id);
   if (!info || judgeCredentialRefusal(info)) throw refuseTrial("Judge credential unavailable");
   return { judge: { credentialId: info.id, provider: info.kind }, credential: info };
 }

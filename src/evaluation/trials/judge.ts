@@ -43,8 +43,15 @@ export function judgeEnvironment(
  * must serve some model to any app: a Claude or Muse plan's models run only on its own agent.
  */
 export function judgeCredentialRefusal(
-  credential: Pick<CredentialInfo, "kind" | "auth" | "linkModels">,
+  credential: Pick<CredentialInfo, "kind" | "auth" | "linkModels" | "subscription">,
 ): string | undefined {
+  // A private subscription serves the judge only as Codex does, on OpenAI's models.
+  if (credential.subscription)
+    return credential.subscription === "openai_codex" &&
+      credential.auth === "codex-login" &&
+      credential.linkModels?.models.some((model) => model.id.startsWith("openai/"))
+      ? undefined
+      : "Only a connected Codex subscription can judge";
   if (credential.auth === "dari-link")
     return credential.linkModels?.prefixes.length ||
       credential.linkModels?.models.some((model) => !model.only)
@@ -149,7 +156,7 @@ function explicitJudgeModels(config: Record<string, unknown>): string[] {
  * and credentials without known model lists are never rejected on guesses.
  */
 export function judgeCompatibilityRefusal(
-  credential: Pick<CredentialInfo, "kind" | "auth" | "linkModels">,
+  credential: Pick<CredentialInfo, "kind" | "auth" | "linkModels" | "subscription">,
   target: {
     readonly config?: Record<string, unknown>;
     readonly requiredVariables?: readonly string[];
@@ -180,6 +187,25 @@ export function judgeCompatibilityRefusal(
       // Only treat bare OPENAI_API_KEY (without a custom OpenAI-compatible base URL) as OpenAI-only.
       requiredVendors.set("openai", "OPENAI_API_KEY");
     }
+  }
+  if (credential.subscription) {
+    for (const [vendor, evidence] of requiredVendors)
+      if (vendor !== "openai")
+        return `The task's judge requires ${VENDOR_LABEL[vendor]} (${evidence}), which a Codex subscription cannot serve`;
+    const served = credential.linkModels?.models;
+    for (const hint of hints) {
+      const bare = hint
+        .trim()
+        .replace(/^dari\/model\//, "")
+        .replace(/^openai\//, "");
+      if (
+        inferJudgeVendor(hint) === "openai" &&
+        served &&
+        !served.some((m) => m.id === `openai/${bare}`)
+      )
+        return `The task's judge uses ${bare}, which this Codex subscription does not serve`;
+    }
+    return undefined;
   }
   if (requiredVendors.size === 0) return undefined;
 
