@@ -37,7 +37,7 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
       },
       rewriteBody: (payload) => callBody(payload, key),
       handle: async (call) =>
-        key?.subscription
+        key?.subscription || key?.judge?.subscription
           ? (deps.subscription?.(key, call) ?? new Response(null, { status: 403 }))
           : key?.judge?.provider === DARI_LINK_JUDGE
             ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call, deps.captureError)

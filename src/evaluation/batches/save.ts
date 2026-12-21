@@ -30,6 +30,7 @@ import {
 import type { RunBatchSelection } from "./create.js";
 import type { RunBatchOwner } from "./private.js";
 import { batchSandbox } from "./sandbox.js";
+import { taskMinutes } from "./task-minutes.js";
 
 export type { RunBatchOwner } from "./private.js";
 /**
@@ -93,8 +94,10 @@ export async function saveRunBatch(
   const frozen = await freeze();
   const byRow = await rowConditions(selection, frozen, known);
   const resourceWarnings = assertTasksFitSandbox(frozen, sandbox);
-  const judgeCredentialId = judge?.(frozen, saved);
+  // The owner's private accounts can judge as well as run, so they are known before the judge is.
   for (const account of owner.privateModels?.accounts ?? []) saved.set(account.id, account);
+  const judgeCredentialId = judge?.(frozen, saved);
+  const privateJudge = !!judgeCredentialId && !!saved.get(judgeCredentialId)?.subscription;
   const seen = new Set<string>();
   const createdAt = new Date().toISOString();
   const catalogModels = evaluationCatalog();
@@ -186,6 +189,9 @@ export async function saveRunBatch(
       provider: route.provider,
       auth: credential.auth,
       ...(judgeCredentialId ? { judgeCredentialId } : {}),
+      ...(privateJudge && owner.privateModels
+        ? { judgeSubscriptionUserId: owner.privateModels.userId }
+        : {}),
     };
     const groups = conditions.flatMap(({ condition, tasks, subagentCredentialId }) => {
       const harnesses = selected.harnesses.filter((harness) => conditionRunsOn(condition, harness));
@@ -262,6 +268,7 @@ export async function saveRunBatch(
           ...(pricing ? { pricing } : {}),
           // Private imports never opt into automatic explanations, even on managed access.
           ...(!personal &&
+          !privateJudge &&
           (owner.privateRepo === false || (managedModel && owner.scope.benchmarkId === undefined))
             ? { explainFailures: true }
             : {}),
@@ -289,10 +296,4 @@ export async function saveRunBatch(
         : inputs,
     }),
   );
-}
-
-/** The longest of the tasks' own limits, for registry tasks, which run with them. */
-function taskMinutes(tasks: EvaluationInput["tasks"]): { taskMinutes?: number } {
-  const minutes = tasks.flatMap((task) => (task.minutes ? [task.minutes] : []));
-  return minutes.length ? { taskMinutes: Math.max(...minutes) } : {};
 }

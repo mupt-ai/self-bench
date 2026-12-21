@@ -183,8 +183,9 @@ export interface EvaluationInput extends EvaluationScope {
     sandboxCredentialId: string;
     provider: CatalogProvider;
     auth?: CredentialAuth;
-    /** A benchmark's LLM judge: the credential its tasks' judge variables come from. */
+    /** A benchmark's LLM judge: the credential its tasks' judge variables come from; with `judgeSubscriptionUserId`, its owner's private Codex plan. */
     judgeCredentialId?: string;
+    judgeSubscriptionUserId?: number;
   };
 }
 

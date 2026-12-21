@@ -7,11 +7,9 @@ import { InfoTooltip } from "../primitives/tooltip";
 import { fieldStyles, Select } from "../primitives/ui";
 
 export function judgeCredentials(credentials: readonly CredentialInfo[]): CredentialInfo[] {
+  // A private Codex subscription may judge; a Claude one, which serves no other app, may not.
   return credentials.filter(
-    (credential) =>
-      !credential.subscription &&
-      credential.id !== "managed-model" &&
-      !judgeCredentialRefusal(credential),
+    (credential) => credential.id !== "managed-model" && !judgeCredentialRefusal(credential),
   );
 }
 
@@ -45,7 +43,7 @@ export function RunJudgePanel({
               LLM Judge
             </h2>
             <InfoTooltip
-              label={`These tasks are graded by a model, which reads ${needs.variables.join(", ")}. Its calls use the credential you pick here, and cost extra on it.`}
+              label={`These tasks are graded by a model, which reads ${needs.variables.join(", ")}. Its calls use the credential you pick here, and cost extra on it. A Codex subscription uses your plan's usage, and only you can re-grade the run.`}
             />
           </div>
         </div>
@@ -64,7 +62,9 @@ export function RunJudgePanel({
             </option>
             {eligible.map((credential) => (
               <option key={credential.id} value={credential.id}>
-                {credential.name}
+                {credential.subscription
+                  ? `${credential.name} (Codex Subscription)`
+                  : credential.name}
               </option>
             ))}
           </Select>

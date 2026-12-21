@@ -1,4 +1,3 @@
-import { handle } from "@mupt-ai/dari-gateway/sdk";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import { evaluations, trials } from "../../db/evaluation-schema.js";
@@ -6,14 +5,20 @@ import type { Vault } from "../../db/vault.js";
 import type { TrialKey } from "../trial-key.js";
 import type { createGatewayUsageStore } from "../usage-store.js";
 import { accounts } from "./accounts.js";
+import { judgeCall } from "./judge.js";
+import { serveSubscription } from "./serve.js";
 
-/** A signed trial key is useful only while its exact solver attempt is active. */
+/**
+ * A signed trial key is useful only while its exact solver attempt is active, or, for a judge's
+ * key, while its trial is being graded (judge.ts).
+ */
 export function subscriptionHandler(
   db: Database,
   vault: Vault,
   usage: ReturnType<typeof createGatewayUsageStore>,
 ) {
   return async (key: TrialKey, request: Request) => {
+    if (key.judge?.subscription) return judgeCall(db, vault, usage, key, request);
     const { orgId, model, subscription, credentialId, tags } = key;
     const refused = () =>
       Response.json({ error: { message: "Private subscription unavailable." } }, { status: 403 });
@@ -63,23 +68,12 @@ export function subscriptionHandler(
       );
       if (credentials.provider !== (codex ? "openai_codex" : "anthropic_claude_code"))
         return refused();
-      return await handle(request, {
-        routes: [{ model, credentials }],
-        onUsage: ({ inputTokens, outputTokens }) =>
-          usage.record({
-            orgId,
-            credentialId,
-            model,
-            tags,
-            inputTokens,
-            outputTokens,
-            requestId: crypto.randomUUID(),
-            status: "completed",
-            costSource: null,
-            costUsd: null,
-            cacheReadTokens: null,
-            cacheWriteTokens: null,
-          }),
+      return await serveSubscription(request, usage, {
+        orgId,
+        credentialId,
+        model,
+        credentials,
+        tags,
       });
     } catch {
       return refused();

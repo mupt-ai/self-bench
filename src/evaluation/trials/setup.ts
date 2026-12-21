@@ -30,6 +30,7 @@ import {
   webToolsAllowed,
 } from "./gateway.js";
 import { judgeCompatibilityRefusal, judgeEnvironment, judgeTrial } from "./judge.js";
+import { judgeAccess } from "./judge-grant.js";
 import { refuseTrial } from "./refusal.js";
 import type { RunnerOptions } from "./runner.js";
 
@@ -148,10 +149,11 @@ export async function setUpTrial(
     });
     secrets.push(connection.key);
   }
-  const judgeConnection = execution.judge
+  const judging = judgeAccess(execution, store, input, run, index, options.claimId);
+  const judgeConnection = judging.judge
     ? gatewayConnection(gatewayAt().api.url, gatewayAt().api.secret, {
         orgId: execution.credential.orgId,
-        judge: execution.judge,
+        judge: judging.judge,
         tags,
       })
     : undefined;
@@ -231,6 +233,7 @@ export async function setUpTrial(
       ...(run.sandbox === "e2b" ? { SELFBENCH_E2B_TEMPLATES_PREPARED: "1" } : {}),
     },
     verifierEnv: judged.verifierEnv,
+    ...(judging.window ? { judgeWindow: judging.window } : {}),
     guard: prepared.guard,
   };
 }
