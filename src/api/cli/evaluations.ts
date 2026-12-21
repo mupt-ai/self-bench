@@ -4,7 +4,9 @@ import type { TaskAudit } from "../../evaluation/summaries/task-audit.js";
 import { requestJson } from "./api-client.js";
 import { flag, jsonOption, list, parse, positional, scopePath, type Values } from "./args.js";
 import { harnessesFromFlags } from "./harness-flags.js";
+import { importOutputCommand } from "./import-output.js";
 import { percent, print, table, usd } from "./output.js";
+import { regradeBody } from "./regrade-body.js";
 import { selectionFromFlags } from "./selection-flags.js";
 import { waitFor } from "./wait.js";
 
@@ -113,7 +115,11 @@ function runBatchView(batch: Batch): string {
 
 /** `run create|list|show|cancel|delete`: starts runs (as a batch), or follows one run. */
 export const evaluationRunCommand = (args: string[]): Promise<void> =>
-  args[0] === "create" ? createRunBatch(args.slice(1)) : evaluationCommand(args);
+  args[0] === "create"
+    ? createRunBatch(args.slice(1))
+    : args[0] === "import-output"
+      ? importOutputCommand(args.slice(1))
+      : evaluationCommand(args);
 
 /** `run batch list|show|resume|cancel`: the runs started together. */
 export async function runBatchCommand(args: string[]): Promise<void> {
@@ -149,6 +155,8 @@ async function evaluationCommand(args: string[]): Promise<void> {
     trial: { type: "string", multiple: true },
     apply: { type: "boolean" },
     "current-task": { type: "boolean" },
+    "sandbox-credential": { type: "string" },
+    "judge-credential": { type: "string" },
   });
   const base = `${scopePath(values)}/evaluations`;
   if (action === "list") {
@@ -184,19 +192,10 @@ async function evaluationCommand(args: string[]): Promise<void> {
   if (action === "show") return print(values, await requestJson(path));
   if (action === "cancel" || action === "delete")
     return print(values, await requestJson(`${path}/${action}`, "POST"));
-  if (action === "regrade") {
-    const trials = list(values, "trial").map((raw) => {
-      if (!/^\d+$/.test(raw)) throw new Error(`invalid trial index: ${raw}`);
-      return Number(raw);
-    });
-    const body = {
-      ...(trials.length > 0 ? { trials } : {}),
-      ...(values["current-task"] ? { currentTask: true } : {}),
-    };
-    return print(values, await requestJson(`${path}/regrade`, "POST", body));
-  }
+  if (action === "regrade")
+    return print(values, await requestJson(`${path}/regrade`, "POST", regradeBody(values)));
   throw new Error(
-    "usage: sbench run create|list S | run show|cancel|delete|regrade ID S | run purge S",
+    "usage: sbench run create|list S | run show|cancel|delete|regrade|import-output ID S | run purge S",
   );
 }
 

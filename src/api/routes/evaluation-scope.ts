@@ -1,14 +1,13 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import type { ArtifactStore } from "../../artifacts/index.js";
 import { managedHarborEnvironment, managedOffer } from "../../contracts/config/managed.js";
 import { evaluationTaskKey, hostedSandboxes } from "../../contracts/evaluation.js";
 import { sameScope } from "../../contracts/evaluation-scope.js";
 import { harborAgentOptions } from "../../contracts/harbor-agent-options.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
-import type { User } from "../../db/users.js";
+import type { Org, User } from "../../db/users.js";
 import {
   createRunBatch,
   dispatchRunBatch,
@@ -23,15 +22,17 @@ import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { withRecordedModelLabel } from "../../evaluation/model-label.js";
 import { listRuns } from "../../evaluation/run-list.js";
 import { runScope, scopedRun, scopedRuns } from "../../evaluation/scoped-runs.js";
-import { evaluationPrefix, getEvaluation, live } from "../../evaluation/store.js";
+import { getEvaluation, live } from "../../evaluation/store.js";
 import { catalogVersion, evaluationCatalog, withReferencePricing } from "../../gateway/catalog.js";
 import { HttpError } from "../../lib/http-error.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { offeredSandboxes } from "../../sandbox/local-docker.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { auditTaskRoute } from "./audit-task.js";
+import { sendArtifact } from "./evaluation-artifact.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { explainTrial } from "./explain-trial.js";
+import { importOutputRoute } from "./import-output.js";
 import { modelSummariesRoute } from "./model-summaries.js";
 import { purgeResultsRoute } from "./purge-results.js";
 import { regradeEvaluation } from "./regrade.js";
@@ -52,7 +53,7 @@ const SECTIONS = new Set([
 
 /** Path under a repository or benchmark's evaluations: sections, runs, artifacts, and actions. */
 export const EVALUATIONS_PATH =
-  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|purge|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|download|revoke))?$/;
+  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|purge|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|download|revoke|trials\/\d{1,6}\/output))?$/;
 
 /** A request under a repository's evaluations or a benchmark's. */
 export interface ScopedRequest {
@@ -61,7 +62,7 @@ export interface ScopedRequest {
   response: ServerResponse;
   user: User;
   owner: RunBatchOwner;
-  tenant: { id: number; login: string };
+  tenant: Pick<Org, "id" | "login" | "role">;
   dataset: EvaluationDataset;
   section: string | undefined;
   id: string | undefined;
@@ -103,6 +104,18 @@ export async function handleScopedEvaluations(
       evaluationId: section,
       user,
       env,
+    });
+    request.resume();
+    return;
+  }
+  const importing = /^trials\/(\d+)\/output$/.exec(action ?? "");
+  if (importing?.[1] && section && !SECTIONS.has(section) && !id) {
+    await importOutputRoute(options, request, response, {
+      scope,
+      evaluationId: section,
+      index: Number(importing[1]),
+      user,
+      role: tenant.role,
     });
     request.resume();
     return;
@@ -275,26 +288,4 @@ export async function handleScopedEvaluations(
     if (runs) sendJson(response, 200, { runs: runs.filter(live).map(withRecordedModelLabel) });
     else response.writeHead(304).end();
   }
-}
-
-async function sendArtifact(
-  artifacts: ArtifactStore,
-  run: NonNullable<Awaited<ReturnType<typeof getEvaluation>>>,
-  url: URL,
-  response: ServerResponse,
-) {
-  const name = url.searchParams.get("name") ?? "";
-  const bytes = run.trials.some((trial) => trial.artifacts.includes(name))
-    ? await artifacts.getByKey(`${evaluationPrefix(run, run.id)}artifacts/${name}`)
-    : undefined;
-  if (!bytes) {
-    sendJson(response, 404, { error: "Artifact not found" });
-    return;
-  }
-  response.writeHead(200, {
-    "content-type": "text/plain; charset=utf-8",
-    "x-content-type-options": "nosniff",
-    "content-disposition": "attachment; filename=solver-artifact.txt",
-  });
-  response.end(bytes);
 }

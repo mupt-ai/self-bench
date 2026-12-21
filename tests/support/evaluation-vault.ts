@@ -150,7 +150,13 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
     async updateInput(id, input, replacing) {
       const record = saved.get(id);
       const entry = record?.inputs.find((candidate) => candidate.id === input.id);
-      if (!record || !entry || !isDeepStrictEqual(entry.tasks, replacing.tasks)) return false;
+      if (
+        !record ||
+        !entry ||
+        !isDeepStrictEqual(entry.tasks, replacing.tasks) ||
+        !isDeepStrictEqual(entry.credentials, replacing.credentials)
+      )
+        return false;
       record.inputs = record.inputs.map((each) => (each === entry ? structuredClone(input) : each));
       return true;
     },

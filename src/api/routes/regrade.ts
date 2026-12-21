@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
 import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
 import { authorizeRegrade } from "../../evaluation/batches/private.js";
@@ -8,16 +9,25 @@ import { getEvaluation } from "../../evaluation/store.js";
 import { HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
+import { withCredentialOverride } from "./regrade-credentials.js";
 import { currentTaskInput } from "./regrade-current.js";
 
 const regradeBodySchema = z
   .object({
     trials: z.array(z.number().int().nonnegative()).min(1).optional(),
     currentTask: z.boolean().optional(),
+    /** Credentials to grade with in place of the run's saved ones (a deleted one can't grade). */
+    sandboxCredentialId: z
+      .union([z.uuid(), z.literal("managed-sandbox"), z.literal(LOCAL_DOCKER_SANDBOX)])
+      .optional(),
+    judgeCredentialId: z.uuid().optional(),
   })
   .strict();
 
-type Options = Pick<EvaluationRoutesOptions, "artifacts" | "vault" | "publicUrl" | "regrade">;
+type Options = Pick<
+  EvaluationRoutesOptions,
+  "artifacts" | "vault" | "publicUrl" | "regrade" | "env"
+>;
 
 export interface Context {
   scope: EvaluationScope;
@@ -30,8 +40,10 @@ export interface Context {
 
 /**
  * `POST …/evaluations/<id>/regrade`: re-runs verification against persisted solver artifacts
- * (`trial.solverArchiveKey`) for all regradable trials in the run or the requested `trials` indices,
- * without re-running the solver.
+ * (`trial.solverArchiveKey`, which may be imported: importTrialOutput) for all regradable trials in
+ * the run or the requested `trials` indices, without re-running the solver. `currentTask` grades
+ * against the scope's current tasks; `sandboxCredentialId` and `judgeCredentialId` grade with
+ * those credentials, saved on the batch's reservation, when the run's own are gone.
  */
 export async function regradeEvaluation(
   options: Options,
@@ -50,11 +62,16 @@ export async function regradeEvaluation(
   const raw = (await readBody(request, 16_384)).toString().trim();
   let requested: number[] | undefined;
   let currentTask = false;
+  let override: Parameters<typeof withCredentialOverride>[1] = {};
   if (raw) {
     try {
       const body = regradeBodySchema.parse(JSON.parse(raw));
       requested = body.trials;
       currentTask = body.currentTask === true;
+      override = {
+        ...(body.sandboxCredentialId ? { sandboxCredentialId: body.sandboxCredentialId } : {}),
+        ...(body.judgeCredentialId ? { judgeCredentialId: body.judgeCredentialId } : {}),
+      };
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof SyntaxError) {
         sendJson(response, 400, { error: "Invalid regrade request body" });
@@ -80,8 +97,8 @@ export async function regradeEvaluation(
     return;
   }
   try {
-    // A re-grade calls a private subscription judge on its owner's plan.
-    authorizeRegrade(frozen, context.user);
+    // A re-grade calls a private subscription judge on its owner's plan. A new judge is checked below.
+    if (!override.judgeCredentialId) authorizeRegrade(frozen, context.user);
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
     sendJson(response, error.status, { error: error.message });
@@ -140,7 +157,20 @@ export async function regradeEvaluation(
       return;
     }
   }
-  // Trials run only what the batch reserved, so the batch names a swapped task from now on.
+  try {
+    input = await withCredentialOverride(input, override, {
+      orgId: context.orgId,
+      user: context.user,
+      ...(options.vault ? { vault: options.vault } : {}),
+      env: options.env ?? process.env,
+    });
+    authorizeRegrade(input, context.user);
+  } catch (error) {
+    if (!(error instanceof HttpError)) throw error;
+    sendJson(response, error.status, { error: error.message });
+    return;
+  }
+  // Trials run only what the batch reserved, so the batch names a swapped task or credential from now on.
   const swapped = input !== frozen && batch;
   if (swapped && !(await options.vault?.batches.updateInput(swapped.id, input, frozen))) {
     sendJson(response, 409, { error: "Another re-grade changed this evaluation. Try again." });

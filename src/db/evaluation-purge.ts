@@ -61,6 +61,10 @@ async function purgeTrials(
       const listed = [
         ...(await artifacts.list(`${prefix}artifacts/${index}`)),
         ...(await artifacts.list(`${prefix}trials/${index}`)),
+        // Imported solver files are named by their content (importTrialOutput).
+        ...(await artifacts.list(`${prefix}solver`)).filter((entry) =>
+          entry.key.startsWith(`${prefix}solver/${index}.`),
+        ),
       ];
       // Every object kept per trial: its files, output, solver archive, failure notes, and task files.
       const single = [
@@ -77,7 +81,7 @@ async function purgeTrials(
       .set({
         outputKey: null,
         artifacts: [],
-        metadata: sql`nullif(${trials.metadata} - 'solverArchiveKey', '{}'::jsonb)`,
+        metadata: sql`nullif(${trials.metadata} - 'solverArchiveKey' - 'importedOutput', '{}'::jsonb)`,
       })
       .where(and(eq(trials.evaluationId, id), inArray(trials.trialIndex, held)));
     await bumpRevision(tx, id);
