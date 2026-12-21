@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { orgMembers } from "../src/db/schema.js";
 import { initialEvaluation, saveEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
@@ -131,6 +132,11 @@ test("an org admin imports a finished trial's output over the API, and a re-grad
     // Another member's private judge on the reservation is theirs alone to re-grade or import for.
     expect((await send(`${route}/regrade`, "POST", {}, 2)).status).toBe(403);
     expect((await send(output, "PUT", body, 2)).status).toBe(403);
+    // Even as an admin: the plan on the reservation is the owner's, whatever the run started with.
+    await db.update(orgMembers).set({ role: "admin" }).where(eq(orgMembers.userId, outsider.id));
+    const refused = await send(`${route}/trials/0/output`, "PUT", body, 2);
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error).toContain("subscription owner");
   } finally {
     script.restore();
     await site.close();

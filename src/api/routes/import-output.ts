@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
+import { type EvaluationScope, sameScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
 import { authorizeRegrade } from "../../evaluation/batches/private.js";
 import { getEvaluation } from "../../evaluation/store.js";
@@ -9,10 +9,11 @@ import { HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 
-type Options = Pick<EvaluationRoutesOptions, "artifacts" | "publicUrl">;
+type Options = Pick<EvaluationRoutesOptions, "artifacts" | "publicUrl" | "vault">;
 
 interface Context {
   scope: EvaluationScope;
+  orgId: number;
   evaluationId: string;
   index: number;
   user: User;
@@ -63,8 +64,14 @@ export async function importOutputRoute(
       includeOutput: false,
     });
     if (!run || run.deletedAt) throw new HttpError(404, "Evaluation not found");
-    // The re-grade that follows calls a private judge on its owner's plan, so only its owner may prepare one.
-    authorizeRegrade(run, user);
+    // The re-grade that follows calls a private judge on its owner's plan, so only its owner may
+    // prepare one. The batch's reservation names the judge now; the run keeps what it started with.
+    const batch = run.batchId ? await options.vault?.batches.find(run.batchId) : undefined;
+    const reserved =
+      batch && sameScope(batch.scope, scope) && batch.orgId === context.orgId
+        ? batch.inputs.find((entry) => entry.id === run.id)
+        : undefined;
+    authorizeRegrade(reserved ?? run, user);
     const saved = await importTrialOutput(
       options.artifacts,
       scope,

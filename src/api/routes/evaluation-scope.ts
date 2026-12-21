@@ -112,6 +112,7 @@ export async function handleScopedEvaluations(
   if (importing?.[1] && section && !SECTIONS.has(section) && !id) {
     await importOutputRoute(options, request, response, {
       scope,
+      orgId,
       evaluationId: section,
       index: Number(importing[1]),
       user,
