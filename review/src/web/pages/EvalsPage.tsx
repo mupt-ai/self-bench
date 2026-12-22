@@ -10,7 +10,10 @@ import {
   formatAgo,
   type RepoTaskCounts,
 } from "../api";
+import { BenchmarkCard } from "../benchmarks/BenchmarkList";
 import { HarborHeader } from "../benchmarks/HarborHeader";
+import { ImportDataset } from "../benchmarks/ImportDataset";
+import { useBenchmarks } from "../benchmarks/useBenchmarks";
 import { createEval } from "../evals-api";
 import { repoPagePath } from "../paths";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
@@ -27,6 +30,11 @@ import { useOrg } from "../shell/SiteLayout";
  */
 export function EvalsPage() {
   const { org } = useOrg();
+  return <CustomBenchmarks key={org.login} org={org} />;
+}
+
+function CustomBenchmarks({ org }: { org: { login: string } }) {
+  const imports = useBenchmarks(org.login, "imports");
   const navigate = useNavigate();
   useDocumentTitle(`Custom Benchmarks · Harbor Benchmarks · ${org.login}`);
   const [evals, setEvals] = React.useState<ConnectedRepo[]>();
@@ -57,12 +65,22 @@ export function EvalsPage() {
   };
   return (
     <PageFrame>
-      <HarborHeader />
+      <HarborHeader>
+        <ImportDataset
+          org={org.login}
+          disabled={!imports.benchmarks}
+          remember={imports.remember}
+          setError={imports.setError}
+        />
+      </HarborHeader>
+      {imports.error && <Notice className="mb-4">{imports.error}</Notice>}
       {error && <Notice className="mb-4">{error}</Notice>}
-      {!evals && !error && <CardGridSkeleton label="Loading Custom Benchmarks" />}
-      {evals && (
+      {((!evals && !error) || (!imports.benchmarks && !imports.error)) && (
+        <CardGridSkeleton label="Loading Custom Benchmarks" />
+      )}
+      {(evals || imports.benchmarks) && (
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {evals.map((entry) => {
+          {evals?.map((entry) => {
             const count = counts[entry.fullName];
             return (
               <li key={entry.fullName}>
@@ -91,6 +109,11 @@ export function EvalsPage() {
               </li>
             );
           })}
+          {imports.benchmarks?.map((benchmark) => (
+            <li key={`import:${benchmark.id}`}>
+              <BenchmarkCard benchmark={benchmark} onRemove={imports.remove} />
+            </li>
+          ))}
           <li>
             <AddScopeButton label="New Benchmark" onClick={() => setCreating(true)} />
           </li>

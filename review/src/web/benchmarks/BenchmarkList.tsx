@@ -39,7 +39,7 @@ export function BenchmarkList({
   );
 }
 
-function BenchmarkCard({
+export function BenchmarkCard({
   benchmark,
   onRemove,
 }: {

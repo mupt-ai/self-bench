@@ -16,7 +16,7 @@ export function HarborHeader({ children }: { children?: ReactNode }) {
         aria-label="Harbor Benchmark Views"
       >
         <NavLink to="/public" end>
-          Registry & Imports
+          Harbor Registry
         </NavLink>
         <NavLink to="/custom" end>
           Custom Benchmarks
