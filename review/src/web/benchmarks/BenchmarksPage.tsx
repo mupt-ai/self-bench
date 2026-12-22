@@ -1,4 +1,5 @@
 import React from "react";
+import { PRIVATE_IMPORT_REF } from "../../../../src/contracts/harbor-registry";
 import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
 import { Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
@@ -30,7 +31,12 @@ function WorkspaceBenchmarks({ org }: { org: { login: string } }) {
     }
     return registry.current.datasets;
   }, [org.login]);
-  const add = async (reference: string) => remember(await addBenchmark(org.login, reference));
+  const add = async (reference: string) => {
+    const entry = await addBenchmark(org.login, reference);
+    if (entry.ref === PRIVATE_IMPORT_REF)
+      throw new Error(`${entry.name} already exists in Custom Benchmarks.`);
+    remember(entry);
+  };
   return (
     <PageFrame>
       <HarborHeader />

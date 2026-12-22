@@ -89,7 +89,13 @@ test("private imports belong only to Custom Benchmarks and keep their dataset li
   };
   const registry = { ...imported, id: 2, name: "sample/registry", ref: "latest" };
   const all = [imported, registry];
-  expect(benchmarksForView(all, "registry")).toEqual([registry]);
+  const listing = renderToStaticMarkup(
+    <MemoryRouter>
+      <BenchmarkList benchmarks={all} onAdd={async () => {}} onRemove={() => {}} />
+    </MemoryRouter>,
+  );
+  expect(listing).toContain(registry.name);
+  expect(listing).not.toContain(imported.name);
   expect(benchmarksForView(all, "imports")).toEqual([imported]);
   const html = renderToStaticMarkup(
     <MemoryRouter>

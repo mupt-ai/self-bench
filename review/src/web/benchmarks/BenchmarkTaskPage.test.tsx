@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { PRIVATE_IMPORT_REF } from "../../../../src/contracts/harbor-registry";
 import { installGlobals } from "../../test-globals";
 import { BenchmarkTaskPage } from "./BenchmarkTaskPage";
 
@@ -19,6 +20,10 @@ test("a benchmark task opens in the task view with the files frozen when it was 
   document.body.append(container);
   const requests: string[] = [];
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input) => {
+    if (String(input) === "/api/orgs/team/benchmarks")
+      return Response.json({
+        benchmarks: [{ name: "terminal-bench/terminal-bench-2", ref: PRIVATE_IMPORT_REF }],
+      });
     requests.push(String(input));
     return Response.json({
       taskId: "terminal-bench/fix-git",
@@ -44,6 +49,7 @@ test("a benchmark task opens in the task view with the files frozen when it was 
       );
     });
     expect(container.querySelector("h1")?.textContent).toBe("terminal-bench/fix-git");
+    expect(container.querySelector('a[href="/custom"]')?.textContent).toBe("Harbor Benchmarks");
     expect(requests).toEqual([
       "/api/orgs/team/benchmarks/terminal-bench/terminal-bench-2/task-files?task=terminal-bench%2Ffix-git",
     ]);

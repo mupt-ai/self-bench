@@ -1,5 +1,6 @@
 import React from "react";
 import { isEvalName } from "../../../../src/contracts/evals";
+import { useBenchmarkParent } from "../benchmarks/useBenchmarks";
 import { groupsUrl } from "../groups/api";
 import { publicPagePath, repoPagePath, useRepoParams } from "../paths";
 import { useOrg } from "../shell/SiteLayout";
@@ -26,13 +27,16 @@ export interface EvaluationScope {
 
 // Documentation Review has its own pages but stores tasks and runs in a custom dataset.
 export const DocsContext = React.createContext<string | null>(null);
-const BenchmarkContext = React.createContext(false);
+const BenchmarkContext = React.createContext<string | null>(null);
 const GroupContext = React.createContext(false);
 const CodeReviewContext = React.createContext(false);
 
 /** Puts the pages under it in the benchmark the route names, rather than a repository. */
 export function BenchmarkScope({ children }: { children: React.ReactNode }) {
-  return <BenchmarkContext.Provider value={true}>{children}</BenchmarkContext.Provider>;
+  const { org } = useOrg();
+  const { owner, name } = useRepoParams();
+  const parent = useBenchmarkParent(org.login, `${owner}/${name}`);
+  return <BenchmarkContext.Provider value={parent}>{children}</BenchmarkContext.Provider>;
 }
 
 /** Puts the pages under it in the route's repository on Code Review, apart from its Code Generation benchmark. */
@@ -85,7 +89,7 @@ export function useEvaluationScope(): EvaluationScope {
         url: benchmarkUrl(org.login, full),
         pages: publicPagePath(full),
         label: full,
-        parent: { label: "Harbor Benchmarks", to: "/public" },
+        parent: { label: "Harbor Benchmarks", to: benchmark },
       }
     : {
         kind: "repository",

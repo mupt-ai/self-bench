@@ -13,7 +13,7 @@ import {
 import { BenchmarkCard } from "../benchmarks/BenchmarkList";
 import { HarborHeader } from "../benchmarks/HarborHeader";
 import { ImportDataset } from "../benchmarks/ImportDataset";
-import { useBenchmarks } from "../benchmarks/useBenchmarks";
+import { benchmarksForView, useBenchmarks } from "../benchmarks/useBenchmarks";
 import { createEval } from "../evals-api";
 import { repoPagePath } from "../paths";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
@@ -63,6 +63,7 @@ function CustomBenchmarks({ org }: { org: { login: string } }) {
       (cause: Error) => setError(cause.message),
     );
   };
+  const loading = (!evals && !error) || (!imports.benchmarks && !imports.error);
   return (
     <PageFrame>
       <HarborHeader>
@@ -75,10 +76,8 @@ function CustomBenchmarks({ org }: { org: { login: string } }) {
       </HarborHeader>
       {imports.error && <Notice className="mb-4">{imports.error}</Notice>}
       {error && <Notice className="mb-4">{error}</Notice>}
-      {((!evals && !error) || (!imports.benchmarks && !imports.error)) && (
-        <CardGridSkeleton label="Loading Custom Benchmarks" />
-      )}
-      {(evals || imports.benchmarks) && (
+      {loading && <CardGridSkeleton label="Loading Custom Benchmarks" />}
+      {!loading && (evals || imports.benchmarks) && (
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {evals?.map((entry) => {
             const count = counts[entry.fullName];
@@ -109,7 +108,7 @@ function CustomBenchmarks({ org }: { org: { login: string } }) {
               </li>
             );
           })}
-          {imports.benchmarks?.map((benchmark) => (
+          {benchmarksForView(imports.benchmarks ?? [], "imports").map((benchmark) => (
             <li key={`import:${benchmark.id}`}>
               <BenchmarkCard benchmark={benchmark} onRemove={imports.remove} />
             </li>

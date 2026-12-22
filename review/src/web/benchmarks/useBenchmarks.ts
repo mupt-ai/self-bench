@@ -28,8 +28,7 @@ export function useBenchmarks(org: string, view: View) {
     };
   }, [org]);
   // While a worker adds a dataset, its box refreshes until it is ready or says why it failed.
-  const visible = benchmarks && benchmarksForView(benchmarks, view);
-  const adding = visible?.some(isAdding);
+  const adding = view === "registry" && benchmarks?.some(isAdding);
   React.useEffect(() => {
     if (!adding) return;
     let cancelled = false;
@@ -58,5 +57,28 @@ export function useBenchmarks(org: string, view: View) {
       (cause: Error) => setError(cause.message),
     );
   };
-  return { benchmarks: visible, error, setError, remember, remove };
+  return { benchmarks, error, setError, remember, remove };
+}
+
+/** Both kinds share /public detail URLs, including links opened directly. */
+export function useBenchmarkParent(org: string, name: string) {
+  const [imported, setImported] = React.useState<{ org: string; name: string }>();
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchBenchmarks(org).then(
+      (entries) => {
+        if (!cancelled)
+          setImported(
+            entries.some((entry) => entry.name === name && entry.ref === PRIVATE_IMPORT_REF)
+              ? { org, name }
+              : undefined,
+          );
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [org, name]);
+  return imported?.org === org && imported.name === name ? "/custom" : "/public";
 }
