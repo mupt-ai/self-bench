@@ -45,7 +45,7 @@ test("reject unsafe model output", () => {
     expect(docsSuggestions.safeParse({ suggestions: invalid }).success).toBe(false);
 });
 
-test("suggestion route scopes model use to connected Docs Checks, members and eligible billing", async () => {
+test("suggestion route scopes model use to connected Documentation Review, members and eligible billing", async () => {
   const env = { ...process.env };
   try {
     process.env.SELFBENCH_MANAGED_OFFERING = "true";

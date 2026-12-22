@@ -12,7 +12,7 @@ import { useDocsTasks } from "./Tasks";
 const TaskContext = createContext<ReturnType<typeof useDocsTasks> | null>(null);
 export function useDocsData() {
   const data = useContext(TaskContext);
-  if (!data) throw new Error("Missing Docs Checks dataset");
+  if (!data) throw new Error("Missing Documentation Review dataset");
   return data;
 }
 
@@ -52,7 +52,7 @@ function ConnectedDocs({ org, repo }: { org: string; repo: string }) {
       <PageFrame>
         <Notice>
           {error}
-          <Link to="/docs-checks">Back to Docs Checks</Link>
+          <Link to="/docs-checks">Back to Documentation Review</Link>
         </Notice>
       </PageFrame>
     );
@@ -103,7 +103,7 @@ export function DocsResults() {
             </Link>
           }
         >
-          Create a task before running your first docs check.
+          Create a task before running your first documentation review.
         </EmptyState>
       ) : (
         <p role="status">Loading results…</p>

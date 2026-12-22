@@ -98,7 +98,7 @@ Follow it with `task list`, or send it notes while it is written with [`task fee
 | `--harbor ENV` · `--harbor-credential ID` | The Harbor environment that checks tasks (`modal`, `e2b`, `daytona`, or `vercel`), and its credential |
 | `--generation JSON\|@FILE` | The whole [`generation`](/api/overview#conventions) object, in place of the flags |
 
-## Docs Checks
+## Documentation Review
 
 Test whether agents can use your tool in a separate project. Connect the repository once, then ask for task suggestions or write your own. No merged PR or separate runner is needed.
 
@@ -114,11 +114,11 @@ sbench docs run --repo acme/sdk --model gpt-6.1-sol
 sbench docs results --repo acme/sdk
 ```
 
-Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files with `docs pull --repo acme/sdk RUN_ID/TASK_ID` or request changes with `docs revise --repo acme/sdk RUN_ID/TASK_ID --feedback "Describe the expected result"`. Use `docs reject`, `docs unreview` or `docs cancel` with the same ID. `docs list` shows connected repositories. `docs disconnect acme/sdk` removes the Docs Checks connection without changing PR Benchmarks.
+Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files with `docs pull --repo acme/sdk RUN_ID/TASK_ID` or request changes with `docs revise --repo acme/sdk RUN_ID/TASK_ID --feedback "Describe the expected result"`. Use `docs reject`, `docs unreview` or `docs cancel` with the same ID. `docs list` shows connected repositories. `docs disconnect acme/sdk` removes the Documentation Review connection without changing Code Generation.
 
 `docs run` compares all approved tasks with and without docs. Add `--pr 17` to compare the PR's merge base and head instead. Keep the command running while SelfBench builds the environments. `--model` selects the evaluation model; `--author-model` selects the generation model. For a saved custom endpoint use `--custom-model MODEL_ID --credential CREDENTIAL_ID` instead of `--model`.
 
-`docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **Batch Generation** in the repository’s Docs Checks.
+`docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **Batch Generation** in the repository’s Documentation Review.
 
 Review the ideas before generating any drafts. `--pick` uses numbers starting at 1 and the saved docs snapshot. No task is approved or run automatically. To skip suggestions, use `sbench docs add --repo acme/sdk "Send a message from a new project and verify delivery"`.
 

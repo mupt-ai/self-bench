@@ -24,7 +24,7 @@ export function DocsChecksSetup({
         <PageFrame>
           Repository not connected.{" "}
           <Link className="text-brand" to="/docs-checks">
-            Back to Docs Checks
+            Back to Documentation Review
           </Link>
         </PageFrame>
       );
@@ -41,7 +41,7 @@ export function DocsChecksSetup({
       )}
       onDisconnect={onDisconnect}
       onConnect={onConnect}
-      docsPath={docsChecksPath}
+      pagePath={docsChecksPath}
     />
   );
 }

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { codeReviewRoute } from "../src/api/routes/code-review.js";
+import { codeReviewCountsRoute } from "../src/api/routes/code-review-counts.js";
 import type { PullRequestRoutesOptions } from "../src/api/routes/pull-requests.js";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
 import { reviewAttempt } from "../src/code-review/attempt.js";
@@ -79,6 +80,7 @@ test("review cases are versioned and require both workspace membership and live 
     const publicUrl = "https://app.test";
     let allowed = true;
     let member = true;
+    let listed = true;
     let pause: (() => Promise<void>) | undefined;
     const options = {
       artifacts,
@@ -90,10 +92,15 @@ test("review cases are versioned and require both workspace membership and live 
           member ? [{ id: 7, login: "org", kind: "org", github: [{ login: "org" }] }] : [],
       },
       repos: {
+        list: async () => [
+          { id: 8, kind: "github", githubId: 11, fullName: "org/repo", codeReview: true },
+          { id: 9, kind: "github", githubId: 12, fullName: "org/other", codeReview: false },
+        ],
         find: async () => ({
           id: 8,
           kind: "github",
-          prBenchmark: true,
+          prBenchmark: false,
+          codeReview: listed,
           githubId: 11,
           fullName: "org/repo",
         }),
@@ -133,6 +140,9 @@ test("review cases are versioned and require both workspace membership and live 
       ).toBe(true);
       return { status, data: JSON.parse(result) };
     }
+    listed = false;
+    expect((await call()).status).toBe(409);
+    listed = true;
     expect((await call("/regression")).data.status).toBe("DISABLED");
     expect((await call("/generate", { source: "regression" })).status).toBe(400);
     expect((await call()).data.cases).toHaveLength(2);
@@ -147,6 +157,22 @@ test("review cases are versioned and require both workspace membership and live 
     expect((await call("/approve", { caseId: first.id })).status).toBe(200);
     expect((await store.states()).get(first.id)?.state).toBe("accepted");
     expect((await store.states()).get(revised.id)).toBeUndefined();
+    let counted = "";
+    await codeReviewCountsRoute(
+      options,
+      { method: "GET" } as IncomingMessage,
+      new URL("/api/orgs/org/code-review-counts", publicUrl),
+      {
+        setHeader() {},
+        writeHead() {},
+        end: (v: string) => (counted = v),
+      } as unknown as ServerResponse,
+      { id: 1 } as User,
+    );
+    // Only repositories on Code Review are counted.
+    expect(JSON.parse(counted)).toEqual({
+      counts: { "org/repo": { cases: 2, needsReview: 1, approved: 1 } },
+    });
     expect((await call("/reject", { caseId: first.id })).status).toBe(200);
     expect((await call(archive)).status).toBe(409);
     const previous = (await store.states()).get(first.id)?.revision;
@@ -163,6 +189,7 @@ test("review cases are versioned and require both workspace membership and live 
     resume.resolve();
     expect((await delayed).status).toBe(409);
     expect((await store.states()).get(first.id)?.state).toBe("rejected");
+    expect(await store.counts()).toEqual({ cases: 1, needsReview: 1, approved: 0 });
     const latest = (await reviewStore(artifacts, 7, 8).states()).get(first.id)?.revision;
     expect(latest).not.toBe(previous);
     expect((await call("/approve", { caseId: first.id })).status).toBe(409);

@@ -1,6 +1,11 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { EVAL_OWNER } from "../contracts/evals.js";
-import type { RepoList } from "../contracts/repo-lists.js";
+import {
+  isListed,
+  LIST_FLAGS,
+  type RepoList,
+  type RepoListFlags,
+} from "../contracts/repo-lists.js";
 import type { Database } from "./client.js";
 import { repos, users } from "./schema.js";
 
@@ -8,7 +13,7 @@ import { repos, users } from "./schema.js";
  * A repository connected to a tenant, or an eval (kind "eval"): an org's own collection of
  * workspace scenarios, with no GitHub repository and so no GitHub id (contracts/evals.ts).
  */
-export interface ConnectedRepo {
+export interface ConnectedRepo extends RepoListFlags {
   readonly id: number;
   readonly orgId: number;
   readonly kind: "github" | "eval";
@@ -21,10 +26,6 @@ export interface ConnectedRepo {
   readonly continuous: boolean;
   /** How long a solver's agent may work on each task (trialTimeouts). */
   readonly agentMinutes: number;
-  /** Listed under PR Benchmarks. */
-  readonly prBenchmark: boolean;
-  /** Listed under Docs Checks, which a repository joins apart from PR Benchmarks. */
-  readonly docsCheck: boolean;
   readonly connectedBy: { readonly id: number; readonly login: string };
   readonly connectedAt: string;
 }
@@ -36,9 +37,14 @@ export function isGitHubRepo(repo: ConnectedRepo): repo is GitHubRepo {
   return repo.kind === "github" && repo.githubId !== null;
 }
 
-/** A GitHub repository listed under PR Benchmarks, which is what a group gathers. */
+/** A GitHub repository listed under Code Generation, which is what a group gathers. */
 export function isPrBenchmark(repo: ConnectedRepo): repo is GitHubRepo {
   return isGitHubRepo(repo) && repo.prBenchmark;
+}
+
+/** A GitHub repository listed under Code Review, whatever other lists hold it. */
+export function isCodeReview(repo: ConnectedRepo): repo is GitHubRepo {
+  return isGitHubRepo(repo) && repo.codeReview;
 }
 
 interface ConnectRepoInput {
@@ -48,7 +54,7 @@ interface ConnectRepoInput {
   readonly defaultBranch: string;
   readonly private: boolean;
   readonly connectedBy: number;
-  /** The list the repository joins, PR Benchmarks by default; a new row is in this one only. */
+  /** The list the repository joins, Code Generation by default; a new row is in this one only. */
   readonly list?: RepoList;
 }
 
@@ -58,7 +64,7 @@ export interface RepoStore {
   find(orgId: number, fullName: string): Promise<ConnectedRepo | undefined>;
   /**
    * Connects a repo to one list, or refreshes the existing row when the GitHub id is already
-   * connected and adds it to that list, keeping the other.
+   * connected and adds it to that list, keeping the others.
    */
   connect(input: ConnectRepoInput): Promise<ConnectedRepo>;
   /** Creates an eval named `evals/<slug>`; undefined when the org already has one by that name. */
@@ -105,11 +111,11 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
       const [row] = await select().where(byName(orgId, fullName));
       return row ? repoFrom(row) : undefined;
     },
-    async connect({ list, ...input }) {
-      const joins = list === "docs-checks" ? { docsCheck: true } : { prBenchmark: true };
+    async connect({ list = "pr-benchmarks", ...input }) {
+      const joins = { [LIST_FLAGS[list]]: true };
       const [row] = await db
         .insert(repos)
-        .values({ ...input, prBenchmark: false, docsCheck: false, ...joins, connectedAt: now() })
+        .values({ ...input, prBenchmark: false, ...joins, connectedAt: now() })
         .onConflictDoUpdate({
           target: [repos.orgId, repos.githubId],
           set: {
@@ -145,10 +151,10 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
       return row ? one(row.id) : undefined;
     },
     async disconnect(orgId, fullName, list = "pr-benchmarks") {
-      const flag = list === "docs-checks" ? repos.docsCheck : repos.prBenchmark;
+      const flag = LIST_FLAGS[list];
       return db.transaction(async (tx) => {
         const [row] = await tx
-          .select({ id: repos.id, kind: repos.kind, on: flag })
+          .select({ id: repos.id, kind: repos.kind, on: repos[flag] })
           .from(repos)
           .where(byName(orgId, fullName))
           .for("update");
@@ -160,11 +166,14 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
         if (!row.on) return false;
         const [left] = await tx
           .update(repos)
-          .set(list === "docs-checks" ? { docsCheck: false } : { prBenchmark: false })
+          .set({ [flag]: false })
           .where(eq(repos.id, row.id))
-          .returning({ prBenchmark: repos.prBenchmark, docsCheck: repos.docsCheck });
-        if (left && !left.prBenchmark && !left.docsCheck)
-          await tx.delete(repos).where(eq(repos.id, row.id));
+          .returning({
+            prBenchmark: repos.prBenchmark,
+            docsCheck: repos.docsCheck,
+            codeReview: repos.codeReview,
+          });
+        if (left && !isListed(left)) await tx.delete(repos).where(eq(repos.id, row.id));
         return true;
       });
     },
@@ -192,6 +201,7 @@ function repoFrom(row: { repo: typeof repos.$inferSelect; login: string }): Conn
     agentMinutes: row.repo.agentMinutes,
     prBenchmark: row.repo.prBenchmark,
     docsCheck: row.repo.docsCheck,
+    codeReview: row.repo.codeReview,
     connectedBy: { id: row.repo.connectedBy, login: row.login },
     connectedAt: row.repo.connectedAt.toISOString(),
   };

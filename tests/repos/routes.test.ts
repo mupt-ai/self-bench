@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { onList, REPO_LISTS, type RepoListFlags } from "../../src/contracts/repo-lists.js";
 import { createRepoStore } from "../../src/db/repos.js";
 import { createUserStore } from "../../src/db/users.js";
 import { signedIn } from "../support/sign-in.js";
@@ -160,8 +161,8 @@ describe("connected repos routes", () => {
   });
 });
 
-describe("PR Benchmarks and Docs Checks lists", () => {
-  test("a repository joins and leaves each list on its own, and goes once neither holds it", async () => {
+describe("Code Generation, Documentation Review, and Code Review lists", () => {
+  test("a repository joins and leaves each list on its own, and goes once none holds it", async () => {
     const { site, headers } = await bootSignedIn({ orgs: [], repos: [{ full_name: "avyay/x" }] });
     const connect = (list?: string) =>
       site.request("/api/orgs/avyay/repos", {
@@ -174,12 +175,12 @@ describe("PR Benchmarks and Docs Checks lists", () => {
         method: "DELETE",
         headers,
       });
-    const lists = async () =>
-      (
-        (await (await site.request("/api/orgs/avyay/repos", { headers })).json()) as {
-          repos: { fullName: string; prBenchmark: boolean; docsCheck: boolean }[];
-        }
-      ).repos.map(({ fullName, prBenchmark, docsCheck }) => ({ fullName, prBenchmark, docsCheck }));
+    const lists = async () => {
+      const reply = await (await site.request("/api/orgs/avyay/repos", { headers })).json();
+      return (reply as { repos: RepoListFlags[] }).repos.map((repo) =>
+        REPO_LISTS.filter((list) => onList(repo, list)),
+      );
+    };
 
     const docs = await connect("docs-checks");
     expect(docs.status).toBe(201);
@@ -194,16 +195,20 @@ describe("PR Benchmarks and Docs Checks lists", () => {
 
     const benchmark = await connect();
     expect(benchmark.status).toBe(201);
-    expect(await lists()).toEqual([{ fullName: "avyay/x", prBenchmark: true, docsCheck: true }]);
+    expect(await lists()).toEqual([["pr-benchmarks", "docs-checks"]]);
 
     expect((await leave("docs-checks")).status).toBe(200);
-    expect(await lists()).toEqual([{ fullName: "avyay/x", prBenchmark: true, docsCheck: false }]);
+    expect(await lists()).toEqual([["pr-benchmarks"]]);
     expect((await leave("docs-checks")).status).toBe(404);
 
     expect((await connect("everything")).status).toBe(400);
     expect((await leave("everything")).status).toBe(400);
 
+    // Code Review neither needs Code Generation nor keeps a repository on it.
+    expect((await connect("code-review")).status).toBe(201);
     expect((await leave()).status).toBe(200);
+    expect(await lists()).toEqual([["code-review"]]);
+    expect((await leave("code-review")).status).toBe(200);
     expect(await lists()).toEqual([]);
   });
 });

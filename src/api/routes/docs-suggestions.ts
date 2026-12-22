@@ -66,7 +66,7 @@ export async function docsSuggestionsRoute(
     if (!connected) return true;
     const { tenant, repo } = connected;
     if (!isGitHubRepo(repo) || !repo.docsCheck)
-      throw new HttpError(409, "Connect the repository to Docs Checks first.");
+      throw new HttpError(409, "Connect the repository to Documentation Review first.");
     const { vault, suggestions } = options;
     if (!vault || !suggestions) {
       if (get && !id) {

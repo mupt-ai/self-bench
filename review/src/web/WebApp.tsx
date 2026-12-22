@@ -8,6 +8,10 @@ import { BenchmarkDatasetPage } from "./benchmarks/BenchmarkDatasetPage";
 import { BenchmarkLayout } from "./benchmarks/BenchmarkLayout";
 import { BenchmarksPage } from "./benchmarks/BenchmarksPage";
 import { BenchmarkTaskPage } from "./benchmarks/BenchmarkTaskPage";
+import { CodeReviewLayout } from "./code-review/CodeReviewLayout";
+import { CodeReviewDatasetPage } from "./code-review/DatasetPage";
+import { CodeReviewResultsPage } from "./code-review/ResultsPage";
+import { CodeReviewRunPage } from "./code-review/RunPage";
 import { CredentialsPage } from "./credentials/CredentialsPage";
 import { DocsBatches } from "./docs-checks/DocsBatches";
 import { DocsChecksPage, DocsRunPage } from "./docs-checks/DocsChecksPage";
@@ -25,7 +29,6 @@ import { ReleaseTargetPage } from "./groups/ReleaseTargetPage";
 import { HarnessesPage } from "./harnesses/HarnessesPage";
 import { AddPrPage } from "./pages/AddPrPage";
 import { AddScenarioPage } from "./pages/AddScenarioPage";
-import { CodeReviewPage } from "./pages/CodeReviewPage";
 import { EvalsPage } from "./pages/EvalsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RepoPage } from "./pages/RepoPage";
@@ -108,6 +111,12 @@ export function WebApp() {
                     <Route path="run" element={<DocsRunPage />} />
                     <Route path="results" element={<DocsResults />} />
                   </Route>
+                  <Route path="code-review" element={<ReposPage view="review" />} />
+                  <Route path="code-review/:owner/:name" element={<CodeReviewLayout />}>
+                    <Route index element={<CodeReviewDatasetPage />} />
+                    <Route path="run" element={<CodeReviewRunPage />} />
+                    <Route path="results" element={<CodeReviewResultsPage />} />
+                  </Route>
                   <Route path="settings/credentials" element={<CredentialsPage />} />
                   <Route path="settings/api-keys" element={<ApiKeysPage />} />
                   <Route path="settings/members" element={<MembersPage />} />
@@ -182,7 +191,6 @@ export function WebApp() {
                     <Route path="releases" element={<ReleaseRedirect />} />
                   </Route>
                   <Route path="repos/:owner/:name" element={<RepoLayout />}>
-                    <Route path="code-review" element={<CodeReviewPage />} />
                     <Route path="add-task" element={<Navigate to=".." replace />} />
                     <Route path="add-scenario" element={<Navigate to=".." replace />} />
                     <Route path="add-workspace-scenario" element={<Navigate to=".." replace />} />

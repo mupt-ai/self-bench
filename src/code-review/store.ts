@@ -103,6 +103,20 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
     },
     readCase: (id: string) => get<ReviewCase>(`cases/${id}`),
     saveRun: (run: ReviewRun) => put(`runs/${run.id}`, run),
+    /** Every case by its decision, from the stored names alone, without reading any evidence. */
+    async counts() {
+      const [entries, status] = await Promise.all([artifacts.list(`${root}/cases`), states()]);
+      const counts = { cases: 0, needsReview: 0, approved: 0 };
+      for (const { key } of entries) {
+        const id = /\/([a-f0-9]{64})\.json$/.exec(key)?.[1];
+        const state = id && (status.get(id)?.state ?? "needs_review");
+        if (!state || state === "rejected") continue;
+        counts.cases++;
+        if (state === "accepted") counts.approved++;
+        else counts.needsReview++;
+      }
+      return counts;
+    },
     async results() {
       const [rows, runs, status] = await Promise.all([
         list<ReviewCase>("cases"),

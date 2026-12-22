@@ -16,9 +16,8 @@ async function cli(args: string[]) {
     input: string | URL | Request,
     init?: RequestInit,
   ) => {
-    sent.push(
-      `${init?.method ?? "GET"} ${new URL(String(input)).pathname}${init?.body ? ` ${init.body}` : ""}`,
-    );
+    const { pathname, search } = new URL(String(input));
+    sent.push(`${init?.method ?? "GET"} ${pathname}${search}${init?.body ? ` ${init.body}` : ""}`);
     return Response.json({});
   }) as typeof fetch);
   const log = spyOn(console, "log").mockImplementation(() => undefined);
@@ -36,6 +35,12 @@ test("review commands use the selected workspace, case and separate model keys",
     cli(["review", ...args, "--org", "bench", "--repo", "team/repo"]);
   const id = "a".repeat(64);
   const base = "/api/orgs/bench/repos/team/repo/code-review";
+  expect(await cli(["review", "connect", "team/repo", "--org", "bench"])).toEqual([
+    'POST /api/orgs/bench/repos {"fullName":"team/repo","list":"code-review"}',
+  ]);
+  expect(await cli(["review", "disconnect", "team/repo"])).toEqual([
+    "DELETE /api/orgs/team/repos/team/repo?list=code-review",
+  ]);
   expect(await command("generate", "--pr", "32", "--pr", "44")).toEqual([
     `POST ${base}/generate {"source":"both","pullNumbers":[32,44]}`,
   ]);

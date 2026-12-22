@@ -14,7 +14,6 @@ for (const section of [
   "/batches",
   "/batches/example",
   "/run",
-  "/code-review",
   "/results",
   "/settings/credentials",
 ]) {

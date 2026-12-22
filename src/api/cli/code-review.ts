@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { passthrough, requestBytes } from "./api-client.js";
-import { flag, list, parse, positional, repositoryPath } from "./args.js";
+import { flag, list, org, parse, positional, repositoryPath } from "./args.js";
 import { type Noun, R } from "./help-spec.js";
 import { datasetCommand, datasetHelp } from "./review-dataset.js";
 
@@ -9,6 +9,8 @@ export const reviewHelp: Noun = {
   nouns: [datasetHelp],
   summary: "Benchmark code review on historical regressions",
   verbs: [
+    { name: "connect", args: "OWNER/NAME", summary: "Connect a repository to Code Review" },
+    { name: "disconnect", args: "OWNER/NAME", summary: "Remove a repository from Code Review" },
     {
       name: "generate",
       args: R,
@@ -72,6 +74,14 @@ export async function reviewCommand([verb, ...args]: string[]) {
           ? { revision: str }
           : {},
   );
+  if (verb === "connect" || verb === "disconnect") {
+    const fullName = positionals[0] ?? flag(values, "repo");
+    if (!fullName) throw new Error(`usage: sbench review ${verb} OWNER/NAME`);
+    const repository = repositoryPath({ ...values, repo: fullName });
+    if (verb === "disconnect") return passthrough("DELETE", `${repository}?list=code-review`);
+    const workspace = encodeURIComponent(org(values, fullName.split("/")[0]));
+    return passthrough("POST", `/api/orgs/${workspace}/repos`, { fullName, list: "code-review" });
+  }
   const base = `${repositoryPath(values)}/code-review`;
   if (verb === "status") return passthrough("GET", `${base}/regression`);
   if (verb === "results") return passthrough("GET", base);

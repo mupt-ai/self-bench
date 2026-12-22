@@ -17,7 +17,7 @@ export interface ConnectRepoSheetProps {
   org: SiteOrg;
   /** "mine" lists the org's repositories; "public" takes an owner/name for any public repo. */
   mode: "mine" | "public";
-  /** The list the repository joins: PR Benchmarks or Docs Checks, each kept apart. */
+  /** The list the repository joins: Code Generation, Documentation Review, or Code Review, each kept apart. */
   list: RepoList;
   /** Already on that list; shown as such and not offered again. */
   connected: ReadonlySet<string>;

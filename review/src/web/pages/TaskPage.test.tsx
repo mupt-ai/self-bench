@@ -170,7 +170,7 @@ for (const rootPath of ["repos", "docs-checks"])
       await act(async () => root.render(<RouterProvider router={router} />));
       expect(container.textContent).toContain("1 of 2");
       if (docs) {
-        expect(container.textContent).toContain("Docs Checks");
+        expect(container.textContent).toContain("Documentation Review");
         expect(container.innerHTML).not.toContain("/custom/docs-123");
       }
 

@@ -38,13 +38,13 @@ export interface Repo {
   fullName: string;
   private: boolean;
   agentMinutes: number;
-  /** False for a repository only on the app's Docs Checks; absent from older servers. */
+  /** False for a repository only on Documentation Review or Code Review; absent from older servers. */
   prBenchmark?: boolean;
 }
 
 /**
- * The workspace's Repo Benchmarks or custom benchmarks. A repository connected only for the app's
- * Docs Checks is not a Repo Benchmark, so it is left out.
+ * The workspace's Repo Benchmarks or custom benchmarks. A repository connected only for Docs
+ * Checks or Code Review is not a Repo Benchmark, so it is left out.
  */
 export async function listRepos(values: Values, kind: Repo["kind"]): Promise<Repo[]> {
   const reply = await requestJson(`${await orgPath(values)}/repos`);

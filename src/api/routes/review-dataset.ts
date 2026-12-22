@@ -7,7 +7,7 @@ import { incident } from "../../code-review/history/incident.js";
 import type { Candidate } from "../../code-review/history/index.js";
 import { traceRegression } from "../../code-review/history/regression.js";
 import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
-import { isPrBenchmark, type RepoStore } from "../../db/repos.js";
+import { isCodeReview, type RepoStore } from "../../db/repos.js";
 import type { Org, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { phases, replayArchive } from "../../generation/regressions/replay.js";
@@ -155,7 +155,7 @@ async function ownerAccess(options: ReviewDatasetOptions, key: DatasetKey, job: 
   if (
     !tenant ||
     !repo ||
-    !isPrBenchmark(repo) ||
+    !isCodeReview(repo) ||
     repo.id !== key.repoId ||
     repo.githubId !== job.scope.githubId
   )
