@@ -117,8 +117,11 @@ test("suggesting does not create tasks; leave and reopen a job before generating
       });
     const start = async () => {
       await wait();
-      await click("Choose Files");
-      await click("docs/");
+      await act(async () =>
+        container
+          .querySelector<HTMLElement>('[role="treeitem"][title="docs"] [data-checkbox]')
+          ?.click(),
+      );
       await click("Continue");
       await click("Start Discovery");
       await wait();
