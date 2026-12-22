@@ -3,7 +3,7 @@ import { RetryState } from "@temporalio/common";
 import { CancelledFailure, ChildWorkflowFailure, TerminatedFailure } from "@temporalio/workflow";
 import type { CandidateWorkflowResult, DiscoveryResult } from "../../src/contracts/index.js";
 import type { Outcome } from "../../src/generation/batches/record.js";
-import { type BatchChildren, runBatch } from "../../src/generation/batches/workflow.js";
+import { type BatchChildren, runBatch } from "../../src/workflows/coding/generate-dataset.js";
 import { artifact, candidate, run } from "../support/workflow-fixture.js";
 
 const shardInput = (index: number) => ({

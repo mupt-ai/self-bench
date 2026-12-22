@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { compileRetryPolicy } from "@temporalio/common";
-import { harborQueue, record, task } from "../src/temporal/activity-options.js";
+import { harborQueue, record, task } from "../src/workflows/shared/activity-options.js";
 
 test("a record retries briefly unless told to keep going; heartbeating work waits on cancel", () => {
   expect(record()).toEqual({

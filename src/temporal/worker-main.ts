@@ -11,9 +11,9 @@ import { keepGatewaysFresh } from "../gateway/live-catalog.js";
 import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
 import { checkSandboxBackends } from "../sandbox/index.js";
 import { removeEmptyModalCredentialOverrides } from "../sandbox/providers/modal/auth.js";
+import { harborQueue } from "../workflows/shared/activity-options.js";
 import { activityErrorInterceptor } from "./activity-errors.js";
 import { activityEventInterceptor } from "./activity-events.js";
-import { harborQueue } from "./activity-options.js";
 import { connectTemporalWorker } from "./connection.js";
 import { idleTracker } from "./idle-exit.js";
 import type { WorkerContext } from "./worker-context.js";
@@ -65,7 +65,12 @@ const generation =
   workload === "evaluation"
     ? undefined
     : (await import("../generation/worker.js")).generationWorkerActivities(context);
-const bundle = workload === "combined" ? "./workflows.js" : `../${workload}/workflows.js`;
+const bundle =
+  workload === "combined"
+    ? "../workflows/index.js"
+    : workload === "evaluation"
+      ? "../workflows/evaluation/index.js"
+      : "../workflows/generation.js";
 const harborConcurrency = resolveHarborConcurrency(config.harborConcurrency);
 const idle = idleTracker();
 const workers = await Promise.all([

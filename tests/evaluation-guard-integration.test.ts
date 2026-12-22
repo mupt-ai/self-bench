@@ -9,7 +9,6 @@ import type { CredentialInfo } from "../src/db/credentials.js";
 import { withEvaluationStore } from "../src/db/evaluations.js";
 import { cancelEvaluation } from "../src/evaluation/cancel.js";
 import { runGuardedEvaluationTrials } from "../src/evaluation/failure-guard.js";
-import { runGuardedEvaluation } from "../src/evaluation/guarded-run.js";
 import {
   requeueUnsolvedTrial,
   setEvaluationBlocked,
@@ -18,6 +17,7 @@ import {
 import { getEvaluation, initialEvaluation, saveEvaluation } from "../src/evaluation/store.js";
 import { claimTrial } from "../src/evaluation/trials/claim.js";
 import { judgeCompatibilityRefusal } from "../src/evaluation/trials/judge.js";
+import { runGuardedEvaluation } from "../src/workflows/evaluation/guarded-run.js";
 import { evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { testDatabase } from "./support/site-fixture.js";
 

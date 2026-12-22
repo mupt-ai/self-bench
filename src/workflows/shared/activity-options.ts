@@ -11,7 +11,7 @@ import { type ActivityOptions, workflowInfo } from "@temporalio/workflow";
  *
  * Capacity is not an option here: an activity refused at a sandbox account's or model key's limit
  * fails with SandboxCapacityError, and the workflow waits and starts it again (whenSandboxFree,
- * src/temporal/sandbox-capacity.ts; admission in src/sandbox/capacity.ts).
+ * src/workflows/shared/sandbox-capacity.ts; admission in src/sandbox/capacity.ts).
  */
 
 /** The Harbor queue beside a workflow queue. */

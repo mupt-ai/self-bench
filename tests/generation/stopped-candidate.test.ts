@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { CandidateWorkflowInput, CandidateWorkflowResult } from "../../src/contracts/index.js";
-import { initialProgress } from "../../src/generation/pipeline/candidate.js";
-import { settleStopped, settleVerdict } from "../../src/generation/pipeline/workflows.js";
+import { settleStopped, settleVerdict } from "../../src/workflows/coding/author-task.js";
+import { initialProgress } from "../../src/workflows/coding/author-task-loop.js";
 import { candidate, run } from "../support/workflow-fixture.js";
 
 test("a cancelled candidate settles its row, then deletes every image it built", async () => {

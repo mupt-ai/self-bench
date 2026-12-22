@@ -1,5 +1,4 @@
 import {
-  CancellationScope,
   ChildWorkflowCancellationType,
   executeChild,
   isCancellation,
@@ -11,13 +10,18 @@ import type {
   CandidateWorkflowResult,
   DiscoveryResult,
 } from "../../contracts/index.js";
-import { record, task } from "../../temporal/activity-options.js";
-import { whenSandboxFree } from "../../temporal/sandbox-capacity.js";
-import type { DiscoveryShardInput } from "../pipeline/activities.js";
-import { rootMessage } from "../pipeline/candidate.js";
-import { selfBenchAuthorWorkflow, selfBenchDiscoveryShardWorkflow } from "../pipeline/workflows.js";
-import type { BatchActivities } from "./activities.js";
-import { CANCELLED, type Outcome } from "./record.js";
+import type { BatchActivities } from "../../generation/batches/activities.js";
+import type { DiscoveryShardInput } from "../../generation/pipeline/activities.js";
+import { record, task } from "../shared/activity-options.js";
+import { isWorkflowCancelled, nonCancellable, rootMessage } from "../shared/cancellation.js";
+import { runAllSettled } from "../shared/concurrency.js";
+import { whenSandboxFree } from "../shared/sandbox-capacity.js";
+import { selfBenchAuthorWorkflow } from "./author-task.js";
+import {
+  selfBenchDiscoveryShardWorkflow,
+  settleChildOutcome,
+  sourcePrCandidates,
+} from "./source-pr-candidates.js";
 
 const records = proxyActivities<BatchActivities>(record());
 // Fetching merged PRs, thousands for a focused batch; the same fetch finding none again cannot
@@ -41,18 +45,17 @@ export interface BatchChildren {
 }
 
 /**
- * One generation batch, `<runId>`: fetches merged PRs, runs every discovery shard as a child
- * workflow (`<runId>/discovery/<index>`), plans the candidates they found, runs every candidate
- * as a child workflow (`<runId>/candidate/<candidateId>`), and exports the accepted tasks. Each
- * step writes the batch record. Cancelling the batch cancels every child and waits for it to
- * stop; closing it any other way terminates them.
+ * One generation batch, `<runId>`: sources PR candidates (`sourcePrCandidates`), authors every
+ * planned candidate as a child workflow (`<runId>/candidate/<candidateId>`), and exports the
+ * accepted tasks. Each step writes the batch record. Cancelling the batch cancels every child and
+ * waits for it to stop; closing it any other way terminates them.
  */
 export async function selfBenchBatchWorkflow(runId: string): Promise<void> {
   // A result that lands while a cancel is pending is still recorded.
   const keep =
-    <A extends unknown[]>(record: (...args: A) => Promise<void>) =>
+    <A extends unknown[]>(write: (...args: A) => Promise<void>) =>
     (...args: A) =>
-      CancellationScope.nonCancellable(() => record(...args));
+      nonCancellable(() => write(...args));
   try {
     await runBatch(
       runId,
@@ -69,15 +72,15 @@ export async function selfBenchBatchWorkflow(runId: string): Promise<void> {
         candidate: (workflowId, input) =>
           executeChild(selfBenchAuthorWorkflow, { ...child, workflowId, args: [input] }),
       },
-      () => CancellationScope.current().consideredCancelled,
+      isWorkflowCancelled,
     );
   } catch (error) {
-    if (CancellationScope.current().consideredCancelled || isCancellation(error)) {
-      await CancellationScope.nonCancellable(() => records.recordBatchCancelled(runId));
+    if (isWorkflowCancelled() || isCancellation(error)) {
+      await nonCancellable(() => records.recordBatchCancelled(runId));
       if (isCancellation(error)) throw error;
       return;
     }
-    await CancellationScope.nonCancellable(() => records.failBatch(runId, rootMessage(error)));
+    await nonCancellable(() => records.failBatch(runId, rootMessage(error)));
   }
 }
 
@@ -94,37 +97,13 @@ export async function runBatch(
   children: BatchChildren,
   cancelled: () => boolean,
 ): Promise<void> {
-  const outcome = async <T>(run: Promise<T>): Promise<Outcome<T>> => {
-    try {
-      return { result: await run };
-    } catch (error) {
-      if (cancelled()) throw error;
-      return { error: isCancellation(error) ? CANCELLED : rootMessage(error) };
-    }
-  };
-  const shards = await activities.prepareBatch(runId);
-  if (!shards.length) return;
-  await all(shards, async ({ workflowId, input }, index) =>
-    activities.recordBatchShard(runId, index, await outcome(children.shard(workflowId, input))),
-  );
-  const candidates = await activities.planBatch(runId);
+  const candidates = await sourcePrCandidates(runId, activities, children.shard, cancelled);
   if (!candidates.length) return;
-  await all(candidates, async ({ workflowId, input }, index) =>
-    activities.recordBatchCandidate(
-      runId,
-      index,
-      await outcome(children.candidate(workflowId, input)),
-    ),
-  );
-  await activities.exportBatch(runId);
-}
 
-/** Runs every item at once and waits for all of them before reporting the first failure. */
-async function all<T>(
-  items: readonly T[],
-  run: (item: T, index: number) => Promise<void>,
-): Promise<void> {
-  const results = await Promise.allSettled(items.map(run));
-  const failure = results.find((result) => result.status === "rejected");
-  if (failure) throw failure.reason;
+  await runAllSettled(candidates, async ({ workflowId, input }, index) => {
+    const outcome = await settleChildOutcome(children.candidate(workflowId, input), cancelled);
+    await activities.recordBatchCandidate(runId, index, outcome);
+  });
+
+  await activities.exportBatch(runId);
 }

@@ -1,5 +1,5 @@
 import { ActivityFailure, ApplicationFailure, sleep } from "@temporalio/workflow";
-import { SandboxCapacityError } from "../sandbox/contracts.js";
+import { SandboxCapacityError } from "../../sandbox/contracts.js";
 
 /**
  * Starts an activity, and while it is refused at a credential's or provider's sandbox limit

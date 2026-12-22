@@ -1,14 +1,16 @@
 import { CancellationScope, isCancellation, proxyActivities } from "@temporalio/workflow";
-import type {
-  CandidateWorkflowInput,
-  CandidateWorkflowResult,
-  DiscoveryResult,
-} from "../../contracts/index.js";
-import { harbor, record, task } from "../../temporal/activity-options.js";
-import { whenSandboxFree } from "../../temporal/sandbox-capacity.js";
-import type { TaskActivities } from "../tasks/activities.js";
-import type { DiscoveryShardInput, SelfBenchActivities, WorkerActivities } from "./activities.js";
-import { executeCandidate, initialProgress, rootMessage } from "./candidate.js";
+import type { CandidateWorkflowInput, CandidateWorkflowResult } from "../../contracts/index.js";
+import type { WorkerActivities } from "../../generation/pipeline/activities.js";
+import type { TaskActivities } from "../../generation/tasks/activities.js";
+import { harbor, record, task } from "../shared/activity-options.js";
+import {
+  isWorkflowCancelled,
+  nonCancellable,
+  rethrowCancellation,
+  rootMessage,
+} from "../shared/cancellation.js";
+import { whenSandboxFree } from "../shared/sandbox-capacity.js";
+import { type AuthoringActivities, executeCandidate, initialProgress } from "./author-task-loop.js";
 
 /** How long a candidate may take, waits for sandbox capacity included, before it gives up. */
 const CANDIDATE_DEADLINE_MS = 14 * 24 * 60 * 60_000;
@@ -20,14 +22,8 @@ const agents = proxyActivities<Pick<WorkerActivities, "startAuthoringTurn" | "st
 const compile = proxyActivities<Pick<WorkerActivities, "compileTask" | "bakeTaskImages">>(
   task({ timeout: "1 hour", attempts: 4, heartbeat: "5 minutes" }),
 );
-const discovery = proxyActivities<Pick<WorkerActivities, "startDiscoveryShard">>(
-  task({ timeout: "1 hour", attempts: 3, heartbeat: "5 minutes" }),
-);
 const finish = proxyActivities<
-  Pick<
-    WorkerActivities,
-    "finishDiscoveryShard" | "finishAuthoringTurn" | "finishReviewRound" | "finishCompile"
-  >
+  Pick<WorkerActivities, "finishAuthoringTurn" | "finishReviewRound" | "finishCompile">
 >(task({ timeout: "15 minutes", attempts: 5 }));
 // A progress write, and any verdict but an accepted one, waits out a database outage. An accepted
 // verdict also publishes the task's execution bundle, and keeps trying for a quarter of an hour
@@ -48,15 +44,10 @@ const checks = () =>
   );
 
 /**
- * The workflow's steps. Each starts a sandbox that reports back through the callback API, then
- * reads what it reported; Harbor checks a compiled task on the memory-sized sibling queue.
+ * The steps authoring takes. Each starts a sandbox that reports back through the callback API,
+ * then reads what it reported; Harbor checks a compiled task on the memory-sized sibling queue.
  */
-const workflowActivities: SelfBenchActivities = {
-  discoverCandidateShard: async (input) =>
-    await finish.finishDiscoveryShard({
-      ...input,
-      outcome: await whenSandboxFree(() => discovery.startDiscoveryShard(input)),
-    }),
+const authoringActivities: AuthoringActivities = {
   runAuthoringTurn: async (input) =>
     await finish.finishAuthoringTurn({
       ...input,
@@ -75,13 +66,6 @@ const workflowActivities: SelfBenchActivities = {
   bakeTaskImages: (input) => compile.bakeTaskImages(input),
 };
 
-/** One discovery shard of a batch; the batch workflow fetched its merged PRs. */
-export async function selfBenchDiscoveryShardWorkflow(
-  input: DiscoveryShardInput,
-): Promise<DiscoveryResult> {
-  return workflowActivities.discoverCandidateShard(input);
-}
-
 /**
  * Authors, verifies, and reviews one candidate, and owns its task row: each stage change is
  * recorded on it, and the workflow settles it however it ends, cancelled or out of time included.
@@ -94,14 +78,14 @@ export async function selfBenchAuthorWorkflow(
   let result: CandidateWorkflowResult;
   try {
     result = await CancellationScope.withTimeout(CANDIDATE_DEADLINE_MS, () =>
-      executeCandidate(input, workflowActivities, async (progress) => {
+      executeCandidate(input, authoringActivities, async (progress) => {
         last = progress;
         await rows.recordTaskProgress({ ...row, progress });
       }),
     );
   } catch (error) {
     if (!isCancellation(error)) throw error;
-    const cancelled = CancellationScope.current().consideredCancelled;
+    const cancelled = isWorkflowCancelled();
     result = {
       progress: {
         ...last,
@@ -109,14 +93,12 @@ export async function selfBenchAuthorWorkflow(
         reason: cancelled ? "Generation cancelled." : "Generation ran out of time (14 days).",
       },
     };
-    await CancellationScope.nonCancellable(() =>
-      settleStopped(input, result, cancelled, { ...rows, ...compaction }),
-    );
+    await nonCancellable(() => settleStopped(input, result, cancelled, { ...rows, ...compaction }));
     if (cancelled) throw error;
     return result;
   }
   // A finished verdict reaches the row even if a cancel lands meanwhile.
-  const settled = await CancellationScope.nonCancellable(() =>
+  const settled = await nonCancellable(() =>
     settleVerdict(row, result, { publish: verdicts.settleTask, record: rows.settleTask }),
   );
   await compact(input, settled, compaction);
@@ -144,7 +126,7 @@ export async function settleVerdict(
     await settles.publish({ ...row, result });
     return result;
   } catch (error) {
-    if (isCancellation(error)) throw error;
+    rethrowCancellation(error);
     const failed: CandidateWorkflowResult = {
       progress: {
         ...result.progress,
@@ -157,8 +139,8 @@ export async function settleVerdict(
   }
 }
 
-type StoppedSteps = Pick<TaskActivities, "settleTask"> & CompactionSteps;
 type CompactionSteps = Pick<WorkerActivities, "compactCandidateBundles" | "discardCandidateImages">;
+type StoppedSteps = Pick<TaskActivities, "settleTask"> & CompactionSteps;
 
 /**
  * Settles a candidate a cancel or its deadline stopped: its row records where it stopped, and the
@@ -182,20 +164,20 @@ export async function settleStopped(
 async function compact(
   input: CandidateWorkflowInput,
   result: CandidateWorkflowResult,
-  compaction: CompactionSteps,
+  steps: CompactionSteps,
 ) {
   const row = { runId: input.run.runId, candidateId: input.candidate.candidateId };
   const images = result.task?.images;
   const ignored = (error: unknown) => {
-    if (isCancellation(error)) throw error;
+    rethrowCancellation(error);
   };
-  await compaction
+  await steps
     .discardCandidateImages({ ...row, keep: images ? [images.agent, images.verifier] : [] })
     .catch(ignored);
   const kept = result.task ? artifactKey(result.task.bundle.uri) : undefined;
   // A task bundle outside the run's artifacts is never expected; compaction then keeps everything.
   if (result.task && !kept) return;
-  await compaction.compactCandidateBundles({ ...row, kept: kept ? [kept] : [] }).catch(ignored);
+  await steps.compactCandidateBundles({ ...row, kept: kept ? [kept] : [] }).catch(ignored);
 }
 
 /** The store key in an artifact URI (`gs://bucket/<prefix>/runs/...` or `file://.../runs/...`). */

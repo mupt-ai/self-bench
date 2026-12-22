@@ -1,10 +1,11 @@
 import { proxyActivities } from "@temporalio/workflow";
-import { record, task } from "../../temporal/activity-options.js";
-import { whenSandboxFree } from "../../temporal/sandbox-capacity.js";
-import type { suggestionActivities } from "./activities.js";
-import type { Attempt } from "./store.js";
+import type { suggestionActivities } from "../../generation/suggestions/activities.js";
+import type { Attempt } from "../../generation/suggestions/store.js";
+import { record, task } from "../shared/activity-options.js";
+import { whenSandboxFree } from "../shared/sandbox-capacity.js";
 
 type Activities = ReturnType<typeof suggestionActivities>;
+
 const work = proxyActivities<Activities>(task({ timeout: "16 minutes", attempts: 1 }));
 const state = proxyActivities<Activities>(record());
 

@@ -5,8 +5,8 @@ import {
   WorkflowNotFoundError,
 } from "@temporalio/client";
 import type { Vault } from "../../db/vault.js";
+import { selfBenchReviewRegressionWorkflow } from "../../workflows/code-review/replay-regression.js";
 import { type Job, type Key, regressionJob, workflowId } from "./job.js";
-import { selfBenchReviewRegressionWorkflow } from "./workflow.js";
 
 export function regressionClient(client: Client, taskQueue: string, vault: Vault) {
   return {

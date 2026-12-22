@@ -1,4 +1,3 @@
-import { isCancellation } from "@temporalio/workflow";
 import {
   type ArtifactRef,
   AUTHOR_VERIFY_BUDGET,
@@ -12,8 +11,11 @@ import {
   type VerifyCache,
   type VerifyOutcome,
 } from "../../contracts/index.js";
-import type { SelfBenchActivities } from "./activities.js";
-import { verifyReportSummary } from "./verify-report.js";
+import type { SelfBenchActivities } from "../../generation/pipeline/activities.js";
+import { verifyReportSummary } from "../../generation/pipeline/verify-report.js";
+import { rethrowCancellation, rootMessage } from "../shared/cancellation.js";
+
+export type AuthoringActivities = Omit<SelfBenchActivities, "discoverCandidateShard">;
 
 export function initialProgress(candidate: Candidate): TaskProgress {
   return {
@@ -35,7 +37,7 @@ export function initialProgress(candidate: Candidate): TaskProgress {
  */
 export async function executeCandidate(
   input: CandidateWorkflowInput,
-  activities: SelfBenchActivities,
+  activities: AuthoringActivities,
   report: (progress: TaskProgress) => Promise<void>,
 ): Promise<CandidateWorkflowResult> {
   const { run, candidate } = input;
@@ -192,14 +194,7 @@ export async function executeCandidate(
     }
     return finish("rejected", `authoring exhausted ${MAX_AUTHORING_ROUNDS} rounds; ${lastSummary}`);
   } catch (error) {
-    if (isCancellation(error)) throw error;
+    rethrowCancellation(error);
     return finish("infrastructure_failed", rootMessage(error));
   }
-}
-
-/** The innermost cause's message: Temporal wraps activity failures several levels deep. */
-export function rootMessage(error: unknown): string {
-  let current = error;
-  while (current instanceof Error && current.cause instanceof Error) current = current.cause;
-  return current instanceof Error ? current.message : String(current);
 }

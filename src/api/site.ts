@@ -35,14 +35,14 @@ import { startBillingDispatcher } from "../generation/billing/outbox.js";
 import { regressionClient } from "../generation/regressions/client.js";
 import { generationRecordPath } from "../generation/settings/credentials.js";
 import { suggestionClient } from "../generation/suggestions/client.js";
+import { temporalStarter, temporalTaskWorkflows } from "../generation/tasks/workflow-client.js";
+import { projectRoot } from "../lib/project-paths.js";
+import { releasedTrials } from "../public/release-sources.js";
 import {
   selfBenchTaskImagesWorkflow,
   taskImagesWorkflowId,
   taskReviewChanged,
-} from "../generation/tasks/task-images-workflow.js";
-import { temporalStarter, temporalTaskWorkflows } from "../generation/tasks/workflow-client.js";
-import { projectRoot } from "../lib/project-paths.js";
-import { releasedTrials } from "../public/release-sources.js";
+} from "../workflows/coding/build-task-images.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createIndexNow } from "./indexnow.js";
 import { createRateLimiter } from "./rate-limit.js";

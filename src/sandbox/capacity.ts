@@ -12,7 +12,7 @@ import { SandboxCapacityError, type SandboxExecutor } from "./contracts.js";
  * per Harbor process that starts its own, in a record shared by every worker. This is the only
  * place SelfBench counts what it runs against an account. A refusal is a SandboxCapacityError,
  * which fails the activity at once without spending its retries; the workflow waits and starts it
- * again (whenSandboxFree, src/temporal/sandbox-capacity.ts), as it does when a provider itself
+ * again (whenSandboxFree, src/workflows/shared/sandbox-capacity.ts), as it does when a provider itself
  * refuses a sandbox at its limit (E2B's 429, src/generation/pipeline/sandbox-job.ts). The other
  * bounds are SelfBench's own resources, not accounts: each worker's activity and Harbor slots,
  * and KEDA scaling Harbor workers on the Harbor queue's backlog.

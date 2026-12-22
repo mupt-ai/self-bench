@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { EvaluationBlocked, TrialGuardOutcome } from "../src/contracts/evaluation-guard.js";
 import { runGuardedEvaluationTrials } from "../src/evaluation/failure-guard.js";
-import { runGuardedEvaluation } from "../src/evaluation/guarded-run.js";
+import { runGuardedEvaluation } from "../src/workflows/evaluation/guarded-run.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
 
 const GRADED: TrialGuardOutcome = { outcome: "graded", phase: "grade", solverStarted: true };

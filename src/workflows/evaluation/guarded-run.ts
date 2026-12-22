@@ -1,15 +1,15 @@
 import { ActivityFailure, ApplicationFailure } from "@temporalio/common";
-import { isCancellation } from "@temporalio/workflow";
-import type { EvaluationBlocked, TrialGuardOutcome } from "../contracts/evaluation-guard.js";
-import type { EvaluationActivities } from "./activities.js";
+import type { EvaluationBlocked, TrialGuardOutcome } from "../../contracts/evaluation-guard.js";
+import type { EvaluationActivities } from "../../evaluation/activities.js";
 import {
   DEFAULT_GUARD_POLICY,
   type GuardPolicy,
   runGuardedEvaluationTrials,
-} from "./failure-guard.js";
-import { preparesTaskImages, trialInput } from "./trials/input.js";
-import { TASK_IMAGES_FAILED } from "./trials/refusal.js";
-import type { EvaluationInput } from "./types.js";
+} from "../../evaluation/failure-guard.js";
+import { preparesTaskImages, trialInput } from "../../evaluation/trials/input.js";
+import { TASK_IMAGES_FAILED } from "../../evaluation/trials/refusal.js";
+import type { EvaluationInput } from "../../evaluation/types.js";
+import { rethrowCancellation } from "../shared/cancellation.js";
 
 function extractErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error ?? "Trial failed");
@@ -53,7 +53,7 @@ export async function runGuardedEvaluation(
         try {
           await ops.prepare(index, attempt);
         } catch (error) {
-          if (isCancellation(error)) throw error;
+          rethrowCancellation(error);
           const message =
             error instanceof ApplicationFailure && error.type === TASK_IMAGES_FAILED
               ? error.message
@@ -69,7 +69,7 @@ export async function runGuardedEvaluation(
         try {
           return await ops.solve(input, index, attempt);
         } catch (error) {
-          if (isCancellation(error)) throw error;
+          rethrowCancellation(error);
           const message = extractErrorMessage(error);
           await records.failSolverTrial(input, index);
           // Fail closed: an unexpected child crash/timeout may have already started the solver.
@@ -85,7 +85,7 @@ export async function runGuardedEvaluation(
         try {
           return await ops.gradeOnly(input, index);
         } catch (error) {
-          if (isCancellation(error)) throw error;
+          rethrowCancellation(error);
           return {
             outcome: "failed",
             phase: "grade",
@@ -123,7 +123,7 @@ export function taskImagesReady(
       build = harbor.prepareTaskImages(trialInput(input, index)).then(
         () => undefined,
         (error) => {
-          if (isCancellation(error)) throw error;
+          rethrowCancellation(error);
           const cause = error instanceof ActivityFailure ? error.cause : undefined;
           if (cause instanceof ApplicationFailure && cause.type === TASK_IMAGES_FAILED) throw cause;
         },
@@ -177,7 +177,7 @@ export async function runTrial(
     }
     return { outcome: "graded", phase: "grade", solverStarted: true };
   } catch (error) {
-    if (isCancellation(error)) throw error;
+    rethrowCancellation(error);
     const unbuilt =
       error instanceof ApplicationFailure && error.type === TASK_IMAGES_FAILED
         ? error.message
