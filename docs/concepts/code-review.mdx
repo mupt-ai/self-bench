@@ -19,6 +19,22 @@ sbench review reject CASE --repo OWNER/NAME
 
 `CASE` is the full case ID. Inspect **Private Evidence** before approval. Confidence describes the strength of historical linkage, not whether the change introduced the bug. Verify the triggering state, causal code path and consequence. Exclude style edits, pre-existing defects, coincidental changes and ambiguous histories. Approval applies only to that version of the evidence. Exclusion stops new runs and downloads but keeps past results. Exclusion wins concurrent decisions. To reverse it, inspect the latest `review results` and pass the case’s `revision` to `review approve` with `--revision HASH`. The web page sends the displayed case’s revision.
 
+## Generate a Dataset with Temporal
+
+Choose **Review Dataset (Temporal)** for a longer scan. This needs the generation worker, sandbox callback and member vault. One run can be active per repository. Its owner can return later to inspect each exact revision and decide on every proposed case.
+
+```sh
+sbench review dataset start --repo OWNER/NAME --source feedback --source fix --limit 40
+sbench review dataset status --repo OWNER/NAME
+sbench review dataset decide RUN --repo OWNER/NAME --accept CASE_A --reject CASE_B
+```
+
+`feedback` looks for recent inline review comments, including bots. `fix` searches merged PR titles for “fix”; `incident` searches descriptions for “introduced”, not an external incident tracker. `frozen` uses explicit nominations (`--pr 123 --pr 456`, up to 50). It fixes the PR list, not the current GitHub metadata. Nominations come first. The other feeds take turns filling the remaining slots, skipping duplicates. Set `--limit` to check up to 200 PRs and `--concurrency` for 1–8 parallel checks (default 2).
+
+Sources select leads, not verdicts. Each child checks for a linked fix and for feedback followed by a localized replacement on a reviewed addition. A replacement can come several commits after the comment. Timing and location do not prove intent or causality. Alternatively, `--verify` requires the four-step pytest replay below instead of static reconstruction. Nominate fixes for that mode. The workflow checks that the historical snapshot and proposed locations are available before asking for approval.
+
+Use the run ID and case IDs from `status`. Only explicitly accepted versions enter the private case store. Rejecting a proposed case here discards it from this run, not from earlier datasets. Use `sbench review dataset cancel RUN --repo OWNER/NAME` while awaiting approval to discard the entire proposal. After seven days without a decision it expires. The summary separates PRs rejected by evidence checks from those that failed to process. Several PRs can point to one reviewed revision, and one PR can have multiple revisions.
+
 ## Replay Regression Tests
 
 Choose **Regression Replay (pytest)** to require executable evidence. This is a separate, asynchronous Temporal workflow, not part of the default `both` scan. Unlike static generation, it executes repository code in offline containers. Nominate up to ten merged fix PRs or omit `--pr` for up to twenty ranked fixes.

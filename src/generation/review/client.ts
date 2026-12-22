@@ -21,8 +21,7 @@ import { DATASET_TTL_MS, datasetJob } from "./job.js";
 import type { DatasetDecision, DatasetKey, DatasetScope } from "./types.js";
 
 /** One dataset run per repository at a time, so the workflow ID names the repository only. */
-const datasetWorkflowId = (orgId: number, repoId: number) =>
-  `review-dataset-${orgId}-${repoId}`;
+const datasetWorkflowId = (orgId: number, repoId: number) => `review-dataset-${orgId}-${repoId}`;
 
 /** What a person sees of the repository's dataset run. */
 export type DatasetStatus =
