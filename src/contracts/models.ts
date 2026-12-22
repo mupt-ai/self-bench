@@ -108,7 +108,14 @@ export const models: readonly Model[] = [
     "anthropic/claude-fable-5.1",
     [10, 50, 0.25, 12.5],
   ),
+  claude("claude-opus-5-6", "Claude Opus 5.6", "anthropic/claude-opus-5.6", [4, 20, 0.2, 5]),
   claude("claude-opus-5-5", "Claude Opus 5.5", "anthropic/claude-opus-5.5", [4, 20, 0.2, 5]),
+  claude(
+    "claude-sonnet-5-6",
+    "Claude Sonnet 5.6",
+    "anthropic/claude-sonnet-5.6",
+    [2, 10, 0.1, 2.5],
+  ),
   claude(
     "claude-sonnet-5-5",
     "Claude Sonnet 5.5",

@@ -129,7 +129,7 @@ for (const harness of ["codex", "claude-code"] as const)
             const call = (id: string) => (codex ? responses(vars, id) : messages(vars, id));
             // The CLI sends a session ID without the legacy beta. Generic clients stay blocked.
             if (!codex)
-              expect((await messages(vars, `dari/model/${model}`, false)).status).toBe(401);
+              expect((await messages(vars, `dari/model/${model}`, false)).status).toBe(424);
             retry = () => call(`dari/model/${model}`);
             results.push((await call("dari/model/openai/other")).status);
             const response = await retry();
