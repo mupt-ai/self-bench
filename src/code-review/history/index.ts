@@ -16,6 +16,7 @@ interface Evidence {
     testDigest: string;
   };
   commentId?: number;
+  reviewer?: { type: string; login: string };
   reviewId?: number;
   submittedAt?: string;
 }

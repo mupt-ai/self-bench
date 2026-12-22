@@ -57,23 +57,27 @@ function adopted(suggestion: string, after: string) {
     (/^except [\w.]+:$/.test(suggestion) && code.replace(/ as \w+:$/, ":") === suggestion)
   );
 }
-function candidate(c: Comment) {
+function candidate(c: Comment, expanded: boolean) {
   return (
     !c.in_reply_to_id &&
-    c.user?.type === "User" &&
+    (c.user?.type === "User" || (expanded && c.user?.type === "Bot")) &&
     c.side === "RIGHT" &&
     c.original_line &&
-    (!c.original_start_line || c.original_start_line === c.original_line) &&
+    (!c.original_start_line ||
+      c.original_start_line === c.original_line ||
+      (expanded &&
+        c.original_start_line < c.original_line &&
+        c.original_line - c.original_start_line < 12)) &&
     source(c.path) &&
     substantive(c.body)
   );
 }
-export async function feedbackCandidates(api: GitHub, page: number) {
+export async function feedbackCandidates(api: GitHub, page: number, includeBots = false) {
   const batch = await api.get<Comment[]>(
     `pulls/comments?sort=created&direction=desc&per_page=100&page=${page}`,
   );
   const numbers = batch
-    .filter(candidate)
+    .filter((c) => candidate(c, includeBots))
     .sort(
       (a, b) => Number(b.body.includes("```suggestion")) - Number(a.body.includes("```suggestion")),
     )
@@ -81,13 +85,23 @@ export async function feedbackCandidates(api: GitHub, page: number) {
     .filter((n) => Number.isSafeInteger(n) && n > 0);
   return { numbers, more: batch.length === 100 };
 }
-export async function comments(api: GitHub, pr: Pull) {
+export function comments(api: GitHub, pr: Pull) {
+  return mineFeedback(api, pr, false);
+}
+
+// In dataset mode compare the reviewed revision with the final revision, not only the
+// very next commit. A surviving replacement is evidence for a person, not a verdict.
+export function addressedFeedback(api: GitHub, pr: Pull) {
+  requireEvidence(!excluded(`${pr.title} ${pr.body}`), "Out of scope");
+  return mineFeedback(api, pr, true);
+}
+async function mineFeedback(api: GitHub, pr: Pull, expanded: boolean) {
   requireEvidence(
-    pr.review_comments && pr.commits > 1 && pr.commits < 250,
+    pr.review_comments && (expanded || pr.commits > 1) && pr.commits < 250,
     "Missing or incomplete review history",
   );
   const notes = (await api.all<Comment>(`pulls/${pr.number}/comments`)).filter(
-    (c) => candidate(c) && c.user?.login !== pr.user?.login,
+    (c) => candidate(c, expanded) && c.user?.login !== pr.user?.login,
   );
   requireEvidence(notes.length, "No substantive inline feedback");
   const commits = await api.all<Commit>(`pulls/${pr.number}/commits`);
@@ -106,17 +120,22 @@ export async function comments(api: GitHub, pr: Pull) {
         review && review.state !== "DISMISSED" && review.commit_id === head,
         "Stale or dismissed review",
       );
-      const index = commits.findIndex((c) => c.sha === head),
-        current = commits[index],
-        next = commits[index + 1];
+      const index = commits.findIndex((c) => c.sha === head);
+      // Squashes can remove the reviewed commit from the PR list. Require the
+      // review and diff to bind it to this PR, and a common fork point below.
+      const current =
+        commits[index] ?? (expanded ? await api.get<Commit>(`commits/${head}`) : undefined);
+      const next = expanded ? commits.at(-1) : commits[index + 1];
       requireEvidence(
         current &&
           next &&
-          commits
-            .slice(index + 1)
-            .every(
-              (c, i) => c.parents.length === 1 && c.parents[0]?.sha === commits[index + i]?.sha,
-            ),
+          next.sha !== head &&
+          (expanded ||
+            commits
+              .slice(index + 1)
+              .every(
+                (c, i) => c.parents.length === 1 && c.parents[0]?.sha === commits[index + i]?.sha,
+              )),
         "Ambiguous post-review ancestry",
       );
       const time = Date.parse(review.submitted_at);
@@ -125,7 +144,7 @@ export async function comments(api: GitHub, pr: Pull) {
         Date.parse(current.commit.committer.date) <= Date.parse(note.created_at) &&
           Date.parse(note.created_at) <= time &&
           time < fixTime &&
-          Date.parse(note.updated_at) <= time &&
+          Date.parse(note.updated_at) <= (expanded ? Math.min(time + 2000, fixTime - 1) : time) &&
           fixTime <= Date.parse(pr.merged_at ?? ""),
         "Stale or edited feedback",
       );
@@ -141,11 +160,32 @@ export async function comments(api: GitHub, pr: Pull) {
           note.diff_hunk.split("\n").at(-1) === `+${anchor.text}`,
         "Original comment not on reviewed addition",
       );
-      const fix = edits(file(await api.delta(head, next.sha), path)).find((e) =>
+      let changes: ReturnType<typeof edits>;
+      if (expanded && index < 0) {
+        const final = await api.compare(await api.landing(pr), next.sha);
+        requireEvidence(final.merge_base_commit.sha === baseSha, "Rebased onto different base");
+        // Both patches are relative to the same fork. Limit this path to a
+        // replacement at the same introduced line, never a three-dot diff of siblings.
+        const revised = added(file(final.files, path)).find((r) => r.line === line);
+        requireEvidence(revised && meaningful(revised.text), "Missing revised anchor");
+        const original = added(file(diff.files, path));
+        const revisedRows = added(file(final.files, path));
+        requireEvidence(
+          original.length === revisedRows.length &&
+            original.every(
+              (row, i) =>
+                row.line === revisedRows[i]?.line &&
+                (row.line === line || row.text === revisedRows[i]?.text),
+            ),
+          "Unrelated rewrite",
+        );
+        changes = [{ before: [anchor], after: [revised] }];
+      } else changes = edits(file(await api.delta(head, next.sha), path));
+      const fix = changes.find((e) =>
         e.before.some((r) => r.line === line && r.text === anchor.text),
       );
       requireEvidence(
-        fix && fix.before.length <= 5 && fix.after.length <= 12,
+        fix && fix.before.length <= (expanded ? 12 : 5) && fix.after.length <= (expanded ? 24 : 12),
         "No localized replacement at comment",
       );
       const { before, after } = replacement(fix);
@@ -153,7 +193,7 @@ export async function comments(api: GitHub, pr: Pull) {
       const exact = suggestions.length === 1 && suggestions[0]?.[1]?.trim() === after.trim();
       requireEvidence(
         exact ||
-          (fix.before.length === 1 &&
+          ((expanded || fix.before.length === 1) &&
             (!suggestions.length ||
               (suggestions.length === 1 && adopted(suggestions[0]?.[1]?.trim() ?? "", after)))),
         "Ambiguous or unapplied suggestion",
@@ -180,6 +220,9 @@ export async function comments(api: GitHub, pr: Pull) {
         proof: {
           method: exact ? "suggestion" : "replacement",
           commentId: note.id,
+          ...(expanded && note.user
+            ? { reviewer: { login: note.user.login, type: note.user.type } }
+            : {}),
           reviewId: review.id,
           submittedAt: review.submitted_at,
           fixPullNumber: pr.number,

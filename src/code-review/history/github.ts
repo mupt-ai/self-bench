@@ -3,7 +3,7 @@ import type { HistoryOptions } from "./index.js";
 
 export function excluded(text: string) {
   return /\b(?:security|vulnerabilit\w*|cve|exploit|xss|csrf|rce|injection|prototype[\s_-]*pollution|bypass authentication)\b/i.test(
-    text,
+    text.replace(/\*\*Security review:\*\*[ \t]+not needed:/gi, ""),
   );
 }
 export class Reject extends Error {}
