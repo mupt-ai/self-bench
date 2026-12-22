@@ -6,10 +6,12 @@ import { excluded, GitHub, Reject, requireEvidence } from "../../code-review/his
 import { incident } from "../../code-review/history/incident.js";
 import type { Candidate } from "../../code-review/history/index.js";
 import { traceRegression } from "../../code-review/history/regression.js";
+import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
 import { isPrBenchmark, type RepoStore } from "../../db/repos.js";
 import type { Org, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { phases, replayArchive } from "../../generation/regressions/replay.js";
+import { casesFrom, evidenceOf } from "../../generation/review/cases.js";
 import { datasetJob } from "../../generation/review/job.js";
 import { DATASET_GRANT, type DatasetJob, type DatasetKey } from "../../generation/review/types.js";
 import { readToken } from "../../lib/signed-token.js";
@@ -23,7 +25,7 @@ const grant = z.object({
   repoId: z.int().positive(),
   userId: z.int().positive(),
   id: z.uuid(),
-  op: z.enum(["discover", "reconstruct", "trace", "archive"]),
+  op: z.enum(["discover", "reconstruct", "trace", "validate", "archive"]),
   source: z.enum(pullSources).optional(),
   scanLimit: z.int().min(1).max(200).optional(),
   pull: z.int().positive().optional(),
@@ -79,6 +81,26 @@ export async function reviewDataset(
     }
     // The archive is served only for a plan this run derived for this same PR.
     const [record] = await datasetJob(options.vault, key).readPulls([pull]);
+    if (op === "validate") {
+      if (!record) return denied();
+      const cases = casesFrom(repository, evidenceOf(row.value.scope.verify, [record]));
+      requireEvidence(cases.length > 0, "No review point");
+      for (const seed of cases) {
+        await withReviewSnapshot(seed, { token }, async ({ files, diff }) => {
+          requireEvidence(diff.length <= 120000, "Review diff too large");
+          for (const bug of seed.bugs) {
+            const data = files.get(bug.path);
+            requireEvidence(data && !data.includes(0) && bug.line > 0, "Rubric path unavailable");
+            let start = 0;
+            for (let line = 1; line < bug.line; line++) {
+              start = data.indexOf(10, start) + 1;
+              requireEvidence(start && start < data.length, "Rubric line unavailable");
+            }
+          }
+        });
+      }
+      return sendJson(response, 200, { ok: true });
+    }
     const plan = record?.plan;
     if (!phase || !plan || plan.candidate.proof.fixPullNumber !== pull) return denied();
     const bytes = await replayArchive(repository, token, plan, phase);

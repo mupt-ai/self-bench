@@ -21,13 +21,13 @@ import { DATASET_TTL_MS, datasetJob } from "./job.js";
 import type { DatasetDecision, DatasetKey, DatasetScope } from "./types.js";
 
 /** One dataset run per repository at a time, so the workflow ID names the repository only. */
-export const datasetWorkflowId = (orgId: number, repoId: number) =>
+const datasetWorkflowId = (orgId: number, repoId: number) =>
   `review-dataset-${orgId}-${repoId}`;
 
 /** What a person sees of the repository's dataset run. */
 export type DatasetStatus =
   | { status: "IDLE" }
-  | { status: "RUNNING"; id: string }
+  | { status: "RUNNING"; id: string; total: number; completed: number }
   | { status: "AWAITING_APPROVAL"; id: string; cases: ReviewCase[] }
   | {
       status: "COMPLETED";
@@ -80,7 +80,7 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
     const job = datasetJob(vault, ownerKey);
     const record = await job.read().catch(() => undefined);
     if (!record) return [];
-    const rows = await job.readPulls([...new Set(live.cases.map((c) => c.pull))]);
+    const rows = await job.readPulls(live.kept);
     return versionedCases(record.value.scope.repository, record.value.scope.verify, rows);
   }
   return {
@@ -109,8 +109,10 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
         });
         return { id: key.id };
       } catch (error) {
-        await records.destroy([]);
-        if (error instanceof WorkflowExecutionAlreadyStartedError) return undefined;
+        if (error instanceof WorkflowExecutionAlreadyStartedError) {
+          await records.destroy([]);
+          return undefined;
+        }
         throw error;
       }
     },
@@ -125,7 +127,8 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
           const cases = await ownerCases(owner, live);
           return { status: "AWAITING_APPROVAL", id: live.run, cases };
         }
-        if (live) return { status: "RUNNING", id: live.run };
+        if (live)
+          return { status: "RUNNING", id: live.run, total: live.total, completed: live.completed };
         const { status, runId } = await handle(orgId, repoId).describe();
         if (status.name !== "COMPLETED")
           return { status: status.name === "FAILED" ? "FAILED" : "IDLE" };

@@ -33,16 +33,20 @@ export async function discoverPulls(
   return [...numbers].slice(0, limit);
 }
 
-/** One page of GitHub's merged-PR search, minus anything the scope rules exclude. */
+/** Up to two pages of GitHub's merged-PR search, minus anything the scope rules exclude. */
 async function search(api: GitHub, repository: string, filter: string, limit: number) {
   const query = encodeURIComponent(`repo:${repository} is:pr is:merged ${filter}`);
-  const result = await api.get<{
-    items: Pick<Pull, "number" | "title" | "body">[];
-    incomplete_results: boolean;
-  }>(`/search/issues?q=${query}&sort=updated&order=desc&per_page=${Math.min(limit, 100)}&page=1`);
-  if (result.incomplete_results) throw new Error("GitHub returned incomplete search results");
-  return result.items
-    .filter((item) => !excluded(`${item.title} ${item.body ?? ""}`))
-    .map((item) => item.number)
-    .slice(0, limit);
+  const numbers = new Set<number>();
+  for (let page = 1; page <= 2 && numbers.size < limit; page++) {
+    const result = await api.get<{
+      items: Pick<Pull, "number" | "title" | "body">[];
+      incomplete_results: boolean;
+    }>(`/search/issues?q=${query}&sort=updated&order=desc&per_page=100&page=${page}`);
+    if (result.incomplete_results) throw new Error("GitHub returned incomplete search results");
+    for (const item of result.items) {
+      if (!excluded(`${item.title} ${item.body ?? ""}`)) numbers.add(item.number);
+    }
+    if (result.items.length < 100) break;
+  }
+  return [...numbers].slice(0, limit);
 }

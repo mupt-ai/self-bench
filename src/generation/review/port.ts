@@ -15,6 +15,7 @@ export interface ReviewSourcePort {
   reconstruct(key: DatasetKey, pull: number): Promise<Gate<{ candidates: Candidate[] }>>;
   /** Investigates causality: the PR that introduced the fix's regression, and its replay plan. */
   trace(key: DatasetKey, pull: number): Promise<Gate<{ plan: RegressionPlan }>>;
+  validate(key: DatasetKey, pull: number): Promise<Gate<{ ok: true }>>;
   /** One phase's replay archive, built from the PR's stored plan. */
   archive(key: DatasetKey, pull: number, phase: Phase): Promise<Uint8Array>;
 }

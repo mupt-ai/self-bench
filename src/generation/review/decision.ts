@@ -13,5 +13,6 @@ export function checkDecision(
   const ids = [...decision.accept, ...decision.reject];
   if (new Set(ids).size !== ids.length) return "A case is decided more than once";
   if (!ids.every((id) => known.has(id))) return "A decided case is not part of this run";
+  if (ids.length !== known.size) return "Decide every candidate before publishing";
   return undefined;
 }

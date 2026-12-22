@@ -10,7 +10,6 @@ import {
   workflowInfo,
 } from "@temporalio/workflow";
 import type { reviewDatasetActivities } from "../../generation/review/activities.js";
-import { boundedMap } from "../../generation/review/bounded.js";
 import { checkDecision } from "../../generation/review/decision.js";
 import { type DatasetSummary, summarizeOutcomes } from "../../generation/review/outcomes.js";
 import { rankPulls } from "../../generation/review/ranking.js";
@@ -21,7 +20,8 @@ import type {
   DiscoverySource,
   PullOutcome,
 } from "../../generation/review/types.js";
-import { record, task } from "../../temporal/activity-options.js";
+import { record, task } from "../shared/activity-options.js";
+import { runWithConcurrency } from "../shared/concurrency.js";
 import { selfBenchCodeReviewCaseWorkflow } from "./reconstruct-case.js";
 
 /** A person's decision on one run's candidate cases. `run` names the run it answers. */
@@ -37,10 +37,13 @@ export interface DatasetPhase {
   run: string;
   phase: "scanning" | "awaiting" | "closed";
   cases: CaseRef[];
+  kept: number[];
+  total: number;
+  completed: number;
 }
 
 /** How long a person has to decide before the run's candidates are dropped. */
-export const DECISION_WINDOW = "7 days";
+const DECISION_WINDOW = "7 days";
 
 export type DatasetResult =
   | ({ run: string; status: "empty" | "cancelled" | "expired" } & DatasetSummary)
@@ -58,6 +61,9 @@ const dataset = proxyActivities<Activities["workflows"]>(record({ attempts: 3 })
 interface RunState {
   phase: DatasetPhase["phase"];
   cases: CaseRef[];
+  kept: number[];
+  total: number;
+  completed: number;
   decision?: DatasetDecision;
   cancelled: boolean;
 }
@@ -74,19 +80,7 @@ export async function selfBenchCodeReviewDatasetWorkflow(key: DatasetKey): Promi
   const github = proxyActivities<Activities["workflows"]>(
     task({ timeout: "5 minutes", attempts: 2 }),
   );
-  // An object, not a variable: a handler's assignment is invisible to flow analysis.
-  const state: RunState = { phase: "scanning", cases: [], cancelled: false };
-  setHandler(datasetPhase, () => ({ run: key.id, phase: state.phase, cases: state.cases }));
-  setHandler(decideDataset, ({ run, decision }) => {
-    // Early, stale or contradictory decisions are ignored: nobody can have seen the cases yet.
-    if (run !== key.id || state.phase !== "awaiting" || state.decision || state.cancelled) return;
-    if (checkDecision(state.cases, decision)) return;
-    state.decision = decision;
-  });
-  setHandler(cancelDataset, ({ run }) => {
-    if (run !== key.id || state.decision) return;
-    state.cancelled = true;
-  });
+  const state = listenForDecisions(key);
   const checked: number[] = [];
   try {
     const { settings } = await dataset.freezeScope(key);
@@ -98,16 +92,20 @@ export async function selfBenchCodeReviewDatasetWorkflow(key: DatasetKey): Promi
     const bySource: Partial<Record<DiscoverySource, number[]>> = {};
     for (const [source, numbers] of found) bySource[source] = numbers;
     checked.push(...rankPulls(bySource, settings.scanLimit));
-    const outcomes = await boundedMap(checked, settings.concurrency, (pull) =>
-      checkPull(key, pull, settings.verify),
-    );
+    state.total = checked.length;
+    const outcomes: PullOutcome[] = [];
+    await runWithConcurrency(checked, settings.concurrency, async (pull, index) => {
+      outcomes[index] = await checkPull(key, pull, settings.verify);
+      state.completed++;
+    });
     const summary = summarizeOutcomes(outcomes);
     const kept = outcomes.flatMap((o) => (o.status === "candidate" ? [o.pull] : []));
-    if (state.cancelled) return { run: key.id, status: "cancelled", ...summary };
+    state.kept = kept;
     if (!kept.length) return { run: key.id, status: "empty", ...summary };
     state.cases = await dataset.listCases(key, kept);
     state.phase = "awaiting";
     await condition(() => state.decision !== undefined || state.cancelled, DECISION_WINDOW);
+    state.phase = "closed";
     const decision = state.decision;
     if (decision) {
       const { published, declined, refused } = await dataset.publishCases(key, kept, decision);
@@ -125,11 +123,41 @@ export async function selfBenchCodeReviewDatasetWorkflow(key: DatasetKey): Promi
 async function checkPull(key: DatasetKey, pull: number, verify: boolean): Promise<PullOutcome> {
   try {
     return await executeChild(selfBenchCodeReviewCaseWorkflow, {
-      workflowId: `${workflowInfo().workflowId}/pulls/${pull}`,
+      workflowId: `${workflowInfo().workflowId}/${key.id}/pulls/${pull}`,
       args: [key, pull, verify],
     });
   } catch (error) {
     if (isCancellation(error)) throw error;
     return { pull, status: "failed" };
   }
+}
+
+function listenForDecisions(key: DatasetKey) {
+  const state: RunState = {
+    phase: "scanning",
+    cases: [],
+    kept: [],
+    completed: 0,
+    total: 0,
+    cancelled: false,
+  };
+  setHandler(datasetPhase, () => ({
+    run: key.id,
+    phase: state.phase,
+    cases: state.cases,
+    kept: state.kept,
+    completed: state.completed,
+    total: state.total,
+  }));
+  setHandler(decideDataset, ({ run, decision }) => {
+    // Early, stale or contradictory decisions are ignored: nobody can have seen the cases yet.
+    if (run !== key.id || state.phase !== "awaiting" || state.decision || state.cancelled) return;
+    if (checkDecision(state.cases, decision)) return;
+    state.decision = decision;
+  });
+  setHandler(cancelDataset, ({ run }) => {
+    if (run !== key.id || state.phase !== "awaiting" || state.decision) return;
+    state.cancelled = true;
+  });
+  return state;
 }

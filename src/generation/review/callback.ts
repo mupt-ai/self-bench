@@ -66,8 +66,18 @@ export function reviewCallback(api: SandboxCallback): ReviewSourcePort {
       const parsed = gate(z.object({ plan })).parse(res);
       return parsed as Awaited<ReturnType<ReviewSourcePort["trace"]>>;
     },
+    async validate(key, pull) {
+      return gate(z.object({ ok: z.literal(true) })).parse(
+        await json(await call(key, "validate", { pull })),
+      );
+    },
     async archive(key, pull, phase: Phase) {
-      return buffer(await call(key, "archive", { pull, phase }));
+      const res = await call(key, "archive", { pull, phase });
+      if (res.headers["content-type"] !== "application/gzip") {
+        res.destroy();
+        throw new Error("Invalid replay archive");
+      }
+      return buffer(res);
     },
   };
 }

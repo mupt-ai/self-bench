@@ -1,7 +1,7 @@
 import { isCancellation, proxyActivities } from "@temporalio/workflow";
 import type { reviewDatasetActivities } from "../../generation/review/activities.js";
 import type { DatasetKey, PullOutcome } from "../../generation/review/types.js";
-import { harbor, task } from "../../temporal/activity-options.js";
+import { harbor, task } from "../shared/activity-options.js";
 
 type Activities = ReturnType<typeof reviewDatasetActivities>;
 
@@ -23,16 +23,18 @@ export async function selfBenchCodeReviewCaseWorkflow(
     harbor({ timeout: "24 minutes", attempts: 1, heartbeat: "1 minute" }),
   );
   try {
-    const reconstructed = await github.reconstructPull(key, pull);
-    if (reconstructed.status === "rejected")
-      return { pull, status: "rejected", reason: reconstructed.reason };
-    if (!verify) return { pull, status: "candidate" };
-    const traced = await github.tracePull(key, pull);
-    if (traced.status === "rejected") return { pull, status: "rejected", reason: traced.reason };
-    const verdict = await sandbox.verifyPull(key, pull);
-    return verdict.status === "verified"
-      ? { pull, status: "candidate" }
-      : { pull, status: "rejected", reason: verdict.reason };
+    if (verify) {
+      const traced = await github.tracePull(key, pull);
+      if (traced.status === "rejected") return { pull, status: "rejected", reason: traced.reason };
+      const replay = await sandbox.verifyPull(key, pull);
+      if (replay.status === "rejected") return { pull, status: "rejected", reason: replay.reason };
+    } else {
+      const reconstructed = await github.reconstructPull(key, pull);
+      if (reconstructed.status === "rejected")
+        return { pull, status: "rejected", reason: reconstructed.reason };
+    }
+    const reason = await github.validateSnapshot(key, pull);
+    return reason ? { pull, status: "rejected", reason } : { pull, status: "candidate" };
   } catch (error) {
     if (isCancellation(error)) throw error;
     return { pull, status: "failed" };

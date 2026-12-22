@@ -24,8 +24,8 @@ const start = z.strictObject({
 });
 const decision = z.strictObject({
   id: z.uuid(),
-  accept: z.array(caseId).max(200),
-  reject: z.array(caseId).max(200),
+  accept: z.array(caseId).max(10000),
+  reject: z.array(caseId).max(10000),
 });
 const cancel = z.strictObject({ id: z.uuid() });
 
@@ -113,7 +113,7 @@ export async function reviewDatasetRoute(
       else sendJson(response, 409, { error: "A dataset run for this repository is still active." });
       return true;
     }
-    const body = JSON.parse((await readBody(request, 8192)).toString());
+    const body = JSON.parse((await readBody(request, 800000)).toString());
     const result =
       action === "decide"
         ? await datasets.decide(owner, ...decisionArgs(decision.parse(body)))

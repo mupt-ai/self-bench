@@ -103,6 +103,10 @@ export function reviewDatasetActivities({ vault, artifacts, port }: ReviewDatase
         return { status: "traced" };
       },
 
+      async validateSnapshot(key: DatasetKey, pull: number) {
+        const verdict = await port.validate(key, pull);
+        return "rejected" in verdict ? verdict.rejected : null;
+      },
       /** The IDs a person decides on, in the order the run's PRs were checked. Writes nothing. */
       async listCases(key: DatasetKey, pulls: readonly number[]): Promise<CaseRef[]> {
         const { cases } = await casesOf(key, pulls);

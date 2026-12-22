@@ -8,6 +8,8 @@ import type { Data } from "./CodeReviewPage";
 type DatasetStatus = {
   status: "IDLE" | "RUNNING" | "AWAITING_APPROVAL" | "FAILED" | "COMPLETED";
   id?: string;
+  total?: number;
+  completed?: number;
   cases?: ReviewCase[];
   outcome?: string;
   summary?: {
@@ -89,7 +91,13 @@ export function ReviewDataset({ base, setData }: { base: string; setData: (d: Da
         </Notice>
       )}
       {!error && !state && <p role="status">Loading dataset…</p>}
-      {state?.status === "RUNNING" && <p role="status">Checking historical pull requests…</p>}
+      {state?.status === "RUNNING" && (
+        <p role="status">
+          {state.total
+            ? `Checked ${state.completed} of ${state.total} pull requests…`
+            : "Checking historical pull requests…"}
+        </p>
+      )}
       {state?.status === "FAILED" && (
         <Notice>
           Dataset generation failed. Check worker configuration and repository access.
@@ -228,6 +236,7 @@ export function Decide({
   submit: (decision?: { accept: string[]; reject: string[] }) => void;
 }) {
   const [choices, choose] = useState<Record<string, string>>({});
+  if (!cases.length) return <p role="status">Waiting for the run owner to decide.</p>;
   const ids = (choice: string) => cases.filter((c) => choices[c.id] === choice).map((c) => c.id);
   const accept = ids("accept"),
     reject = ids("reject");

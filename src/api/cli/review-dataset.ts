@@ -18,7 +18,7 @@ export const datasetHelp: Noun = {
         ["--pr NUMBER", "nominate a PR for the frozen source (repeat up to 50 times)"],
         ["--limit N", "check up to 200 PRs after deduplication (default 20)"],
         ["--concurrency N", "parallel reconstruction jobs, 1–8 (default 2)"],
-        ["--verify", "also try sandboxed pytest regression replay"],
+        ["--verify", "require sandboxed pytest regression replay"],
       ],
     },
     { name: "status", args: R, summary: "Show progress and private evidence awaiting approval" },
