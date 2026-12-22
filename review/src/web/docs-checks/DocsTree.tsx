@@ -54,15 +54,16 @@ export function DocsTree({
   );
   const missing = selected.filter((path) => !available.has(path));
 
-  const apply = (scopes: string[], check: boolean) => {
-    if (disabled || !scopes.length) return;
-    const next = toggleDocs(nodes, selected, scopes, check);
+  const commit = (next: string[]) => {
     if (next.length > MAX_DOC_FILES) {
       setNotice("Select up to 4,096 paths. Choose whole folders instead of their files.");
       return;
     }
     setNotice("");
     setSelection(next);
+  };
+  const apply = (scopes: string[], check: boolean) => {
+    if (!disabled && scopes.length) commit(toggleDocs(nodes, selected, scopes, check));
   };
   const toggle = (id: string) => apply([id], selection.states.get(id) !== "checked");
 
@@ -116,9 +117,11 @@ export function DocsTree({
   const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
   const last = Math.min(items.length, Math.ceil((scrollTop + height) / ROW) + OVERSCAN);
   const rows = items.slice(first, last);
-  // Keep the focused row mounted when it scrolls out of view, so focus and its keys stay in the tree.
+  // Keep the focused row mounted when it scrolls out of view, so focus and its keys stay in the
+  // tree. Rows stay in index order, so React never moves the focused node, which would blur it.
   const focused = items.findIndex((item) => item.isFocused());
-  if (focused >= 0 && (focused < first || focused >= last)) rows.push(items[focused]);
+  if (focused >= 0 && focused < first) rows.unshift(items[focused]);
+  if (focused >= last) rows.push(items[focused]);
   const container = tree.getContainerProps("Repository Files");
   const needle = query.trim().toLowerCase();
 
@@ -209,7 +212,7 @@ export function DocsTree({
           <Button
             size="small"
             // Keep the files a selection still covers, as when a folder is no longer offered whole.
-            onClick={() => setSelection(selection.paths)}
+            onClick={() => commit(selection.paths)}
           >
             Remove Unavailable
           </Button>
