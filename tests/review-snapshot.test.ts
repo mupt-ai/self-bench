@@ -11,6 +11,7 @@ import { runReview } from "../src/code-review/runner.js";
 import {
   buildReviewDataset,
   materializeReviewSnapshot,
+  withReviewSnapshot,
 } from "../src/code-review/snapshot/index.js";
 import { freezeImportedTask } from "../src/evaluation/benchmarks/import.js";
 import { indexDataset } from "../src/evaluation/benchmarks/import-archive.js";
@@ -278,3 +279,25 @@ test.skipIf(process.env.REVIEW_DOCKER_TEST !== "1")(
   },
   120000,
 );
+
+test("scoped blob access isolates duplicate content, does not follow links and closes on error", async () => {
+  const root = await mkdtemp(join(tmpdir(), "review-spool-"));
+  try {
+    const { seed, localRepo } = await fixture(root);
+    let late: () => Buffer | undefined = () => undefined;
+    await expect(
+      withReviewSnapshot(seed, { localRepo }, async ({ files }) => {
+        late = () => files.get("price.ts");
+        expect(files.get("alias")?.toString()).toBe("price.ts");
+        expect(files.has("later")).toBe(false);
+        expect(files.get("../review.blobs")).toBeUndefined();
+        files.get("price.ts")?.fill(0);
+        expect(late()?.toString()).toBe("return price + fee\n");
+        throw new Error("cancelled");
+      }),
+    ).rejects.toThrow("cancelled");
+    expect(late).toThrow();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

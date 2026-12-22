@@ -36,10 +36,12 @@ export function inspectSnapshot(files: ReviewSnapshot["files"], raw: string) {
       .join("\n");
   }
   const hits: string[] = [];
-  for (const [path, file] of files) {
+  for (const path of files.keys()) {
     if (call.tool === "list") {
       if (path.includes(call.query)) hits.push(path);
-    } else if (!file.includes(0)) {
+    } else {
+      const file = files.get(path);
+      if (!file || file.includes(0)) continue;
       const offset = file.indexOf(call.query);
       if (offset >= 0) {
         let line = 1;

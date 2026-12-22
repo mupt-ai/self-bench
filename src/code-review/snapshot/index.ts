@@ -3,6 +3,8 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { withBlobs } from "./blobs.js";
+
 interface Point {
   repository: string;
   baseSha: string;
@@ -10,7 +12,8 @@ interface Point {
 }
 export interface ReviewSnapshot {
   readonly diff: string;
-  readonly files: ReadonlyMap<string, Buffer>;
+  readonly files: Pick<ReadonlyMap<string, Buffer>, "get" | "has" | "keys" | "size"> &
+    Iterable<[string, Buffer]>;
   readonly point: Point;
   readonly modes: ReadonlyMap<string, string>;
 }
@@ -21,10 +24,26 @@ const decode = (bytes: Buffer) =>
 
 // No checkout, archive attributes (export-subst/export-ignore), smudge filters,
 // replace refs, hooks, local configuration or credentials from the caller.
-export async function materializeReviewSnapshot(
+type Options = { token?: string; localRepo?: string };
+export function materializeReviewSnapshot(point: Point, options: Options = {}) {
+  return withReviewSnapshot(point, options, async (snapshot) => {
+    const files = new Map<string, Buffer>();
+    let total = 0;
+    for (const [path, bytes] of snapshot.files) {
+      total += bytes.length;
+      if (total > 192 * MiB) throw new Error("Review repository exceeds snapshot limit");
+      files.set(path, bytes);
+    }
+    return { ...snapshot, files };
+  });
+}
+
+/** The file index is valid only for the duration of the callback. */
+export async function withReviewSnapshot<T>(
   { repository, baseSha, headSha }: Point,
-  options: { token?: string; localRepo?: string } = {},
-): Promise<ReviewSnapshot> {
+  options: Options,
+  use: (snapshot: ReviewSnapshot) => Promise<T>,
+): Promise<T> {
   if (
     !/^[\w.-]+\/[\w.-]+$/.test(repository) ||
     repository.split("/").some((p) => /^\.+$/.test(p)) ||
@@ -45,7 +64,7 @@ export async function materializeReviewSnapshot(
   };
   function git(args: string[], maxBuffer = MiB, input?: string, extra?: NodeJS.ProcessEnv) {
     return new Promise<Buffer>((ok, fail) => {
-      // POSIX sh limits each file to 512 Ki 512-byte blocks. Keep even a small
+      // POSIX sh limits each file to 1536 Ki 512-byte blocks. Keep even a small
       // fetch packed so the limit covers the whole incoming pack, not each blob.
       const fetch = args[0] === "fetch";
       const child = execFile(
@@ -53,12 +72,18 @@ export async function materializeReviewSnapshot(
         fetch
           ? [
               "-c",
-              'ulimit -f 524288 && exec git -c http.followRedirects=false -c fetch.unpackLimit=1 -c gc.auto=0 "$@"',
+              'ulimit -f 1572864 && exec git -c http.followRedirects=false -c fetch.unpackLimit=1 -c gc.auto=0 "$@"',
               "git",
               ...args,
             ]
           : args,
-        { cwd, env: { ...env, ...extra }, encoding: "buffer", timeout: 120000, maxBuffer },
+        {
+          cwd,
+          env: { ...env, ...extra },
+          encoding: "buffer",
+          timeout: fetch ? 300000 : 120000,
+          maxBuffer,
+        },
         (error, out) => {
           // Do not include git diagnostics, object contents or authentication headers in logs.
           if (error) fail(new Error(`Review snapshot: git ${args[0]} failed or exceeded limits`));
@@ -110,7 +135,7 @@ export async function materializeReviewSnapshot(
     for (const id of [baseSha, headSha])
       if ((await git(["cat-file", "-t", id])).toString().trim() !== "commit")
         throw new Error("Review point must name commits");
-    const listing = decode(await git(["ls-tree", "-rlz", headSha], 16 * MiB));
+    const listing = decode(await git(["ls-tree", "-rlz", headSha], 32 * MiB));
     const entries = [];
     let total = 0;
     for (const row of listing.split("\0")) {
@@ -119,13 +144,14 @@ export async function materializeReviewSnapshot(
       if (!match) throw new Error("Unsupported review tree entry (submodule or unsafe name)");
       const [, , id, size, path] = match;
       if (
+        !id ||
         !path ||
         /[\p{Cc}\\]/u.test(path) ||
         path.split("/").some((p) => !p || /^\.{1,2}$|^\.git$/i.test(p))
       )
         throw new Error("Unsafe review path");
       total += Number(size);
-      if (total > 192 * MiB || entries.length >= 100000)
+      if (total > 1536 * MiB || Number(size) > 128 * MiB || entries.length >= 100000)
         throw new Error("Review repository exceeds snapshot limit");
       entries.push({ id, size: Number(size), path, mode: match[1] as string });
     }
@@ -146,26 +172,10 @@ export async function materializeReviewSnapshot(
       ),
     );
     if (!diff) throw new Error("Empty review diff");
-    const contents = await git(
-      ["cat-file", "--batch"],
-      total + entries.length * 80 + 1,
-      entries.map((e) => `${e.id}\n`).join(""),
+    const modes = new Map(entries.map((e) => [e.path, e.mode]));
+    return await withBlobs(cwd, env, entries, (files) =>
+      use({ diff, files, modes, point: { repository, baseSha, headSha } }),
     );
-    const files = new Map<string, Buffer>();
-    const modes = new Map<string, string>();
-    let offset = 0;
-    for (const { id, path, mode, size } of entries) {
-      const header = `${id} blob ${size}\n`;
-      if (contents.toString("ascii", offset, offset + header.length) !== header)
-        throw new Error("Invalid review blob");
-      offset += header.length;
-      files.set(path, contents.subarray(offset, offset + size));
-      modes.set(path, mode);
-      offset += size + 1;
-    }
-    if (offset !== contents.length || files.size !== entries.length)
-      throw new Error("Invalid review tree");
-    return { diff, files, modes, point: { repository, baseSha, headSha } };
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

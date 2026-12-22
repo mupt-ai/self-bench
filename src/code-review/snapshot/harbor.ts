@@ -65,8 +65,20 @@ function config(name: string, judgeModel: string) {
 export async function archive(entries: Iterable<[string, string | Buffer, number?]>) {
   const tar = pack();
   const output = buffer(tar.pipe(createGzip()));
-  for (const [name, body, mode = 0o644] of entries)
-    tar.entry({ name, mode, mtime: new Date(0) }, body);
+  // Do not queue the entire uncompressed tree behind a slow compressor.
+  try {
+    for (const [name, body, mode = 0o644] of entries) {
+      await new Promise<void>((resolve, reject) =>
+        tar.entry({ name, mode, mtime: new Date(0) }, body, (error) =>
+          error ? reject(error) : resolve(),
+        ),
+      );
+    }
+  } catch (error) {
+    tar.destroy();
+    tar.finalize();
+    throw error;
+  }
   tar.finalize();
   return output;
 }

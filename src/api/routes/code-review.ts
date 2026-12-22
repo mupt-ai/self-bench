@@ -4,7 +4,7 @@ import { z } from "zod";
 import { reviewAttempt } from "../../code-review/attempt.js";
 import { generateReviewCases } from "../../code-review/history/index.js";
 import { reviewModel } from "../../code-review/model.js";
-import { buildReviewDataset, materializeReviewSnapshot } from "../../code-review/snapshot/index.js";
+import { buildReviewDataset, withReviewSnapshot } from "../../code-review/snapshot/index.js";
 import { reviewStore } from "../../code-review/store.js";
 import { isPrBenchmark } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
@@ -161,45 +161,46 @@ export async function codeReviewRoute(
       return true;
     }
     stage = "Could not reconstruct the review snapshot. Check GitHub access and snapshot limits.";
-    const snapshot = await materializeReviewSnapshot(seed, { token });
-    if (!selection) {
-      const bytes = await buildReviewDataset(seed, snapshot);
-      response.writeHead(200, {
-        "content-type": "application/gzip",
-        "content-disposition": `attachment; filename="${action}"`,
-        "x-content-sha256": sha256(bytes),
-      });
-      response.end(bytes);
-      return true;
-    }
-    const deps = options.reviewGateway;
-    if (!deps) {
-      sendJson(response, 409, { error: "This deployment needs a model credential vault." });
-      return true;
-    }
-    const id = randomUUID();
-    stage = "Choose supported, non-search models and workspace API keys.";
-    const reviewer = await reviewModel(deps, tenant.id, selection.reviewer, id, "reviewer");
-    const grader = await reviewModel(deps, tenant.id, selection.grader, id, "grader");
-    const result = await reviewAttempt(
-      { id, reviewer: selection.reviewer.model, grader: selection.grader.model },
-      seed,
-      snapshot,
-      selection.context,
-      reviewer,
-      grader,
-    );
-    stage = "Unable to save review results.";
-    await store.saveRun(result);
-    if (result.score === null) {
-      sendJson(response, 502, {
-        error:
-          result.failure === "grading"
-            ? "Grading failed. Check the judge model and its structured response."
-            : "Review failed. Check model availability, spend caps and diff size.",
-        id,
-      });
-    } else sendJson(response, 200, result);
+    await withReviewSnapshot(seed, { token }, async (snapshot) => {
+      if (!selection) {
+        const bytes = await buildReviewDataset(seed, snapshot);
+        response.writeHead(200, {
+          "content-type": "application/gzip",
+          "content-disposition": `attachment; filename="${action}"`,
+          "x-content-sha256": sha256(bytes),
+        });
+        response.end(bytes);
+        return;
+      }
+      const deps = options.reviewGateway;
+      if (!deps) {
+        sendJson(response, 409, { error: "This deployment needs a model credential vault." });
+        return;
+      }
+      const id = randomUUID();
+      stage = "Choose supported, non-search models and workspace API keys.";
+      const reviewer = await reviewModel(deps, tenant.id, selection.reviewer, id, "reviewer");
+      const grader = await reviewModel(deps, tenant.id, selection.grader, id, "grader");
+      const result = await reviewAttempt(
+        { id, reviewer: selection.reviewer.model, grader: selection.grader.model },
+        seed,
+        snapshot,
+        selection.context,
+        reviewer,
+        grader,
+      );
+      stage = "Unable to save review results.";
+      await store.saveRun(result);
+      if (result.score === null) {
+        sendJson(response, 502, {
+          error:
+            result.failure === "grading"
+              ? "Grading failed. Check the judge model and its structured response."
+              : "Review failed. Check model availability, spend caps and diff size.",
+          id,
+        });
+      } else sendJson(response, 200, result);
+    });
   } catch {
     sendJson(response, 400, { error: stage });
   } finally {
