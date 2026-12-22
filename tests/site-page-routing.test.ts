@@ -8,6 +8,8 @@ describe("site page routing", () => {
     "/repos/vercel/next.js/results",
     "/repos/vercel/next.js/batches/batch.v1",
     "/repos/vercel/next.js/tasks/run-one/task.v1",
+    "/code-review/vercel/next.js",
+    "/docs-checks/vercel/next.js",
     "/repos/example/.github",
     "/repos/vercel/next%2Ejs",
     "/benchmarks/snorkel-ai/senior-swe-bench-v2026.06/results",

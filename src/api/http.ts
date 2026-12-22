@@ -209,7 +209,8 @@ export function requireTrustedMutation(
  */
 export function isSitePage(pathname: string): boolean {
   if (/^\/(v1|v2|api|auth|assets)(\/|$)/.test(pathname)) return false;
-  if (/^\/(repos|benchmarks|public)\/[^/]+\/[^/]+(?:\/|$)/.test(pathname)) return true;
+  if (/^\/(repos|code-review|docs-checks|benchmarks|public)\/[^/]+\/[^/]+(?:\/|$)/.test(pathname))
+    return true;
   if (/^\/custom\/[^/]+(?:\/|$)/.test(pathname)) return true;
   // Release pages end at the repository's or benchmark's name: /releases/{repos,public,custom}/...
   if (/^\/releases\/(repos|public)\/[^/]+\/[^/]+(?:\/|$)/.test(pathname)) return true;
