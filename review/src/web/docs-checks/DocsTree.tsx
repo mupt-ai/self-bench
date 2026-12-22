@@ -115,6 +115,10 @@ export function DocsTree({
   const height = Math.min(items.length, ROWS_SHOWN) * ROW;
   const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
   const last = Math.min(items.length, Math.ceil((scrollTop + height) / ROW) + OVERSCAN);
+  const rows = items.slice(first, last);
+  // Keep the focused row mounted when it scrolls out of view, so focus and its keys stay in the tree.
+  const focused = items.findIndex((item) => item.isFocused());
+  if (focused >= 0 && (focused < first || focused >= last)) rows.push(items[focused]);
   const container = tree.getContainerProps("Repository Files");
   const needle = query.trim().toLowerCase();
 
@@ -155,7 +159,7 @@ export function DocsTree({
             className="overflow-y-auto overscroll-contain py-1 outline-none"
           >
             <div className="relative" style={{ height: items.length * ROW }}>
-              {items.slice(first, last).map((item) => (
+              {rows.map((item) => (
                 <TreeRow
                   key={item.getId()}
                   item={item}
@@ -204,7 +208,8 @@ export function DocsTree({
           </span>
           <Button
             size="small"
-            onClick={() => setSelection(selected.filter((path) => available.has(path)))}
+            // Keep the files a selection still covers, as when a folder is no longer offered whole.
+            onClick={() => setSelection(selection.paths)}
           >
             Remove Unavailable
           </Button>

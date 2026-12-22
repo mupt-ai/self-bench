@@ -129,14 +129,15 @@ test("docs picker browses the repository as a tree, checks files and folders, se
     await button("Select All Matches");
     expect(current.paths).toBe("docs,packages/sdk/docs,packages/sdk/notes.md");
 
-    files = ["docs/"];
+    // In the PR, docs/ is no longer offered whole: removing what is gone keeps its files.
+    files = ["docs/sdk.md", "docs/guide.md"];
     await show("17");
     expect(current.paths).toBe("");
     expect(node.textContent).toContain(
-      "Not in this version of the repository: packages/sdk/docs, packages/sdk/notes.md.",
+      "Not in this version of the repository: docs, packages/sdk/docs, packages/sdk/notes.md.",
     );
     await button("Remove Unavailable");
-    expect(current.paths).toBe("docs");
+    expect(current.paths).toBe("docs/guide.md,docs/sdk.md");
   } finally {
     await act(async () => root.unmount());
     uninstall();
