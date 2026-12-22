@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
+import { PRIVATE_IMPORT_REF } from "../../../../src/contracts/harbor-registry";
 import { benchmarkRefusal } from "./AddBenchmarkCard";
-import { BenchmarkList } from "./BenchmarkList";
+import { BenchmarkCard, BenchmarkList } from "./BenchmarkList";
+import { benchmarksForView } from "./useBenchmarks";
 
 test("each benchmark is a box like a repository's, with one more box to add a dataset", () => {
   const html = renderToStaticMarkup(
@@ -73,4 +75,38 @@ test("a dataset is checked before it is added", () => {
   expect(benchmarkRefusal("terminal-bench/terminal-bench-2@2.0", added)).toBe(
     "terminal-bench/terminal-bench-2 is already added.",
   );
+});
+
+test("private imports belong only to Custom Benchmarks and keep their dataset links", () => {
+  const imported = {
+    id: 1,
+    name: "sample/checkout",
+    ref: PRIVATE_IMPORT_REF,
+    tasks: 2,
+    runs: 3,
+    addedAt: new Date().toISOString(),
+    status: "ready" as const,
+  };
+  const registry = { ...imported, id: 2, name: "sample/registry", ref: "latest" };
+  const all = [imported, registry];
+  const listing = renderToStaticMarkup(
+    <MemoryRouter>
+      <BenchmarkList benchmarks={all} onAdd={async () => {}} onRemove={() => {}} />
+    </MemoryRouter>,
+  );
+  expect(listing).toContain(registry.name);
+  expect(listing).not.toContain(imported.name);
+  expect(benchmarksForView(all, "imports")).toEqual([imported]);
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <ul>
+        <li>
+          <BenchmarkCard benchmark={imported} onRemove={() => {}} />
+        </li>
+      </ul>
+    </MemoryRouter>,
+  );
+  expect(html).toContain('href="/public/sample/checkout"');
+  expect(html).toContain("Private Import");
+  expect(html).toContain("Workspace");
 });

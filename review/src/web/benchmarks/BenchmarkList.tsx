@@ -5,6 +5,7 @@ import { publicPagePath } from "../paths";
 import { ScopeCard } from "../shell/ScopeCard";
 import { AddBenchmarkCard } from "./AddBenchmarkCard";
 import type { Benchmark, RegistryDataset } from "./api";
+import { benchmarksForView } from "./useBenchmarks";
 
 /** The org's benchmarks as boxes, like its repositories, with a box to add another. */
 export function BenchmarkList({
@@ -20,13 +21,13 @@ export function BenchmarkList({
 }) {
   return (
     <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {benchmarks.map((benchmark) => (
+      {benchmarksForView(benchmarks, "registry").map((benchmark) => (
         <li key={benchmark.name}>
           <BenchmarkCard benchmark={benchmark} onRemove={onRemove} />
         </li>
       ))}
       <li>
-        {/* A failed box can be added again, which retries it; only the others are taken. */}
+        {/* Private imports also reserve names. Only failed datasets can be retried. */}
         <AddBenchmarkCard
           added={benchmarks.flatMap((benchmark) =>
             benchmark.status === "failed" ? [] : [benchmark.name],
@@ -39,7 +40,7 @@ export function BenchmarkList({
   );
 }
 
-function BenchmarkCard({
+export function BenchmarkCard({
   benchmark,
   onRemove,
 }: {

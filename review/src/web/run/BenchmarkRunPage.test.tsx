@@ -38,6 +38,10 @@ test("a benchmark's Run page is a repository's: it picks tasks and asks for a ju
   document.body.append(container);
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input) => {
     const endpoint = String(input);
+    if (endpoint === "/api/orgs/team/benchmarks")
+      return Response.json({
+        benchmarks: [{ name: "terminal-bench/terminal-bench-2", ref: "latest" }],
+      });
     if (endpoint === `${url}/catalog`)
       return Response.json({
         models: [],

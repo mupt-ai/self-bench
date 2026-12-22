@@ -10,6 +10,7 @@ import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { TaskView } from "../task/TaskView";
 import { benchmarkTaskFiles, benchmarkVideoUrl } from "./api";
+import { useBenchmarkParent } from "./useBenchmarks";
 
 /**
  * One benchmark task in the repository task view: its files as frozen when the benchmark was
@@ -19,6 +20,7 @@ export function BenchmarkTaskPage() {
   const { org } = useOrg();
   const { owner = "", name = "", "*": taskId = "" } = useParams();
   const fullName = `${owner}/${name}`;
+  const parent = useBenchmarkParent(org.login, fullName);
   useDocumentTitle(`${taskId} · ${fullName} · SelfBench`);
   const source = React.useMemo(
     () => benchmarkTaskSource(org.login, fullName, taskId),
@@ -29,7 +31,7 @@ export function BenchmarkTaskPage() {
       <header className={`border-b border-border bg-background py-5 ${pageGutter}`}>
         <Breadcrumbs
           items={[
-            { label: "Harbor Benchmarks", to: "/public" },
+            parent,
             { label: fullName, to: publicPagePath(fullName), mono: true },
             { label: "Task" },
           ]}
