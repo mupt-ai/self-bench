@@ -32,7 +32,7 @@ import { createGenerationBatches } from "../generation/batches/service.js";
 import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
 import { startBillingDispatcher } from "../generation/billing/outbox.js";
-import { regressionClient } from "../generation/regressions/client.js";
+import { reviewClients } from "../generation/review/clients.js";
 import { generationRecordPath } from "../generation/settings/credentials.js";
 import { suggestionClient } from "../generation/suggestions/client.js";
 import { temporalStarter, temporalTaskWorkflows } from "../generation/tasks/workflow-client.js";
@@ -281,7 +281,7 @@ export async function openSite(
       ...(gateway && { reviewGateway: gateway }),
       ...(generationVault && {
         suggestions: suggestionClient(database.db, client, queue),
-        regressions: regressionClient(client, queue, generationVault),
+        ...reviewClients(client, queue, generationVault),
       }),
       config,
       auth,

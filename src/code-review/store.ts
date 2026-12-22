@@ -25,6 +25,9 @@ export type ReviewRun = {
   | { score: null; failure: "grading" | "review"; latencyMs: number; reviewCostUsd: number | null }
 );
 
+/** A case's version ID: a content address over the whole case, so an edited case is a new one. */
+export const caseVersionId = (seed: ReviewCase) => sha256(canonicalJson(seed));
+
 // A new rubric for the same PR must not overwrite the answer key of an earlier trial.
 export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: number) {
   const root = `code-review/v1/${orgId}/${repoId}`;
@@ -94,7 +97,7 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
       return decision === "reject" || (await states()).get(caseId)?.state === "accepted";
     },
     async saveCase(seed: ReviewCase): Promise<ReviewCase> {
-      const version = { ...seed, id: sha256(canonicalJson(seed)) };
+      const version = { ...seed, id: caseVersionId(seed) };
       await put(`cases/${version.id}`, version);
       return version;
     },
