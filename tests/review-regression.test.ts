@@ -180,7 +180,15 @@ test("a multi-commit landing must include the whole PR before blaming the fix", 
   await expect(
     trace({ "pulls/30": multi, "pulls/30/files": [{ ...fixed, patch: "other" }, testFile] }),
   ).rejects.toThrow("complete PR");
-  const plan = await trace({ "pulls/30": multi, "pulls/30/files": [testFile, fixed] });
+  const shifted = {
+    ...fixed,
+    patch: fixed.patch.replace("@@ -15 +15 @@", "@@ -6,2 +6,2 @@\n old context"),
+  };
+  const other = { ...fixed, patch: fixed.patch.replace("+ fee", "+ tax") };
+  await expect(trace({ "pulls/30": multi, "pulls/30/files": [other, testFile] })).rejects.toThrow(
+    "complete PR",
+  );
+  const plan = await trace({ "pulls/30": multi, "pulls/30/files": [testFile, shifted] });
   expect(plan.candidate.pullNumber).toBe(7);
 });
 

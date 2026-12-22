@@ -23,6 +23,7 @@ export interface Pull {
   head: { sha: string };
 }
 export interface FileChange {
+  previous_filename?: string;
   filename: string;
   status: string;
   patch?: string;
@@ -118,19 +119,34 @@ export class GitHub {
       requireEvidence(
         original.length > 0 &&
           original.length === landed.length &&
-          original.every((file) => {
-            const change = byPath.get(file.filename);
-            return (
-              file.patch &&
-              change?.patch === file.patch &&
-              change.status === file.status &&
-              change.additions === file.additions &&
-              change.deletions === file.deletions
-            );
-          }),
+          original.every((file) => sameChanges(file, byPath.get(file.filename))),
         "Single-parent landing does not match the complete PR",
       );
     }
     return parent;
   }
+}
+
+// A squash onto a newer base may shift lines and change surrounding context.
+// Match the ordered additions/removals verbatim, including whitespace, and
+// check the totals on both sides so a truncated patch never proves coverage.
+function sameChanges(original: FileChange, landed: FileChange | undefined) {
+  if (
+    !landed ||
+    original.status !== landed.status ||
+    original.previous_filename !== landed.previous_filename ||
+    original.additions !== landed.additions ||
+    original.deletions !== landed.deletions
+  )
+    return false;
+  function rows(file: FileChange) {
+    if (!file.patch?.startsWith("@@ ")) return;
+    const changes = file.patch.split("\n").filter((line) => /^[+-]/.test(line));
+    const added = changes.filter((line) => line.startsWith("+")).length;
+    if (changes.length && added === file.additions && changes.length - added === file.deletions)
+      return changes;
+  }
+  const expected = rows(original),
+    actual = rows(landed);
+  return expected && actual && expected.every((line, index) => line === actual[index]);
 }
