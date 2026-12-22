@@ -2,9 +2,11 @@ import { writeFile } from "node:fs/promises";
 import { passthrough, requestBytes } from "./api-client.js";
 import { flag, list, parse, positional, repositoryPath } from "./args.js";
 import { type Noun, R } from "./help-spec.js";
+import { datasetCommand, datasetHelp } from "./review-dataset.js";
 
 export const reviewHelp: Noun = {
   name: "review",
+  nouns: [datasetHelp],
   summary: "Benchmark code review on historical regressions",
   verbs: [
     {
@@ -58,6 +60,7 @@ export const reviewHelp: Noun = {
 };
 
 export async function reviewCommand([verb, ...args]: string[]) {
+  if (verb === "dataset") return datasetCommand(args);
   const str = { type: "string" } as const;
   const { values, positionals } = parse(
     args,

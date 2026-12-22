@@ -18,6 +18,7 @@ import {
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { RegressionStatus } from "./RegressionStatus";
+import { ReviewDataset } from "./ReviewDataset";
 import { ModelField } from "./ReviewModelField";
 import { ReviewResults } from "./ReviewResults";
 
@@ -133,6 +134,7 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
             <label htmlFor="source" className={fieldStyles}>
               Evidence Source
               <Select id="source" value={source} onChange={(e) => setSource(e.target.value)}>
+                <option value="dataset">Review Dataset (Temporal)</option>
                 <option value="both">Both Static Sources</option>
                 <option value="regression">Regression Replay (pytest)</option>
                 <option value="incident">Bug Fixes</option>
@@ -145,6 +147,7 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
                 <InfoTooltip label="Enter up to ten fix or reviewed PR numbers, separated by commas. Leave blank to scan recent merged PRs." />
               </span>
               <Input
+                disabled={source === "dataset"}
                 id="prs"
                 aria-label="PR Numbers"
                 value={prs}
@@ -152,10 +155,13 @@ function Review({ base, catalog, org }: { base: string; catalog: string; org: st
                 onChange={(e) => setPrs(e.target.value)}
               />
             </label>
-            <Button onClick={() => submit("generate")}>
-              {busy === "generate" ? "Generating…" : "Generate Cases"}
-            </Button>
+            {source !== "dataset" && (
+              <Button onClick={() => submit("generate")}>
+                {busy === "generate" ? "Generating…" : "Generate Cases"}
+              </Button>
+            )}
           </fieldset>
+          {source === "dataset" && <ReviewDataset base={base} setData={setData} />}
           {source === "regression" && (
             <RegressionStatus key={refresh} base={base} setData={setData} />
           )}

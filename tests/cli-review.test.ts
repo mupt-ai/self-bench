@@ -67,3 +67,18 @@ test("review commands use the selected workspace, case and separate model keys",
   ]);
   await expect(command("run", "bad")).rejects.toThrow("Expected a case ID");
 });
+
+test("review dataset lifecycle targets the selected repository and exact run", async () => {
+  const command = (...args: string[]) =>
+    cli(["review", "dataset", ...args, "--org", "bench", "--repo", "team/repo"]);
+  const base = "/api/orgs/bench/repos/team/repo/code-review/dataset";
+  expect(await command("start", "--pr", "33", "--verify")).toEqual([
+    `POST ${base} {"sources":["frozen"],"pullNumbers":[33],"scanLimit":20,"concurrency":2,"verify":true}`,
+  ]);
+  expect(await command("status")).toEqual([`GET ${base}`]);
+  expect(await command("decide", "run", "--accept", "a", "--reject", "b")).toEqual([
+    `POST ${base}/decide {"id":"run","accept":["a"],"reject":["b"]}`,
+  ]);
+  expect(await command("cancel", "run")).toEqual([`POST ${base}/cancel {"id":"run"}`]);
+  await expect(command("decide", "run")).rejects.toThrow("Specify");
+});
