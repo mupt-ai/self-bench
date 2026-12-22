@@ -31,6 +31,11 @@ type Attempt = {
   interval: number;
   leasedUntil?: number;
 };
+/** Models a plan still serves though the SDK's list has retired them. */
+const stillServed: Record<Kind, readonly string[]> = {
+  openai_codex: [],
+  anthropic_claude_code: ["anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5"],
+};
 const index = "subscriptions/index";
 const pending = "subscriptions/pending";
 const secret = (id: string) => `subscriptions/account/${id}`;
@@ -81,19 +86,21 @@ export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
         const { value, version } = await read(records);
         let changed = false;
         for (const account of value) {
-          if (account.linkModels) continue;
           const row = await records.read<SubscriptionCredentials>(secret(account.id));
           if (!row || row.value.provider !== account.subscription) continue;
           const codex = account.subscription === "openai_codex";
-          const models = await listModels(row.value).catch(() => []);
-          if (!models.length) continue;
+          // The SDK's list changes with its releases: add what it newly offers, and keep what
+          // the account already had, which the SDK may since have retired.
+          const known = account.linkModels?.models ?? [];
+          const listed = await listModels(row.value).catch(() => []);
+          if (!listed.length) continue;
+          const added = [...listed, ...stillServed[account.subscription]]
+            .filter((id) => id.startsWith(codex ? "openai/" : "anthropic/"))
+            .filter((id) => !known.some((model) => model.id === id))
+            .map((id) => ({ id, only: codex ? "codex" : "claude-code" }) as const);
+          if (!added.length) continue;
           changed = true;
-          account.linkModels = {
-            models: models
-              .filter((id) => id.startsWith(codex ? "openai/" : "anthropic/"))
-              .map((id) => ({ id, only: codex ? "codex" : "claude-code" })),
-            prefixes: [],
-          };
+          account.linkModels = { models: [...known, ...added], prefixes: [] };
         }
         if (changed) await records.write(index, value, version);
         return value;
