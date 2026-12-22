@@ -73,7 +73,6 @@ async function fixture(root: string) {
   };
   return { seed, localRepo: cwd };
 }
-
 async function roundtrip(root: string, bytes: Buffer) {
   const artifacts = new LocalArtifactStore(join(root, "storage"));
   await artifacts.put("upload", bytes, "application/gzip");
@@ -100,7 +99,6 @@ async function roundtrip(root: string, bytes: Buffer) {
   await extractRegularArchive(archive, trial);
   return loadTask(join(trial, "harbor-task"));
 }
-
 test("review snapshot is only the exact pair of commits, never a checkout, history or grader", async () => {
   const root = await mkdtemp(join(tmpdir(), "review-canary-"));
   try {
@@ -184,7 +182,6 @@ test("review snapshot is only the exact pair of commits, never a checkout, histo
     await rm(root, { recursive: true, force: true });
   }
 });
-
 test("all eight iterative read, list, search and error responses exclude history and grader canaries", async () => {
   const root = await mkdtemp(join(tmpdir(), "review-tools-"));
   try {
@@ -228,7 +225,6 @@ test("all eight iterative read, list, search and error responses exclude history
     await rm(root, { recursive: true, force: true });
   }
 });
-
 test.skipIf(process.env.REVIEW_DOCKER_TEST !== "1")(
   "Terminus uses only host inference; Docker review container has loopback only",
   async () => {
