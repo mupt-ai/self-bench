@@ -17,6 +17,7 @@ const repo = {
   continuous: false,
   prBenchmark: true,
   docsCheck: true,
+  codeReview: false,
   docsDataset: "evals/docs-123",
   connectedBy: "example",
   connectedAt: "2026-09-18T00:00:00.000Z",
@@ -60,6 +61,7 @@ function reposPageAt(path: string) {
         <Route element={<Outlet context={{ org: { login: "example" }, orgs: [] }} />}>
           <Route path="/repos" element={<ReposPage />} />
           <Route path="/docs-checks" element={<ReposPage view="docs" />} />
+          <Route path="/code-review" element={<ReposPage view="review" />} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -68,25 +70,31 @@ function reposPageAt(path: string) {
 
 const activeTab = (html: string) => html.match(/<a[^>]*aria-current="page"[^>]*>([A-Za-z ]+)/)?.[1];
 
-test("Repositories exposes PR benchmarks and docs checks at their own URLs, without groups", () => {
+test("Repositories exposes code generation, code review and documentation review at their own URLs, without groups", () => {
   const repos = reposPageAt("/repos");
   expect(repos).toContain('aria-label="Repository Views"');
   expect(repos).toContain('href="/repos"');
   expect(repos).toContain("tasks from merged pull requests");
   expect(repos).toContain('href="/docs-checks"');
   expect(repos).not.toContain("Group");
-  expect(activeTab(repos)).toBe("PR Benchmarks");
+  expect(activeTab(repos)).toBe("Code Generation");
 
   const docs = reposPageAt("/docs-checks");
-  expect(activeTab(docs)).toBe("Docs Checks");
+  expect(activeTab(docs)).toBe("Documentation Review");
   expect(docs).toContain("your docs help agents use your tool in another project");
-  // Docs Checks connects repositories to its own list, with the same header actions.
+  // Documentation Review connects repositories to its own list, with the same header actions.
   expect(docs).toContain("Connect Public Repo");
   expect(docs).toContain("Connect My Repo");
   expect(repos).toContain("Connect My Repo");
+
+  expect(repos).toContain('href="/code-review"');
+  const review = reposPageAt("/code-review");
+  expect(activeTab(review)).toBe("Code Review");
+  expect(review).toContain("Benchmark code reviewers");
+  expect(review).toContain("Connect My Repo");
 });
 
-test("Docs Checks shows its repositories as boxes, each opening its benchmark", () => {
+test("Documentation Review shows its repositories as boxes, each opening its benchmark", () => {
   const render = (repos: (typeof repo)[], path = "/docs-checks") =>
     renderToStaticMarkup(
       <MemoryRouter initialEntries={[path]}>
@@ -99,7 +107,7 @@ test("Docs Checks shows its repositories as boxes, each opening its benchmark", 
         <RepositoryList repos={repos} stats={{}} onDisconnect={() => {}} onConnect={() => {}} />
       </MemoryRouter>,
     );
-  // No repository: exactly PR Benchmarks' box to connect one.
+  // No repository: exactly Code Generation's box to connect one.
   expect(render([])).toBe(prBenchmarks([]));
   const other = { ...repo, fullName: "example/docs" };
   expect(render([repo])).not.toContain("<dialog");
@@ -111,13 +119,20 @@ test("Docs Checks shows its repositories as boxes, each opening its benchmark", 
   expect(two).toContain('href="/docs-checks/example/docs"');
 });
 
-test("PR Benchmarks and Docs Checks each list and count only their own repositories", async () => {
+test("Code Generation, Documentation Review, and Code Review each list and count only their own repositories", async () => {
   const browser = new Window();
   const connected = [
     { ...repo, fullName: "example/benchmark-only", docsCheck: false },
     { ...repo, fullName: "example/benchmark-two", docsCheck: false },
     { ...repo, fullName: "example/docs-only", prBenchmark: false },
     { ...repo, fullName: "example/both" },
+    {
+      ...repo,
+      fullName: "example/reviewed",
+      prBenchmark: false,
+      docsCheck: false,
+      codeReview: true,
+    },
   ];
   const uninstall = installGlobals({
     window: browser,
@@ -127,6 +142,10 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
     fetch: (async (input: string) => {
       const url = String(input);
       if (url === "/api/orgs/example/repos") return Response.json({ repos: connected });
+      if (url === "/api/orgs/example/code-review-counts")
+        return Response.json({
+          counts: { "example/reviewed": { cases: 7, needsReview: 4, approved: 3 } },
+        });
       return Response.json({ counts: {} });
     }) as unknown as typeof fetch,
   });
@@ -143,6 +162,7 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
             <Route element={<Outlet context={{ org: { login: "example" }, orgs: [] }} />}>
               <Route path="/repos" element={<ReposPage />} />
               <Route path="/docs-checks" element={<ReposPage view="docs" />} />
+              <Route path="/code-review" element={<ReposPage view="review" />} />
             </Route>
           </Routes>
         </MemoryRouter>,
@@ -154,6 +174,7 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
         [...container.querySelectorAll('a[aria-label^="Open "]')].map((link) =>
           link.getAttribute("aria-label")?.replace(/^Open /, ""),
         ),
+      stats: () => [...container.querySelectorAll("dl > div")].map((stat) => stat.textContent),
       tabs: () =>
         [...container.querySelectorAll('nav[aria-label="Repository Views"] a')].map(
           (tab) => tab.textContent,
@@ -167,11 +188,19 @@ test("PR Benchmarks and Docs Checks each list and count only their own repositor
       "example/benchmark-two",
       "example/both",
     ]);
-    expect(benchmarks.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2"]);
+    expect(benchmarks.tabs()).toEqual([
+      "Code Generation3",
+      "Code Review1",
+      "Documentation Review2",
+    ]);
 
     const docs = await show("/docs-checks");
     expect(docs.names()).toEqual(["example/docs-only", "example/both"]);
-    expect(docs.tabs()).toEqual(["PR Benchmarks3", "Docs Checks2"]);
+
+    const review = await show("/code-review");
+    expect(review.names()).toEqual(["example/reviewed"]);
+    expect(review.stats()).toEqual(["Cases7", "Needs Review4", "Approved3"]);
+    expect(docs.tabs()).toEqual(["Code Generation3", "Code Review1", "Documentation Review2"]);
   } finally {
     for (const root of mounted) await act(async () => root.unmount());
     uninstall();

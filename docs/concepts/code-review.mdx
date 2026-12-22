@@ -3,11 +3,15 @@ title: "Code Review Benchmarks"
 description: "Turn historical fixes and applied review comments into private regression-detection tasks."
 ---
 
-Open **Code Review** on a connected GitHub.com PR benchmark. Unlike a coding task, the reviewer sees a proposed change and reports defects rather than editing code. Cases and results are private, separate from coding pass rates and releases. Each operation requires workspace membership and current GitHub access.
+Open **Repositories → Code Review** and connect a GitHub.com repository. This list is separate from Code Generation and Documentation Review: connecting to one never adds a repository to another. Each repository has its own **Dataset**, **Run** and **Results**. Unlike a coding task, the reviewer sees a proposed change and reports defects rather than editing code. Cases and results are private, separate from coding pass rates and releases. Each operation requires workspace membership and current GitHub access.
+
+```sh
+sbench review connect OWNER/NAME
+```
 
 ## Build and Approve Cases
 
-Choose **Bug Fixes** to trace a later fix to its introducing PR, or **Applied Review Comments** to find a substantive comment and the subsequent change on that line. Leave PR numbers blank for ranked discovery, or nominate up to ten merged PRs. For fixes, nominate the **fix**, not the introducing change. A scanned PR may qualify for one source but not the other.
+In **Dataset**, choose **Bug Fixes** to trace a later fix to its introducing PR, or **Applied Review Comments** to find a substantive comment and the subsequent change on that line. Leave PR numbers blank for ranked discovery, or nominate up to ten merged PRs. For fixes, nominate the **fix**, not the introducing change. A scanned PR may qualify for one source but not the other.
 
 ```sh
 sbench review generate --repo OWNER/NAME --source both
@@ -17,7 +21,7 @@ sbench review approve CASE --repo OWNER/NAME
 sbench review reject CASE --repo OWNER/NAME
 ```
 
-`CASE` is the full case ID. Inspect **Private Evidence** before approval. Confidence describes the strength of historical linkage, not whether the change introduced the bug. Verify the triggering state, causal code path and consequence. Exclude style edits, pre-existing defects, coincidental changes and ambiguous histories. Approval applies only to that version of the evidence. Exclusion stops new runs and downloads but keeps past results. Exclusion wins concurrent decisions. To reverse it, inspect the latest `review results` and pass the case’s `revision` to `review approve` with `--revision HASH`. The web page sends the displayed case’s revision.
+`CASE` is the full case ID. Open a case to inspect its evidence before approval. Confidence describes the strength of historical linkage, not whether the change introduced the bug. Verify the triggering state, causal code path and consequence. Exclude style edits, pre-existing defects, coincidental changes and ambiguous histories. Approval applies only to that version of the evidence. Exclusion stops new runs and downloads but keeps past results. Exclusion wins concurrent decisions. To reverse it, inspect the latest `review results` and pass the case’s `revision` to `review approve` with `--revision HASH`. The web page sends the displayed case’s revision.
 
 ## Generate a Dataset with Temporal
 
@@ -45,13 +49,13 @@ sbench review status --repo pallets/click
 sbench review results --repo pallets/click
 ```
 
-SelfBench uses GitHub line blame on removed production lines immediately before the fix. It checks that one merged PR introduced the code, then runs the same changed pytest functions on four snapshots. At least one identical test ID must pass on the original merge base, fail on the reviewed head, still fail immediately before the fix, and pass after the fix. Multiple failing parameters support a single proposed defect. Check **Private Evidence** before approving: a failing test alone cannot prove that the proposed line caused the failure.
+SelfBench uses GitHub line blame on removed production lines immediately before the fix. It checks that one merged PR introduced the code, then runs the same changed pytest functions on four snapshots. At least one identical test ID must pass on the original merge base, fail on the reviewed head, still fail immediately before the fix, and pass after the fix. Multiple failing parameters support a single proposed defect. Check the evidence before approving: a failing test alone cannot prove that the proposed line caused the failure.
 
 Self-hosted only. Enable `SELFBENCH_ALLOW_DOCKER_SANDBOX=true`, the generation queue, sandbox callback and credential vault. Set `SELFBENCH_REVIEW_PYTEST_IMAGE` on API and workers to the full local Docker image ID (`sha256:…`) of an operator-prepared image on every Docker worker. It must contain GNU `timeout`, Python 3.12 or later, pytest and the project's test dependencies, without credentials or the target project preinstalled. No pulls, package installation, repository Dockerfiles or network access during replay. Missing dependencies and incompatible historical test files can prevent verification. Static mining and reviewer runs still work without this image.
 
 ## Compare Reviewers
 
-Choose a reviewer and a judge with saved model API keys. Running sends review-time code to the reviewer and private evidence and findings to a separate judge call. Use only trusted text endpoints without built-in retrieval, search or shared memory. Providers may charge for both. No repository code runs in this workflow.
+In **Run**, choose an approved case, and a reviewer and a judge with saved model API keys. Running sends review-time code to the reviewer and private evidence and findings to a separate judge call. Use only trusted text endpoints without built-in retrieval, search or shared memory. Providers may charge for both. No repository code runs in this workflow.
 
 ```sh
 sbench review run CASE --repo OWNER/NAME --context agent \
@@ -60,7 +64,7 @@ sbench review run CASE --repo OWNER/NAME --context agent \
 
 Use `--judge-credential KEY_ID` for a different key. `agent` and `agent-plus` can list paths, read files and search literal text within the full reviewed tree (three or eight requests respectively). `agent-plus` also asks for caller and edge-case analysis. `diff` and `files` are single-call baselines, the latter adding bounded head excerpts. The interactive diff limit is 120,000 characters. Exact commits must remain fetchable. No checkout, shell, Git history, PR metadata or grader tools reach the reviewer. A model may still remember public code.
 
-For each approved case, repeat with the same judge and different reviewer settings. Compare **Case Results** and expand each run to inspect findings and decisions. Recall counts distinct known defects independently explained, not repeated mentions. Near misses earn no credit. A false positive requires contradictory evidence; novel and unresolved findings are separate. Audit judge judgments before acting on close differences. Invalid reviewer output scores zero; infrastructure and judge failures are errors, not misses. Failed model or grading attempts appear alongside completed runs with no recall score. Setup and snapshot errors occur before the attempt and are not recorded. Reviewer latency and model cost exclude grading; unknown cost is not zero.
+For each approved case, repeat with the same judge and different reviewer settings. Compare them in **Results** and expand each run to inspect findings and decisions. Recall counts distinct known defects independently explained, not repeated mentions. Near misses earn no credit. A false positive requires contradictory evidence; novel and unresolved findings are separate. Audit judge judgments before acting on close differences. Invalid reviewer output scores zero; infrastructure and judge failures are errors, not misses. Failed model or grading attempts appear alongside completed runs with no recall score. Setup and snapshot errors occur before the attempt and are not recorded. Reviewer latency and model cost exclude grading; unknown cost is not zero.
 
 ## Private Harbor Export
 

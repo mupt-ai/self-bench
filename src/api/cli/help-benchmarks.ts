@@ -20,9 +20,17 @@ export const BENCHMARKS: Group = {
       name: "docs",
       summary: "Check whether docs help agents use a tool in another project",
       verbs: [
-        { name: "list", summary: "List Docs Checks repositories" },
-        { name: "connect", args: "OWNER/NAME", summary: "Connect a repository to Docs Checks" },
-        { name: "disconnect", args: "OWNER/NAME", summary: "Remove a repository from Docs Checks" },
+        { name: "list", summary: "List Documentation Review repositories" },
+        {
+          name: "connect",
+          args: "OWNER/NAME",
+          summary: "Connect a repository to Documentation Review",
+        },
+        {
+          name: "disconnect",
+          args: "OWNER/NAME",
+          summary: "Remove a repository from Documentation Review",
+        },
         {
           name: "suggest",
           args: R,

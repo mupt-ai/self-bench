@@ -12,19 +12,23 @@ export interface RepoStats {
 
 const grid = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
 
-/** PR Benchmarks and Docs Checks: the connected repositories, then a card to connect one. */
+/** Code Generation, Documentation Review, and Code Review: the connected repositories, then a card to connect one. */
 export function RepositoryList({
   repos,
   stats,
   onDisconnect,
   onConnect,
-  docsPath,
+  pagePath,
+  unit = "Tasks",
 }: {
   repos: ConnectedRepo[];
   stats: Record<string, RepoStats>;
   onDisconnect(repo: ConnectedRepo): void;
   onConnect(): void;
-  docsPath?(fullName: string): string;
+  /** Where a box opens, when not at its Code Generation benchmark. */
+  pagePath?(fullName: string): string;
+  /** What the list counts. */
+  unit?: string;
 }) {
   return (
     <ul className={grid}>
@@ -33,7 +37,8 @@ export function RepositoryList({
           <RepositoryCard
             repo={repo}
             stats={stats[repo.fullName]}
-            docsHref={docsPath?.(repo.fullName)}
+            href={pagePath?.(repo.fullName)}
+            unit={unit}
             onDisconnect={onDisconnect}
           />
         </li>
@@ -48,18 +53,20 @@ export function RepositoryList({
 function RepositoryCard({
   repo,
   stats,
-  docsHref,
+  href,
+  unit,
   onDisconnect,
 }: {
   repo: ConnectedRepo;
   stats?: RepoStats;
-  docsHref?: string;
+  href?: string;
+  unit: string;
   onDisconnect(repo: ConnectedRepo): void;
 }) {
   return (
     <ScopeCard
       name={repo.fullName}
-      to={docsHref ?? repoPagePath(repo.fullName)}
+      to={href ?? repoPagePath(repo.fullName)}
       icon={<OwnerAvatar owner={repo.fullName.split("/")[0] ?? ""} />}
       details={[
         <span key="branch" className="font-mono">
@@ -69,9 +76,9 @@ function RepositoryCard({
         `Connected ${formatAgo(repo.connectedAt)}`,
       ]}
       stats={[
-        { label: "Tasks", value: stats?.tasks },
+        { label: unit, value: stats?.tasks },
         { label: "Needs Review", value: stats?.needsReview, attention: !!stats?.needsReview },
-        docsHref
+        href
           ? { label: "Approved", value: stats?.approved ?? 0 }
           : {
               label: "Last PR",

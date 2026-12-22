@@ -67,7 +67,7 @@ export async function groupRoutes(
   // Groups exist only to be released, so only a workspace that may release has them.
   if (!canRelease(tenant)) return send([403, { error: RELEASE_REFUSED }]);
   const method = request.method ?? "GET";
-  // A group gathers PR Benchmarks: an eval or a repository only on Docs Checks is never a member.
+  // A group gathers Code Generation repositories: an eval or a repository only on Documentation Review is never a member.
   const connected = (await options.repos.list(tenant.id)).filter(isPrBenchmark);
   const approved = async (repo: ConnectedRepo) =>
     (await options.tasks.listForRepo(repo.id)).filter(runnable).length;

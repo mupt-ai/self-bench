@@ -68,7 +68,8 @@ function sectionsOf(billing: boolean, releases: boolean): { label: string; items
           label: "Repositories",
           to: "/repos",
           icon: FolderGit2,
-          active: (path) => path.startsWith("/repos") || /^\/docs-checks(?:\/|$)/.test(path),
+          active: (path) =>
+            path.startsWith("/repos") || /^\/(?:docs-checks|code-review)(?:\/|$)/.test(path),
         },
         {
           label: "Harbor Benchmarks",

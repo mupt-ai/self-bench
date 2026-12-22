@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { requestJson } from "../api";
-import type { Data } from "./CodeReviewPage";
+import type { Data } from "./CodeReviewLayout";
 
 interface Status {
   status: string;

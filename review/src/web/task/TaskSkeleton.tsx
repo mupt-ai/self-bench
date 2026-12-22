@@ -10,7 +10,7 @@ export function TaskSkeleton({
   fullName,
   taskId,
   pages = repoPagePath(fullName),
-  parent = { label: "Repositories", to: "/repos" },
+  parent = { label: "Code Generation", to: "/repos" },
 }: {
   fullName: string;
   taskId: string;

@@ -33,6 +33,7 @@ import { listMergedPullRequests, MAX_PR_PAGE } from "../../third_party/github/pu
 import type { AuthConfig } from "../auth/config.js";
 import { readBody, sendJson } from "../http.js";
 import { codeReviewRoute } from "./code-review.js";
+import { codeReviewCountsRoute } from "./code-review-counts.js";
 import { connectedRepo } from "./connected-repo.js";
 import { docsSnapshotsRoute } from "./docs-snapshots.js";
 import { docsSuggestionsRoute } from "./docs-suggestions.js";
@@ -92,6 +93,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
   return {
     async handle(request, url, response, user) {
       if (await reviewDatasetRoute(options, request, url, response, user)) return true;
+      if (await codeReviewCountsRoute(options, request, url, response, user)) return true;
       if (await codeReviewRoute(options, request, url, response, user)) return true;
       if (await docsSuggestionsRoute(options, request, url, response, user)) return true;
       if (await docsSnapshotsRoute(options, request, url, response, user)) return true;

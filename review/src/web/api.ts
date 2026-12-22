@@ -1,5 +1,5 @@
 import type { GenerationCost } from "../../../src/contracts/index";
-import type { RepoList } from "../../../src/contracts/repo-lists";
+import type { RepoList, RepoListFlags } from "../../../src/contracts/repo-lists";
 import { checkSessionExpired } from "../session-expired";
 
 export interface Repo {
@@ -24,15 +24,12 @@ export interface RepoDetail {
  * A repository connected to the org, or an eval (kind "eval", named `evals/<slug>`): the org's own
  * collection of workspace scenarios. Tasks accumulate under either.
  */
-export interface ConnectedRepo {
+export interface ConnectedRepo extends RepoListFlags {
   kind: "github" | "eval";
   fullName: string;
   defaultBranch: string;
   private: boolean;
   continuous: boolean;
-  /** Whether it is on PR Benchmarks, and on Docs Checks: separate lists (contracts/repo-lists). */
-  prBenchmark: boolean;
-  docsCheck: boolean;
   docsDataset?: string;
   connectedBy: string;
   connectedAt: string;
@@ -74,7 +71,7 @@ export async function fetchConnectedRepos(org: string): Promise<ConnectedRepo[]>
   return (await requestJson<{ repos: ConnectedRepo[] }>(reposUrl(org))).repos;
 }
 
-/** Adds a repository to one list, leaving the other as it was. */
+/** Adds a repository to one list, leaving the others as they were. */
 export async function connectRepo(org: string, fullName: string, list: RepoList) {
   const body = await requestJson<{ repo: ConnectedRepo }>(reposUrl(org), {
     method: "POST",
@@ -84,7 +81,7 @@ export async function connectRepo(org: string, fullName: string, list: RepoList)
   return body.repo;
 }
 
-/** Takes a repository off one list (its tasks go once neither holds it), or deletes an eval. */
+/** Takes a repository off one list (its tasks go once no list holds it), or deletes an eval. */
 export async function disconnectRepo(org: string, fullName: string, list?: RepoList) {
   const query = list ? `?${new URLSearchParams({ list })}` : "";
   await requestJson<{ ok: true }>(`${reposUrl(org)}/${fullName}${query}`, { method: "DELETE" });

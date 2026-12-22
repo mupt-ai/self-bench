@@ -9,8 +9,8 @@ icon: "hammer"
 
 | Method | Route | Does |
 | --- | --- | --- |
-| `GET`, `POST` | `/api/orgs/{org}/repos` | List repositories and custom benchmarks (`kind`: `github` or `eval`; a repository's `prBenchmark` and `docsCheck` say which lists hold it), or connect a repository to one list |
-| `GET`, `PATCH`, `DELETE` | `{repo}` | Read, set `agentMinutes`, or disconnect. `DELETE {repo}?list=docs-checks` takes a repository off Docs Checks (default `pr-benchmarks`); its tasks go once neither list holds it |
+| `GET`, `POST` | `/api/orgs/{org}/repos` | List repositories and custom benchmarks (`kind`: `github` or `eval`; a repository's `prBenchmark`, `docsCheck` and `codeReview` say which lists hold it), or connect a repository to one list |
+| `GET`, `PATCH`, `DELETE` | `{repo}` | Read, set `agentMinutes`, or disconnect. `DELETE {repo}?list=docs-checks` takes a repository off Documentation Review, and `?list=code-review` off Code Review (default `pr-benchmarks`); its tasks go once no list holds it |
 | `POST` | `/api/orgs/{org}/evals` | Create a custom benchmark, `{repo}` at `evals/{slug}` |
 | `GET` | `{repo}/pull-requests?page=N` | Merged pull requests |
 | `GET` | `{repo}/generation-options` | Models, sandboxes, and credentials for generation |
@@ -24,7 +24,7 @@ icon: "hammer"
 
 | Route | Body |
 | --- | --- |
-| `POST /api/orgs/{org}/repos` | `{ fullName: "owner/name", list?: pr-benchmarks\|docs-checks }` (default `pr-benchmarks`; the other list is left as it was) |
+| `POST /api/orgs/{org}/repos` | `{ fullName: "owner/name", list?: pr-benchmarks\|docs-checks\|code-review }` (default `pr-benchmarks`; the other lists are left as they were) |
 | `PATCH {repo}` | `{ agentMinutes }` |
 | `POST /api/orgs/{org}/evals` | `{ name }` |
 | `POST {repo}/batches` | `{ candidateCounts: { easy, medium, hard } (1–300 total), focus?, unit?: pull_request\|feature, generation }`. With `unit: "feature"`, each task is a feature built over several merged PRs, and `focus` describes the feature to find |

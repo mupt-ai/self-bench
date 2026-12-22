@@ -67,6 +67,7 @@ test("GHES batches, scenarios, and agent auth propagate the custom host end to e
       agentMinutes: 0,
       prBenchmark: true,
       docsCheck: false,
+      codeReview: false,
     },
     token: "ghes-secret-token",
     githubUrl: "https://github.enterprise.example",

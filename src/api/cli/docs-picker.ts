@@ -9,7 +9,7 @@ import { Cancelled, inputDisplay, onPage, type Page, promptLine, TextInput } fro
 
 export async function pickDocs(choices: string[]) {
   if (!choices.length) throw new Error("No supported files found in this repository.");
-  const flow = new Flow("Docs Checks");
+  const flow = new Flow("Documentation Review");
   const answer = await onPage(flow, (page) => selectDocs(page, choices));
   flow.answer("Choose Documentation", selectionLabel(answer));
   flow.close();

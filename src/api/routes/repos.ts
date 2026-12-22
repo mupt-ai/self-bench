@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
 import { EVAL_OWNER, evalSlug, isEvalName, MAX_EVAL_NAME_LENGTH } from "../../contracts/evals.js";
-import { isRepoList, REPO_LISTS, type RepoList } from "../../contracts/repo-lists.js";
+import { isRepoList, onList, REPO_LISTS, type RepoListFlags } from "../../contracts/repo-lists.js";
 import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
 import { sha256 } from "../../lib/hash.js";
@@ -130,8 +130,8 @@ export function createConnectedRepoRoutes(
           });
           return true;
         }
-        // Each list is joined on its own: a repository on Docs Checks is not on PR Benchmarks
-        // until it is connected there too, and the reverse.
+        // Each list is joined on its own: a repository on Documentation Review is not on Code Generation
+        // or Code Review until it is connected there too.
         const existing = await repos.find(tenant.id, found.fullName);
         const listed = existing && onList(existing, list);
         const repo = listed
@@ -204,22 +204,17 @@ export function createConnectedRepoRoutes(
 
 const listError = `list must be one of ${REPO_LISTS.join(", ")}`;
 
-const onList = (repo: ConnectedRepo, list: RepoList) =>
-  list === "docs-checks" ? repo.docsCheck : repo.prBenchmark;
-
 /** The browser-facing shape of a connected repo. */
 function repoResponse(
   repo: ConnectedRepo,
   githubApiUrl: string,
-): {
+): RepoListFlags & {
   kind: ConnectedRepo["kind"];
   fullName: string;
   defaultBranch: string;
   private: boolean;
   continuous: boolean;
   agentMinutes: number;
-  prBenchmark: boolean;
-  docsCheck: boolean;
   docsDataset?: string;
   docsGithubId?: number;
   docsGithubApiUrl?: string;
@@ -235,6 +230,7 @@ function repoResponse(
     agentMinutes: repo.agentMinutes,
     prBenchmark: repo.prBenchmark,
     docsCheck: repo.docsCheck,
+    codeReview: repo.codeReview,
     // Stable across renames and reconnects. A workspace scenario never clones the source repo.
     ...(repo.docsCheck && repo.kind === "github" && repo.githubId !== null
       ? {

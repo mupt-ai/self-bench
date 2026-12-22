@@ -92,7 +92,7 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
   });
   return (
     <>
-      <PageHeader title="Dataset" description="Approve tasks to use them in docs checks.">
+      <PageHeader title="Dataset" description="Approve tasks to use them in documentation reviews.">
         <div className="grid w-full gap-2 min-[420px]:flex min-[420px]:items-center">
           <GenerateDocsBatch pages={pages} secondary />
           <AddTasksLink pages={pages} custom disabled={deleting} search={location.search} />

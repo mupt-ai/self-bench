@@ -3,7 +3,7 @@ import { z } from "zod";
 import { GitHub, Reject } from "../../code-review/history/github.js";
 import { incidentCandidates } from "../../code-review/history/incident.js";
 import { traceRegression } from "../../code-review/history/regression.js";
-import { isPrBenchmark, type RepoStore } from "../../db/repos.js";
+import { isCodeReview, type RepoStore } from "../../db/repos.js";
 import type { Org, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { regressionJob } from "../../generation/regressions/job.js";
@@ -47,7 +47,7 @@ export async function reviewSource(
   if (
     !tenant ||
     !repo ||
-    !isPrBenchmark(repo) ||
+    !isCodeReview(repo) ||
     repo.id !== key.repoId ||
     repo.githubId !== job.githubId
   )

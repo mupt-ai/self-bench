@@ -26,7 +26,7 @@ function show(section: string) {
   );
 }
 
-test("Docs Checks keeps the benchmark frame across dataset, run and results", () => {
+test("Documentation Review keeps the benchmark frame across dataset, run and results", () => {
   for (const section of ["", "/run", "/results"]) {
     const html = show(section);
     expect(html).toContain('aria-label="Repository Sections"');

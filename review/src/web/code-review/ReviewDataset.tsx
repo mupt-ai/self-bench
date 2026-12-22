@@ -3,7 +3,7 @@ import type { ReviewCase } from "../../../../src/code-review/history";
 import { requestJson } from "../api";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, Input, Notice, Select } from "../primitives/ui";
-import type { Data } from "./CodeReviewPage";
+import type { Data } from "./CodeReviewLayout";
 
 type DatasetStatus = {
   status: "IDLE" | "RUNNING" | "AWAITING_APPROVAL" | "FAILED" | "COMPLETED";

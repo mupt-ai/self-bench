@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
-import type { RepoList } from "../../../../src/contracts/repo-lists";
+import { isListed, LIST_FLAGS, onList, type RepoList } from "../../../../src/contracts/repo-lists";
 import {
   type ConnectedRepo,
   disconnectRepo,
@@ -9,6 +9,8 @@ import {
   fetchTaskCounts,
   type RepoTaskCounts,
 } from "../api";
+import { fetchReviewCounts } from "../code-review/api";
+import { codeReviewPath } from "../code-review/CodeReviewLayout";
 import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
 import { Button, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
@@ -18,14 +20,10 @@ import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
 import { type RepoStats, RepositoryList } from "./RepositoryList";
 
 /**
- * PR Benchmarks and Docs Checks are separate lists of the workspace's GitHub repositories: one can
- * be on either, or both, and connecting it to one never adds it to the other.
+ * Code Generation, Documentation Review, and Code Review are separate lists of the workspace's GitHub
+ * repositories: one can be on any of them, and connecting it to one never adds it to another.
  */
 type Repos = { status: "loading" } | { status: "ok"; github: ConnectedRepo[] };
-
-const LIST_OF = { repositories: "pr-benchmarks", docs: "docs-checks" } as const;
-const onList = (repo: ConnectedRepo, list: RepoList) =>
-  list === "docs-checks" ? repo.docsCheck : repo.prBenchmark;
 
 function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
   if (!counts) return { tasks: 0, needsReview: 0 };
@@ -37,17 +35,32 @@ function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
   };
 }
 
-type ReposView = "repositories" | "docs";
+type ReposView = "repositories" | "docs" | "review";
 
-const SUBTITLES: Record<ReposView, string> = {
-  repositories: "Benchmark agents on tasks from merged pull requests.",
-  docs: "See whether your docs help agents use your tool in another project.",
+const VIEWS: Record<
+  ReposView,
+  { list: RepoList; path: string; label: string; description: string }
+> = {
+  repositories: {
+    list: "pr-benchmarks",
+    path: "/repos",
+    label: "Code Generation",
+    description: "Benchmark coding agents on tasks from merged pull requests.",
+  },
+  review: {
+    list: "code-review",
+    path: "/code-review",
+    label: "Code Review",
+    description: "Benchmark code reviewers on bugs your repository has already fixed.",
+  },
+  docs: {
+    list: "docs-checks",
+    path: "/docs-checks",
+    label: "Documentation Review",
+    description: "See whether your docs help agents use your tool in another project.",
+  },
 };
-
-const VIEWS: Record<ReposView, { path: string; label: string }> = {
-  repositories: { path: "/repos", label: "PR Benchmarks" },
-  docs: { path: "/docs-checks", label: "Docs Checks" },
-};
+const VIEW_NAMES = Object.keys(VIEWS) as ReposView[];
 
 export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const { org } = useOrg();
@@ -92,9 +105,32 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     };
   }, [org.login, fail]);
 
+  const [cases, setCases] = React.useState<Record<string, RepoStats>>();
+  React.useEffect(() => {
+    if (view !== "review") return;
+    let cancelled = false;
+    setCases(undefined);
+    fetchReviewCounts(org.login).then(
+      (counts) =>
+        !cancelled &&
+        setCases(
+          Object.fromEntries(
+            Object.entries(counts).map(([name, { cases: tasks, ...rest }]) => [
+              name,
+              { tasks, ...rest },
+            ]),
+          ),
+        ),
+      (cause: Error) => !cancelled && fail(cause),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [org.login, view, fail]);
+
   const closeSheet = React.useCallback(() => setConnecting(null), []);
-  // Puts a repository's latest row in place, or first when new, dropping it once neither list
-  // holds it: the lists share one row, so connecting to one never changes the other.
+  // Puts a repository's latest row in place, or first when new, dropping it once no list
+  // holds it: the lists share one row, so connecting to one never changes another.
   const putRepo = (repo: ConnectedRepo) =>
     setRepos((current) => {
       if (current.status !== "ok") return current;
@@ -102,36 +138,39 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
       const github = known
         ? current.github.map((r) => (r.fullName === repo.fullName ? repo : r))
         : [repo, ...current.github];
-      return { ...current, github: github.filter((r) => r.prBenchmark || r.docsCheck) };
+      return { ...current, github: github.filter(isListed) };
     });
   const onConnected = (repo: ConnectedRepo, sheetOpen: boolean) => {
     putRepo(repo);
     if (!sheetOpen) return;
     if (connecting?.list === "docs-checks") navigate(docsChecksPath(repo.fullName));
+    if (connecting?.list === "code-review") navigate(codeReviewPath(repo.fullName));
     setConnecting(null);
   };
-  const disconnect = (list: RepoList) => (repo: ConnectedRepo) => {
-    const from = list === "docs-checks" ? "Docs Checks" : "PR Benchmarks";
-    if (!window.confirm(`Disconnect ${repo.fullName} from ${from}?`)) return;
-    disconnectRepo(org.login, repo.fullName, list).then(() => {
-      putRepo({
-        ...repo,
-        ...(list === "docs-checks" ? { docsCheck: false } : { prBenchmark: false }),
-      });
-    }, fail);
+  const { list, label, description } = VIEWS[view];
+  const disconnect = (repo: ConnectedRepo) => {
+    if (!window.confirm(`Disconnect ${repo.fullName} from ${label}?`)) return;
+    disconnectRepo(org.login, repo.fullName, list).then(
+      () => putRepo({ ...repo, [LIST_FLAGS[list]]: false }),
+      fail,
+    );
   };
-  const listed = (list: RepoList) =>
-    repos.status === "ok" ? repos.github.filter((repo) => onList(repo, list)) : [];
-  const prBenchmarks = listed("pr-benchmarks");
-  const docsChecks = listed("docs-checks");
-  const connect = (mode: "mine" | "public") => setConnecting({ key, mode, list: LIST_OF[view] });
+  const listed = (on: RepoList) =>
+    repos.status === "ok" ? repos.github.filter((repo) => onList(repo, on)) : [];
+  const shown = listed(list);
+  const connect = (mode: "mine" | "public") => setConnecting({ key, mode, list });
+  const listProps = {
+    repos: shown,
+    onDisconnect: disconnect,
+    onConnect: () => connect("mine"),
+  };
 
   if (view === "docs" && new URLSearchParams(search).has("repo") && repos.status === "ok")
-    return <DocsChecksSetup repos={docsChecks} onConnect={() => connect("mine")} />;
+    return <DocsChecksSetup repos={shown} onConnect={() => connect("mine")} />;
   return (
     <PageFrame>
-      <PageHeader title="Repositories" description={<span>{SUBTITLES[view]}</span>}>
-        {/* Each tab connects to its own list: Docs Checks never adds to PR Benchmarks. */}
+      <PageHeader title="Repositories" description={<span>{description}</span>}>
+        {/* Each tab connects to its own list, never adding to another. */}
         <Button size="small" onClick={() => connect("public")}>
           <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
           Connect Public Repo
@@ -142,34 +181,18 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         </Button>
       </PageHeader>
       <ReposTabs
-        counts={{
-          repositories: repos.status === "ok" ? prBenchmarks.length : undefined,
-          docs: repos.status === "ok" ? docsChecks.length : undefined,
-        }}
+        count={(each) => (repos.status === "ok" ? listed(VIEWS[each].list).length : undefined)}
       />
       {error && <Notice className="mb-4">{error}</Notice>}
-      {view === "repositories" &&
-        (repos.status === "ok" ? (
-          <RepositoryList
-            repos={prBenchmarks}
-            stats={stats}
-            onDisconnect={disconnect("pr-benchmarks")}
-            onConnect={() => connect("mine")}
-          />
-        ) : (
-          !error && <CardGridSkeleton label="Loading Repositories" />
-        ))}
-      {view === "docs" &&
-        (repos.status === "ok" ? (
-          <DocsChecksSetup
-            repos={docsChecks}
-            stats={stats}
-            onDisconnect={disconnect("docs-checks")}
-            onConnect={() => connect("mine")}
-          />
-        ) : (
-          !error && <CardGridSkeleton label="Loading Repositories" />
-        ))}
+      {repos.status !== "ok" ? (
+        !error && <CardGridSkeleton label="Loading Repositories" />
+      ) : view === "docs" ? (
+        <DocsChecksSetup {...listProps} stats={stats} />
+      ) : view === "review" ? (
+        <RepositoryList {...listProps} stats={cases ?? {}} pagePath={codeReviewPath} unit="Cases" />
+      ) : (
+        <RepositoryList {...listProps} stats={stats} />
+      )}
       {connecting && (
         <ConnectRepoSheet
           org={org}
@@ -184,17 +207,17 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   );
 }
 
-function ReposTabs({ counts }: { counts: Record<ReposView, number | undefined> }) {
+function ReposTabs({ count }: { count(view: ReposView): number | undefined }) {
   return (
     <nav
       className="mb-6 flex gap-6 overflow-x-auto border-b border-border [&_a]:flex [&_a]:shrink-0 [&_a]:items-center [&_a]:gap-2 [&_a]:border-b-2 [&_a]:border-transparent [&_a]:py-3 [&_a]:text-sm [&_a]:font-medium [&_a]:text-muted-foreground [&_a:hover]:text-foreground [&_a.active]:border-foreground [&_a.active]:text-foreground"
       aria-label="Repository Views"
     >
-      {(Object.keys(VIEWS) as ReposView[]).map((each) => (
+      {VIEW_NAMES.map((each) => (
         <NavLink key={each} to={VIEWS[each].path} end>
           {VIEWS[each].label}
-          {counts[each] !== undefined && (
-            <span className="text-xs text-faint tabular-nums">{counts[each]}</span>
+          {count(each) !== undefined && (
+            <span className="text-xs text-faint tabular-nums">{count(each)}</span>
           )}
         </NavLink>
       ))}

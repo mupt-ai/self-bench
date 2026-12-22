@@ -5,6 +5,7 @@ import { ReviewResults } from "./ReviewResults";
 test("ungraded runs are not misses or free calls", () => {
   const html = renderToStaticMarkup(
     <ReviewResults
+      cases={[]}
       runs={[
         {
           id: "r",

@@ -24,14 +24,20 @@ export interface EvaluationScope {
   parent: { label: string; to: string };
 }
 
-// Docs Checks have their own pages but store tasks and runs in a custom dataset.
+// Documentation Review has its own pages but stores tasks and runs in a custom dataset.
 export const DocsContext = React.createContext<string | null>(null);
 const BenchmarkContext = React.createContext(false);
 const GroupContext = React.createContext(false);
+const CodeReviewContext = React.createContext(false);
 
 /** Puts the pages under it in the benchmark the route names, rather than a repository. */
 export function BenchmarkScope({ children }: { children: React.ReactNode }) {
   return <BenchmarkContext.Provider value={true}>{children}</BenchmarkContext.Provider>;
+}
+
+/** Puts the pages under it in the route's repository on Code Review, apart from its Code Generation benchmark. */
+export function CodeReviewScope({ children }: { children: React.ReactNode }) {
+  return <CodeReviewContext.Provider value={true}>{children}</CodeReviewContext.Provider>;
 }
 
 /** Puts the pages under it in the repository group the route names (`:slug`). */
@@ -44,6 +50,7 @@ export function useEvaluationScope(): EvaluationScope {
   const { owner = "", name = "", slug = "" } = useRepoParams();
   const benchmark = React.useContext(BenchmarkContext);
   const group = React.useContext(GroupContext);
+  const codeReview = React.useContext(CodeReviewContext);
   const full = `${owner}/${name}`;
   const dataset = React.useContext(DocsContext);
   if (dataset)
@@ -53,7 +60,16 @@ export function useEvaluationScope(): EvaluationScope {
       url: evaluationUrl(org.login, dataset),
       pages: `/docs-checks/${full}`,
       label: full,
-      parent: { label: "Docs Checks", to: "/docs-checks" },
+      parent: { label: "Documentation Review", to: "/docs-checks" },
+    };
+  if (codeReview)
+    return {
+      kind: "repository",
+      repo: full,
+      url: evaluationUrl(org.login, full),
+      pages: `/code-review/${full}`,
+      label: full,
+      parent: { label: "Code Review", to: "/code-review" },
     };
   if (group)
     return {
@@ -80,6 +96,6 @@ export function useEvaluationScope(): EvaluationScope {
         // An eval's pages are a repository's, but it is listed under Harbor Benchmarks.
         parent: isEvalName(full)
           ? { label: "Harbor Benchmarks", to: "/custom" }
-          : { label: "Repositories", to: "/repos" },
+          : { label: "Code Generation", to: "/repos" },
       };
 }

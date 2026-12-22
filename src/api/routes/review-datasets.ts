@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { pullSources } from "../../code-review/history/discovery.js";
-import { isPrBenchmark } from "../../db/repos.js";
+import { isCodeReview } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
 import { regressionImage } from "../../generation/regressions/replay.js";
 import { scopeProblem } from "../../generation/review/scope.js";
@@ -59,8 +59,8 @@ export async function reviewDatasetRoute(
   const connected = await connectedRepo(options, user, match[1], match[2], response);
   if (!connected) return true;
   const { tenant, repo } = connected;
-  if (!isPrBenchmark(repo) || options.auth.githubApiUrl !== "https://api.github.com") {
-    sendJson(response, 409, { error: "Code review requires a connected GitHub.com PR benchmark." });
+  if (!isCodeReview(repo) || options.auth.githubApiUrl !== "https://api.github.com") {
+    sendJson(response, 409, { error: "Connect this GitHub.com repository to Code Review first." });
     return true;
   }
   const access = await reviewAccess(

@@ -89,7 +89,7 @@ export async function docsCommand(args: string[]) {
     throw new Error("See sbench docs --help.");
   const { values, positionals } = parse(rest, options(action));
   if (values.custom || values.group || values.public)
-    throw new Error("Docs Checks requires a GitHub repository.");
+    throw new Error("Documentation Review requires a GitHub repository.");
   if (action === "list") {
     const { repos } = await requestJson(`${await orgPath(values)}/repos`);
     const sources = (repos as Source[]).filter((r) => r.docsDataset);
@@ -161,7 +161,7 @@ export async function docsCommand(args: string[]) {
     ]);
   }
   if (!connected.docsGithubId || !connected.docsGithubApiUrl)
-    throw new Error("Update the SelfBench server to use Docs Checks from the CLI.");
+    throw new Error("Update the SelfBench server to use Documentation Review from the CLI.");
   const rawPaths = flag(values, "paths");
   const requested = rawPaths?.startsWith("@")
     ? await readFile(rawPaths.slice(1), "utf8")

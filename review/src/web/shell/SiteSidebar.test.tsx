@@ -103,6 +103,8 @@ test("sidebar preserves active navigation across repository and settings routes"
     ["/repos", "/repos"],
     ["/docs-checks", "/repos"],
     ["/docs-checks/example/sdk/results", "/repos"],
+    ["/code-review", "/repos"],
+    ["/code-review/example/sdk/run", "/repos"],
     ["/repos/example-account/example-repo", "/repos"],
     ["/public/terminal-bench/terminal-bench-2", "/public"],
     ["/custom", "/public"],

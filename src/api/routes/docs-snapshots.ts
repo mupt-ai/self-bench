@@ -36,7 +36,7 @@ export async function docsSnapshotsRoute(
   if (!connected) return true;
   const { repo, tenant } = connected;
   if (!isGitHubRepo(repo) || !repo.docsCheck) {
-    sendJson(response, 409, { error: "Connect the repository to Docs Checks first." });
+    sendJson(response, 409, { error: "Connect the repository to Documentation Review first." });
     return true;
   }
   try {
