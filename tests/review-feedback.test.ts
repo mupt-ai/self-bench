@@ -61,6 +61,8 @@ function history(squashed = false, revisedBase = "base", replacement = fixed) {
       { id: 12, state: "COMMENTED", submitted_at: date(3), commit_id: "reviewed" },
     ],
     "pulls/1/commits": commits,
+    "pulls/1/files": change("base", "return results", replacement).files,
+    "compare/base...merge": change("base", "return results", replacement),
     "commits/merge": commit("merge", "base", 6),
     "commits/reviewed": commit("reviewed", "base", 1),
     "compare/base...reviewed": change("base", "return results", reviewed),

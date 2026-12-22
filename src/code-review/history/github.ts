@@ -108,6 +108,29 @@ export class GitHub {
         (!merge.parents[1] || merge.parents[1].sha === pr.head.sha),
       "Ambiguous merge",
     );
+    // A multi-commit squash and the tip of a rebase both have one parent.
+    // Only use that parent if its delta covers the entire original PR, not
+    // just the final replayed commit. Ambiguous or unavailable patches fail closed.
+    if (merge.parents.length === 1 && pr.commits !== 1) {
+      const original = await this.all<FileChange>(`pulls/${pr.number}/files`);
+      const landed = await this.delta(parent, pr.merge_commit_sha);
+      const byPath = new Map(landed.map((file) => [file.filename, file]));
+      requireEvidence(
+        original.length > 0 &&
+          original.length === landed.length &&
+          original.every((file) => {
+            const change = byPath.get(file.filename);
+            return (
+              file.patch &&
+              change?.patch === file.patch &&
+              change.status === file.status &&
+              change.additions === file.additions &&
+              change.deletions === file.deletions
+            );
+          }),
+        "Single-parent landing does not match the complete PR",
+      );
+    }
     return parent;
   }
 }

@@ -1,8 +1,8 @@
 import type { Vault } from "../../db/vault.js";
 import type { DatasetJob, DatasetKey, PullRecord } from "./types.js";
 
-/** Long enough for a person to review the candidates; after this the run's records are gone. */
-export const DATASET_TTL_MS = 14 * 24 * 3600 * 1000;
+/** Outlive the 14-day Temporal deadline so a queued start cannot race record expiry. */
+export const DATASET_TTL_MS = 15 * 24 * 3600 * 1000;
 
 /**
  * A run's private records in the owner's member vault: one job record (scope and freeze state) and

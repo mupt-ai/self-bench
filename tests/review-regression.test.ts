@@ -16,6 +16,7 @@ const testFile = {
 };
 const intro = {
   number: 7,
+  commits: 1,
   merged_at: "2025-01-01",
   merge_commit_sha: "landed",
   user: { type: "User" },
@@ -168,4 +169,46 @@ test("only a scoped, unexpired worker callback can even look up a review job", a
     );
     expect(status).toBe(403);
   }
+});
+
+test("a multi-commit landing must include the whole PR before blaming the fix", async () => {
+  const multi = { ...fix, commits: 2 };
+  const extra = { ...fixed, filename: "src/other.py" };
+  await expect(
+    trace({ "pulls/30": multi, "pulls/30/files": [extra, fixed, testFile] }),
+  ).rejects.toThrow("complete PR");
+  await expect(
+    trace({ "pulls/30": multi, "pulls/30/files": [{ ...fixed, patch: "other" }, testFile] }),
+  ).rejects.toThrow("complete PR");
+  const plan = await trace({ "pulls/30": multi, "pulls/30/files": [testFile, fixed] });
+  expect(plan.candidate.pullNumber).toBe(7);
+});
+
+test("the vault lifetime exceeds the full serial replay budget and workflow deadline", async () => {
+  const { regressionClient } = await import("../src/generation/regressions/client.js");
+  type Deps = Parameters<typeof regressionClient>;
+  let expires = 0,
+    timeout = 0;
+  const vault = {
+    memberRecords: async (_: unknown, use: (store: unknown) => Promise<void>) =>
+      use({
+        write: async (_: string, job: { expires: number }) => {
+          expires = job.expires;
+        },
+      }),
+  } as unknown as Deps[2];
+  const client = {
+    workflow: {
+      start: async (_: unknown, options: { workflowExecutionTimeout: number }) => {
+        timeout = options.workflowExecutionTimeout;
+      },
+    },
+  } as unknown as Deps[0];
+  const api = regressionClient(client, "test", vault);
+  await api.start(
+    { orgId: 1, userId: 2, repoId: 3 },
+    { repository: "org/project", githubId: 1, userGithubId: 2 },
+  );
+  expect(timeout).toBeGreaterThan(20 * (2 * 5 + 24) * 60_000);
+  expect(expires).toBeGreaterThan(Date.now() + timeout);
 });

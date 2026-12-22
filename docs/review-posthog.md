@@ -1,6 +1,6 @@
 # PostHog Monorepo Check
 
-This is a discovery and snapshot check, not an accuracy benchmark. We took the same 500 merged PRs on `PostHog/posthog` master, newest first by merge time, without a title filter (2026-12-07 14:42:06 through 2026-12-08 23:08:49 UTC). The original strict scan found no cases. We reran the expanded feedback miner directly over the fixed PR list, not through a live Temporal deployment.
+This is a discovery and snapshot check, not an accuracy benchmark. We took the same 500 merged PRs on `PostHog/posthog` master, newest first by merge time, without a title filter (2026-12-07 14:42:06 through 2026-12-08 23:08:49 UTC). The original strict scan found no cases. These counts precede the subsequent stricter check that a single-parent merge covers the full multi-commit PR, so they are not a current acceptance count. We reran the expanded feedback miner directly over the fixed PR list, not through a live Temporal deployment.
 
 | Unit | Observed |
 | --- | ---: |

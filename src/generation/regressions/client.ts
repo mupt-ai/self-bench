@@ -13,13 +13,17 @@ export function regressionClient(client: Client, taskQueue: string, vault: Vault
     async start(owner: Omit<Key, "id">, request: Omit<Job, "expires" | "verified" | "plan">) {
       const key = { ...owner, id: randomUUID() };
       const store = regressionJob(vault, key);
-      await store.write({ ...request, expires: Date.now() + 3600000, verified: [] });
+      // Up to 20 serial PRs, each with two 5-minute trace attempts and a
+      // 24-minute replay. Allow a day including queues, then another day of
+      // vault headroom so the last publication cannot race record expiry.
+      const day = 24 * 60 * 60 * 1000;
+      await store.write({ ...request, expires: Date.now() + 2 * day, verified: [] });
       try {
         await client.workflow.start(selfBenchReviewRegressionWorkflow, {
           workflowId: workflowId(owner.orgId, owner.repoId),
           taskQueue,
           args: [key],
-          workflowExecutionTimeout: "1 hour",
+          workflowExecutionTimeout: day,
         });
         return true;
       } catch (error) {
