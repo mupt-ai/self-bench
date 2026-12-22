@@ -4,6 +4,7 @@ import type { EvaluationBlocked } from "./evaluation-guard.js";
 import type { EvaluationScope } from "./evaluation-scope.js";
 import type { HarnessOptions } from "./harness-options.js";
 import type { Harness } from "./harnesses.js";
+import type { ImportedOutput } from "./imported-output.js";
 import type { CatalogProvider, ModelPricing, ThinkingLevel } from "./models.js";
 import type { ResourceRequest } from "./resources.js";
 import type { TrialRubric } from "./scoring.js";
@@ -183,8 +184,9 @@ export interface EvaluationInput extends EvaluationScope {
     sandboxCredentialId: string;
     provider: CatalogProvider;
     auth?: CredentialAuth;
-    /** A benchmark's LLM judge: the credential its tasks' judge variables come from. */
+    /** A benchmark's LLM judge: the credential its tasks' judge variables come from; with `judgeSubscriptionUserId`, its owner's private Codex plan. */
     judgeCredentialId?: string;
+    judgeSubscriptionUserId?: number;
   };
 }
 
@@ -238,15 +240,9 @@ export interface EvaluationTrial {
   solverStartedAt?: string;
   activity?: TrialActivity;
   finishedAt?: string;
-  /**
-   * The agent was stopped at its time limit (agentMinutes). Harbor grades what it left, as for
-   * any other agent, so the trial completes with that score.
-   */
+  /** The agent was stopped at its time limit (agentMinutes); the trial completes with the score of what it left. */
   agentTimedOut?: boolean;
-  /**
-   * The task's tests ran past their time limit, so the trial failed (reward 0) rather than
-   * erroring, as Harbor scores it: a solution that hangs its tests is the agent's.
-   */
+  /** The task's tests ran past their time limit: the trial fails (reward 0) rather than erroring, as the agent's own. */
   verifierTimedOut?: boolean;
   /**
    * A provider's cyber classifier blocked the agent's request (cyberBlocked in output.ts). Such a
@@ -255,6 +251,8 @@ export interface EvaluationTrial {
   cyberBlocked?: boolean;
   /** ArtifactStore key of persisted solver outputs (result.json + artifacts/**) for grading/re-grading. */
   solverArchiveKey?: string;
+  /** Set when `solverArchiveKey` holds imported files, not what the agent left. */
+  importedOutput?: ImportedOutput;
   /** When grading or re-grading last completed. */
   gradedAt?: string;
   /** Structured scalar/rubric grading breakdown alongside Harbor's numeric rewards. */

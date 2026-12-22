@@ -1,7 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
+import { authorizeRetry } from "../../evaluation/batches/private.js";
 import { getEvaluation } from "../../evaluation/store.js";
+import { HttpError } from "../../lib/http-error.js";
 import { sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 
@@ -36,9 +38,11 @@ export async function resumeEvaluationRoute(
     sendJson(response, 404, { error: "Evaluation not found" });
     return;
   }
-  const owner = run.credentials?.subscriptionUserId;
-  if (owner !== undefined && (context.user.apiKey || owner !== context.user.id)) {
-    sendJson(response, 403, { error: "Only the subscription owner can resume this run." });
+  try {
+    authorizeRetry([run], context.user);
+  } catch (error) {
+    if (!(error instanceof HttpError)) throw error;
+    sendJson(response, error.status, { error: error.message });
     return;
   }
   if (run.status !== "running" || !run.blocked) {

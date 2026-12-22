@@ -5,6 +5,7 @@ import type { EvaluationBlocked } from "../contracts/evaluation-guard.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { TrialActivity } from "../contracts/trial-activity.js";
 import type { Database } from "./client.js";
+import { createJudgeGrantOperations } from "./evaluation-judge-grants.js";
 import { createPurgeOperations } from "./evaluation-purge.js";
 import {
   evaluationFromRows,
@@ -35,6 +36,7 @@ export function createTrialOperations(
 ) {
   return {
     ...createPurgeOperations(db, artifacts, ensureImported),
+    ...createJudgeGrantOperations(db),
     async claimTrial(
       scope: EvaluationScope,
       id: string,

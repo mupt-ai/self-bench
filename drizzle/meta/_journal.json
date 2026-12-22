@@ -36,6 +36,20 @@
       "when": 1795500000000,
       "tag": "0049_eval_releases",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795600000000,
+      "tag": "0050_api_key_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795700000000,
+      "tag": "0051_trial_judge_grants",
+      "breakpoints": true
     }
   ]
 }

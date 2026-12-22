@@ -219,6 +219,8 @@ export const apiKeys = pgTable(
     prefix: text("prefix").notNull(),
     keyHash: text("key_hash").notNull().unique(),
     scope: text("scope", { enum: ["read", "write"] }).notNull(),
+    /** Whether a write key may run its owner's own My Subscriptions accounts. */
+    subscriptions: boolean("subscriptions").notNull().default(false),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     lastUsedAt: timestamptz("last_used_at"),
     revokedAt: timestamptz("revoked_at"),

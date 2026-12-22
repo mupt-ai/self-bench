@@ -12,16 +12,22 @@ import { RevokeApiKeyDialog } from "./RevokeApiKeyDialog";
 export function ApiKeysPage() {
   useDocumentTitle("API Keys");
   const [keys, setKeys] = React.useState<ApiKey[]>();
+  const [subscriptions, setSubscriptions] = React.useState(false);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [created, setCreated] = React.useState<CreatedApiKey>();
   const [creating, setCreating] = React.useState(false);
   const [revoking, setRevoking] = React.useState<ApiKey>();
+  const show = (result: Awaited<ReturnType<typeof fetchApiKeys>>) => {
+    setKeys(result.keys);
+    setSubscriptions(result.subscriptions === true);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the first load runs once.
   React.useEffect(() => {
     let disposed = false;
     fetchApiKeys().then(
       (result) => {
-        if (!disposed) setKeys(result);
+        if (!disposed) show(result);
       },
       (cause) => {
         if (!disposed) setError(`Could not load API keys: ${cause.message}`);
@@ -33,7 +39,7 @@ export function ApiKeysPage() {
   }, []);
   const refresh = async () => {
     try {
-      setKeys(await fetchApiKeys());
+      show(await fetchApiKeys());
       setError("");
     } catch {
       setError("Could not refresh API keys. Reload the list to try again.");
@@ -103,6 +109,7 @@ export function ApiKeysPage() {
       )}
       {creating && (
         <CreateApiKeyDialog
+          subscriptions={subscriptions}
           onCancel={() => setCreating(false)}
           onCreated={async (result) => {
             setCreating(false);

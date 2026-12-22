@@ -13,7 +13,8 @@ icon: "play"
 | `run models S --harness AGENT` | Options a [saved harness](/cli/harnesses) can set on `AGENT` |
 | `run create S --model ID [--model ID ...]` | Start one run per model on every approved task |
 | `run list S` · `run show\|cancel\|delete ID S` | A run, with every trial |
-| `run regrade ID S [--trial N ...] [--current-task]` | Grade a run's trials again, without running the model |
+| `run regrade ID S [--trial N ...] [--current-task] [--sandbox-credential ID] [--judge-credential ID]` | Grade a run's trials again, without running the model |
+| `run import-output ID S --trial N --file PATH=LOCAL ... --source LABEL` | Give a finished trial that saved no agent files the text of local files |
 | `run batch list S` · `run batch show\|resume\|cancel ID S` | Runs started together: follow, resume, or stop them |
 
 `run create` starts one **run** per model, together as a **batch**, and each run runs every task on each harness as a **trial**. Compare runs on [Results](/cli/inspect). For scores, read [`results`](/cli/inspect) rather than adding up trials.
@@ -37,7 +38,7 @@ sbench run create --repo acme/app \
 | `--sandbox managed\|e2b\|modal\|daytona\|vercel\|docker` and `--sandbox-credential ID` | the managed sandbox; `docker` (where the deployment allows it) takes no credential |
 | `--task TASK` (repeatable) | every approved task |
 | `--skip-completed`: leave out tasks a configuration already finished | run everything again |
-| `--judge-credential ID` | required for tasks graded by an LLM judge |
+| `--judge-credential ID`: a saved credential, or your [Codex subscription](/concepts/credentials#my-subscriptions) | required for tasks graded by an LLM judge |
 | `--saved-harness ID` (repeatable): a [saved harness](/cli/harnesses) | none |
 | `--environment ID` (repeatable): a repo [environment](/cli/environments) | none |
 | `--no-baseline`: leave out the tasks and agents as they are | the baseline runs too |
@@ -49,10 +50,19 @@ A harness with a subagent model runs each model as the orchestrator and the suba
 
 ## `run regrade`
 
-`run regrade ID` runs the verifier again on the files each trial's agent left; add `--trial N` (repeatable, a position in the run's trials) for some. By default trials grade against the task as the run started. `--current-task` grades them against the task's current version, after you replace its ground truth or judge, and moves them to that version. See [Grade Again](/api/evaluate#grade-again) for which tasks can be graded again.
+`run regrade ID` runs the verifier again on the files each trial's agent left; add `--trial N` (repeatable, a position in the run's trials) for some. By default trials grade against the task as the run started. `--current-task` grades them against the task's current version, after you replace its ground truth or judge, and moves them to that version. `--sandbox-credential` and `--judge-credential` grade with those credentials when the run's own were deleted; see [Grade Again](/api/evaluate#grade-again) for which tasks can be graded again.
 
 ```bash
 sbench run regrade EVALUATION_ID --public golf-bench/reviewed-77-coverage --current-task
+```
+
+## `run import-output`
+
+`run import-output ID --trial N --file app/feedback.md=./feedback.md --source "rebuilt from transcript"` saves each local file under its `PATH` as trial `N`'s agent output, so `run regrade` can grade a trial that never saved any. `--file` repeats; organization admins only. See [Import Output](/api/evaluate#import-output) for the limits and refusals.
+
+```bash
+sbench run import-output EVALUATION_ID --public golf-bench/reviewed-77-coverage --trial 3 \
+  --file app/feedback.md=./feedback-3.md --source "rebuilt from transcript"
 ```
 
 ## Following a Batch

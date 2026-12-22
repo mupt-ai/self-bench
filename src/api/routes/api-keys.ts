@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { API_KEY_SCOPES, type ApiKeyStore } from "../../db/api-keys.js";
 import type { User } from "../../db/users.js";
+import { embedded } from "../../gateway/subscriptions/accounts.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 
 const listRoute = /^\/api\/api-keys$/;
@@ -10,12 +11,16 @@ const createSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
     scope: z.enum(API_KEY_SCOPES).default("write"),
+    subscriptions: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .refine((input) => input.scope === "write" || !input.subscriptions);
 
 export interface ApiKeyRoutesOptions {
   readonly keys: ApiKeyStore;
   readonly publicUrl: string;
+  /** Says whether this deployment offers My Subscriptions; defaults to the process's. */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 export interface ApiKeyRoutes {
@@ -41,7 +46,11 @@ export function createApiKeyRoutes(options: ApiKeyRoutesOptions): ApiKeyRoutes {
       if (!list && !item) return false;
       response.setHeader("cache-control", "no-store");
       if (list && request.method === "GET") {
-        sendJson(response, 200, { keys: await keys.list(user.id) });
+        sendJson(response, 200, {
+          keys: await keys.list(user.id),
+          // Whether a new write key may opt in to running the owner's private accounts.
+          subscriptions: embedded(options.env ?? process.env),
+        });
         return true;
       }
       const mutation = (list && request.method === "POST") || (item && request.method === "DELETE");
@@ -62,7 +71,8 @@ export function createApiKeyRoutes(options: ApiKeyRoutesOptions): ApiKeyRoutes {
         );
         if (!parsed.success) {
           sendJson(response, 400, {
-            error: "name is required (up to 80 characters); scope is read or write",
+            error:
+              "name is required (up to 80 characters); scope is read or write; only write keys may run subscriptions",
           });
           return true;
         }

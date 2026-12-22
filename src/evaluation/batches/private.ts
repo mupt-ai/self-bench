@@ -1,5 +1,6 @@
 import type { EvaluationInput } from "../../contracts/evaluation.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
+import { mayRunSubscriptions } from "../../db/api-keys.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { User } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
@@ -29,7 +30,7 @@ export async function withSubscriptions(
   vault: Vault,
   env: NodeJS.ProcessEnv,
 ) {
-  if (!embedded(env) || user.apiKey) return owner;
+  if (!embedded(env) || !mayRunSubscriptions(user)) return owner;
   const actor = { orgId: owner.orgId, userId: user.id };
   return {
     ...owner,
@@ -39,13 +40,21 @@ export async function withSubscriptions(
     },
   };
 }
+function ownedBy(user: User, id: number | undefined, action: string) {
+  if (id !== undefined && (id !== user.id || !mayRunSubscriptions(user)))
+    throw new HttpError(403, `Only the subscription owner can ${action} this run.`);
+}
+/** Resuming a run calls its owner's private subscriptions again, so only the owner may. */
 export function authorizeRetry(
   inputs: readonly Pick<EvaluationInput, "credentials">[],
   user: User,
 ) {
   for (const { credentials } of inputs) {
-    const id = credentials?.subscriptionUserId;
-    if (id !== undefined && (id !== user.id || user.apiKey))
-      throw new HttpError(403, "Only the subscription owner can resume this run.");
+    ownedBy(user, credentials?.subscriptionUserId, "resume");
+    ownedBy(user, credentials?.judgeSubscriptionUserId, "resume");
   }
+}
+/** A re-grade calls only the judge, so only a private judge's owner may start one. */
+export function authorizeRegrade(input: Pick<EvaluationInput, "credentials">, user: User) {
+  ownedBy(user, input.credentials?.judgeSubscriptionUserId, "re-grade");
 }

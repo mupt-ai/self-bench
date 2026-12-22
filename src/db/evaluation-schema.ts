@@ -86,6 +86,12 @@ export const trials = pgTable(
     solverStartedAt: timestamptz("solver_started_at"),
     agentStartedAt: timestamptz("agent_started_at"),
     agentFinishedAt: timestamptz("agent_finished_at"),
+    /**
+     * The grading attempt allowed to call a private subscription judge, until `judgeGrantUntil`:
+     * opened just before a verifier runs and closed after it (evaluation-judge-grants.ts).
+     */
+    judgeGrant: uuid("judge_grant"),
+    judgeGrantUntil: timestamptz("judge_grant_until"),
     finishedAt: timestamptz("finished_at"),
     apiCostUsd: doublePrecision("api_cost_usd"),
     billedCostUsd: doublePrecision("billed_cost_usd"),

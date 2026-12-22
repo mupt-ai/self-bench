@@ -23,7 +23,7 @@ import {
   resolveVerifierNetwork,
 } from "./task-config.js";
 import { type AgentMetrics, finalizeAgentLogs } from "./trajectories.js";
-import { runVerifier, VerifierTimeoutError } from "./verifier.js";
+import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
 
 export {
   AgentTimeoutError,
@@ -50,6 +50,7 @@ export interface NativeTrialOptions {
   readonly onActivity?: (event: TrialActivity["phase"] | TrialAction) => void;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   readonly taskEnvFactory?: TaskEnvFactory;
+  readonly judgeWindow?: JudgeWindow;
 }
 
 /**
@@ -206,6 +207,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
             skipTestsUpload: task.verifierTestsBundled,
             artifactsDir,
             ...(options.signal ? { signal: options.signal } : {}),
+            ...(options.judgeWindow ? { judgeWindow: options.judgeWindow } : {}),
             onOutput,
           });
         } else {
@@ -219,6 +221,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
             ...(options.verifierEnv ? { verifierEnvEntries: options.verifierEnv } : {}),
             skipTestsUpload: false,
             ...(options.signal ? { signal: options.signal } : {}),
+            ...(options.judgeWindow ? { judgeWindow: options.judgeWindow } : {}),
             onOutput,
           });
         }

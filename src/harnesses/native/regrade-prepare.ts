@@ -19,7 +19,7 @@ import { runMiniSweAgent, runTerminus2Agent } from "./agents/miniswe-terminus.js
 import { preparePi } from "./agents/pi-bootstrap.js";
 import { type AgentRunContext, runMuseCodeAgent, runPiAgent } from "./agents/pi-muse.js";
 import { loadTask, type ParsedTask, resolveVerifierNetwork } from "./task-config.js";
-import { runVerifier, VerifierTimeoutError } from "./verifier.js";
+import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
 
 export class AgentTimeoutError extends Error {
   constructor(message: string) {
@@ -44,6 +44,7 @@ export interface NativeRegradeOptions {
   readonly signal?: AbortSignal;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   readonly taskEnvFactory?: TaskEnvFactory;
+  readonly judgeWindow?: JudgeWindow;
 }
 
 /** Runs isolated separate-verifier grading over restored solver outputs (replaces `harbor trials regrade`). */
@@ -98,6 +99,7 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
       skipTestsUpload: task.verifierTestsBundled,
       artifactsDir,
       ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.judgeWindow ? { judgeWindow: options.judgeWindow } : {}),
       onOutput,
     });
   } catch (error) {

@@ -19,6 +19,9 @@ class VerifierRewardError extends Error {
   }
 }
 
+/** A judge window the verifier opens around its test run (see RunVerifierOptions). */
+export type JudgeWindow = { open(): Promise<void>; close(): Promise<void> };
+
 export interface RunVerifierOptions {
   readonly env: TaskEnvironment;
   readonly task: ParsedTask;
@@ -28,6 +31,11 @@ export interface RunVerifierOptions {
   readonly artifactsDir?: string;
   readonly signal?: AbortSignal;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
+  /**
+   * Brackets the test run: a private judge subscription may be called only inside it. Opening
+   * throws to refuse the run; the close always runs after it.
+   */
+  readonly judgeWindow?: JudgeWindow;
 }
 
 /**
@@ -87,6 +95,7 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
     "bash /tests/test.sh > >(tee /logs/verifier/test-stdout.txt) 2> >(tee /logs/verifier/test-stderr.txt >&2)",
   ].join(" ");
 
+  await options.judgeWindow?.open();
   try {
     const res = await env.exec(command, {
       env: resolvedEnv,
@@ -109,6 +118,8 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
       );
     }
     throw error;
+  } finally {
+    await options.judgeWindow?.close();
   }
 
   await env.downloadDir("/logs/verifier", verifierDir);

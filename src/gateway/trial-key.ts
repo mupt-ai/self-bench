@@ -45,7 +45,21 @@ const keySchema = z
     endpointEffort: z.literal(true).optional(),
     // Only solvers explicitly granted network access may use provider-side tools.
     webTools: z.literal(true).optional(),
-    judge: z.object({ credentialId: z.uuid(), provider: z.string().min(1) }).optional(),
+    judge: z
+      .object({
+        credentialId: z.uuid(),
+        provider: z.string().min(1),
+        // A private Codex subscription judge: one grading attempt of one trial of the run in
+        // `tags.run`, served only while `grant` is that trial's open one (evaluation-judge-grants.ts).
+        subscription: z
+          .strictObject({
+            userId: z.number().int().positive(),
+            index: z.number().int().nonnegative(),
+            grant: z.uuid(),
+          })
+          .optional(),
+      })
+      .optional(),
     spendCap: z
       .object({
         trialUsd: z.number().positive().finite().optional(),
@@ -73,6 +87,7 @@ const keySchema = z
         !key.api &&
         !key.endpointEffort),
   )
+  .refine((key) => !key.judge?.subscription || (key.judge.provider === "openai" && !!key.tags.run))
   .refine((key) => !key.subagent || key.subagent.model !== key.model);
 
 /** Signed by the worker, validated by the API without a database lookup. */
