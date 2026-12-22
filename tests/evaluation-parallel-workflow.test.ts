@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RetryState } from "@temporalio/common";
 import { CancelledFailure, ChildWorkflowFailure, TerminatedFailure } from "@temporalio/workflow";
-import { runEvaluationTrials, runTrial } from "../src/evaluation/workflow.js";
+import { runEvaluationTrials, runTrial } from "../src/workflows/evaluation/guarded-run.js";
 import { evaluationInput } from "./support/evaluation-fixture.js";
 
 function workflowActivities(runSolverTrial: (index: number) => Promise<void>) {

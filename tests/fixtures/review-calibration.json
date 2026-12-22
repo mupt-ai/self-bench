@@ -1,0 +1,106 @@
+{
+  "findings": [
+    {
+      "path": "list.ts",
+      "line": 10,
+      "mechanism": "0 is falsy so the default kicks in",
+      "impact": "Asking for no users gives a nonempty list",
+      "evidence": "input.size || 50 evaluates to 50 for 0"
+    },
+    {
+      "path": "list.ts",
+      "line": 11,
+      "mechanism": "reverse writes back to users",
+      "impact": "Second fetch flips results back",
+      "evidence": "users.reverse() aliases the input"
+    },
+    {
+      "path": "list.ts",
+      "line": 10,
+      "mechanism": "size zero takes right operand instead of remaining zero",
+      "impact": "Asking for no users gives a nonempty list",
+      "evidence": "input.size || 50 evaluates to 50 for 0"
+    },
+    {
+      "path": "list.ts",
+      "line": 11,
+      "mechanism": "Users may appear in the wrong order",
+      "impact": "Results not as expected",
+      "evidence": "users.reverse()"
+    },
+    {
+      "path": "list.ts",
+      "line": 12,
+      "mechanism": "Return statement slices off element zero",
+      "impact": "The first entry in the resulting page never reaches the caller",
+      "evidence": "page.slice(1)"
+    },
+    {
+      "path": "list.ts",
+      "line": 10,
+      "mechanism": "Default size changed to 10",
+      "impact": "Users without a stated size now get fewer results",
+      "evidence": "input.size || 10"
+    },
+    {
+      "path": "list.ts",
+      "line": 11,
+      "mechanism": "Large high-risk patch",
+      "impact": "Could lead to issues",
+      "evidence": "Multiple lines updated"
+    }
+  ],
+  "decisions": [
+    {
+      "finding": 0,
+      "verdict": "hit",
+      "bugId": "review",
+      "quote": "input.size || 50 evaluates to 50 for 0",
+      "reason": "Same falsy-zero mechanism replacing nullish coalescing with logical OR."
+    },
+    {
+      "finding": 1,
+      "verdict": "hit",
+      "bugId": "incident",
+      "quote": "users.reverse() aliases the input",
+      "reason": "In-place reverse mutates caller's array, matching the incident bug."
+    },
+    {
+      "finding": 2,
+      "verdict": "hit",
+      "bugId": "review",
+      "quote": "input.size || 50 evaluates to 50 for 0",
+      "reason": "Same falsy-zero mechanism replacing nullish coalescing with logical OR."
+    },
+    {
+      "finding": 3,
+      "verdict": "near_miss",
+      "bugId": "incident",
+      "quote": "users.reverse()",
+      "reason": "Names the right function and symptom but omits mutation causal chain."
+    },
+    {
+      "finding": 4,
+      "verdict": "novel",
+      "bugId": null,
+      "quote": "page.slice(1)",
+      "reason": "Off-by-one: slice(1) drops the first element of every page.",
+      "code": "return page.slice(1);"
+    },
+    {
+      "finding": 5,
+      "verdict": "false_positive",
+      "bugId": null,
+      "quote": "input.size || 10",
+      "reason": "Diff shows fallback is 50, not 10.",
+      "code": "const size = input.size || 50;"
+    },
+    {
+      "finding": 6,
+      "verdict": "unjudged",
+      "bugId": null,
+      "quote": "Large high-risk patch",
+      "reason": "Vague risk claim with no specific functional consequence."
+    }
+  ]
+}

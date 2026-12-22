@@ -1,8 +1,8 @@
 import { type Client, WorkflowNotFoundError } from "@temporalio/client";
 import type { CandidateWorkflowInput } from "../../contracts/index.js";
 import type { SandboxCostSnapshot } from "../../sandbox/contracts.js";
+import { selfBenchAuthorWorkflow } from "../../workflows/coding/author-task.js";
 import { heartbeatCost } from "../batches/activity.js";
-import { selfBenchAuthorWorkflow } from "../pipeline/workflows.js";
 import type { WorkflowStarter } from "./start.js";
 
 /** Starts candidate workflows top-level on the configured task queue. */

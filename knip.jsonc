@@ -6,13 +6,15 @@
     "src/gateway/main.ts!",
     "src/temporal/worker-main.ts!",
     // Temporal loads workflows and Pi loads extensions by path, not imports.
-    "src/temporal/workflows.ts!",
-    "src/evaluation/workflow.ts!",
+    "src/workflows/index.ts!",
+    "src/workflows/evaluation/index.ts!",
+    "src/workflows/generation.ts!",
     "src/generation/extensions/{authoring,discovery,reviewer}.ts!",
     "src/generation/programs/{check,compiler,suggestions}.ts!",
     "src/sandbox/programs/{verifier,task-operation,job}.ts!",
     "review/src/main.tsx!",
     "scripts/*.ts!",
+    "scripts/review-validation/{prepare,regression,run}.ts!",
     "tests/**/*.test.ts",
     "review/src/**/*.test.{ts,tsx}"
   ],
@@ -27,10 +29,12 @@
   "includeEntryExports": true,
   "ignoreIssues": {
     // These exports are registration interfaces for the external loaders.
-    "src/temporal/workflows.ts": ["exports"],
-    "src/evaluation/workflow.ts": ["exports"],
-    "src/evaluation/workflows.ts": ["exports"],
-    "src/generation/workflows.ts": ["exports"],
+    "src/workflows/index.ts": ["exports"],
+    "src/workflows/generation.ts": ["exports"],
+    "src/workflows/coding/index.ts": ["exports"],
+    "src/workflows/code-review/index.ts": ["exports"],
+    "src/workflows/evaluation/index.ts": ["exports"],
+    "src/workflows/evaluation/run-evaluation.ts": ["exports"],
     "src/generation/extensions/{authoring,discovery,reviewer}.ts": ["exports"]
   }
 }

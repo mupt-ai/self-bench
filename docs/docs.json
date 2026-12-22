@@ -23,7 +23,7 @@
           },
           {
             "group": "Concepts",
-            "pages": ["concepts/how-it-works", "concepts/credentials", "concepts/self-hosting"]
+            "pages": ["concepts/how-it-works", "concepts/code-review", "concepts/credentials", "concepts/self-hosting"]
           }
         ]
       },

@@ -25,6 +25,7 @@ import { ReleaseTargetPage } from "./groups/ReleaseTargetPage";
 import { HarnessesPage } from "./harnesses/HarnessesPage";
 import { AddPrPage } from "./pages/AddPrPage";
 import { AddScenarioPage } from "./pages/AddScenarioPage";
+import { CodeReviewPage } from "./pages/CodeReviewPage";
 import { EvalsPage } from "./pages/EvalsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RepoPage } from "./pages/RepoPage";
@@ -181,6 +182,7 @@ export function WebApp() {
                     <Route path="releases" element={<ReleaseRedirect />} />
                   </Route>
                   <Route path="repos/:owner/:name" element={<RepoLayout />}>
+                    <Route path="code-review" element={<CodeReviewPage />} />
                     <Route path="add-task" element={<Navigate to=".." replace />} />
                     <Route path="add-scenario" element={<Navigate to=".." replace />} />
                     <Route path="add-workspace-scenario" element={<Navigate to=".." replace />} />

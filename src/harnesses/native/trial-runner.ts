@@ -16,7 +16,12 @@ import {
   formatTrialException,
   type NativeTrialOutcome,
 } from "./regrade-prepare.js";
-import { loadTask, resolveAgentNetwork, resolveVerifierNetwork } from "./task-config.js";
+import {
+  isReviewTask,
+  loadTask,
+  resolveAgentNetwork,
+  resolveVerifierNetwork,
+} from "./task-config.js";
 import { type AgentMetrics, finalizeAgentLogs } from "./trajectories.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
 
@@ -99,6 +104,8 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
   const verifierNetwork = resolveVerifierNetwork(task.config);
 
   try {
+    if (isReviewTask(task.config) && !["terminus-2", "nop"].includes(options.agent))
+      throw new Error("Use Terminus 2 for code review tasks: the solver sandbox has no network.");
     agentEnv = await driver.start({
       source: task.agentSource,
       network: agentNetwork,

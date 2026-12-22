@@ -5,7 +5,8 @@ import type { SelfBenchConfig } from "../contracts/config/index.js";
 import { apiKeyDenies } from "../db/api-keys.js";
 import { openDatabase } from "../db/client.js";
 import { createRegistryGrantStore } from "../db/registry-grants.js";
-import { selfBenchGateway } from "../gateway/serve.js";
+import { createRepoStore } from "../db/repos.js";
+import { gatewayRoute } from "../gateway/mount.js";
 import { createGenerationBatches, RunNotFoundError } from "../generation/batches/service.js";
 import { createOciRegistryClient } from "../registry/index.js";
 import { connectTemporalClient } from "../temporal/connection.js";
@@ -27,6 +28,8 @@ import { STRIPE_WEBHOOK_PATH } from "./routes/billing.js";
 import { stageBrowserDocs } from "./routes/docs-source.js";
 import { taskImageRegistry } from "./routes/registry.js";
 import { handleRegistryGrantRoute } from "./routes/registry-grants.js";
+import { reviewDataset } from "./routes/review-dataset.js";
+import { reviewSource } from "./routes/review-source.js";
 import { handleRunArtifactRoute } from "./routes/run-artifacts.js";
 import { handleRunRoute } from "./routes/runs.js";
 import { handleSandboxRoute } from "./routes/sandbox.js";
@@ -51,7 +54,7 @@ export async function startApi(
   // Telemetry config for both sites' pages; empty unless keys are set.
   const head = telemetryMetaTag();
   const site = options.auth
-    ? await openSite(options.auth, config, client, artifacts, head)
+    ? await openSite(options.auth, config, client, artifacts, head, secret)
     : undefined;
   const localDatabase =
     !site && process.env.SELFBENCH_DATABASE_URL
@@ -86,7 +89,7 @@ export async function startApi(
   };
   // The model gateway trials call with a trial key. Hosted, the load balancer sends its path to
   // the gateway service instead (gateway/main.ts), so model streams never share the site's CPU.
-  const gateway = site?.vault ? selfBenchGateway(site.database.db, site.vault, secret) : undefined;
+  const gateway = site?.gateway && gatewayRoute(site.gateway);
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
@@ -123,6 +126,32 @@ export async function startApi(
       // Sandbox jobs authenticate with their own signed grant, not a user or the API token.
       if (await handleSandboxRoute(request, url, response, { secret, store: artifacts, client }))
         return;
+      if (
+        site?.vault &&
+        options.auth?.githubApiUrl === "https://api.github.com" &&
+        request.method === "POST" &&
+        url.pathname === "/api/review-source"
+      ) {
+        await reviewSource(request.headers.authorization, secret, response, {
+          repos: createRepoStore(site.database.db),
+          users: site.users,
+          vault: site.vault,
+        });
+        return;
+      }
+      if (
+        site?.vault &&
+        options.auth?.githubApiUrl === "https://api.github.com" &&
+        request.method === "POST" &&
+        url.pathname === "/api/review-dataset"
+      ) {
+        await reviewDataset(request.headers.authorization, secret, response, {
+          repos: createRepoStore(site.database.db),
+          users: site.users,
+          vault: site.vault,
+        });
+        return;
+      }
       if (await handleSnapshotRoute(request, url, response, { secret, store: artifacts })) return;
       if (
         site?.vault &&

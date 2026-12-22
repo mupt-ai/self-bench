@@ -10,6 +10,7 @@ import { createBatchStore } from "../../db/batches.js";
 import type { Database } from "../../db/client.js";
 import { createTaskStore } from "../../db/tasks.js";
 import { createUsageStore } from "../../db/usage.js";
+import { selfBenchBatchWorkflow } from "../../workflows/coding/generate-dataset.js";
 import { generationCost } from "../billing/cost-status.js";
 import { loadDiscoveryShards, mergeDiscoveryShards } from "../runs/discovery-shards.js";
 import type { BatchStatus } from "./progress.js";
@@ -17,7 +18,6 @@ import { abandon } from "./record.js";
 import { batchStatus } from "./status.js";
 import { batchObserver, batchWorkflowStatus } from "./temporal.js";
 import { type GenerationBatch, isFinished } from "./types.js";
-import { selfBenchBatchWorkflow } from "./workflow.js";
 
 export class RunNotFoundError extends Error {
   constructor(runId: string) {

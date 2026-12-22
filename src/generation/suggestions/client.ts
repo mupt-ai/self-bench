@@ -3,10 +3,10 @@ import { WorkflowIdReusePolicy } from "@temporalio/common";
 import { like } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import { evaluationRecords } from "../../db/schema.js";
-import { selfBenchAuthorWorkflow } from "../pipeline/workflows.js";
+import { selfBenchAuthorWorkflow } from "../../workflows/coding/author-task.js";
+import { selfBenchDocsSuggestionsWorkflow } from "../../workflows/coding/suggest-docs-tasks.js";
 import type { WorkflowStarter } from "../tasks/start.js";
 import { type Attempt, jobPrefix } from "./store.js";
-import { selfBenchDocsSuggestionsWorkflow } from "./workflow.js";
 
 export function suggestionClient(db: Database, client: Client, taskQueue: string) {
   const startTask: WorkflowStarter = async (workflowId, input) => {

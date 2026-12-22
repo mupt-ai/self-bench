@@ -27,20 +27,22 @@ import {
   modelSummarizer,
   taskAuditor,
 } from "../evaluation/start.js";
+import { gatewayDependencies } from "../gateway/serve.js";
 import { createGenerationBatches } from "../generation/batches/service.js";
 import { loadStripeConfig } from "../generation/billing/config.js";
 import { generationCost } from "../generation/billing/cost-status.js";
 import { startBillingDispatcher } from "../generation/billing/outbox.js";
+import { reviewClients } from "../generation/review/clients.js";
 import { generationRecordPath } from "../generation/settings/credentials.js";
 import { suggestionClient } from "../generation/suggestions/client.js";
+import { temporalStarter, temporalTaskWorkflows } from "../generation/tasks/workflow-client.js";
+import { projectRoot } from "../lib/project-paths.js";
+import { releasedTrials } from "../public/release-sources.js";
 import {
   selfBenchTaskImagesWorkflow,
   taskImagesWorkflowId,
   taskReviewChanged,
-} from "../generation/tasks/task-images-workflow.js";
-import { temporalStarter, temporalTaskWorkflows } from "../generation/tasks/workflow-client.js";
-import { projectRoot } from "../lib/project-paths.js";
-import { releasedTrials } from "../public/release-sources.js";
+} from "../workflows/coding/build-task-images.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createIndexNow } from "./indexnow.js";
 import { createRateLimiter } from "./rate-limit.js";
@@ -86,6 +88,7 @@ interface Site {
   readonly database: OpenDatabase;
   /** The evaluation credential vault, when SELFBENCH_EVAL_CREDENTIAL_KEY is set. */
   readonly vault?: Vault;
+  readonly gateway?: ReturnType<typeof gatewayDependencies>;
   generationBatches: ReturnType<typeof createGenerationBatches>;
   close(): Promise<void>;
 }
@@ -97,6 +100,7 @@ export async function openSite(
   artifacts: ArtifactStore,
   /** Tags for the results site pages' head: the telemetry config. */
   head: string,
+  secret: string,
 ): Promise<Site> {
   const database = await openDatabase(auth.databaseUrl);
   artifacts = withEvaluationStore(artifacts, database.db);
@@ -109,6 +113,7 @@ export async function openSite(
   const publicUrl = auth.publicUrl;
   const repos = createRepoStore(database.db);
   const tasks = createTaskStore(database.db);
+  const taskStores = { users, repos, tasks, artifacts };
   const runs = createRunStore(database.db);
   const usage = createUsageStore(database.db);
   const releases = createReleaseStore(database.db);
@@ -143,12 +148,9 @@ export async function openSite(
   // Hosted generation also needs its own queue; without one only evaluations use the vault.
   const generationVault = generationQueue ? vault : undefined;
   const queue = generationQueue ?? config.temporal.taskQueue;
-  const batches = createGenerationBatches(
-    database.db,
-    client,
-    artifacts,
-    generationQueue ?? config.temporal.taskQueue,
-  );
+  const batches = createGenerationBatches(database.db, client, artifacts, queue);
+  // Trials and reviews share the same spend guard, including usage awaiting persistence.
+  const gateway = vault && gatewayDependencies(database.db, vault, secret);
   const exportRepository = config.taskImages?.repository;
   return {
     users,
@@ -242,17 +244,14 @@ export async function openSite(
       billing: billingStore,
     }),
     tasks: createTaskRoutes({
-      users,
-      repos,
-      tasks,
-      artifacts,
+      ...taskStores,
       workflows: temporalTaskWorkflows(client),
       ...(config.taskImages
         ? {
             reviewChanged: async (taskRowId: number) => {
               await client.workflow.signalWithStart(selfBenchTaskImagesWorkflow, {
                 workflowId: taskImagesWorkflowId(taskRowId),
-                taskQueue: generationQueue ?? config.temporal.taskQueue,
+                taskQueue: queue,
                 args: [taskRowId],
                 signal: taskReviewChanged,
               });
@@ -279,22 +278,22 @@ export async function openSite(
         : {}),
     }),
     pullRequests: createPullRequestRoutes({
+      ...(gateway && { reviewGateway: gateway }),
       ...(generationVault && {
         suggestions: suggestionClient(database.db, client, queue),
+        ...reviewClients(client, queue, generationVault),
       }),
       config,
       auth,
       ...(generationVault ? { vault: generationVault } : {}),
-      users,
-      repos,
-      tasks,
-      artifacts,
+      ...taskStores,
       billing: billingStore,
       publicUrl,
       workflows: temporalTaskWorkflows(client),
       start: temporalStarter(client, queue),
     }),
     database,
+    ...(gateway && { gateway }),
     ...(vault ? { vault } : {}),
   };
 }
