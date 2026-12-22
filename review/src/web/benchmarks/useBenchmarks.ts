@@ -62,17 +62,14 @@ export function useBenchmarks(org: string, view: View) {
 
 /** Both kinds share /public detail URLs, including links opened directly. */
 export function useBenchmarkParent(org: string, name: string) {
-  const [imported, setImported] = React.useState<{ org: string; name: string }>();
+  const [resolved, setResolved] = React.useState<{ org: string; name: string; to: string }>();
   React.useEffect(() => {
     let cancelled = false;
     fetchBenchmarks(org).then(
       (entries) => {
-        if (!cancelled)
-          setImported(
-            entries.some((entry) => entry.name === name && entry.ref === PRIVATE_IMPORT_REF)
-              ? { org, name }
-              : undefined,
-          );
+        const entry = entries.find((item) => item.name === name);
+        if (!cancelled && entry)
+          setResolved({ org, name, to: entry.ref === PRIVATE_IMPORT_REF ? "/custom" : "/public" });
       },
       () => {},
     );
@@ -80,5 +77,9 @@ export function useBenchmarkParent(org: string, name: string) {
       cancelled = true;
     };
   }, [org, name]);
-  return imported?.org === org && imported.name === name ? "/custom" : "/public";
+  // Keep the breadcrumb as text until we know which list owns this dataset.
+  return {
+    label: "Harbor Benchmarks",
+    ...(resolved?.org === org && resolved.name === name ? { to: resolved.to } : {}),
+  };
 }

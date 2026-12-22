@@ -15,7 +15,7 @@ export function TaskSkeleton({
   fullName: string;
   taskId: string;
   pages?: string;
-  parent?: { label: string; to: string };
+  parent?: { label: string; to?: string };
 }) {
   return (
     <div

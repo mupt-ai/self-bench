@@ -22,12 +22,12 @@ export interface EvaluationScope {
   /** What page titles and breadcrumbs name them by. */
   label: string;
   /** The list the scope belongs to, for breadcrumbs. */
-  parent: { label: string; to: string };
+  parent: { label: string; to?: string };
 }
 
 // Documentation Review has its own pages but stores tasks and runs in a custom dataset.
 export const DocsContext = React.createContext<string | null>(null);
-const BenchmarkContext = React.createContext<string | null>(null);
+const BenchmarkContext = React.createContext<EvaluationScope["parent"] | null>(null);
 const GroupContext = React.createContext(false);
 const CodeReviewContext = React.createContext(false);
 
@@ -89,7 +89,7 @@ export function useEvaluationScope(): EvaluationScope {
         url: benchmarkUrl(org.login, full),
         pages: publicPagePath(full),
         label: full,
-        parent: { label: "Harbor Benchmarks", to: benchmark },
+        parent: benchmark,
       }
     : {
         kind: "repository",

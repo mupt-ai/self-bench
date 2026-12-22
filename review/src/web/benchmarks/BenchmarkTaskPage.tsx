@@ -31,7 +31,7 @@ export function BenchmarkTaskPage() {
       <header className={`border-b border-border bg-background py-5 ${pageGutter}`}>
         <Breadcrumbs
           items={[
-            { label: "Harbor Benchmarks", to: parent },
+            parent,
             { label: fullName, to: publicPagePath(fullName), mono: true },
             { label: "Task" },
           ]}
