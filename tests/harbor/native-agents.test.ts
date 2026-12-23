@@ -140,6 +140,7 @@ describe("native agent adapters", () => {
         kwargs: { model_api: "openai-completions", model_details: { contextWindow: 128000 } },
         skills: [],
         processEnv: { OPENAI_API_KEY: "key", OPENAI_BASE_URL: "https://gw.test/v1" },
+        agentUser: "agent",
         timeoutMs: 60_000,
       },
       "pi",
@@ -149,6 +150,11 @@ describe("native agent adapters", () => {
       fake.starts[0]?.writes.get("/tmp/harbor-pi-agent/models.json")?.toString("utf8") ?? "{}",
     );
     expect(modelsJson.providers["harbor-endpoint"].models[0].contextWindow).toBe(128000);
+    const asRoot = fake.starts[0]?.execs.filter((e) => e.options.user === "root");
+    expect(asRoot?.map((e) => e.command)).toEqual([
+      expect.stringMatching(/chown '?agent'? .*models\.json && chmod 600 .*models\.json$/),
+      expect.stringMatching(/chmod 666 .*dari-billing\.jsonl$/),
+    ]);
     const piExec = fake.starts[0]?.execs.find((e) => e.command.includes("pi --print"));
     expect(piExec?.command).toContain(" -- '--leading-dash prompt'");
     expect(piExec?.command).toContain("--extension '/logs/agent/dari_capture.cjs'");

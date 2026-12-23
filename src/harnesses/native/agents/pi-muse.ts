@@ -80,9 +80,13 @@ export async function runPiAgent(
       `${REMOTE_PI_CONFIG_DIR}/models.json`,
       `${JSON.stringify(modelsJson, null, 2)}\n`,
     );
-    await execChecked(ctx.env, `chmod 600 ${REMOTE_PI_CONFIG_DIR}/models.json`, {
-      ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-    });
+    // Some sandboxes write files as root: hand this one to the agent's user before closing it.
+    const modelsPath = `${REMOTE_PI_CONFIG_DIR}/models.json`;
+    await execChecked(
+      ctx.env,
+      `${ctx.agentUser ? `chown ${shellQuote(ctx.agentUser)} ${modelsPath} && ` : ""}chmod 600 ${modelsPath}`,
+      { user: "root" },
+    );
     piEnvPrefix = `PI_CODING_AGENT_DIR=${shellQuote(REMOTE_PI_CONFIG_DIR)} `;
     provider = "harbor-endpoint";
   }
@@ -94,6 +98,8 @@ export async function runPiAgent(
     );
     await ctx.env.writeFile(REMOTE_DARI_CAPTURE, captureCode);
     await ctx.env.writeFile(REMOTE_DARI_BILLING, "");
+    // Pi appends to this one as the agent's user.
+    await execChecked(ctx.env, `chmod 666 ${REMOTE_DARI_BILLING}`, { user: "root" });
     runEnv.SELFBENCH_DARI_BILLING_PATH = REMOTE_DARI_BILLING;
     flags.push("--extension", shellQuote(REMOTE_DARI_CAPTURE));
   }
