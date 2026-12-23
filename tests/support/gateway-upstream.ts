@@ -27,14 +27,15 @@ function sse(events: [event: string | null, data: unknown][]): Response {
   return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
 
-export function responsesStream(model: string): Response {
+/** `cached` prompt tokens come on top of the eight fresh ones. */
+export function responsesStream(model: string, cached = 0): Response {
   const text = `served by ${model}`;
   const usage = {
-    input_tokens: 8,
-    input_tokens_details: { cached_tokens: 0 },
+    input_tokens: 8 + cached,
+    input_tokens_details: { cached_tokens: cached },
     output_tokens: 3,
     output_tokens_details: { reasoning_tokens: 0 },
-    total_tokens: 11,
+    total_tokens: 11 + cached,
   };
   const message = { type: "message", id: "msg_1", role: "assistant", status: "completed" };
   return sse([
@@ -115,7 +116,7 @@ export function responsesStream(model: string): Response {
   ]);
 }
 
-export function messagesStream(model: string): Response {
+export function messagesStream(model: string, cached = 0): Response {
   return sse([
     [
       "message_start",
@@ -133,7 +134,7 @@ export function messagesStream(model: string): Response {
             input_tokens: 8,
             output_tokens: 1,
             cache_creation_input_tokens: 0,
-            cache_read_input_tokens: 0,
+            cache_read_input_tokens: cached,
           },
         },
       },

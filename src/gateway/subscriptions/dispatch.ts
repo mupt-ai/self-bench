@@ -1,7 +1,9 @@
+import { requestsCost } from "@mupt-ai/dari-gateway/models";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import { evaluations, trials } from "../../db/evaluation-schema.js";
 import type { Vault } from "../../db/vault.js";
+import { servedModelCost } from "../live-catalog.js";
 import type { TrialKey } from "../trial-key.js";
 import type { createGatewayUsageStore } from "../usage-store.js";
 import { accounts } from "./accounts.js";
@@ -74,6 +76,9 @@ export function subscriptionHandler(
         model,
         credentials,
         tags,
+        // The run's own rates, as its results show them; the catalog may not list a new model yet.
+        listCost: (used) =>
+          input.pricing ? requestsCost(input.pricing, [used]) : servedModelCost(model, used),
       });
     } catch {
       return refused();

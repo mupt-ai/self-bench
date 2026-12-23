@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { orgMembers } from "../src/db/schema.js";
 import { createVault } from "../src/db/vault.js";
 import { getEvaluation } from "../src/evaluation/store.js";
+import { servedModelCost } from "../src/gateway/live-catalog.js";
 import { selfBenchGateway } from "../src/gateway/serve.js";
 import { createGatewayUsageStore } from "../src/gateway/usage-store.js";
 import { CLAUDE } from "./support/dari-link.js";
@@ -55,7 +56,7 @@ for (const harness of ["codex", "claude-code"] as const)
       if (queue.length) return queue.shift();
       if (target.pathname.endsWith("/usage")) return Response.json({});
       providers.push(new Headers(init?.headers).get("authorization") ?? "");
-      return codex ? responsesStream("gpt-6-luna") : messagesStream("claude-sonnet-5-5");
+      return codex ? responsesStream("gpt-6-luna", 100) : messagesStream("claude-sonnet-5-5", 100);
     }) as typeof fetch);
     try {
       await db
@@ -117,6 +118,17 @@ for (const harness of ["codex", "claude-code"] as const)
       const input = site.starts.at(-1);
       if (!input) throw Error("Missing run");
       expect(input.credentials?.subscriptionUserId).toBe(site.user.id);
+      if (codex) {
+        const pricing = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
+        const priced = { pricing: { ...pricing, asOf: "2026-12-22", source: "test" } };
+        Object.assign(input, priced);
+        const find = vault.batches.find.bind(vault.batches);
+        spyOn(vault.batches, "find").mockImplementation(async (id) => {
+          const batch = await find(id);
+          for (const run of batch?.inputs ?? []) Object.assign(run, priced);
+          return batch;
+        });
+      }
       expect((await post(`${route}/${draft.id}/resume`, {}, 2)).status).toBe(403);
       const results: number[] = [];
       let retry: (() => Promise<Response>) | undefined;
@@ -159,6 +171,14 @@ for (const harness of ["codex", "claude-code"] as const)
       expect(results).toEqual(codex ? [403, 200, 403] : [403, 200]);
       expect(saved?.trials[0]?.modelVerified).toBeTrue();
       expect(saved?.trials[0]?.rewards.reward).toBe(1);
+      // The plan charges nothing per call, so its cost is the list price of the tokens it used.
+      const tokens = { input: 8, output: 3, cacheRead: 100, cacheWrite: 0 };
+      expect(saved?.trials[0]?.tokenUsage).toEqual(tokens);
+      // Codex's run has rates saved, here $1, $2 and $3 per million; Claude Code's reads the catalog.
+      const expected = codex ? (8 * 1 + 3 * 2 + 100 * 3) / 1e6 : servedModelCost(model, tokens);
+      expect(expected).toBeGreaterThan(0);
+      expect(saved?.trials[0]?.apiCostUsd).toBeCloseTo(expected ?? 0, 12);
+      expect(saved?.trials[0]?.billedCostUsd).toBeUndefined();
       expect((await retry?.())?.status).toBe(403);
       expect(providers).toEqual([`Bearer ${token("chosen")}`]);
     } finally {
