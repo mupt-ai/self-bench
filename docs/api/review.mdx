@@ -45,6 +45,6 @@ A file over 8 MiB goes up in chunks, with the same headers and statuses as [a pr
 - The new version has its own `runId`, keeps the task's name, source, and difficulty, and is approved as yours. Its results start empty.
 - The old version leaves the benchmark as a deleted task does: its results drop out of runs and Results. Its files stay, and published releases keep their results.
 - When the old version has scored results, in the benchmark or a group it is in, the request answers `409` with `scoredResults` before anything uploads. Add `?dropResults=true` to every chunk to replace it anyway.
-- It runs under a built task's rules: the benchmark's agent time, and no network for tests (package registries only, for a greenfield task).
+- It runs under a built task's rules: the benchmark's agent time, and no network for tests (package registries only, for a greenfield task or one whose `[verifier]` sets `network_mode = "public"`).
 - It builds from its own Dockerfiles in each evaluation, so it can't be in a customer export, and environments leave it out.
 - `409`: the task isn't approved, the benchmark or a group it is in has unfinished runs, an environment is still checking the task, or it has scored results and `dropResults=true` wasn't sent.

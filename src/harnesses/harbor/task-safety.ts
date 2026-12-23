@@ -10,6 +10,11 @@ import {
   type HarborOutputGuard,
   HarborOutputLimitError,
 } from "./output-guard.js";
+import {
+  extraPackageRegistryHosts,
+  olderVerifierHosts,
+  PACKAGE_REGISTRY_HOSTS,
+} from "./package-hosts.js";
 
 /**
  * A task bundle reaches the worker from a sandbox, so the worker treats it as untrusted. Harbor
@@ -78,8 +83,9 @@ export async function prepareHarborRun(
  * the parsed value so Harbor reads exactly what was checked. Agent time and network access are
  * run policy, not task content: this also backfills older bundles with baked-in provider hosts
  * or public verifier egress. Harbor merges the trial's --allow-agent-host entries into the agent
- * allowlist, which is empty except for a greenfield task's package registries. Standard
- * verifiers run with no network egress; greenfield verifiers reach only package registries.
+ * allowlist, which is empty except for a greenfield task's package registries. Standard verifiers
+ * run with no network egress; greenfield verifiers, and those of older tasks built to be graded on
+ * the public network, reach only package registries.
  */
 export async function assertHostSafeTask(
   taskDirectory: string,
@@ -91,38 +97,36 @@ export async function assertHostSafeTask(
   const extraHostsEnv =
     harborEnv.SELFBENCH_EXTRA_PACKAGE_HOSTS !== undefined ? harborEnv : process.env;
   const isGreenfield = greenfieldTask(config);
-  const packageHosts = isGreenfield
-    ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraPackageRegistryHosts(extraHostsEnv)])]
-    : [];
+  const extraHosts = extraPackageRegistryHosts(extraHostsEnv);
+  const packageHosts = isGreenfield ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraHosts])] : [];
   config.agent = {
     ...(isRecord(config.agent) ? config.agent : {}),
     timeout_sec: agentSeconds,
     network_mode: "allowlist",
     allowed_hosts: packageHosts,
   };
+  const verifier = isRecord(config.verifier) ? config.verifier : {};
   config.verifier = lockVerifierNetwork(
-    isRecord(config.verifier) ? config.verifier : {},
-    isGreenfield,
-    packageHosts,
+    verifier,
+    isGreenfield ? packageHosts : olderVerifierHosts(verifier, extraHosts),
   );
   await writeFile(join(taskDirectory, "task.toml"), stringify(config));
   await assertHostSafeCompose(taskDirectory, harborEnv);
 }
 
 /**
- * Strips public internet egress from a SelfBench verifier table and its separate environment:
- * standard tasks run offline (`no-network`) and greenfield tasks reach only package registries.
+ * Strips public internet egress from a SelfBench verifier table and its separate environment: they
+ * reach only `hosts`, or nothing (`no-network`) without any.
  */
 function lockVerifierNetwork(
   verifier: Record<string, unknown>,
-  isGreenfield: boolean,
-  packageHosts: string[],
+  hosts: string[],
 ): Record<string, unknown> {
   const apply = (table: Record<string, unknown>): Record<string, unknown> => {
     const next = { ...table };
-    if (isGreenfield) {
+    if (hosts.length > 0) {
       next.network_mode = "allowlist";
-      next.allowed_hosts = [...packageHosts];
+      next.allowed_hosts = [...hosts];
     } else {
       next.network_mode = "no-network";
       delete next.allowed_hosts;
@@ -156,64 +160,6 @@ export async function assertHostSafePublishedTask(
   const refusal = hostVariableRefusal(config);
   if (refusal) throw new UnsafeHarborTaskError(refusal);
   await assertHostSafeCompose(taskDirectory, harborEnv);
-}
-
-/**
- * What a greenfield agent and verifier may install a stack from, by ecosystem: the registries of
- * the runtimes the task image carries (Node, Python, Go, a JDK) and the hosts their installs
- * download from (toolchains, native prebuilds, module archives). Package and download hosts only,
- * so neither agent nor untrusted code during verification can browse the web or exfiltrate data.
- */
-const PACKAGE_REGISTRY_HOSTS = [
-  // Node: npm, Yarn, pnpm and Bun installs; node-gyp headers; Prisma engines; JSR.
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-  "nodejs.org",
-  "binaries.prisma.sh",
-  "jsr.io",
-  // Python: pip and uv.
-  "pypi.org",
-  "files.pythonhosted.org",
-  // Go: module zips are served from Google Cloud Storage.
-  "proxy.golang.org",
-  "sum.golang.org",
-  "storage.googleapis.com",
-  "go.dev",
-  "dl.google.com",
-  // JVM: Maven Central and Gradle.
-  "repo.maven.apache.org",
-  "repo1.maven.org",
-  "plugins.gradle.org",
-  "services.gradle.org",
-  "downloads.gradle.org",
-  // Release assets, source archives and git dependencies: native prebuilds, uv's Pythons.
-  "github.com",
-  "api.github.com",
-  "codeload.github.com",
-  "objects.githubusercontent.com",
-  "release-assets.githubusercontent.com",
-] as const;
-
-const HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
-
-/**
- * Additional package registry hostnames an operator allows greenfield agents to reach
- * (`SELFBENCH_EXTRA_PACKAGE_HOSTS`, comma-separated), e.g. internal Artifactory or CodeArtifact
- * mirrors on private networks.
- */
-function extraPackageRegistryHosts(env: NodeJS.ProcessEnv): string[] {
-  const raw = env.SELFBENCH_EXTRA_PACKAGE_HOSTS?.trim();
-  if (!raw) return [];
-  const hosts: string[] = [];
-  for (const part of raw.split(",")) {
-    const host = part.trim().toLowerCase();
-    if (!host) continue;
-    if (!HOSTNAME_PATTERN.test(host)) {
-      throw new Error(`invalid hostname in SELFBENCH_EXTRA_PACKAGE_HOSTS: ${host}`);
-    }
-    hosts.push(host);
-  }
-  return hosts;
 }
 
 /**
