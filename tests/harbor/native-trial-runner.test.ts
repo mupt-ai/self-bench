@@ -144,62 +144,65 @@ describe("native trial runner & verifier", () => {
     }
   });
 
-  test("runNativeTrial with disableVerification + runNativeRegrade grades in isolated verifier env", async () => {
-    const root = await mkdtemp(join(tmpdir(), "sb-native-regrade-"));
-    try {
-      const taskDir = join(root, "task");
-      const jobsDir = join(root, "jobs");
-      await writeTask(taskDir, true);
-      const config = join(taskDir, "task.toml");
-      await Bun.write(
-        config,
-        'artifacts = ["/opt/selfbench/agent.patch", "/opt/selfbench/agent-base"]\n' +
-          (await readFile(config, "utf8")),
+  test.each([
+    ["", { "agent.patch": "", "agent-base": "setup\nsnapshot\n" }],
+    [", for an older task that saves only the patch", { "agent.patch": "diff" }],
+  ])(
+    "runNativeTrial with disableVerification + runNativeRegrade grades in isolated verifier env%s",
+    async (_task, saved) => {
+      const collected = Object.fromEntries(
+        Object.entries(saved).map(([name, text]) => [`/opt/selfbench/${name}`, text]),
       );
-      const solveFake = createFakeTaskEnv({
-        files: {
-          "/opt/selfbench/agent.patch": "",
-          "/opt/selfbench/agent-base": "setup\nsnapshot\n",
-        },
-      });
-      const solved = await runNativeTrial({
-        taskPath: taskDir,
-        jobsPath: jobsDir,
-        jobName: "solver",
-        trialName: "t1",
-        environment: "modal",
-        agent: "nop",
-        disableVerification: true,
-        env: {},
-        taskEnvFactory: solveFake.factory,
-      });
-      expect(solved.result.verifier_result).toBeNull();
+      const root = await mkdtemp(join(tmpdir(), "sb-native-regrade-"));
+      try {
+        const taskDir = join(root, "task");
+        const jobsDir = join(root, "jobs");
+        await writeTask(taskDir, true);
+        const config = join(taskDir, "task.toml");
+        await Bun.write(
+          config,
+          `artifacts = ${JSON.stringify(Object.keys(collected))}\n${await readFile(config, "utf8")}`,
+        );
+        const solveFake = createFakeTaskEnv({ files: collected });
+        const solved = await runNativeTrial({
+          taskPath: taskDir,
+          jobsPath: jobsDir,
+          jobName: "solver",
+          trialName: "t1",
+          environment: "modal",
+          agent: "nop",
+          disableVerification: true,
+          env: {},
+          taskEnvFactory: solveFake.factory,
+        });
+        expect(solved.result.verifier_result).toBeNull();
 
-      const gradeFake = createFakeTaskEnv({
-        files: { "/logs/verifier/reward.txt": "1\n" },
-      });
-      const graded = await runNativeRegrade({
-        sourcePath: solved.trialDir,
-        taskPath: taskDir,
-        trialsDir: join(root, "regrade"),
-        trialName: "grade",
-        environment: "modal",
-        env: {},
-        taskEnvFactory: gradeFake.factory,
-      });
-      expect(gradeFake.starts).toHaveLength(1);
-      expect(gradeFake.starts[0]?.options.network).toEqual({ mode: "no-network" });
-      expect(gradeFake.starts[0]?.uploads.some((u) => u.remoteDir === "/logs/artifacts")).toBe(
-        true,
-      );
-      const files = gradeFake.starts[0]?.writes;
-      expect(files?.get("/opt/selfbench/agent.patch")?.length).toBe(0);
-      expect(files?.get("/opt/selfbench/agent-base")?.toString()).toBe("setup\nsnapshot\n");
-      expect(graded.result.verifier_result).toEqual({ rewards: { reward: 1 } });
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  });
+        const gradeFake = createFakeTaskEnv({
+          files: { "/logs/verifier/reward.txt": "1\n" },
+        });
+        const graded = await runNativeRegrade({
+          sourcePath: solved.trialDir,
+          taskPath: taskDir,
+          trialsDir: join(root, "regrade"),
+          trialName: "grade",
+          environment: "modal",
+          env: {},
+          taskEnvFactory: gradeFake.factory,
+        });
+        expect(gradeFake.starts).toHaveLength(1);
+        expect(gradeFake.starts[0]?.options.network).toEqual({ mode: "no-network" });
+        expect(gradeFake.starts[0]?.uploads.some((u) => u.remoteDir === "/logs/artifacts")).toBe(
+          true,
+        );
+        const files = gradeFake.starts[0]?.writes;
+        for (const [path, text] of Object.entries(collected))
+          expect(files?.get(path)?.toString()).toBe(text);
+        expect(graded.result.verifier_result).toEqual({ rewards: { reward: 1 } });
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("parseVerifierRewards rejects missing, empty, or non-finite rewards", async () => {
     const dir = await mkdtemp(join(tmpdir(), "sb-reward-"));
