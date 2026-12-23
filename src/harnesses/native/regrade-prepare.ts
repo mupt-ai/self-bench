@@ -269,7 +269,7 @@ export async function saveAgentWork(
   const patch = await stat(join(options.artifactsDir, AGENT_PATCH)).catch(() => undefined);
   if (patch?.isFile()) return false;
   return await env.exec("true", { timeoutMs: 60_000 }).then(
-    () => false,
+    (result) => result.exitCode !== 0, // `docker exec` in a stopped container
     () => true,
   );
 }

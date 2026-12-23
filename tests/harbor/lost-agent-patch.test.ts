@@ -6,7 +6,7 @@ import { runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 /** Runs an agent past its time limit, in a sandbox that then does or doesn't still answer. */
-async function timedOutTrial(answersAfter: boolean) {
+async function timedOutTrial(after: "answers" | "throws" | "stopped") {
   const root = await mkdtemp(join(tmpdir(), "sb-lost-patch-"));
   try {
     const task = join(root, "task");
@@ -33,7 +33,8 @@ command = "save-patch"
           agentRan = true;
           throw new Error("timed out");
         }
-        if (agentRan && !answersAfter) throw new Error("stream dropped");
+        if (agentRan && after === "throws") throw new Error("stream dropped");
+        if (agentRan && after === "stopped") return { stdout: "", stderr: "", exitCode: 1 };
         if (command === "save-patch") files.set("/opt/selfbench/agent.patch", Buffer.from("diff"));
         return { stdout: "", stderr: "", exitCode: 0 };
       },
@@ -55,13 +56,16 @@ command = "save-patch"
   }
 }
 
-test("a trial whose sandbox died with the agent's changes fails instead of scoring 0", async () => {
-  expect(await timedOutTrial(false)).toMatchObject({
-    exception_type: "Error",
-    exception_message: "The sandbox stopped answering before the agent's changes were saved",
-  });
-});
+test.each(["throws", "stopped"] as const)(
+  "a trial whose sandbox died with the agent's changes fails instead of scoring 0 (%s)",
+  async (after) => {
+    expect(await timedOutTrial(after)).toMatchObject({
+      exception_type: "Error",
+      exception_message: "The sandbox stopped answering before the agent's changes were saved",
+    });
+  },
+);
 
 test("an agent stopped at its time limit is still scored on what it left", async () => {
-  expect(await timedOutTrial(true)).toMatchObject({ exception_type: "AgentTimeoutError" });
+  expect(await timedOutTrial("answers")).toMatchObject({ exception_type: "AgentTimeoutError" });
 });
