@@ -50,6 +50,21 @@ const SHARE_PACKAGE_MANAGERS = [
 ].join("\n");
 
 /**
+ * Runs the tests, copying their output to log files as it streams. Services the tests start, such as
+ * Postgres, can outlive them and hold their output open, so once the tests exit, the copying gets a
+ * few seconds to finish and is then stopped. Waiting for it would last until the time limit.
+ */
+const RUN_TESTS = [
+  "logs=/logs/verifier; pipes=$(mktemp -d);",
+  'mkdir -p "$logs"; mkfifo "$pipes/out" "$pipes/err";',
+  'tee "$logs/test-stdout.txt" < "$pipes/out" & out=$!;',
+  'tee "$logs/test-stderr.txt" < "$pipes/err" >&2 & err=$!;',
+  'bash /tests/test.sh > "$pipes/out" 2> "$pipes/err"; code=$?;',
+  'for _ in $(seq 50); do kill -0 "$out" 2>/dev/null || kill -0 "$err" 2>/dev/null || break; sleep 0.1; done;',
+  'kill "$out" "$err" 2>/dev/null; rm -rf "$pipes"; exit "$code"',
+].join("\n");
+
+/**
  * Runs a task's `/tests/test.sh` inside `env`, downloads `/logs/verifier` into `verifierDir`,
  * and parses finite numeric rewards from `reward.json` or `reward.txt`.
  */
@@ -102,15 +117,9 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
   // In a sandbox shared with the agent, root's cache could be the agent's own.
   if (task.verifierMode === "separate") await env.exec(SHARE_PACKAGE_MANAGERS, { user: "root" });
 
-  const command = [
-    "set -o pipefail;",
-    "mkdir -p /logs/verifier;",
-    "bash /tests/test.sh > >(tee /logs/verifier/test-stdout.txt) 2> >(tee /logs/verifier/test-stderr.txt >&2)",
-  ].join(" ");
-
   await options.judgeWindow?.open();
   try {
-    const res = await env.exec(command, {
+    const res = await env.exec(RUN_TESTS, {
       env: resolvedEnv,
       timeoutMs,
       ...(task.verifierUser ? { user: task.verifierUser } : {}),
