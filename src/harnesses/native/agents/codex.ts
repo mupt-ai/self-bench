@@ -211,7 +211,6 @@ export async function runCodexAgent(
       ctx.env,
       [
         "if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi;",
-        "set -o pipefail;",
         "codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check",
         `--model ${shellQuote(modelSlug)} --json --enable unified_exec`,
         flagStr,

@@ -64,16 +64,14 @@ describe("native trial runner & verifier", () => {
       const fake = createFakeTaskEnv({
         onExec(command) {
           if (!command.includes("codex exec")) return;
-          const script = command
-            .slice(command.indexOf("fi;") + 3)
-            .replace("/logs/agent/codex.txt", "codex.txt");
+          const script = command.replace("/logs/agent/codex.txt", "codex.txt");
           const result = Bun.spawnSync(
             [
               "bash",
               "-c",
               `codex() { echo '{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized"}}'; echo 'closing turn.failed stream' >&2; return 1; }; ${script}`,
             ],
-            { cwd: root },
+            { cwd: root, env: { ...process.env, HOME: root } },
           );
           return {
             exitCode: result.exitCode,
