@@ -4,6 +4,7 @@ import type { HarborEnvironment } from "../../src/contracts/config/providers.js"
 import type {
   ExecOptions,
   ExecResult,
+  NetworkPolicy,
   PrepareImageResult,
   StartTaskEnvOptions,
   TaskEnvFactory,
@@ -14,6 +15,8 @@ import type {
 interface RecordedExec {
   readonly command: string;
   readonly options: ExecOptions;
+  /** The sandbox's network when the command ran. */
+  readonly network: NetworkPolicy;
 }
 
 export interface RecordedStart {
@@ -42,6 +45,10 @@ export interface FakeTaskEnvBehavior {
     env: NodeJS.ProcessEnv,
     signal?: AbortSignal,
   ) => PrepareImageResult | Promise<PrepareImageResult>;
+  /** Runs before a network change applies; throwing leaves the old policy in place. */
+  readonly onNetwork?: (policy: NetworkPolicy) => void | Promise<void>;
+  /** Behaves like a driver that cannot restrict a running sandbox. */
+  readonly fixedNetwork?: boolean;
   /** Static files seeded into the fake container filesystem before start (e.g. `/logs/verifier/reward.txt`). */
   readonly files?: Readonly<Record<string, string | Buffer>>;
 }
@@ -67,6 +74,7 @@ export function createFakeTaskEnv(behavior: FakeTaskEnvBehavior = {}): {
   }> = [];
 
   const factory: TaskEnvFactory = (environment: HarborEnvironment) => ({
+    ...(behavior.fixedNetwork ? {} : { restrictsRunning: true as const }),
     async start(options: StartTaskEnvOptions): Promise<TaskEnvironment> {
       const files = new Map<string, Buffer>();
       for (const [path, value] of Object.entries(behavior.files ?? {})) {
@@ -83,11 +91,12 @@ export function createFakeTaskEnv(behavior: FakeTaskEnvBehavior = {}): {
       starts.push(record);
       await behavior.onStart?.(options, files, record);
 
+      let network = options.network;
       const env: TaskEnvironment = {
         ...(options.source.defaultUser ? { defaultUser: options.source.defaultUser } : {}),
         ...(options.source.workdir ? { workdir: options.source.workdir } : {}),
         async exec(command: string, execOptions: ExecOptions = {}): Promise<ExecResult> {
-          record.execs.push({ command, options: execOptions });
+          record.execs.push({ command, options: execOptions, network });
           const custom = await behavior.onExec?.(command, execOptions, files, record);
           if (custom) return custom;
           return { stdout: "", stderr: "", exitCode: 0 };
@@ -116,7 +125,10 @@ export function createFakeTaskEnv(behavior: FakeTaskEnvBehavior = {}): {
             await writeFile(target, content);
           }
         },
-        async setNetworkPolicy(): Promise<void> {},
+        async setNetworkPolicy(policy: NetworkPolicy): Promise<void> {
+          await behavior.onNetwork?.(policy);
+          network = policy;
+        },
         async close(): Promise<void> {
           record.closed = true;
         },

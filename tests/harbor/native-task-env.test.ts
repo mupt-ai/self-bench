@@ -115,6 +115,53 @@ describe("native task-env helpers", () => {
     });
   });
 
+  test("E2B and Modal replace a running sandbox's whole network policy", async () => {
+    const updates: unknown[] = [];
+    const update = async (params: unknown) => {
+      updates.push(params);
+    };
+    const e2b = createE2BTaskEnvDriver({
+      clientFactory: () =>
+        ({
+          Template: Object.assign(() => ({}), { exists: async () => true }),
+          Sandbox: { create: async () => ({ updateNetwork: update }) },
+        }) as unknown as E2B,
+    });
+    const modal = createModalTaskEnvDriver({
+      clientFactory: () =>
+        ({
+          apps: { fromName: async () => ({ appId: "app-1" }) },
+          images: { fromRegistry: () => ({ build: async () => ({ imageId: "im-1" }) }) },
+          sandboxes: { create: async () => ({ updateNetworkPolicy: update }) },
+          close: () => {},
+        }) as unknown as ModalClient,
+    });
+    for (const driver of [e2b, modal]) {
+      const env = await driver.start({
+        source: {
+          dockerImage: "ubuntu:24.04",
+          contextDir: "/tmp",
+          taskName: "t",
+          resources: {},
+          buildTimeoutSec: 60,
+        },
+        network: { mode: "public" },
+        env: {},
+      });
+      await env.setNetworkPolicy?.({ mode: "allowlist", allowedHosts: ["gw.test", "gw.test"] });
+      await env.setNetworkPolicy?.({ mode: "no-network" });
+      await env.setNetworkPolicy?.({ mode: "public" });
+    }
+    expect(updates).toEqual([
+      { allowOut: ["gw.test"], denyOut: ["0.0.0.0/0"] },
+      { denyOut: ["0.0.0.0/0"] },
+      {},
+      { outboundCidrAllowlist: [], outboundDomainAllowlist: ["gw.test"] },
+      { outboundCidrAllowlist: [], outboundDomainAllowlist: [] },
+      { outboundCidrAllowlist: ["0.0.0.0/0"], outboundDomainAllowlist: ["*"] },
+    ]);
+  });
+
   test("Modal prepareImage retries throttled builds and skips private SelfBench registry images", async () => {
     let attempts = 0;
     const fakeClient = {

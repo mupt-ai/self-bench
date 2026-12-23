@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { TrialAction } from "../../../contracts/trial-activity.js";
 import { isRecord, shellQuote } from "../../../lib/util.js";
 import type { TaskEnvironment } from "../../../sandbox/task-env/types.js";
-import { ensureSystemDeps, execChecked, retryInstall, uploadSkills } from "../agent-setup.js";
+import { ensureSystemDeps, execChecked, installAgent, uploadSkills } from "../agent-setup.js";
 
 const REMOTE_PI_CONFIG_DIR = "/tmp/harbor-pi-agent";
 const REMOTE_DARI_CAPTURE = "/logs/agent/dari_capture.cjs";
@@ -19,6 +19,8 @@ export interface AgentRunContext {
   readonly agentUser?: string;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  /** Limits the sandbox to the agent's network. Set while it is open for the install. */
+  readonly restrictNetwork?: () => Promise<void>;
   readonly onAction?: (action: TrialAction) => void;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   readonly onLog?: (line: string) => void;
@@ -136,21 +138,18 @@ export async function runPiAgent(
 /** Runs Muse Code (`SelfBenchMuseCode`) inside the task environment. */
 export async function runMuseCodeAgent(ctx: AgentRunContext): Promise<void> {
   const pathExport = 'export PATH="$HOME/.local/bin:$PATH"';
-  await retryInstall(
-    async () => {
-      await ensureSystemDeps(ctx.env, ["curl", "bash", "ca-certificates"], ctx.signal);
-      await execChecked(
-        ctx.env,
-        `set -euo pipefail; curl -fsSL https://dev.meta.ai/install.sh | MUSE_NO_MODIFY_PATH=1 bash && ${pathExport} && muse --version`,
-        {
-          ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-          label: "install muse-code",
-        },
-      );
-    },
-    { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
-  );
+  await installAgent(ctx, async () => {
+    await ensureSystemDeps(ctx.env, ["curl", "bash", "ca-certificates"], ctx.signal);
+    await execChecked(
+      ctx.env,
+      `set -euo pipefail; curl -fsSL https://dev.meta.ai/install.sh | MUSE_NO_MODIFY_PATH=1 bash && ${pathExport} && muse --version`,
+      {
+        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+        label: "install muse-code",
+      },
+    );
+  });
 
   const apiKey = ctx.processEnv.META_API_KEY?.trim();
   if (!apiKey) throw new Error("META_API_KEY is required for muse-code");

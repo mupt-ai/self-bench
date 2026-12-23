@@ -2,8 +2,8 @@ import { isRecord, shellQuote } from "../../../lib/util.js";
 import {
   ensureSystemDeps,
   execChecked,
+  installAgent,
   nvmNodeInstallSnippet,
-  retryInstall,
   uploadSkills,
 } from "../agent-setup.js";
 import type { McpServerConfig } from "../task-config.js";
@@ -17,34 +17,31 @@ export async function runClaudeCodeAgent(
   mcpServers: readonly McpServerConfig[] = [],
 ): Promise<void> {
   const version = typeof ctx.kwargs.version === "string" ? ctx.kwargs.version : undefined;
-  await retryInstall(
-    async () => {
-      await ensureSystemDeps(ctx.env, ["curl", "bash", "procps"], ctx.signal);
-      if (ctx.agentUser && ctx.agentUser !== "root") {
-        await ctx.env
-          .exec(
-            `H="$(eval echo ~${shellQuote(ctx.agentUser)})"; mkdir -p "$H/.cache" && chown -R ${shellQuote(ctx.agentUser)} "$H/.cache"`,
-            { user: "root" },
-          )
-          .catch(() => undefined);
-      }
-      const installCmd = [
-        "set -euo pipefail;",
-        "if command -v apk >/dev/null 2>&1; then",
-        `  ${nvmNodeInstallSnippet()} && npm install -g @anthropic-ai/claude-code${version ? `@${version}` : ""};`,
-        "else",
-        `  curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash -s --${version ? ` ${shellQuote(version)}` : ""};`,
-        "fi &&",
-        'export PATH="$HOME/.local/bin:$PATH" && claude --version',
-      ].join(" ");
-      await execChecked(ctx.env, installCmd, {
-        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-        ...(ctx.signal ? { signal: ctx.signal } : {}),
-        label: "install claude-code",
-      });
-    },
-    { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
-  );
+  await installAgent(ctx, async () => {
+    await ensureSystemDeps(ctx.env, ["curl", "bash", "procps"], ctx.signal);
+    if (ctx.agentUser && ctx.agentUser !== "root") {
+      await ctx.env
+        .exec(
+          `H="$(eval echo ~${shellQuote(ctx.agentUser)})"; mkdir -p "$H/.cache" && chown -R ${shellQuote(ctx.agentUser)} "$H/.cache"`,
+          { user: "root" },
+        )
+        .catch(() => undefined);
+    }
+    const installCmd = [
+      "set -euo pipefail;",
+      "if command -v apk >/dev/null 2>&1; then",
+      `  ${nvmNodeInstallSnippet()} && npm install -g @anthropic-ai/claude-code${version ? `@${version}` : ""};`,
+      "else",
+      `  curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash -s --${version ? ` ${shellQuote(version)}` : ""};`,
+      "fi &&",
+      'export PATH="$HOME/.local/bin:$PATH" && claude --version',
+    ].join(" ");
+    await execChecked(ctx.env, installCmd, {
+      ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+      label: "install claude-code",
+    });
+  });
 
   const runEnv: Record<string, string> = {
     CLAUDE_CONFIG_DIR: "/logs/agent/sessions",

@@ -41,6 +41,7 @@ function vercelCredentials(env: NodeJS.ProcessEnv): {
 /** Native `@vercel/sandbox` task environment driver (replaces SelfBenchVercelEnvironment). */
 export function createVercelTaskEnvDriver(): TaskEnvironmentDriver {
   return {
+    restrictsRunning: true,
     async start(options: StartTaskEnvOptions): Promise<TaskEnvironment> {
       const { source, network, env, signal, onLog } = options;
       const name = `sb-${source.taskName.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48)}-${crypto.randomUUID().slice(0, 8)}`;

@@ -3,8 +3,8 @@ import { isRecord, shellQuote } from "../../../lib/util.js";
 import {
   ensureSystemDeps,
   execChecked,
+  installAgent,
   nvmNodeInstallSnippet,
-  retryInstall,
   uploadSkills,
 } from "../agent-setup.js";
 import type { McpServerConfig } from "../task-config.js";
@@ -119,27 +119,24 @@ export async function runCodexAgent(
 ): Promise<void> {
   const version = typeof ctx.kwargs.version === "string" ? ctx.kwargs.version : undefined;
   const spec = version ? `@openai/codex@${version}` : "@openai/codex@latest";
-  await retryInstall(
-    async () => {
-      await ensureSystemDeps(ctx.env, ["curl", "bash", "ripgrep"], ctx.signal);
-      await execChecked(
-        ctx.env,
-        `set -euo pipefail; ${nvmNodeInstallSnippet()} && npm install -g ${shellQuote(spec)} && codex --version`,
-        {
-          ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-          label: "install codex",
-        },
-      );
-      await ctx.env
-        .exec(
-          'if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi; for bin in node codex; do P="$(command -v "$bin" 2>/dev/null || true)"; if [ -n "$P" ] && [ "$P" != "/usr/local/bin/$bin" ]; then ln -sf "$P" "/usr/local/bin/$bin"; fi; done',
-          { user: "root" },
-        )
-        .catch(() => undefined);
-    },
-    { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
-  );
+  await installAgent(ctx, async () => {
+    await ensureSystemDeps(ctx.env, ["curl", "bash", "ripgrep"], ctx.signal);
+    await execChecked(
+      ctx.env,
+      `set -euo pipefail; ${nvmNodeInstallSnippet()} && npm install -g ${shellQuote(spec)} && codex --version`,
+      {
+        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+        label: "install codex",
+      },
+    );
+    await ctx.env
+      .exec(
+        'if [ -s ~/.nvm/nvm.sh ]; then . ~/.nvm/nvm.sh; fi; for bin in node codex; do P="$(command -v "$bin" 2>/dev/null || true)"; if [ -n "$P" ] && [ "$P" != "/usr/local/bin/$bin" ]; then ln -sf "$P" "/usr/local/bin/$bin"; fi; done',
+        { user: "root" },
+      )
+      .catch(() => undefined);
+  });
 
   if (!ctx.model) throw new Error("Codex requires a model name");
   const modelSlug = ctx.model.includes("/")

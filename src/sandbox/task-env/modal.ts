@@ -39,6 +39,7 @@ export function createModalTaskEnvDriver(options: ModalDriverOptions = {}): Task
   const retryWaitsMs = options.retryWaitsMs ?? BUILD_RETRY_WAIT_SECS.map((s) => s * 1000);
 
   return {
+    restrictsRunning: true,
     async start(startOptions: StartTaskEnvOptions): Promise<TaskEnvironment> {
       const { source, network, env, signal, onLog } = startOptions;
       const client = makeClient(env);
@@ -122,6 +123,17 @@ function modalNetworkParams(network: NetworkPolicy): {
       : { blockNetwork: true };
   }
   return {};
+}
+
+/** `modalNetworkParams` for a running sandbox, whose update replaces both lists. */
+function modalNetworkUpdate(network: NetworkPolicy): {
+  outboundCidrAllowlist: string[];
+  outboundDomainAllowlist: string[];
+} {
+  if (network.mode === "public")
+    return { outboundCidrAllowlist: ["0.0.0.0/0"], outboundDomainAllowlist: ["*"] };
+  const hosts = network.mode === "allowlist" ? network.allowedHosts : [];
+  return { outboundCidrAllowlist: [], outboundDomainAllowlist: [...new Set(hosts)] };
 }
 
 async function resolveModalImage(
@@ -256,6 +268,9 @@ function wrapModalSandbox(
       options?: { maxBytes?: number },
     ): Promise<void> {
       await downloadDirectoryViaTar(self, remoteDir, localDir, options?.maxBytes);
+    },
+    async setNetworkPolicy(policy: NetworkPolicy): Promise<void> {
+      await sandbox.updateNetworkPolicy(modalNetworkUpdate(policy));
     },
     async close(): Promise<void> {
       if (closed) return;
