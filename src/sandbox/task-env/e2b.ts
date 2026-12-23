@@ -3,6 +3,7 @@ import { raceAbort, sleep } from "../../lib/util.js";
 import {
   buildE2BTemplate,
   e2bTemplateName,
+  startRebuilding,
   translateE2BPlanError,
   whenE2BFree,
 } from "./e2b-template.js";
@@ -98,22 +99,25 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
       const name = await e2bTemplateName(source);
       await ensureTemplate(client, source, env, name, "start", signal, onLog);
       const e2bNetwork = e2bNetworkConfig(network);
-      const sandbox = await whenE2BFree(
-        "sandbox",
-        async () => {
-          try {
-            return await client.Sandbox.create(name, {
-              timeoutMs: SANDBOX_LIFETIME_MS,
-              ...(e2bNetwork ? { network: e2bNetwork } : {}),
-              ...(network.mode === "no-network" ? { allowInternetAccess: false } : {}),
-            });
-          } catch (error) {
-            throw translateE2BPlanError(error, source.resources.memoryMb);
-          }
-        },
-        signal,
-        onLog,
-      );
+      const create = () =>
+        whenE2BFree(
+          "sandbox",
+          async () => {
+            try {
+              return await client.Sandbox.create(name, {
+                timeoutMs: SANDBOX_LIFETIME_MS,
+                ...(e2bNetwork ? { network: e2bNetwork } : {}),
+                ...(network.mode === "no-network" ? { allowInternetAccess: false } : {}),
+              });
+            } catch (error) {
+              throw translateE2BPlanError(error, source.resources.memoryMb);
+            }
+          },
+          signal,
+          onLog,
+        );
+      const build = (signal?: AbortSignal) => buildE2BTemplate(client, name, source, env, signal);
+      const sandbox = await startRebuilding(name, create, build, options.lease, signal, onLog);
       return wrapE2BSandbox(sandbox, source.workdir, source.defaultUser, onLog);
     },
 
