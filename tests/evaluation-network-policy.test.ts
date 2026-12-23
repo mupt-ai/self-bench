@@ -49,12 +49,17 @@ test("a historical bundle is backfilled for execution without changing the store
       expect(prepared.agent).toMatchObject({ network_mode: "allowlist", allowed_hosts: [] });
       expect(prepared.environment).toEqual({ network_mode: "public" });
       expect(prepared.verifier).toEqual({ network_mode: "no-network" });
-      expect(opts.network).toEqual({ mode: "allowlist", allowedHosts: ["api.selfbench.test"] });
       solved = true;
     },
   });
   await runEvaluation(store, input, { env: {}, vault, taskEnvFactory: fake.factory });
   expect(solved).toBe(true);
+  const solves = fake.starts.flatMap((start) =>
+    start.execs.filter((exec) => exec.command.includes("codex exec")),
+  );
+  expect(solves.map((exec) => exec.network)).toEqual([
+    { mode: "allowlist", allowedHosts: ["api.selfbench.test"] },
+  ]);
   expect((await getEvaluation(store, input, input.id))?.status).toBe("completed");
   expect(await store.getByKey(key)).toEqual(before);
 });

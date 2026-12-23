@@ -91,6 +91,7 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
   };
 
   return {
+    restrictsRunning: true,
     async start(startOptions: StartTaskEnvOptions): Promise<TaskEnvironment> {
       const { source, network, env, signal, onLog } = startOptions;
       const client = makeClient(env);
@@ -266,6 +267,10 @@ function wrapE2BSandbox(
       options?: { maxBytes?: number },
     ): Promise<void> {
       await downloadDirectoryViaTar(self, remoteDir, localDir, options?.maxBytes);
+    },
+    async setNetworkPolicy(policy: NetworkPolicy): Promise<void> {
+      // The update replaces every rule, so an empty one is the public network.
+      await sandbox.updateNetwork(e2bNetworkConfig(policy) ?? {});
     },
     async close(): Promise<void> {
       if (closed) return;

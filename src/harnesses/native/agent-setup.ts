@@ -2,6 +2,7 @@ import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
 import type { ExecOptions, ExecResult, TaskEnvironment } from "../../sandbox/task-env/types.js";
+import type { AgentRunContext } from "./agents/pi-muse.js";
 
 const INSTALL_ATTEMPTS = 3;
 const INSTALL_BACKOFF_MS = 15_000;
@@ -28,6 +29,26 @@ export async function retryInstall(
       await (options.signal ? raceAbort(sleep(delay), options.signal) : sleep(delay));
     }
   }
+}
+
+const RESTRICT_BACKOFF_MS = 500;
+
+/**
+ * Installs an agent, then limits the sandbox to the agent's own network. Every agent that
+ * downloads anything inside the sandbox installs through here, before it runs.
+ */
+export async function installAgent(
+  ctx: Pick<AgentRunContext, "signal" | "onLog" | "restrictNetwork">,
+  install: () => Promise<void>,
+  options: { backoffMs?: number } = {},
+): Promise<void> {
+  const shared = {
+    ...(ctx.signal ? { signal: ctx.signal } : {}),
+    ...(ctx.onLog ? { onLog: ctx.onLog } : {}),
+  };
+  await retryInstall(install, { ...options, ...shared });
+  if (ctx.restrictNetwork)
+    await retryInstall(ctx.restrictNetwork, { backoffMs: RESTRICT_BACKOFF_MS, ...shared });
 }
 
 /** Runs an agent command and throws when exitCode !== 0 (unless `allowFailure` is set). */

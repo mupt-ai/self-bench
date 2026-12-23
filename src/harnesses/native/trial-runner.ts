@@ -1,9 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import type { TrialAction, TrialActivity } from "../../contracts/trial-activity.js";
 import {
   defaultTaskEnvFactory,
+  type NetworkPolicy,
   type TaskEnvFactory,
   type TaskEnvironment,
 } from "../../sandbox/task-env/index.js";
@@ -16,6 +18,7 @@ import {
   formatTrialException,
   type NativeTrialOutcome,
 } from "./regrade-prepare.js";
+import { resolveSetupNetwork } from "./setup-network.js";
 import {
   isReviewTask,
   loadTask,
@@ -102,13 +105,24 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
 
   const agentNetwork = resolveAgentNetwork(task.config, options.extraAllowedHosts);
   const verifierNetwork = resolveVerifierNetwork(task.config);
+  let network = driver.restrictsRunning
+    ? resolveSetupNetwork(task.config, options.agent, agentNetwork)
+    : agentNetwork;
+  const setNetwork = async (policy: NetworkPolicy) => {
+    if (!isDeepStrictEqual(network, policy)) {
+      if (!agentEnv?.setNetworkPolicy) throw new Error("The sandbox cannot change its network");
+      await agentEnv.setNetworkPolicy(policy);
+    }
+    network = policy;
+  };
+  const restrictNetwork = () => setNetwork(agentNetwork);
 
   try {
     if (isReviewTask(task.config) && !["terminus-2", "nop"].includes(options.agent))
       throw new Error("Use Terminus 2 for code review tasks: the solver sandbox has no network.");
     agentEnv = await driver.start({
       source: task.agentSource,
-      network: agentNetwork,
+      network,
       env: options.env,
       ...(options.signal ? { signal: options.signal } : {}),
       onLog: log,
@@ -135,6 +149,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
           ...(task.agentUser ? { agentUser: task.agentUser } : {}),
           timeoutMs: agentTimeoutMs,
           signal: agentSignal,
+          restrictNetwork,
           onOutput,
           ...(options.environment === "e2b" && options.onActivity
             ? { onAction: options.onActivity }
@@ -143,6 +158,8 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
         },
         task,
       );
+      if (network !== agentNetwork)
+        throw new Error(`${options.agent} ran before its network was limited`);
     } catch (error) {
       if (error instanceof SmokeCheckFailed) {
         agentMetadata = error.metadata;
@@ -168,7 +185,9 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       }
     } finally {
       agentTiming = { started_at: agentStart, finished_at: new Date().toISOString() };
-      for (const collect of task.verifierCollect) {
+      // A failed install leaves the network open: limit it before running the task's commands.
+      await restrictNetwork().catch(() => undefined);
+      for (const collect of network === agentNetwork ? task.verifierCollect : []) {
         await agentEnv
           .exec(collect.command, {
             ...(collect.user ? { user: collect.user } : {}),
@@ -211,9 +230,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
             onOutput,
           });
         } else {
-          if (agentEnv.setNetworkPolicy) {
-            await agentEnv.setNetworkPolicy(verifierNetwork);
-          }
+          if (agentEnv.setNetworkPolicy) await setNetwork(verifierNetwork);
           verifierRewards = await runVerifier({
             env: agentEnv,
             task,

@@ -6,7 +6,7 @@ import {
   agentContractInputSchema,
   canonicalAgentContractJson,
 } from "../../../contracts/agent-contract.js";
-import { execChecked, retryInstall } from "../agent-setup.js";
+import { execChecked, installAgent } from "../agent-setup.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 const REMOTE_INSTRUCTION = "/tmp/selfbench-instruction.md";
@@ -62,23 +62,19 @@ export async function runContractAgent(
     baseEnv[secretName] = val;
   }
 
-  if (contract.install_cmd) {
-    await retryInstall(
-      async () => {
-        await execChecked(ctx.env, `set -euo pipefail; ${contract.install_cmd}`, {
-          env: baseEnv,
-          ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-          label: `install ${contract.name}`,
-        });
-      },
-      {
-        ...(options.installBackoffMs !== undefined ? { backoffMs: options.installBackoffMs } : {}),
+  await installAgent(
+    ctx,
+    async () => {
+      if (!contract.install_cmd) return;
+      await execChecked(ctx.env, `set -euo pipefail; ${contract.install_cmd}`, {
+        env: baseEnv,
+        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {}),
-        ...(ctx.onLog ? { onLog: ctx.onLog } : {}),
-      },
-    );
-  }
+        label: `install ${contract.name}`,
+      });
+    },
+    options.installBackoffMs !== undefined ? { backoffMs: options.installBackoffMs } : {},
+  );
 
   const model = ctx.model ?? "";
   const runEnv: Record<string, string> = {

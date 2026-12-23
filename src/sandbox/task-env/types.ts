@@ -77,6 +77,11 @@ export interface PrepareImageResult {
 }
 
 export interface TaskEnvironmentDriver {
+  /**
+   * Whether `setNetworkPolicy` enforces every policy on a running sandbox, and throws when it
+   * can't. Only then may a sandbox start with more network than its agent gets.
+   */
+  readonly restrictsRunning?: true;
   start(options: StartTaskEnvOptions): Promise<TaskEnvironment>;
   prepareImage?(
     source: TaskImageSource,

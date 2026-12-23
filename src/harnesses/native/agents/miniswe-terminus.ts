@@ -1,5 +1,5 @@
 import { shellQuote } from "../../../lib/util.js";
-import { ensureSystemDeps, execChecked, retryInstall } from "../agent-setup.js";
+import { ensureSystemDeps, execChecked, installAgent } from "../agent-setup.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 const MINI_SWE_PYTHON = "3.12";
@@ -10,29 +10,26 @@ const TERMINUS_DEFAULT_MAX_TURNS = 200;
 export async function runMiniSweAgent(ctx: AgentRunContext): Promise<void> {
   const version = typeof ctx.kwargs.version === "string" ? ctx.kwargs.version : undefined;
   const spec = version ? `mini-swe-agent==${version}` : "mini-swe-agent";
-  await retryInstall(
-    async () => {
-      await ensureSystemDeps(ctx.env, ["curl", "bash", "git"], ctx.signal);
-      await execChecked(
-        ctx.env,
-        [
-          "set -euo pipefail;",
-          "if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://astral.sh/uv/install.sh | sh; fi;",
-          'if [ -f "$HOME/.local/bin/env" ]; then . "$HOME/.local/bin/env"; fi;',
-          'export PATH="$HOME/.local/bin:$PATH";',
-          `uv python install ${MINI_SWE_PYTHON} &&`,
-          `uv tool install --python ${MINI_SWE_PYTHON} ${shellQuote(spec)} --with litellm --with orjson --with fastapi &&`,
-          "mini-swe-agent --help >/dev/null",
-        ].join(" "),
-        {
-          ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-          label: "install mini-swe-agent",
-        },
-      );
-    },
-    { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
-  );
+  await installAgent(ctx, async () => {
+    await ensureSystemDeps(ctx.env, ["curl", "bash", "git"], ctx.signal);
+    await execChecked(
+      ctx.env,
+      [
+        "set -euo pipefail;",
+        "if ! command -v uv >/dev/null 2>&1; then curl -LsSf https://astral.sh/uv/install.sh | sh; fi;",
+        'if [ -f "$HOME/.local/bin/env" ]; then . "$HOME/.local/bin/env"; fi;',
+        'export PATH="$HOME/.local/bin:$PATH";',
+        `uv python install ${MINI_SWE_PYTHON} &&`,
+        `uv tool install --python ${MINI_SWE_PYTHON} ${shellQuote(spec)} --with litellm --with orjson --with fastapi &&`,
+        "mini-swe-agent --help >/dev/null",
+      ].join(" "),
+      {
+        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+        label: "install mini-swe-agent",
+      },
+    );
+  });
 
   if (!ctx.model || !ctx.model.includes("/")) {
     throw new Error("mini-swe-agent model name must be in the format provider/model_name");
