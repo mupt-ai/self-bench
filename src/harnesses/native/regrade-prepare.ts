@@ -62,12 +62,7 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
   const artifactsDir = join(trialDir, "artifacts");
   await mkdir(verifierDir, { recursive: true });
   const sourceArtifacts = join(options.sourcePath, "artifacts");
-  if (
-    await access(sourceArtifacts).then(
-      () => true,
-      () => false,
-    )
-  ) {
+  if (await stat(sourceArtifacts).catch(() => undefined)) {
     await cp(sourceArtifacts, artifactsDir, { recursive: true });
   }
 
