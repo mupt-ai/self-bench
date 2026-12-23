@@ -51,13 +51,17 @@ export async function installAgent(
     await retryInstall(ctx.restrictNetwork, { backoffMs: RESTRICT_BACKOFF_MS, ...shared });
 }
 
-/** Runs an agent command and throws when exitCode !== 0 (unless `allowFailure` is set). */
+/**
+ * Runs an agent command and throws when exitCode !== 0 (unless `allowFailure` is set). As in
+ * Harbor, a pipeline fails with its agent: piped into `tee`, a failed agent would otherwise exit 0
+ * and be graded.
+ */
 export async function execChecked(
   env: TaskEnvironment,
   command: string,
   options: ExecOptions & { allowFailure?: boolean; label?: string } = {},
 ): Promise<ExecResult> {
-  const result = await env.exec(command, options);
+  const result = await env.exec(`set -o pipefail; ${command}`, options);
   if (!options.allowFailure && result.exitCode !== 0) {
     const detail = (result.stderr || result.stdout).trim().slice(-2000);
     throw new Error(

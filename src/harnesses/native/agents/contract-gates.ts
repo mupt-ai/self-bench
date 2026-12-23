@@ -103,7 +103,6 @@ export async function runContractAgent(
 
   await ctx.env.writeFile(REMOTE_INSTRUCTION, ctx.instruction);
   const runCmd = [
-    "set -o pipefail;",
     "mkdir -p /logs/agent;",
     `(${contract.run_cmd}) 2>&1 </dev/null | tee ${REMOTE_AGENT_LOG}`,
   ].join(" ");
