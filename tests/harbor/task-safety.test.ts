@@ -126,14 +126,30 @@ test.each([
       allowed_hosts: [],
     });
     expect(updated.environment).toEqual(before.environment);
-    expect(updated.verifier).toEqual({
-      network_mode: "no-network",
-      environment: { network_mode: "no-network" },
-    });
+    // Its tests were built with the public network, so they keep the package registries only.
+    const { environment, ...verifier } = updated.verifier as Record<string, unknown>;
+    expect(environment).toEqual(verifier);
+    expect(verifier).toEqual({ network_mode: "allowlist", allowed_hosts: expect.any(Array) });
+    expect(verifier.allowed_hosts).toContain("registry.npmjs.org");
+    expect(verifier.allowed_hosts).toContain("files.pythonhosted.org");
+    expect(`${verifier.allowed_hosts}`).not.toContain("github");
     await assertHostSafeTask(root, harborEnv, 60);
     expect(parse(await readFile(join(root, "task.toml"), "utf8"))).toEqual(updated);
   },
 );
+
+test.each([
+  'network_mode = "no-network"\n[verifier.environment]\nnetwork_mode = "no-network"',
+  'network_mode = "allowlist"\nallowed_hosts = ["registry.npmjs.org", "unrelated.example"]',
+  'network_mode = "public"\n[verifier.environment]\nnetwork_mode = "no-network"',
+  'user = "root"',
+])("a verifier not built for the public network has none: %s", async (verifier) => {
+  const root = await taskDirectory(`[verifier]\n${verifier}\n`);
+  await assertHostSafeTask(root, harborEnv, 60);
+  const updated = parse(await readFile(join(root, "task.toml"), "utf8"));
+  expect(updated.verifier).toMatchObject({ network_mode: "no-network" });
+  expect(JSON.stringify(updated.verifier)).not.toContain("allowed_hosts");
+});
 
 test("greenfield verifier reaches only package registries, never public internet", async () => {
   const root = await taskDirectory(

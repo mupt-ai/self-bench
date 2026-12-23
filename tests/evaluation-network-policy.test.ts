@@ -48,7 +48,11 @@ test("a historical bundle is backfilled for execution without changing the store
       const prepared = parse(await readFile(join(taskDir, "task.toml"), "utf8"));
       expect(prepared.agent).toMatchObject({ network_mode: "allowlist", allowed_hosts: [] });
       expect(prepared.environment).toEqual({ network_mode: "public" });
-      expect(prepared.verifier).toEqual({ network_mode: "no-network" });
+      expect(prepared.verifier).toMatchObject({ network_mode: "allowlist" });
+      expect(prepared.verifier).toHaveProperty(
+        "allowed_hosts",
+        expect.arrayContaining(["registry.npmjs.org"]),
+      );
       solved = true;
     },
   });
