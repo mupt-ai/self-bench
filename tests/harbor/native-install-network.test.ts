@@ -11,10 +11,13 @@ const PUBLIC = { mode: "public" } as const;
 const AGENT_NETWORK = { mode: "allowlist", allowedHosts: ["gw.selfbench.dev"] } as const;
 const FAILED = { stdout: "", stderr: "tls error", exitCode: 1 };
 
-/** Every agent that downloads itself inside the sandbox: [agent, its install, its run]. */
+/**
+ * Every agent that downloads itself inside the sandbox: [agent, its install, its run]. Codex installs
+ * even where the task image puts npm in offline mode.
+ */
 const INSTALLING: ReadonlyArray<readonly [string, string, string]> = [
-  ["codex", "npm install -g", "codex exec"],
-  ["harbor_gateway:GatewayCodex", "npm install -g", "codex exec"],
+  ["codex", "npm install -g --no-offline", "codex exec"],
+  ["harbor_gateway:GatewayCodex", "npm install -g --no-offline", "codex exec"],
   ["claude-code", "downloads.claude.ai", "claude --verbose"],
   ["harbor_gateway:SelfBenchClaudeCode", "downloads.claude.ai", "claude --verbose"],
   ["muse-code", "dev.meta.ai", "muse exec"],

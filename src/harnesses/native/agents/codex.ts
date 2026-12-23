@@ -4,6 +4,7 @@ import {
   ensureSystemDeps,
   execChecked,
   installAgent,
+  npmGlobalInstall,
   nvmNodeInstallSnippet,
   uploadSkills,
 } from "../agent-setup.js";
@@ -123,7 +124,7 @@ export async function runCodexAgent(
     await ensureSystemDeps(ctx.env, ["curl", "bash", "ripgrep"], ctx.signal);
     await execChecked(
       ctx.env,
-      `set -euo pipefail; ${nvmNodeInstallSnippet()} && npm install -g ${shellQuote(spec)} && codex --version`,
+      `set -euo pipefail; ${nvmNodeInstallSnippet()} && ${npmGlobalInstall(spec)} && codex --version`,
       {
         ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {}),

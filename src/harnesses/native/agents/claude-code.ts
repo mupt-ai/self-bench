@@ -3,6 +3,7 @@ import {
   ensureSystemDeps,
   execChecked,
   installAgent,
+  npmGlobalInstall,
   nvmNodeInstallSnippet,
   uploadSkills,
 } from "../agent-setup.js";
@@ -30,7 +31,7 @@ export async function runClaudeCodeAgent(
     const installCmd = [
       "set -euo pipefail;",
       "if command -v apk >/dev/null 2>&1; then",
-      `  ${nvmNodeInstallSnippet()} && npm install -g @anthropic-ai/claude-code${version ? `@${version}` : ""};`,
+      `  ${nvmNodeInstallSnippet()} && ${npmGlobalInstall(`@anthropic-ai/claude-code${version ? `@${version}` : ""}`)};`,
       "else",
       `  curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash -s --${version ? ` ${shellQuote(version)}` : ""};`,
       "fi &&",
