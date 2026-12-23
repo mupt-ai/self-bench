@@ -1,4 +1,4 @@
-import { access, cp, mkdir, readdir, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { join, posix, resolve, sep } from "node:path";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import {
@@ -21,6 +21,8 @@ import { preparePi } from "./agents/pi-bootstrap.js";
 import { type AgentRunContext, runMuseCodeAgent, runPiAgent } from "./agents/pi-muse.js";
 import { loadTask, type ParsedTask, resolveVerifierNetwork } from "./task-config.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
+
+const AGENT_PATCH = "/opt/selfbench/agent.patch";
 
 export class AgentTimeoutError extends Error {
   constructor(message: string) {
@@ -61,12 +63,7 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
   const artifactsDir = join(trialDir, "artifacts");
   await mkdir(verifierDir, { recursive: true });
   const sourceArtifacts = join(options.sourcePath, "artifacts");
-  if (
-    await access(sourceArtifacts).then(
-      () => true,
-      () => false,
-    )
-  ) {
+  if (await stat(sourceArtifacts).catch(() => undefined)) {
     await cp(sourceArtifacts, artifactsDir, { recursive: true });
   }
 
@@ -248,6 +245,40 @@ export async function collectArtifacts(
     }
   }
   await writeFile(join(baseDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+}
+
+/**
+ * Saves what the agent left: its logs, and its changes as the task's commands collect them. True
+ * when its patch is missing because the sandbox stopped answering, so there is nothing to grade.
+ */
+export async function saveAgentWork(
+  env: TaskEnvironment,
+  task: ParsedTask,
+  options: {
+    readonly collect: ParsedTask["verifierCollect"];
+    readonly agentDir: string;
+    readonly artifactsDir: string;
+    readonly signal?: AbortSignal;
+  },
+): Promise<boolean> {
+  for (const collect of options.collect) {
+    await env
+      .exec(collect.command, {
+        ...(collect.user ? { user: collect.user } : {}),
+        timeoutMs: collect.timeoutSec * 1000,
+        ...(options.signal ? { signal: options.signal } : {}),
+      })
+      .catch(() => undefined);
+  }
+  await env.downloadDir("/logs/agent", options.agentDir).catch(() => undefined);
+  await collectArtifacts(env, task.artifactPaths, options.artifactsDir).catch(() => undefined);
+  if (!task.artifactPaths.includes(AGENT_PATCH)) return false;
+  const patch = await stat(join(options.artifactsDir, AGENT_PATCH)).catch(() => undefined);
+  if (patch?.isFile()) return false;
+  return await env.exec("true", { timeoutMs: 60_000 }).then(
+    (result) => result.exitCode !== 0, // `docker exec` in a stopped container
+    () => true,
+  );
 }
 
 export function formatTrialException(error: unknown): {

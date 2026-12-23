@@ -13,10 +13,10 @@ import { parseAgentArgs } from "./agent-setup.js";
 import { SmokeCheckFailed } from "./agents/contract-gates.js";
 import {
   AgentTimeoutError,
-  collectArtifacts,
   dispatchAgent,
   formatTrialException,
   type NativeTrialOutcome,
+  saveAgentWork,
 } from "./regrade-prepare.js";
 import { resolveSetupNetwork } from "./setup-network.js";
 import {
@@ -128,6 +128,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       onLog: log,
     });
 
+    let lost = false;
     const agentStart = new Date().toISOString();
     const agentTimeoutMs = Math.max(1000, task.agentTimeoutSec * 1000);
     const agentTimeoutSignal = AbortSignal.timeout(agentTimeoutMs);
@@ -187,17 +188,16 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       agentTiming = { started_at: agentStart, finished_at: new Date().toISOString() };
       // A failed install leaves the network open: limit it before running the task's commands.
       await restrictNetwork().catch(() => undefined);
-      for (const collect of network === agentNetwork ? task.verifierCollect : []) {
-        await agentEnv
-          .exec(collect.command, {
-            ...(collect.user ? { user: collect.user } : {}),
-            timeoutMs: collect.timeoutSec * 1000,
-            ...(options.signal ? { signal: options.signal } : {}),
-          })
-          .catch(() => undefined);
-      }
-      await agentEnv.downloadDir("/logs/agent", agentDir).catch(() => undefined);
-      await collectArtifacts(agentEnv, task.artifactPaths, artifactsDir).catch(() => undefined);
+      lost = await saveAgentWork(agentEnv, task, {
+        collect: network === agentNetwork ? task.verifierCollect : [],
+        agentDir,
+        artifactsDir,
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+    }
+    if (lost) {
+      exceptionInfo = undefined; // Even at the agent's time limit, there is nothing to score.
+      throw new Error("The sandbox stopped answering before the agent's changes were saved");
     }
 
     agentMetrics = await finalizeAgentLogs(options.agent, agentDir, options.model).catch(
