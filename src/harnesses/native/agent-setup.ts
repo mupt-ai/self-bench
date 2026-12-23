@@ -122,6 +122,14 @@ export function nvmNodeInstallSnippet(): string {
   ].join(" ");
 }
 
+/**
+ * Installs an npm package globally. `--no-offline` overrides a task image that puts npm in offline
+ * mode for its tests, which would fail this install.
+ */
+export function npmGlobalInstall(spec: string): string {
+  return `npm install -g --no-offline ${shellQuote(spec)}`;
+}
+
 /** Uploads local skill paths into `targetDir` inside the sandbox. */
 export async function uploadSkills(
   env: TaskEnvironment,
