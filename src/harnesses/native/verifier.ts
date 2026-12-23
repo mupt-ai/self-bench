@@ -39,6 +39,17 @@ export interface RunVerifierOptions {
 }
 
 /**
+ * Setup runs as root, so Corepack keeps the pnpm or Yarn it installs in root's cache. The tests run
+ * as `verifier`, for whom Corepack would download it again, and fail every test if it can't.
+ */
+const SHARE_PACKAGE_MANAGERS = [
+  "from=/root/.cache/node/corepack; to=/home/verifier/.cache/node/corepack;",
+  'if [ -d "$from" ] && [ -d /home/verifier ] && [ ! -e "$to" ]; then',
+  '  mkdir -p "$(dirname "$to")" && cp -R "$from" "$to" && chown -R verifier /home/verifier/.cache;',
+  "fi",
+].join("\n");
+
+/**
  * Runs a task's `/tests/test.sh` inside `env`, downloads `/logs/verifier` into `verifierDir`,
  * and parses finite numeric rewards from `reward.json` or `reward.txt`.
  */
@@ -88,6 +99,8 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
   await env.exec("mkdir -p /logs/verifier && chmod +x /tests/test.sh 2>/dev/null || true", {
     user: "root",
   });
+  // In a sandbox shared with the agent, root's cache could be the agent's own.
+  if (task.verifierMode === "separate") await env.exec(SHARE_PACKAGE_MANAGERS, { user: "root" });
 
   const command = [
     "set -o pipefail;",
