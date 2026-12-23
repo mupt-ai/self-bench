@@ -3,6 +3,7 @@ import type { Database } from "../../db/client.js";
 import { judgeGrantOpen } from "../../db/evaluation-judge-grants.js";
 import { evaluations } from "../../db/evaluation-schema.js";
 import type { Vault } from "../../db/vault.js";
+import { servedModelCost } from "../live-catalog.js";
 import type { TrialKey } from "../trial-key.js";
 import type { createGatewayUsageStore } from "../usage-store.js";
 import { accounts } from "./accounts.js";
@@ -70,6 +71,7 @@ export async function judgeCall(
       model,
       credentials,
       tags: { ...tags, judge: "true" },
+      listCost: (used) => servedModelCost(model, used),
     });
   } catch {
     return refused();
