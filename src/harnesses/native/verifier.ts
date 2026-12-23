@@ -65,9 +65,12 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
     if (hasArtifacts) {
       await env.uploadDir(options.artifactsDir, "/logs/artifacts");
       // Generated verifier images read these two collected files at their original
-      // paths. Never replay arbitrary artifact paths into the verifier filesystem.
-      const inputs = ["agent.patch", "agent-base"];
-      if (inputs.every((name) => task.artifactPaths.includes(`/opt/selfbench/${name}`))) {
+      // paths; tasks from before agent-base collect only the patch. Never replay arbitrary artifact
+      // paths into the verifier filesystem.
+      const inputs = ["agent.patch", "agent-base"].filter((name) =>
+        task.artifactPaths.includes(`/opt/selfbench/${name}`),
+      );
+      if (inputs.length > 0) {
         await env.exec("mkdir -p /opt/selfbench", { user: "root" });
         for (const name of inputs) {
           const path = join(options.artifactsDir, "opt", "selfbench", name);
