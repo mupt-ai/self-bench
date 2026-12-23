@@ -7,6 +7,7 @@ import {
   type TaskEnvironment,
   type TaskImageSource,
 } from "../../sandbox/task-env/index.js";
+import { execChecked } from "./agent-setup.js";
 import { runClaudeCodeAgent } from "./agents/claude-code.js";
 import { runCodexAgent } from "./agents/codex.js";
 import {
@@ -163,6 +164,12 @@ export async function dispatchAgent(
   ctx: AgentRunContext,
   task: ParsedTask,
 ): Promise<Record<string, unknown> | undefined> {
+  // As in Harbor, any user may write logs: a task may run its agent as one that can't create /logs.
+  await execChecked(
+    ctx.env,
+    "mkdir -p /logs/agent /logs/artifacts && chmod 777 /logs/agent /logs/artifacts",
+    { user: "root", ...(ctx.signal ? { signal: ctx.signal } : {}), label: "prepare log folders" },
+  );
   switch (agent) {
     case "pi":
     case "harbor_gateway:GatewayPi":
