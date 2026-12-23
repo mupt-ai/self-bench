@@ -25,6 +25,8 @@ export { e2bTemplateName, translateE2BPlanError } from "./e2b-template.js";
 
 const RECONNECTS = 3;
 const RECONNECT_WAIT_MS = 5_000;
+/** For installs, setup and cleanup. E2B waits forever on a sandbox that ran out of memory. */
+const DEFAULT_LIMIT_MS = 10 * 60_000;
 const E2B_PREPARED_ENV = "SELFBENCH_E2B_TEMPLATES_PREPARED";
 /** After a failed first build, E2B says the template exists but has nothing to start. */
 const NEVER_BUILT = /tag 'default' does not exist/i;
@@ -173,13 +175,14 @@ function wrapE2BSandbox(
     const stderrChunks: string[] = [];
     const user = options.user ?? defaultUser ?? "root";
     const cwd = options.cwd ?? workdir;
-    const deadline = options.timeoutMs ? Date.now() + options.timeoutMs : undefined;
+    const timeoutMs = options.timeoutMs || DEFAULT_LIMIT_MS;
+    const deadline = Date.now() + timeoutMs;
     let handle = await sandbox.commands.run(wrapped, {
       background: true,
       user,
       ...(cwd ? { cwd } : {}),
       ...(options.env ? { envs: { ...options.env } } : {}),
-      ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : { timeoutMs: 0 }),
+      timeoutMs,
       onStdout: (data) => {
         stdoutChunks.push(data);
         options.onOutput?.("stdout", data);
@@ -199,15 +202,15 @@ function wrapE2BSandbox(
         if (code !== undefined) {
           return { stdout: stdoutChunks.join(""), stderr: stderrChunks.join(""), exitCode: code };
         }
-        const remaining = deadline ? deadline - Date.now() : 0;
-        if (deadline && remaining <= 0) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
           throw new TimeoutError(
-            `Command exceeded its ${Math.round((options.timeoutMs ?? 0) / 1000)}s time limit`,
+            `Command exceeded its ${Math.round(timeoutMs / 1000)}s time limit`,
           );
         }
         try {
           handle = await sandbox.commands.connect(pid, {
-            ...(deadline ? { timeoutMs: remaining } : {}),
+            timeoutMs: remaining,
             onStdout: (data) => {
               stdoutChunks.push(data);
               options.onOutput?.("stdout", data);
