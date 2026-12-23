@@ -1,5 +1,5 @@
 import { CommandExitError, E2B, TimeoutError } from "e2b";
-import { raceAbort, sleep, withinTime } from "../../lib/util.js";
+import { raceAbort, sleep } from "../../lib/util.js";
 import {
   buildE2BTemplate,
   e2bTemplateName,
@@ -25,9 +25,8 @@ export { e2bTemplateName, translateE2BPlanError } from "./e2b-template.js";
 
 const RECONNECTS = 3;
 const RECONNECT_WAIT_MS = 5_000;
-const LIMIT_GRACE_MS = 30_000;
-/** For commands without a limit of their own: installs, setup and cleanup. */
-const UNTIMED_LIMIT_MS = 10 * 60_000;
+/** For installs, setup and cleanup. E2B waits forever on a sandbox that ran out of memory. */
+const DEFAULT_LIMIT_MS = 10 * 60_000;
 const E2B_PREPARED_ENV = "SELFBENCH_E2B_TEMPLATES_PREPARED";
 
 export interface E2BDriverOptions {
@@ -158,31 +157,29 @@ function wrapE2BSandbox(
     }
   };
 
-  const run = async (command: string, options: ExecOptions): Promise<ExecResult> => {
+  const exec = async (command: string, options: ExecOptions = {}): Promise<ExecResult> => {
     const statusPath = `/tmp/.selfbench-exit-${crypto.randomUUID()}`;
     const wrapped = `if [ -f ${IMAGE_ENV_PROFILE_PATH} ]; then . ${IMAGE_ENV_PROFILE_PATH}; fi\ntrap 'printf %s $? > ${statusPath}' EXIT\n${wrapBashCommand(command)}`;
     const stdoutChunks: string[] = [];
     const stderrChunks: string[] = [];
     const user = options.user ?? defaultUser ?? "root";
     const cwd = options.cwd ?? workdir;
-    const deadline = options.timeoutMs ? Date.now() + options.timeoutMs : undefined;
-    const output = {
-      onStdout: (data: string) => {
-        stdoutChunks.push(data);
-        options.onOutput?.("stdout", data);
-      },
-      onStderr: (data: string) => {
-        stderrChunks.push(data);
-        options.onOutput?.("stderr", data);
-      },
-    };
+    const timeoutMs = options.timeoutMs || DEFAULT_LIMIT_MS;
+    const deadline = Date.now() + timeoutMs;
     let handle = await sandbox.commands.run(wrapped, {
       background: true,
       user,
       ...(cwd ? { cwd } : {}),
       ...(options.env ? { envs: { ...options.env } } : {}),
-      ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : { timeoutMs: 0 }),
-      ...output,
+      timeoutMs,
+      onStdout: (data) => {
+        stdoutChunks.push(data);
+        options.onOutput?.("stdout", data);
+      },
+      onStderr: (data) => {
+        stderrChunks.push(data);
+        options.onOutput?.("stderr", data);
+      },
     });
     const pid = handle.pid;
     let dropped: unknown;
@@ -194,16 +191,23 @@ function wrapE2BSandbox(
         if (code !== undefined) {
           return { stdout: stdoutChunks.join(""), stderr: stderrChunks.join(""), exitCode: code };
         }
-        const remaining = deadline ? deadline - Date.now() : 0;
-        if (deadline && remaining <= 0) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
           throw new TimeoutError(
-            `Command exceeded its ${Math.round((options.timeoutMs ?? 0) / 1000)}s time limit`,
+            `Command exceeded its ${Math.round(timeoutMs / 1000)}s time limit`,
           );
         }
         try {
           handle = await sandbox.commands.connect(pid, {
-            ...(deadline ? { timeoutMs: remaining } : {}),
-            ...output,
+            timeoutMs: remaining,
+            onStdout: (data) => {
+              stdoutChunks.push(data);
+              options.onOutput?.("stdout", data);
+            },
+            onStderr: (data) => {
+              stderrChunks.push(data);
+              options.onOutput?.("stderr", data);
+            },
           });
         } catch (error) {
           onLog?.(
@@ -240,12 +244,6 @@ function wrapE2BSandbox(
     }
     throw dropped;
   };
-  // A sandbox out of memory can stop answering, and then E2B's own time limit never fires.
-  const exec = (command: string, options: ExecOptions = {}) =>
-    withinTime(
-      run(command, options),
-      options.timeoutMs ? options.timeoutMs + LIMIT_GRACE_MS : UNTIMED_LIMIT_MS,
-    );
 
   const self: TaskEnvironment = {
     ...(defaultUser ? { defaultUser } : {}),
