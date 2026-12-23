@@ -166,20 +166,23 @@ function wrapE2BSandbox(
     const user = options.user ?? defaultUser ?? "root";
     const cwd = options.cwd ?? workdir;
     const deadline = options.timeoutMs ? Date.now() + options.timeoutMs : undefined;
+    const output = {
+      onStdout: (data: string) => {
+        stdoutChunks.push(data);
+        options.onOutput?.("stdout", data);
+      },
+      onStderr: (data: string) => {
+        stderrChunks.push(data);
+        options.onOutput?.("stderr", data);
+      },
+    };
     let handle = await sandbox.commands.run(wrapped, {
       background: true,
       user,
       ...(cwd ? { cwd } : {}),
       ...(options.env ? { envs: { ...options.env } } : {}),
       ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : { timeoutMs: 0 }),
-      onStdout: (data) => {
-        stdoutChunks.push(data);
-        options.onOutput?.("stdout", data);
-      },
-      onStderr: (data) => {
-        stderrChunks.push(data);
-        options.onOutput?.("stderr", data);
-      },
+      ...output,
     });
     const pid = handle.pid;
     let dropped: unknown;
@@ -200,14 +203,7 @@ function wrapE2BSandbox(
         try {
           handle = await sandbox.commands.connect(pid, {
             ...(deadline ? { timeoutMs: remaining } : {}),
-            onStdout: (data) => {
-              stdoutChunks.push(data);
-              options.onOutput?.("stdout", data);
-            },
-            onStderr: (data) => {
-              stderrChunks.push(data);
-              options.onOutput?.("stderr", data);
-            },
+            ...output,
           });
         } catch (error) {
           onLog?.(
