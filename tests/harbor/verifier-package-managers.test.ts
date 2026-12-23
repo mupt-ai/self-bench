@@ -29,6 +29,7 @@ test("tests find the package manager that setup installed as root", async () => 
       },
     } as unknown as TaskEnvironment;
     const task = {
+      verifierMode: "separate",
       verifierTimeoutSec: 60,
       verifierEnvConfig: {},
       artifactPaths: [],

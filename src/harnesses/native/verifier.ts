@@ -99,7 +99,8 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
   await env.exec("mkdir -p /logs/verifier && chmod +x /tests/test.sh 2>/dev/null || true", {
     user: "root",
   });
-  await env.exec(SHARE_PACKAGE_MANAGERS, { user: "root" });
+  // In a sandbox shared with the agent, root's cache could be the agent's own.
+  if (task.verifierMode === "separate") await env.exec(SHARE_PACKAGE_MANAGERS, { user: "root" });
 
   const command = [
     "set -o pipefail;",
