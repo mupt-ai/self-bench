@@ -3,7 +3,6 @@ import { readdir, readFile as readLocalFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type E2B, RateLimitError, SandboxError } from "e2b";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
-import type { templateLease } from "../capacity.js";
 import { dockerfileEnv, fetchImageConfig, type OciImageConfig } from "./registry-config.js";
 import {
   E2B_TEMPLATE_SUFFIX,
@@ -76,39 +75,6 @@ export async function whenE2BFree<T>(
       waitMs = Math.min(waitMs * 2, CAPACITY_WAIT_MAX_MS);
     }
   }
-}
-
-/** After a failed first build, E2B says the template exists but has nothing to start. */
-const NEVER_BUILT = /tag 'default' does not exist/i;
-
-/** Starts a sandbox, first building its template again if no build of it ever succeeded. */
-export async function startRebuilding<T>(
-  name: string,
-  create: () => Promise<T>,
-  build: (signal?: AbortSignal) => Promise<void>,
-  lease: ReturnType<typeof templateLease> | undefined,
-  signal?: AbortSignal,
-  onLog?: (line: string) => void,
-): Promise<T> {
-  const started = async (): Promise<{ sandbox: T } | undefined> => {
-    try {
-      return { sandbox: await create() };
-    } catch (error) {
-      if (!NEVER_BUILT.test(String(error))) throw error;
-      return undefined;
-    }
-  };
-  const first = await started();
-  if (first) return first.sandbox;
-  const rebuild = async (signal?: AbortSignal) => {
-    // Another trial may have built it while this one waited for the lease.
-    const waited = await started();
-    if (waited) return waited.sandbox;
-    onLog?.(`E2B never finished building template ${name}; building it again`);
-    await whenE2BFree(`template build ${name}`, () => build(signal), signal, onLog);
-    return create();
-  };
-  return lease ? lease(name, rebuild, signal) : rebuild(signal);
 }
 
 export async function buildE2BTemplate(
