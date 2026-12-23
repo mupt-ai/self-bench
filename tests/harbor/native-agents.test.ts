@@ -152,7 +152,7 @@ describe("native agent adapters", () => {
     expect(modelsJson.providers["harbor-endpoint"].models[0].contextWindow).toBe(128000);
     const asRoot = fake.starts[0]?.execs.filter((e) => e.options.user === "root");
     expect(asRoot?.map((e) => e.command)).toEqual([
-      expect.stringMatching(/chown '?agent'? .*models\.json && chmod 600 .*models\.json$/),
+      expect.stringMatching(/chmod 644 .*models\.json$/),
       expect.stringMatching(/chmod 666 .*dari-billing\.jsonl$/),
     ]);
     const piExec = fake.starts[0]?.execs.find((e) => e.command.includes("pi --print"));

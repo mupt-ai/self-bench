@@ -80,13 +80,8 @@ export async function runPiAgent(
       `${REMOTE_PI_CONFIG_DIR}/models.json`,
       `${JSON.stringify(modelsJson, null, 2)}\n`,
     );
-    // Some sandboxes write files as root: hand this one to the agent's user before closing it.
-    const modelsPath = `${REMOTE_PI_CONFIG_DIR}/models.json`;
-    await execChecked(
-      ctx.env,
-      `${ctx.agentUser ? `chown ${shellQuote(ctx.agentUser)} ${modelsPath} && ` : ""}chmod 600 ${modelsPath}`,
-      { user: "root" },
-    );
+    // Some sandboxes write files as root. The key is only named here, and the folder is private.
+    await execChecked(ctx.env, `chmod 644 ${REMOTE_PI_CONFIG_DIR}/models.json`, { user: "root" });
     piEnvPrefix = `PI_CODING_AGENT_DIR=${shellQuote(REMOTE_PI_CONFIG_DIR)} `;
     provider = "harbor-endpoint";
   }
