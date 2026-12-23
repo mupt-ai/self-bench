@@ -1,5 +1,5 @@
 import { CommandExitError, E2B, TimeoutError } from "e2b";
-import { raceAbort, sleep } from "../../lib/util.js";
+import { raceAbort, sleep, withinTime } from "../../lib/util.js";
 import {
   buildE2BTemplate,
   e2bTemplateName,
@@ -25,6 +25,9 @@ export { e2bTemplateName, translateE2BPlanError } from "./e2b-template.js";
 
 const RECONNECTS = 3;
 const RECONNECT_WAIT_MS = 5_000;
+const LIMIT_GRACE_MS = 30_000;
+/** For commands without a limit of their own: installs, setup and cleanup. */
+const UNTIMED_LIMIT_MS = 10 * 60_000;
 const E2B_PREPARED_ENV = "SELFBENCH_E2B_TEMPLATES_PREPARED";
 
 export interface E2BDriverOptions {
@@ -155,7 +158,7 @@ function wrapE2BSandbox(
     }
   };
 
-  const exec = async (command: string, options: ExecOptions = {}): Promise<ExecResult> => {
+  const run = async (command: string, options: ExecOptions): Promise<ExecResult> => {
     const statusPath = `/tmp/.selfbench-exit-${crypto.randomUUID()}`;
     const wrapped = `if [ -f ${IMAGE_ENV_PROFILE_PATH} ]; then . ${IMAGE_ENV_PROFILE_PATH}; fi\ntrap 'printf %s $? > ${statusPath}' EXIT\n${wrapBashCommand(command)}`;
     const stdoutChunks: string[] = [];
@@ -241,6 +244,12 @@ function wrapE2BSandbox(
     }
     throw dropped;
   };
+  // A sandbox out of memory can stop answering, and then E2B's own time limit never fires.
+  const exec = (command: string, options: ExecOptions = {}) =>
+    withinTime(
+      run(command, options),
+      options.timeoutMs ? options.timeoutMs + LIMIT_GRACE_MS : UNTIMED_LIMIT_MS,
+    );
 
   const self: TaskEnvironment = {
     ...(defaultUser ? { defaultUser } : {}),

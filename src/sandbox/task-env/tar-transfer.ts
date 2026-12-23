@@ -4,11 +4,13 @@ import { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { gunzip, gzipSync } from "node:zlib";
 import { extract, pack } from "tar-stream";
-import { shellQuote } from "../../lib/util.js";
+import { shellQuote, withinTime } from "../../lib/util.js";
 import type { TaskEnvironment } from "./types.js";
 
 const DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
 const MAX_FILES = 10_000;
+/** For each step of a download, so a sandbox that stopped answering can't hold its trial. */
+const DOWNLOAD_STEP_MS = 5 * 60_000;
 
 /** Packs a local directory tree into a gzipped tar buffer (regular files only, preserving modes). */
 async function packDirectoryTarGz(localDir: string): Promise<Buffer> {
@@ -176,7 +178,7 @@ export async function downloadDirectoryViaTar(
   const remoteTar = `/tmp/.selfbench-down-${crypto.randomUUID()}.tar.gz`;
   const check = await env.exec(
     `if [ -d ${shellQuote(remoteDir)} ]; then tar -czf ${shellQuote(remoteTar)} -C ${shellQuote(remoteDir)} .; else exit 42; fi`,
-    { user: "root" },
+    { user: "root", timeoutMs: DOWNLOAD_STEP_MS },
   );
   if (check.exitCode === 42) {
     await mkdir(localDir, { recursive: true });
@@ -187,10 +189,12 @@ export async function downloadDirectoryViaTar(
   }
   try {
     await withDownload(async () => {
-      const bytes = await env.readFile(remoteTar);
+      const bytes = await withinTime(env.readFile(remoteTar), DOWNLOAD_STEP_MS);
       if (bytes) await extractTarGz(bytes, localDir, maxBytes);
     });
   } finally {
-    await env.exec(`rm -f ${shellQuote(remoteTar)}`, { user: "root" }).catch(() => undefined);
+    await env
+      .exec(`rm -f ${shellQuote(remoteTar)}`, { user: "root", timeoutMs: 60_000 })
+      .catch(() => undefined);
   }
 }

@@ -57,6 +57,11 @@ export function raceAbort<T>(operation: Promise<T>, signal: AbortSignal): Promis
   });
 }
 
+/** Rejects after `ms`, even if `operation` never settles. */
+export function withinTime<T>(operation: Promise<T>, ms: number): Promise<T> {
+  return raceAbort(operation, AbortSignal.timeout(ms));
+}
+
 /** `Promise.allSettled` over `items`, running at most `limit` of `action` at once. */
 export async function settleWithLimit<T, R>(
   items: readonly T[],
