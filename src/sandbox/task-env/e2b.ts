@@ -26,6 +26,8 @@ export { e2bTemplateName, translateE2BPlanError } from "./e2b-template.js";
 const RECONNECTS = 3;
 const RECONNECT_WAIT_MS = 5_000;
 const E2B_PREPARED_ENV = "SELFBENCH_E2B_TEMPLATES_PREPARED";
+/** After a failed first build, E2B says the template exists but has nothing to start. */
+const NEVER_BUILT = /tag 'default' does not exist/i;
 
 export interface E2BDriverOptions {
   readonly lease?: <T>(
@@ -54,17 +56,19 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
     source: TaskImageSource,
     env: NodeJS.ProcessEnv,
     name: string,
-    mode: "prepare" | "start",
+    mode: "prepare" | "start" | "rebuild",
     signal?: AbortSignal,
     onLog?: (line: string) => void,
   ): Promise<PrepareImageResult> => {
     const ensure = async (signal?: AbortSignal): Promise<PrepareImageResult> => {
-      const exists = await whenE2BFree(
-        `template lookup ${name}`,
-        () => client.Template.exists(name),
-        signal,
-        onLog,
-      );
+      const exists =
+        mode !== "rebuild" &&
+        (await whenE2BFree(
+          `template lookup ${name}`,
+          () => client.Template.exists(name),
+          signal,
+          onLog,
+        ));
       if (exists) return { status: "exists", detail: name };
       if (env[E2B_PREPARED_ENV] === "1")
         onLog?.(`E2B template ${name} not found despite prebuild; building now`);
@@ -80,7 +84,7 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
         signal?.throwIfAborted();
         const error = translateE2BPlanError(cause, source.resources.memoryMb);
         const message = error instanceof Error ? error.message : String(error);
-        if (mode === "start" || /^5\d\d:/.test(message)) throw error;
+        if (mode !== "prepare" || /^5\d\d:/.test(message)) throw error;
         return {
           status: "failed",
           detail: `E2B could not make it into template ${name}: ${message.replace(/\s+/g, " ").trim()}`,
@@ -98,22 +102,29 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
       const name = await e2bTemplateName(source);
       await ensureTemplate(client, source, env, name, "start", signal, onLog);
       const e2bNetwork = e2bNetworkConfig(network);
-      const sandbox = await whenE2BFree(
-        "sandbox",
-        async () => {
-          try {
-            return await client.Sandbox.create(name, {
-              timeoutMs: SANDBOX_LIFETIME_MS,
-              ...(e2bNetwork ? { network: e2bNetwork } : {}),
-              ...(network.mode === "no-network" ? { allowInternetAccess: false } : {}),
-            });
-          } catch (error) {
-            throw translateE2BPlanError(error, source.resources.memoryMb);
-          }
-        },
-        signal,
-        onLog,
-      );
+      const create = () =>
+        whenE2BFree(
+          "sandbox",
+          async () => {
+            try {
+              return await client.Sandbox.create(name, {
+                timeoutMs: SANDBOX_LIFETIME_MS,
+                ...(e2bNetwork ? { network: e2bNetwork } : {}),
+                ...(network.mode === "no-network" ? { allowInternetAccess: false } : {}),
+              });
+            } catch (error) {
+              throw translateE2BPlanError(error, source.resources.memoryMb);
+            }
+          },
+          signal,
+          onLog,
+        );
+      const sandbox = await create().catch(async (error) => {
+        if (!NEVER_BUILT.test(String(error))) throw error;
+        onLog?.(`E2B never finished building template ${name}; building it again`);
+        await ensureTemplate(client, source, env, name, "rebuild", signal, onLog);
+        return create();
+      });
       return wrapE2BSandbox(sandbox, source.workdir, source.defaultUser, onLog);
     },
 
