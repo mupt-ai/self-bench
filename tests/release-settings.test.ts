@@ -39,6 +39,12 @@ test("unresolvable settings (no credentials block, unknown credential) are ignor
   expect(labels).toEqual(["MANAGED"]);
 });
 
+test("runs on a member's private subscription can be published, though no workspace credential is", () => {
+  const plan = full("plan", tPrev, { credential: "a-private-account" });
+  Object.assign(plan.credentials ?? {}, { subscriptionUserId: 1 });
+  expect(rowsOf(inputs({ runs: [plan] })).map((setting) => setting.label)).toEqual(["PLAN"]);
+});
+
 test("the frontier matches the Pareto package the charts draw with", () => {
   // The server cannot import the chart package (a browser dependency), so it keeps its own
   // frontier; this keeps the two in agreement, ties and duplicates included.
