@@ -111,8 +111,8 @@ export const BENCHMARKS: Group = {
         { name: "show", args: "OWNER/NAME", summary: "Show a repository" },
         {
           name: "update",
-          args: "OWNER/NAME --agent-minutes N",
-          summary: "Set how long an agent gets per task",
+          args: "OWNER/NAME [--agent-minutes N] [--grading-hosts HOST,HOST]",
+          summary: "Set how long an agent gets per task, and sites tests may reach while graded",
         },
         { name: "disconnect", args: "OWNER/NAME", summary: "Disconnect a repository" },
       ],
@@ -184,8 +184,8 @@ export const BENCHMARKS: Group = {
         { name: "show", args: "NAME", summary: "Show one" },
         {
           name: "update",
-          args: "NAME --agent-minutes N",
-          summary: "Set how long an agent gets per task",
+          args: "NAME [--agent-minutes N] [--grading-hosts HOST,HOST]",
+          summary: "Set how long an agent gets per task, and sites tests may reach while graded",
         },
         { name: "delete", args: "NAME", summary: "Delete one" },
       ],

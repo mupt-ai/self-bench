@@ -153,6 +153,7 @@ export function createEvaluationRoutes(options: EvaluationRoutesOptions) {
         const owner = {
           scope: { repoId: repo.id },
           agentMinutes: repo.agentMinutes,
+          gradingHosts: repo.gradingHosts,
           orgId: tenant.id,
           tenant: tenant.login,
           login: user.login,

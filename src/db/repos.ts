@@ -26,6 +26,7 @@ export interface ConnectedRepo extends RepoListFlags {
   readonly continuous: boolean;
   /** How long a solver's agent may work on each task (trialTimeouts). */
   readonly agentMinutes: number;
+  readonly gradingHosts: string[];
   readonly connectedBy: { readonly id: number; readonly login: string };
   readonly connectedAt: string;
 }
@@ -82,7 +83,11 @@ export interface RepoStore {
   update(
     orgId: number,
     fullName: string,
-    settings: { continuous?: boolean | undefined; agentMinutes?: number | undefined },
+    settings: {
+      continuous?: boolean | undefined;
+      agentMinutes?: number | undefined;
+      gradingHosts?: string[] | undefined;
+    },
   ): Promise<ConnectedRepo | undefined>;
 }
 
@@ -199,6 +204,7 @@ function repoFrom(row: { repo: typeof repos.$inferSelect; login: string }): Conn
     private: row.repo.private,
     continuous: row.repo.continuous,
     agentMinutes: row.repo.agentMinutes,
+    gradingHosts: row.repo.gradingHosts,
     prBenchmark: row.repo.prBenchmark,
     docsCheck: row.repo.docsCheck,
     codeReview: row.repo.codeReview,

@@ -117,6 +117,8 @@ export const repos = pgTable(
     codeReview: boolean("code_review").notNull().default(false),
     /** How long a solver's agent may work on each task in this repo's evaluations. */
     agentMinutes: integer("agent_minutes").notNull().default(AGENT_MINUTES.default),
+    /** Sites its tests may reach while graded, beyond what a task already may (grading-hosts.ts). */
+    gradingHosts: text("grading_hosts").array().notNull().default(sql`ARRAY[]::text[]`),
     connectedBy: bigint("connected_by", { mode: "number" })
       .notNull()
       .references(() => users.id),

@@ -153,6 +153,7 @@ export async function groupRoutes(
       owner: {
         scope: { groupId: group.id },
         ...(members.length > 0 ? { agentMinutes } : {}),
+        gradingHosts: [...new Set(members.flatMap((repo) => repo.gradingHosts))],
         orgId: tenant.id,
         tenant: tenant.login,
         login: user.login,

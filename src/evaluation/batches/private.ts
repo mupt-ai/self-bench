@@ -11,6 +11,8 @@ export interface RunBatchOwner {
   scope: EvaluationScope;
   /** A repository's agent time; a benchmark's tasks run with their own limits instead. */
   agentMinutes?: number;
+  /** Sites the repository lets its tests reach while graded. */
+  gradingHosts?: readonly string[];
   orgId: number;
   tenant: string;
   login: string;

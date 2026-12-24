@@ -255,6 +255,7 @@ export async function saveRunBatch(
           sandbox: selection.sandbox === "managed" ? "modal" : selection.sandbox,
           tasks: group.tasks,
           ...(owner.agentMinutes !== undefined ? { agentMinutes: owner.agentMinutes } : {}),
+          ...(owner.gradingHosts?.length ? { gradingHosts: [...owner.gradingHosts] } : {}),
           ...taskMinutes(group.tasks),
           ...(selection.maxTrialCostUsd !== undefined
             ? { maxTrialCostUsd: selection.maxTrialCostUsd }

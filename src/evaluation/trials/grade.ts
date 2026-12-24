@@ -257,7 +257,7 @@ async function setUpGrading(
     child,
     options.signal,
     trialTimeouts(run.agentMinutes).agentSeconds,
-    { published: !!task.registry },
+    { published: !!task.registry, gradingHosts: input.gradingHosts },
   ).catch(refuseWithoutRetry);
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
   const incompatible =

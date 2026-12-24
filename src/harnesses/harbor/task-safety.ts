@@ -65,13 +65,16 @@ export async function prepareHarborRun(
   env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
   agentSeconds = trialTimeouts().agentSeconds,
-  { published = false }: { published?: boolean } = {},
+  {
+    published = false,
+    gradingHosts,
+  }: { published?: boolean; gradingHosts?: readonly string[] | undefined } = {},
 ): Promise<{ env: NodeJS.ProcessEnv; guard: HarborOutputGuard }> {
   const scratch = join(root, "tmp");
   await mkdir(scratch, { recursive: true });
   const child = { ...env, TMPDIR: scratch };
   if (published) await assertHostSafePublishedTask(taskDirectory, child);
-  else await assertHostSafeTask(taskDirectory, child, agentSeconds);
+  else await assertHostSafeTask(taskDirectory, child, agentSeconds, gradingHosts);
   return {
     env: child,
     guard: guardHarborOutput([join(root, "jobs"), scratch], signal),
@@ -85,12 +88,14 @@ export async function prepareHarborRun(
  * or public verifier egress. Harbor merges the trial's --allow-agent-host entries into the agent
  * allowlist, which is empty except for a greenfield task's package registries. Standard verifiers
  * run with no network egress; greenfield verifiers, and those of older tasks built to be graded on
- * the public network, reach only package registries.
+ * the public network, reach only package registries. A verifier also reaches `gradingHosts`, the
+ * sites its repository allows (contracts/grading-hosts.ts).
  */
 export async function assertHostSafeTask(
   taskDirectory: string,
   harborEnv: NodeJS.ProcessEnv,
   agentSeconds: number,
+  gradingHosts: readonly string[] = [],
 ): Promise<void> {
   const config = await readTaskConfig(taskDirectory);
   rejectHostKeys(config, "");
@@ -106,10 +111,10 @@ export async function assertHostSafeTask(
     allowed_hosts: packageHosts,
   };
   const verifier = isRecord(config.verifier) ? config.verifier : {};
-  config.verifier = lockVerifierNetwork(
-    verifier,
-    isGreenfield ? packageHosts : olderVerifierHosts(verifier, extraHosts),
-  );
+  const registries = isGreenfield
+    ? packageHosts
+    : olderVerifierHosts(verifier, extraHosts, gradingHosts);
+  config.verifier = lockVerifierNetwork(verifier, [...new Set([...registries, ...gradingHosts])]);
   await writeFile(join(taskDirectory, "task.toml"), stringify(config));
   await assertHostSafeCompose(taskDirectory, harborEnv);
 }

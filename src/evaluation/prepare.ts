@@ -50,7 +50,13 @@ export async function prepareTaskImages(
       ...(options.signal ? { signal: options.signal } : {}),
     });
     if (task.registry) await assertHostSafePublishedTask(taskPath, child);
-    else await assertHostSafeTask(taskPath, child, trialTimeouts(input.agentMinutes).agentSeconds);
+    else
+      await assertHostSafeTask(
+        taskPath,
+        child,
+        trialTimeouts(input.agentMinutes).agentSeconds,
+        input.gradingHosts,
+      );
     const fit = checkResources(
       requestedResources(await readTaskConfig(taskPath)),
       execution.sandboxLimits,

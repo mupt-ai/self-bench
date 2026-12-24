@@ -182,7 +182,7 @@ export async function setUpTrial(
     options.signal,
     trialTimeouts(run.agentMinutes).agentSeconds,
     // A registry task runs exactly as published, with its own limits.
-    { published: !!task.registry },
+    { published: !!task.registry, gradingHosts: input.gradingHosts },
   ).catch(refuseWithoutRetry);
   // A registry task's env tables read their host variables from the judge credential alone.
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;

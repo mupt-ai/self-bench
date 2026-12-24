@@ -12,9 +12,10 @@ A task is built into a [benchmark](/cli/overview#benchmarks): a **repo benchmark
 | `repo list` | Connected repositories |
 | `repo connect\|show\|disconnect OWNER/NAME` | Connect a GitHub repository, read its settings, or disconnect it |
 | `repo update OWNER/NAME --agent-minutes N` | How long an agent may work on each task |
+| `repo update OWNER/NAME --grading-hosts HOST,HOST` | Sites tests may reach while graded. Replaces the list; `""` clears it |
 | `custom list` | The workspace's custom benchmarks |
 | `custom create NAME` | A new custom benchmark |
-| `custom show\|delete NAME` · `custom update NAME --agent-minutes N` | Read, delete, or set its agent time |
+| `custom show\|delete NAME` · `custom update NAME [--agent-minutes N] [--grading-hosts HOST,HOST]` | Read, delete, or set its agent time and grading sites |
 | `repo pr list R [--page N]` | Merged pull requests a batch can draw on |
 | `repo batch create R --easy N --medium N --hard N [--focus TEXT]` | Pick merged PRs and write a task from each |
 | `repo batch create R --features --hard N [--focus FEATURE]` | Find features built over several merged PRs, or the one `--focus` describes, and write an end-to-end task from each |
@@ -29,6 +30,7 @@ A task is built into a [benchmark](/cli/overview#benchmarks): a **repo benchmark
 ```bash
 sbench repo connect acme/app
 sbench repo update acme/app --agent-minutes 45
+sbench repo update acme/app --grading-hosts example.com,api.example.com
 ```
 
 ## Custom Benchmarks

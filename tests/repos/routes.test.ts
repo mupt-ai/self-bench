@@ -123,12 +123,22 @@ describe("connected repos routes", () => {
     expect(await on.json()).toMatchObject({ repo: { continuous: true, agentMinutes: 40 } });
     const longer = await patch({ agentMinutes: 60 });
     expect(await longer.json()).toMatchObject({ repo: { continuous: true, agentMinutes: 60 } });
+    // Pasted addresses become their hosts, and each is kept once.
+    const sites = await patch({ gradingHosts: ["https://Example.com/page", "example.com"] });
+    expect(await sites.json()).toMatchObject({
+      repo: { agentMinutes: 60, gradingHosts: ["example.com"] },
+    });
     for (const bad of [
       { continuous: "yes" },
       { agentMinutes: 9 },
       { agentMinutes: 91 },
       { agentMinutes: 45.5 },
       { agentMinutes: "60" },
+      { gradingHosts: "example.com" },
+      { gradingHosts: ["localhost"] },
+      { gradingHosts: ["10.0.0.1"] },
+      { gradingHosts: ["*.example.com"] },
+      { gradingHosts: Array.from({ length: 21 }, (_, i) => `h${i}.example.com`) },
       { private: false },
       {},
     ])

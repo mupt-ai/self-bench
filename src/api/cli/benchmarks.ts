@@ -2,7 +2,7 @@ import { EVAL_OWNER } from "../../contracts/evals.js";
 import { requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath } from "./args.js";
 import { print, table } from "./output.js";
-import { listRepos, orgPath, type Repo, repoAction } from "./workspace.js";
+import { listRepos, orgPath, type Repo, repoAction, SETTINGS } from "./workspace.js";
 
 const CUSTOM_USAGE = "sbench custom list | custom create NAME | custom show|update|delete NAME";
 
@@ -15,7 +15,7 @@ const slugOf = (repo: Repo) => repo.fullName.slice(EVAL_OWNER.length + 1);
  */
 export async function customCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
-  const { values, positionals } = parse(rest, { "agent-minutes": { type: "string" } });
+  const { values, positionals } = parse(rest, SETTINGS);
   if (action === "list") {
     const customs = await listRepos(values, "eval");
     return print(values, { repos: customs }, () =>

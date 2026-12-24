@@ -6,6 +6,7 @@ import type { User } from "../../db/users.js";
 import { authorizeRegrade } from "../../evaluation/batches/private.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { getEvaluation } from "../../evaluation/store.js";
+import type { EvaluationInput } from "../../evaluation/types.js";
 import { HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
@@ -36,6 +37,15 @@ export interface Context {
   user: User;
   /** What a re-grade against the current task reads the scope's tasks from. */
   dataset?: Pick<EvaluationDataset, "select">;
+  /** The scope's grading hosts now, which a re-grade uses instead of the ones its run started with. */
+  gradingHosts?: readonly string[];
+}
+
+/** `input` graded with `hosts`; unchanged (the same object) when it already is. */
+function withGradingHosts(input: EvaluationInput, hosts: readonly string[] = []): EvaluationInput {
+  const { gradingHosts = [], ...rest } = input;
+  if (gradingHosts.join() === hosts.join()) return input;
+  return hosts.length > 0 ? { ...rest, gradingHosts: [...hosts] } : rest;
 }
 
 /**
@@ -43,7 +53,8 @@ export interface Context {
  * (`trial.solverArchiveKey`, which may be imported: importTrialOutput) for all regradable trials in
  * the run or the requested `trials` indices, without re-running the solver. `currentTask` grades
  * against the scope's current tasks; `sandboxCredentialId` and `judgeCredentialId` grade with
- * those credentials, saved on the batch's reservation, when the run's own are gone.
+ * those credentials, saved on the batch's reservation, when the run's own are gone. The tests reach
+ * the sites the repository allows now (`gradingHosts`).
  */
 export async function regradeEvaluation(
   options: Options,
@@ -170,7 +181,8 @@ export async function regradeEvaluation(
     sendJson(response, error.status, { error: error.message });
     return;
   }
-  // Trials run only what the batch reserved, so the batch names a swapped task or credential from now on.
+  input = withGradingHosts(input, context.gradingHosts);
+  // Trials run only what the batch reserved, so the batch names what changed from now on.
   const swapped = input !== frozen && batch;
   if (swapped && !(await options.vault?.batches.updateInput(swapped.id, input, frozen))) {
     sendJson(response, 409, { error: "Another re-grade changed this evaluation. Try again." });
