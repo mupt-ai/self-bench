@@ -14,6 +14,7 @@ icon: "play"
 | `run create S --model ID [--model ID ...]` | Start one run per model on every approved task |
 | `run list S` · `run show\|cancel\|delete ID S` | A run, with every trial |
 | `run regrade ID S [--trial N ...] [--current-task] [--sandbox-credential ID] [--judge-credential ID]` | Grade a run's trials again, without running the model |
+| `run fill-costs ID S` | Fill in the list-price costs a finished subscription run lacks, from its Codex logs |
 | `run import-output ID S --trial N --file PATH=LOCAL ... --source LABEL` | Give a finished trial that saved no agent files the text of local files |
 | `run batch list S` · `run batch show\|resume\|cancel ID S` | Runs started together: follow, resume, or stop them |
 

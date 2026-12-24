@@ -135,6 +135,11 @@ export const EVALUATE: Group = {
         { name: "list", args: S, summary: "List runs" },
         { name: "show", args: `ID ${S}`, summary: "Show a run and its trials" },
         { name: "cancel", args: `ID ${S}`, summary: "Cancel a run" },
+        {
+          name: "fill-costs",
+          args: `ID ${S}`,
+          summary: "Fill in costs a finished subscription run lacks",
+        },
         { name: "delete", args: `ID ${S}`, summary: "Delete a run" },
         {
           name: "purge",

@@ -18,6 +18,7 @@ CLI: [Evaluate](/cli/evaluate).
 | `GET` | `{scope}/evaluations/{id}/artifacts?name=…` | A file a trial's agent left |
 | `POST` | `{scope}/evaluations/{id}/cancel` · `/delete` | Stop or delete one |
 | `POST` | `{scope}/evaluations/{id}/regrade` | [Grade trials again](#grade-again) without running the model |
+| `POST` | `{scope}/evaluations/{id}/costs` | Fill in the costs a finished run on a private Codex subscription lacks, at list price, from the token totals in its logs. Answers `{ filled, skipped }`, positions in the run's `trials`; scores and existing costs never change |
 | `PUT` | `{scope}/evaluations/{id}/trials/{index}/output` | [Import the output](#import-output) of a finished trial that saved none |
 | `POST` | `{scope}/evaluations/purge` | [Delete the files of hidden results](#purge-hidden-results); dry run unless `?apply=true` |
 
