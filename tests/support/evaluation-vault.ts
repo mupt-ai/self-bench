@@ -154,7 +154,8 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
         !record ||
         !entry ||
         !isDeepStrictEqual(entry.tasks, replacing.tasks) ||
-        !isDeepStrictEqual(entry.credentials, replacing.credentials)
+        !isDeepStrictEqual(entry.credentials, replacing.credentials) ||
+        !isDeepStrictEqual(entry.gradingHosts, replacing.gradingHosts)
       )
         return false;
       record.inputs = record.inputs.map((each) => (each === entry ? structuredClone(input) : each));

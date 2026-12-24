@@ -240,15 +240,25 @@ test("an imported trial of a replaced task, with its credentials gone, is graded
 
 test("a re-grade uses the sites its repository allows now, and only the tests reach them", async () => {
   const made = await fixture();
+  // Trials still going must match their batch, so it can't change under them.
+  const early = await regrade(made, { trials: [0] }, { gradingHosts: ["example.com"] });
+  expect(early.status).toBe(409);
+  expect((await made.vault.batches.find(made.input.batchId ?? ""))?.inputs[0]).toEqual(made.input);
+  await updateEvaluation(made.store, made.input, made.input.id, (run) => {
+    run.finishedAt = new Date().toISOString();
+  });
+
   const accepted = await regrade(made, { trials: [0] }, { gradingHosts: ["example.com"] });
   expect(accepted.status).toBe(202);
   const [input] = accepted.dispatched;
   expect(input?.gradingHosts).toEqual(["example.com"]);
   const batch = await made.vault.batches.find(made.input.batchId ?? "");
   expect(batch?.inputs[0]?.gradingHosts).toEqual(["example.com"]);
+  // A re-grade that read the batch before the change can't write over it.
+  if (!input) throw new Error("not dispatched");
+  expect(await made.vault.batches.updateInput(batch?.id ?? "", made.input, made.input)).toBe(false);
 
   const fake = createFakeTaskEnv({ files: { "/logs/verifier/reward.txt": "1\n" } });
-  if (!input) throw new Error("not dispatched");
   await gradeTrial(made.store, input, 0, {
     env: {},
     vault: made.vault,

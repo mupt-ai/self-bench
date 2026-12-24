@@ -181,7 +181,15 @@ export async function regradeEvaluation(
     sendJson(response, error.status, { error: error.message });
     return;
   }
-  input = withGradingHosts(input, context.gradingHosts);
+  const hosted = withGradingHosts(input, context.gradingHosts);
+  // A trial must match its batch exactly, so the sites can't change under a run still going.
+  if (hosted !== input && !run.finishedAt) {
+    sendJson(response, 409, {
+      error: "The sites tests can reach changed since this run started. Re-grade once it finishes.",
+    });
+    return;
+  }
+  input = hosted;
   // Trials run only what the batch reserved, so the batch names what changed from now on.
   const swapped = input !== frozen && batch;
   if (swapped && !(await options.vault?.batches.updateInput(swapped.id, input, frozen))) {
