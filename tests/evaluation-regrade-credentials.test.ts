@@ -54,7 +54,12 @@ type Made = Awaited<ReturnType<typeof fixture>>;
 async function regrade(
   made: Made,
   body: unknown,
-  options: { started?: boolean; current?: EvaluationInput["tasks"]; userId?: number } = {},
+  options: {
+    started?: boolean;
+    current?: EvaluationInput["tasks"];
+    userId?: number;
+    gradingHosts?: string[];
+  } = {},
 ) {
   const dispatched: EvaluationInput[] = [];
   let status = 0;
@@ -90,6 +95,7 @@ async function regrade(
       evaluationId: made.input.id,
       user: { id: options.userId ?? 1, githubId: 1, login: "tester" },
       dataset: { select: async () => options.current ?? made.input.tasks },
+      ...(options.gradingHosts ? { gradingHosts: options.gradingHosts } : {}),
     },
   );
   return { status, body: JSON.parse(payload) as Record<string, unknown>, dispatched };
@@ -230,4 +236,37 @@ test("an imported trial of a replaced task, with its credentials gone, is graded
   ]);
   expect([...results.values()].map((entry) => entry.results.size)).toEqual([1]);
   expect(summarizable(run ? [run] : [], [{ runId: old.runId, taskId: old.taskId }]).size).toBe(0);
+});
+
+test("a re-grade uses the sites its repository allows now, and only the tests reach them", async () => {
+  const made = await fixture();
+  // Trials still going must match their batch, so it can't change under them.
+  const early = await regrade(made, { trials: [0] }, { gradingHosts: ["example.com"] });
+  expect(early.status).toBe(409);
+  expect((await made.vault.batches.find(made.input.batchId ?? ""))?.inputs[0]).toEqual(made.input);
+  await updateEvaluation(made.store, made.input, made.input.id, (run) => {
+    run.finishedAt = new Date().toISOString();
+  });
+
+  const accepted = await regrade(made, { trials: [0] }, { gradingHosts: ["example.com"] });
+  expect(accepted.status).toBe(202);
+  const [input] = accepted.dispatched;
+  expect(input?.gradingHosts).toEqual(["example.com"]);
+  const batch = await made.vault.batches.find(made.input.batchId ?? "");
+  expect(batch?.inputs[0]?.gradingHosts).toEqual(["example.com"]);
+  // A re-grade that read the batch before the change can't write over it.
+  if (!input) throw new Error("not dispatched");
+  expect(await made.vault.batches.updateInput(batch?.id ?? "", made.input, made.input)).toBe(false);
+
+  const fake = createFakeTaskEnv({ files: { "/logs/verifier/reward.txt": "1\n" } });
+  await gradeTrial(made.store, input, 0, {
+    env: {},
+    vault: made.vault,
+    taskEnvFactory: fake.factory,
+  });
+  expect(JSON.stringify(fake.starts)).toContain("example.com");
+
+  // Clearing the list takes them away again.
+  const cleared = await regrade(made, { trials: [0] });
+  expect(cleared.dispatched[0]?.gradingHosts).toBeUndefined();
 });

@@ -80,3 +80,21 @@ test("feedback revises a finished task from its latest audit and prints the revi
   expect(feedback).toContain("The tests need Node 24.");
   expect(printed.url).toBe("http://selfbench.test/repos/acme/app/tasks/r-2/t-1");
 });
+
+test("repo and custom update set and clear the sites tests may reach while graded", async () => {
+  const update = (args: string[], path: string) =>
+    cli([...args, "--org", "acme"], { [`PATCH ${path}`]: { repo: {} } });
+  const set = await update(
+    ["repo", "update", "acme/app", "--grading-hosts", "https://example.com/a, api.example.com"],
+    repo,
+  );
+  expect(set.sent.at(-1)?.body).toEqual({ gradingHosts: ["example.com", "api.example.com"] });
+  const cleared = await update(
+    ["custom", "update", "data-import-bugs", "--grading-hosts", ""],
+    custom,
+  );
+  expect(cleared.sent.at(-1)?.body).toEqual({ gradingHosts: [] });
+  await expect(
+    update(["repo", "update", "acme/app", "--grading-hosts", "localhost"], repo),
+  ).rejects.toThrow("not a site: localhost");
+});

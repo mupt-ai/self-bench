@@ -69,13 +69,15 @@ export function extraPackageRegistryHosts(env: NodeJS.ProcessEnv): string[] {
 export function olderVerifierHosts(
   verifier: Record<string, unknown>,
   extraHosts: string[],
+  gradingHosts: readonly string[] = [],
 ): string[] {
   const environment = isRecord(verifier.environment) ? verifier.environment : {};
   const { network_mode: mode, allowed_hosts: allowed } =
     environment.network_mode === undefined ? verifier : environment;
   const registries = PACKAGE_REGISTRY_HOSTS.filter((host) => !GITHUB_HOST.test(host));
   const hosts = [...new Set([...registries, ...extraHosts])];
-  // Preparing a task again finds the list this wrote.
-  const prepared = mode === "allowlist" && isDeepStrictEqual(allowed, hosts);
+  // Preparing a task again finds the list this wrote, with the repository's own hosts after it.
+  const written = [...new Set([...hosts, ...gradingHosts])];
+  const prepared = mode === "allowlist" && isDeepStrictEqual(allowed, written);
   return mode === "public" || prepared ? hosts : [];
 }

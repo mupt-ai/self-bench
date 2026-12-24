@@ -6,6 +6,7 @@ import { InfoTooltip } from "../primitives/tooltip";
 import { Button, Input, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
+import { GradingSites } from "./GradingSites";
 
 type Result = { tone: "success" | "error"; text: string; retry?: boolean };
 
@@ -14,7 +15,15 @@ export function RepoSettingsPage() {
   const { owner = "", name = "" } = useRepoParams();
   useDocumentTitle(`Settings · ${owner}/${name} · SelfBench`);
   const path = `/api/orgs/${encodeURIComponent(org.login)}/repos/${owner}/${name}`;
-  return <AgentLimit key={path} path={path} />;
+  return (
+    <PageContent key={path}>
+      <PageHeader title="Settings" description="Choose how evaluations of this repository run." />
+      <div className="grid gap-5">
+        <AgentLimit path={path} />
+        <GradingSites path={path} />
+      </div>
+    </PageContent>
+  );
 }
 
 /** The repository's agent time limit, read on open and saved with the card's Save. */
@@ -53,8 +62,7 @@ function AgentLimit({ path }: { path: string }) {
   // Before the current limit has loaded, any valid value can still be saved.
   const changed = value !== saved;
   return (
-    <PageContent>
-      <PageHeader title="Settings" description="Choose how evaluations of this repository run." />
+    <div>
       {result && (
         <Notice tone={result.tone} className="mb-5">
           {result.text}
@@ -129,6 +137,6 @@ function AgentLimit({ path }: { path: string }) {
           </Button>
         </div>
       </form>
-    </PageContent>
+    </div>
   );
 }

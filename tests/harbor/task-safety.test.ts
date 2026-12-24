@@ -220,3 +220,24 @@ test("an unparseable task.toml is refused", async () => {
   const root = await taskDirectory("[environment\n");
   await expect(assertHostSafeTask(root, harborEnv, 60)).rejects.toThrow("does not parse");
 });
+
+test.each([
+  ["offline", 'network_mode = "no-network"', []],
+  ["older", 'network_mode = "public"', ["registry.npmjs.org"]],
+])(
+  "an %s task's tests also reach the repository's sites; its agent does not",
+  async (_, policy, kept) => {
+    const root = await taskDirectory(`[agent]\nuser = "root"\n[verifier]\n${policy}\n`);
+    for (let pass = 0; pass < 2; pass += 1) {
+      await assertHostSafeTask(root, harborEnv, 60, ["example.com"]);
+      const { agent, verifier } = parse(await readFile(join(root, "task.toml"), "utf8")) as Record<
+        string,
+        { network_mode: string; allowed_hosts: string[] }
+      >;
+      expect(agent?.allowed_hosts).toEqual([]);
+      expect(verifier?.network_mode).toBe("allowlist");
+      expect(verifier?.allowed_hosts).toEqual(expect.arrayContaining(["example.com", ...kept]));
+      if (kept.length === 0) expect(verifier?.allowed_hosts).toEqual(["example.com"]);
+    }
+  },
+);

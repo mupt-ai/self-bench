@@ -60,8 +60,8 @@ export function createRunBatchStore(db: Database) {
      * Replaces the saved input of the evaluation `input.id`, the reservation its trials must
      * match (credentialExecution), leaving the batch's other evaluations as they are. Re-grading
      * against a task's current version rewrites its tasks, and one that names other credentials
-     * rewrites those. It applies only while the saved tasks and credentials are still `replacing`'s, and says whether it did, so concurrent re-grades don't overwrite
-     * one another.
+     * rewrites those, as do changed grading hosts. It applies only while the saved ones are still
+     * `replacing`'s, and says whether it did, so concurrent re-grades don't overwrite one another.
      */
     async updateInput(
       id: string,
@@ -79,7 +79,8 @@ export function createRunBatchStore(db: Database) {
         if (
           !saved ||
           !isDeepStrictEqual(saved.tasks, replacing.tasks) ||
-          !isDeepStrictEqual(saved.credentials, replacing.credentials)
+          !isDeepStrictEqual(saved.credentials, replacing.credentials) ||
+          !isDeepStrictEqual(saved.gradingHosts, replacing.gradingHosts)
         )
           return false;
         const inputs = entries.map((entry) => (entry === saved ? input : entry));

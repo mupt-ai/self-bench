@@ -154,6 +154,8 @@ export interface EvaluationInput extends EvaluationScope {
    * with the default. Evaluations from before repositories set it ran with the default.
    */
   agentMinutes?: number;
+  /** The repository's grading hosts at the start, or its last re-grade (grading-hosts.ts). */
+  gradingHosts?: string[];
   /**
    * For registry tasks, which run with their own limits: the longest of them, in minutes, which
    * bounds each `harbor run` instead of agentMinutes (trialTimeouts).
