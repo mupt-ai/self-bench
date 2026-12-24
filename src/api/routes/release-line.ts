@@ -167,17 +167,25 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
     if (!token) throw new GitHubOAuthError("no GitHub token stored for this user", 401);
     const built = await kind.build({ tenant, subject, user, token, body, gathered });
     if (isReply(built)) return built;
-    // Unchanged results write no row: a double click or a retry. The line is read again after
-    // the live checks, so a withdrawal meanwhile is not mistaken for "still public".
-    const now = await list(line);
-    const current = currentOf(now);
-    if (current && current.hash === built.hash && headOf(now)?.id === head?.id)
-      return [200, { unchanged: true, release: summaryOf(current) }];
-    if (built.payload.trialsPublished) {
+    const seen = currentOf(rows);
+    const unchanged = seen?.hash === built.hash;
+    if (built.payload.trialsPublished && !unchanged) {
       const members = kind.membersOf?.(built.payload);
       const home = { ...line, ...(members ? { members } : {}) };
       await freezeGrading(options.artifacts, trials, home, built.detail);
     }
+    // Read again after the slow steps: whoever published or unpublished meanwhile is not undone.
+    const now = await list(line);
+    if (headOf(now)?.id !== head?.id || currentOf(now)?.id !== seen?.id)
+      return [
+        409,
+        {
+          error: "The public page changed while this was publishing. Review the refreshed preview.",
+          ...(await view(tenant, subject, now)).view,
+        },
+      ];
+    // The same page writes no row: a double click or a retry.
+    if (seen && unchanged) return [200, { unchanged: true, release: summaryOf(seen) }];
     try {
       const row = await releases.insert<LinePayload>({
         line,

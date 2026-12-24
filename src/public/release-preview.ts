@@ -42,6 +42,8 @@ export interface ReleaseInputs {
   runs: readonly EvaluationRun[];
   credentials: ReadonlyMap<string, CredentialFacts>;
   published?: Published;
+  /** Set when some of the published tasks' runs are out of reach, so none can be scored again. */
+  publishedLost?: boolean;
   /** The line's head; part of the fingerprint, so a teammate's publish is noticed. */
   headId?: string;
   /** The line's current release; part of the fingerprint, so an unpublish is noticed too. */
@@ -132,7 +134,9 @@ export function evaluate(inputs: ReleaseInputs) {
   const published = inputs.published ? [...inputs.published.tasks].sort() : undefined;
   const cohort = (tasks: string[]) => ({ tasks, all: candidates(bySetting, tasks) });
   return {
-    ...(published ? { published: cohort(published) } : {}),
+    ...(published
+      ? { published: inputs.publishedLost ? { tasks: published, all: [] } : cohort(published) }
+      : {}),
     ...(published && sameTasks(published, approved) ? {} : { current: cohort(approved) }),
     all: candidates(bySetting, [...new Set([...approved, ...(published ?? [])])]),
   };

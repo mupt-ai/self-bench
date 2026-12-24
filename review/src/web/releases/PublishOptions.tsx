@@ -67,6 +67,7 @@ export function PublishOptions({
   publish,
   disabled,
   summaries,
+  summariesPublic = false,
   update,
   onChange,
 }: {
@@ -74,6 +75,8 @@ export function PublishOptions({
   disabled: boolean;
   /** The latest report: how many of the ticked settings it covers, and when it was written. */
   summaries?: { covered: number; ticked: number; summarizedAt: string };
+  /** Whether summaries are public now; those stay as they are, whatever the report covers. */
+  summariesPublic?: boolean;
   /** Offered when the report is newer than the public summaries. */
   update?: { checked: boolean; onChange(checked: boolean): void };
   onChange(publish: Publish): void;
@@ -104,12 +107,12 @@ export function PublishOptions({
         <Option
           id="release-publish-summaries"
           label="Publish Model Summaries"
-          checked={publish.summaries && (!!update || summaries.covered > 0)}
-          disabled={disabled || (!update && summaries.covered === 0)}
+          checked={publish.summaries && (summariesPublic || summaries.covered > 0)}
+          disabled={disabled || (!summariesPublic && summaries.covered === 0)}
           onChange={(next) => onChange({ ...publish, summaries: next })}
         >
-          {update ? (
-            "Anyone can read the public Model Summaries. They stay as they are unless you update them."
+          {summariesPublic ? (
+            "Anyone can read the public Model Summaries. They stay as they are until you update them."
           ) : (
             <>
               Anyone can read the latest Model Summaries, written{" "}

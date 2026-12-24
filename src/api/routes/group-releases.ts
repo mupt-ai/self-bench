@@ -1,7 +1,7 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { Database } from "../../db/client.js";
 import type { GroupStore, RepositoryGroup } from "../../db/groups.js";
-import type { ReleaseStore } from "../../db/releases.js";
+import { currentOf, type ReleaseStore } from "../../db/releases.js";
 import { type GitHubRepo, isPrBenchmark, type RepoStore } from "../../db/repos.js";
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
@@ -114,13 +114,19 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
     },
     lineOf: (tenant, { group }) => ({ orgId: tenant.id, groupId: group.id }),
     async gather(tenant, { group, members, tasks }, rows) {
+      // The published tasks' runs, though their member may have left the group since.
+      const payload = currentOf(rows)?.payload as GroupReleasePayload | undefined;
+      const wanted = new Set(payload?.members.map((member) => member.repository.id));
+      const connected = (await options.repos.list(tenant.id)).filter(isPrBenchmark);
+      const counted = connected.filter((repo) => wanted.has(repo.githubId));
+      const scoped = [...new Set([...members, ...counted].map((repo) => repo.id))];
       const [inputs, { report }] = await Promise.all([
         lineInputs(
           options.db,
           options.artifacts,
           {
             // The group's own runs and its members' count alike, as its Results page shows them.
-            scopes: [{ groupId: group.id }, ...members.map((repo) => ({ repoId: repo.id }))],
+            scopes: [{ groupId: group.id }, ...scoped.map((repoId) => ({ repoId }))],
             orgId: tenant.id,
             tasks: Promise.resolve(tasks),
           },
@@ -128,6 +134,7 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
         ),
         readModelSummaries(options.artifacts, { groupId: group.id }),
       ]);
+      if (counted.length < wanted.size) inputs.publishedLost = true;
       return { inputs, ...(report ? { report } : {}) };
     },
     async build({ tenant, subject, token, body, gathered }) {

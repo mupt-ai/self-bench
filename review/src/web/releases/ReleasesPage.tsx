@@ -244,6 +244,7 @@ export function Releases({ target }: { target: ReleaseTarget }) {
             publish={choice.publish}
             disabled={busy}
             {...(summaries ? { summaries } : {})}
+            summariesPublic={!!publicSummaries}
             {...(newerSummaries
               ? {
                   update: {

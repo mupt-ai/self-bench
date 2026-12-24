@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { full, names, run } from "./support/release-fixture.js";
 import { type ReleaseServer, releaseServerPerTest } from "./support/release-server.js";
 
+const PUBLIC = "/api/public/repos/vercel/next.js";
 const suite = releaseServerPerTest(["sol", "terra", "luna"]);
 let server: ReleaseServer;
 beforeEach(() => {
@@ -76,18 +77,16 @@ test("releasing the same results again writes no row", async () => {
   expect(view.resultsSiteUrl).toBe("https://selfbench.example");
 });
 
-test("a withdrawal during a release is not mistaken for unchanged results", async () => {
-  const settings = await server.allSettings();
-  expect((await server.release({ settings })).status).toBe(201);
-  // A teammate withdraws the current release while this identical release is in flight.
+test("a publish never undoes an unpublish that finished while it ran", async () => {
+  expect((await server.release()).status).toBe(201);
   server.github.onLookup = async () => {
     delete server.github.onLookup;
     await server.releases.withdrawLine(server.line, "marco");
   };
-  const response = await server.release({ settings });
-  expect(response.status).toBe(201);
-  const page = await server.request("/api/public/repos/vercel/next.js", {}, null);
-  expect(page.status).toBe(200);
+  const response = await server.release();
+  expect(response.status).toBe(409);
+  expect((await response.json()).current).toBeNull();
+  expect((await server.request(PUBLIC, {}, null)).status).toBe(404);
 });
 
 test("a stale head or changed results answer 409 with a fresh preview", async () => {
@@ -155,8 +154,6 @@ test("a repository that turned private or vanished cannot be released", async ()
   server.github.gone = true;
   expect((await server.release({ settings })).status).toBe(400);
 });
-
-const PUBLIC = "/api/public/repos/vercel/next.js";
 
 /** The public release's settings by model label. */
 async function publicScores(): Promise<Record<string, { passed: number; tasks: number }>> {
