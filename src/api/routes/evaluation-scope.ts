@@ -32,6 +32,7 @@ import { auditTaskRoute } from "./audit-task.js";
 import { sendArtifact } from "./evaluation-artifact.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { explainTrial } from "./explain-trial.js";
+import { fillCostsRoute } from "./fill-costs.js";
 import { importOutputRoute } from "./import-output.js";
 import { modelSummariesRoute } from "./model-summaries.js";
 import { purgeResultsRoute } from "./purge-results.js";
@@ -53,7 +54,7 @@ const SECTIONS = new Set([
 
 /** Path under a repository or benchmark's evaluations: sections, runs, artifacts, and actions. */
 export const EVALUATIONS_PATH =
-  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|purge|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|download|revoke|trials\/\d{1,6}\/output))?$/;
+  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|purge|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|costs|download|revoke|trials\/\d{1,6}\/output))?$/;
 
 /** A request under a repository's evaluations or a benchmark's. */
 export interface ScopedRequest {
@@ -231,6 +232,7 @@ export async function handleScopedEvaluations(
         ...(owner.gradingHosts ? { gradingHosts: owner.gradingHosts } : {}),
       });
     else if (action === "resume") await resumeEvaluationRoute(options, request, response, context);
+    else if (action === "costs") await fillCostsRoute(options, request, response, context);
     else if (action === "cancel" || action === "delete") {
       const trusted = trustedMutation(request, options.publicUrl, user);
       const run = trusted

@@ -98,3 +98,11 @@ test("repo and custom update set and clear the sites tests may reach while grade
     update(["repo", "update", "acme/app", "--grading-hosts", "localhost"], repo),
   ).rejects.toThrow("not a site: localhost");
 });
+
+test("run fill-costs asks for one run's costs", async () => {
+  const path = `${repo}/evaluations/e-1/costs`;
+  const { sent } = await cli(["run", "fill-costs", "e-1", "--repo", "acme/app", "--org", "acme"], {
+    [`POST ${path}`]: { filled: [0], skipped: [] },
+  });
+  expect(sent).toEqual([{ method: "POST", path, body: {} }]);
+});
