@@ -129,9 +129,8 @@ test("scalar and rubric contract parses weighted criteria, accepts [0,1] eligibi
       ],
       runs: [run],
       credentials: new Map([[input.credentials?.modelCredentialId ?? "", { auth: "api-key" }]]),
-      everReleased: new Set(),
     },
-    [report.configurations[0]?.key ?? ""],
+    { settings: [report.configurations[0]?.key ?? ""] },
     {
       repository: { id: 1, fullName: "example/repo" },
       publisher: { login: "avyay", kind: "user" },

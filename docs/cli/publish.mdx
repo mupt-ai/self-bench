@@ -9,23 +9,25 @@ Public repo benchmarks, groups of them, public benchmarks, and custom benchmarks
 
 | Command | Does |
 | --- | --- |
-| `release preview S` | The settings, tasks, and coverage a release would publish |
-| `release publish S [--setting KEY ... \| --all-settings] [--publish-tasks] [--publish-trials] [--publish-summaries]` | Release the preview it just read |
-| `release list S` · `release withdraw ID S` | List releases, or withdraw one |
+| `release preview S` | Each setting's public score beside what results give now |
+| `release publish S [flags]` | Make the public page match |
+| `release unpublish S` | Take the page down |
 
 ## `release publish`
 
-Reads the preview and releases exactly it, so it never publishes results you haven't seen. Without `--setting` or `--all-settings`, it releases the settings the app ticks by default.
+Results, re-runs, and re-grades never change the public page. `publish` keeps what is public and changes only what the flags name, on the preview it just read.
 
 | Flag | Does |
 | --- | --- |
-| `--setting KEY` (repeatable) | A setting from `release preview` to release |
-| `--all-settings` | Every setting in the preview |
-| `--publish-tasks` | Publish the tasks themselves, which anyone can then read and download |
-| `--publish-trials` | With `--publish-tasks`, each setting's pass or fail on each task, with its grading and redacted transcript |
-| `--publish-summaries` | The Model Summaries report |
+| `--add KEY` / `--remove KEY` (repeatable) | Put a setting on the page, or take it off |
+| `--setting KEY` (repeatable) / `--all-settings` | Say exactly which settings are public |
+| `--update KEY` (repeatable) / `--update-all` | Replace a public score with the new one |
+| `--current-tasks` | Score every setting on the tasks approved now |
+| `--publish-tasks` / `--no-publish-tasks` | The tasks themselves, which anyone can then read and download |
+| `--publish-trials` / `--no-publish-trials` | With tasks, each setting's pass or fail on each task, with its grading and redacted transcript |
+| `--publish-summaries` / `--no-publish-summaries` | The Model Summaries report; `--update-summaries` takes the latest one |
 
 ```bash
 sbench release preview --repo acme/app
-sbench release publish --repo acme/app --all-settings --publish-summaries
+sbench release publish --repo acme/app --update-all
 ```

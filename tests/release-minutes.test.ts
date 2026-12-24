@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildRelease, previewRelease } from "../src/public/release-build.js";
-import { approvedTasks, inputs, run } from "./support/release-fixture.js";
+import { approvedTasks, inputs, publish, rowsOf, run } from "./support/release-fixture.js";
 
 const context = {
   repository: { id: 70107786, fullName: "vercel/next.js" },
@@ -25,8 +24,8 @@ test("a setting's time is its tasks' mean wall-clock minutes; untimed attempts a
     }),
   ];
   const all = inputs({ runs, tasks: approvedTasks(["t1", "t2", "t3"]) });
-  const chosen = previewRelease(all).settings.map((setting) => setting.key);
-  const { payload, detail } = buildRelease(all, chosen, context);
+  const chosen = rowsOf(all).map((row) => row.key);
+  const { payload, detail } = publish(all, chosen, context);
   expect(payload.settings[0]?.minutesPerTask).toBe(20);
   // Results are keyed by task key, which names the run, so read them by their values.
   const results = detail.results as Record<string, Record<string, { minutes?: number }>>;

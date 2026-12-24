@@ -46,11 +46,11 @@ test("a group's release scores its own runs over the group and on each repositor
   );
   const base = "/api/orgs/acme/groups/python-web/releases";
   const view = await json<{
-    preview: { fingerprint: string; settings: { key: string }[] };
+    preview: { fingerprint: string; cohorts: { current: { rows: { key: string }[] } } };
   }>(`${base}/preview`);
-  expect(view.preview.settings).toHaveLength(1);
+  expect(view.preview.cohorts.current.rows).toHaveLength(1);
   const body = {
-    settings: view.preview.settings.map((setting) => setting.key),
+    settings: view.preview.cohorts.current.rows.map((setting) => setting.key),
     head: null,
     fingerprint: view.preview.fingerprint,
   };
@@ -122,5 +122,6 @@ test("groups and their releases belong to the GitHub accounts the deployment lis
   } finally {
     process.env.SELFBENCH_RELEASE_GITHUB_IDS = configured;
   }
-  for (const path of paths) expect((await request(path)).status).toBe(200);
+  expect((await request(paths[0] ?? "")).status).toBe(200);
+  expect((await request(`${paths[1]}/preview`)).status).toBe(200);
 });

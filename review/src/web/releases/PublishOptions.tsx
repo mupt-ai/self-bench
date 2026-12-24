@@ -67,12 +67,15 @@ export function PublishOptions({
   publish,
   disabled,
   summaries,
+  update,
   onChange,
 }: {
   publish: Publish;
   disabled: boolean;
   /** The latest report: how many of the ticked settings it covers, and when it was written. */
   summaries?: { covered: number; ticked: number; summarizedAt: string };
+  /** Offered when the report is newer than the public summaries. */
+  update?: { checked: boolean; onChange(checked: boolean): void };
   onChange(publish: Publish): void;
 }) {
   return (
@@ -101,14 +104,33 @@ export function PublishOptions({
         <Option
           id="release-publish-summaries"
           label="Publish Model Summaries"
-          checked={publish.summaries && summaries.covered > 0}
-          disabled={disabled || summaries.covered === 0}
+          checked={publish.summaries && (!!update || summaries.covered > 0)}
+          disabled={disabled || (!update && summaries.covered === 0)}
           onChange={(next) => onChange({ ...publish, summaries: next })}
         >
-          Anyone can read the latest Model Summaries, written {formatAgo(summaries.summarizedAt)},
-          on the {summaries.covered} of {summaries.ticked} ticked settings it covers.
-          {summaries.covered < summaries.ticked &&
-            " Summarize again on the Results page to cover the rest."}
+          {update ? (
+            "Anyone can read the public Model Summaries. They stay as they are unless you update them."
+          ) : (
+            <>
+              Anyone can read the latest Model Summaries, written{" "}
+              {formatAgo(summaries.summarizedAt)}, on the {summaries.covered} of {summaries.ticked}{" "}
+              ticked settings it covers.
+              {summaries.covered < summaries.ticked &&
+                " Summarize again on the Results page to cover the rest."}
+            </>
+          )}
+        </Option>
+      )}
+      {summaries && update && (
+        <Option
+          id="release-update-summaries"
+          label="Update Summaries"
+          checked={publish.summaries && update.checked}
+          disabled={disabled || !publish.summaries || summaries.covered === 0}
+          onChange={update.onChange}
+        >
+          Replace them with the latest, written {formatAgo(summaries.summarizedAt)}, on the{" "}
+          {summaries.covered} of {summaries.ticked} ticked settings it covers.
         </Option>
       )}
     </div>

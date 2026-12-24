@@ -50,10 +50,10 @@ test("members' own runs count in the group's results and releases, marked with t
   );
   expect(deleted.status).toBe(404);
 
-  const view = await json<{ preview: { settings: { key: string; coverage: number[] }[] } }>(
-    "/api/orgs/acme/groups/python-web/releases/preview",
-  );
-  const coverage = view.preview.settings.map((setting) => setting.coverage.length).sort();
+  const view = await json<{
+    preview: { cohorts: { current: { rows: { next: { graded: number } }[] } } };
+  }>("/api/orgs/acme/groups/python-web/releases/preview");
+  const coverage = view.preview.cohorts.current.rows.map((row) => row.next.graded).sort();
   // Luna covers all 4 tasks from the two members' runs; terra only flask's 2.
   expect(coverage).toEqual([2, 4]);
 });

@@ -38,9 +38,9 @@ interface FakeRepository {
 }
 
 /**
- * The release routes and the public routes over PGlite, a local artifact store, and a fake GitHub.
- * Two members of workspace `acme` (priya, marco) and one outsider. A `shared` database is emptied
- * and reused: each PGlite instance keeps its memory, so one per test file, not one per test.
+ * The release and public routes over PGlite, local artifacts, and a fake GitHub, with members
+ * priya and marco of `acme` and an outsider. A `shared` database is emptied and reused, since
+ * each PGlite instance keeps its memory.
  */
 export async function releaseServer(
   shared?: TestDatabase,
@@ -216,26 +216,32 @@ export async function releaseServer(
     async preview(githubId = 1) {
       return (await request(`${base}/preview`, {}, githubId)).json();
     },
-    /** Every setting key the preview lists, ticked or not. */
     async allSettings(): Promise<string[]> {
-      return (await this.preview()).preview.settings.map((setting: { key: string }) => setting.key);
+      const { cohorts } = (await this.preview()).preview;
+      return (cohorts.current ?? cohorts.published).rows.map((row: { key: string }) => row.key);
     },
-    /** Releases with the preview's defaults, or `settings` when given. */
+    /**
+     * Publishes on the preview just read: every setting unless `settings` says otherwise, and
+     * whatever else `body` asks.
+     */
     async release(
-      body: { settings?: string[]; head?: string | null; fingerprint?: string } = {},
+      body: {
+        settings?: string[];
+        update?: string[];
+        tasks?: "published" | "current";
+        head?: string | null;
+        fingerprint?: string;
+      } = {},
       githubId = 1,
     ) {
       const view = await (await request(`${base}/preview`, {}, githubId)).json();
-      const settings =
-        body.settings ??
-        view.preview.settings
-          .filter((s: { ticked: boolean }) => s.ticked)
-          .map((s: { key: string }) => s.key);
+      const settings = body.settings ?? (await this.allSettings());
       return request(
         base,
         {
           method: "POST",
           body: JSON.stringify({
+            ...body,
             settings,
             head: body.head === undefined ? (view.head?.id ?? null) : body.head,
             fingerprint: body.fingerprint ?? view.preview.fingerprint,
@@ -243,6 +249,9 @@ export async function releaseServer(
         },
         githubId,
       );
+    },
+    async unpublish(githubId = 1) {
+      return request(`${base}/unpublish`, { method: "POST", body: "{}" }, githubId);
     },
     async disconnect() {
       await repos.disconnect(tenant.id, "vercel/next.js");
@@ -262,10 +271,7 @@ export async function releaseServer(
 
 export type ReleaseServer = Awaited<ReturnType<typeof releaseServer>>;
 
-/**
- * One shared database per test file and a fresh release server per test, with tasks t1-t3
- * approved and a full run of each of `models` saved.
- */
+/** A release server per test over one database per file: t1-t3 approved and run by `models`. */
 export function releaseServerPerTest(models: readonly string[]) {
   let database: TestDatabase;
   let server: ReleaseServer;

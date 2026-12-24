@@ -3,25 +3,24 @@ import { createServer } from "node:http";
 import { sendApiError } from "../src/api/http.js";
 import { createPublicReleaseRoutes } from "../src/api/routes/public-releases.js";
 import type { ReleaseStore } from "../src/db/releases.js";
-import { full, names } from "./support/release-fixture.js";
 import {
   type ReleaseServer,
   releaseServer,
   releaseServerPerTest,
 } from "./support/release-server.js";
 
-/** Refusals that keep a release honest: stale dialogs, bad ids, and GitHub being down. */
+/** Refusals that keep a release honest: stale pages and GitHub being down. */
 const suite = releaseServerPerTest(["sol", "terra"]);
 let server: ReleaseServer;
 beforeEach(() => {
   server = suite.server;
 });
 
-test("a withdrawal after the preview is a conflict, not a re-release of what was withdrawn", async () => {
+test("an unpublish after the preview is a conflict, not a re-publish of what came down", async () => {
   const settings = await server.allSettings();
-  const first = await (await server.release({ settings })).json();
+  expect((await server.release({ settings })).status).toBe(201);
   const stale = await server.preview();
-  await server.releases.withdraw(server.line, first.release.id, "marco");
+  expect((await server.unpublish(2)).status).toBe(200);
   const response = await server.release({
     settings,
     head: stale.head.id,
@@ -30,16 +29,9 @@ test("a withdrawal after the preview is a conflict, not a re-release of what was
   expect(response.status).toBe(409);
   expect((await response.json()).current).toBeNull();
   expect((await server.request("/api/public/repos/vercel/next.js", {}, null)).status).toBe(404);
-  // Confirming the refreshed preview releases again, chained to the withdrawn head.
+  // Confirming the refreshed preview publishes again, chained to the withdrawn head.
   const again = await server.release({ settings });
   expect(again.status).toBe(201);
-});
-
-test("a malformed release id cannot be withdrawn", async () => {
-  const response = await server.request(`${server.base}/${"-".repeat(36)}/withdraw`, {
-    method: "POST",
-  });
-  expect(response.status).toBe(404);
 });
 
 test("GitHub failing the live check is temporary, not a private repository", async () => {
@@ -47,8 +39,8 @@ test("GitHub failing the live check is temporary, not a private repository", asy
   const response = await server.release({ settings: await server.allSettings() });
   expect(response.status).toBe(503);
   expect((await response.json()).error).toContain("Try again");
-  // Nothing was released, and the release list still answers.
-  const list = await server.request(server.base);
+  // Nothing was released, and the page still answers.
+  const list = await server.request(`${server.base}/preview`);
   expect(list.status).toBe(200);
   expect(await server.releases.list(server.line)).toEqual([]);
 });
@@ -80,31 +72,10 @@ test("a failed public read is not cached", async () => {
   }
 });
 
-test("declining a newly eligible setting is recorded, so the next dialog leaves it unticked", async () => {
-  const first = await server.release({ settings: await server.allSettings() });
-  expect(first.status).toBe(201);
-  // A new setting covers the released tasks, so the next dialog ticks it by default.
-  await server.save(full("luna", names(1, 3)));
-  const view = await server.preview();
-  const luna = view.preview.settings.find((setting: { label: string }) => setting.label === "LUNA");
-  expect(luna?.ticked).toBe(true);
-  // Releasing the same settings without it changes nothing public, but the decline is kept.
-  const declined = await server.release({
-    settings: view.preview.settings
-      .filter((setting: { key: string }) => setting.key !== luna?.key)
-      .map((setting: { key: string }) => setting.key),
-  });
-  expect(declined.status).toBe(201);
-  const next = await server.preview();
-  expect(
-    next.preview.settings.find((setting: { label: string }) => setting.label === "LUNA")?.ticked,
-  ).toBe(false);
-});
-
 test("with no results site configured, the list offers no public link", async () => {
   const bare = await releaseServer(suite.database, null);
   try {
-    expect((await (await bare.request(bare.base)).json()).resultsSiteUrl).toBeNull();
+    expect((await (await bare.request(`${bare.base}/preview`)).json()).resultsSiteUrl).toBeNull();
   } finally {
     await bare.close();
   }

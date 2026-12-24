@@ -60,7 +60,7 @@ const ALIASES: Record<string, Command> = {
   groups: verb(groupCommand, "list"),
   tasks: verb(taskCommand, "list"),
   harnesses: verb(savedHarnessCommand, "list"),
-  releases: verb(releaseCommand, "list"),
+  releases: verb(releaseCommand, "preview"),
 };
 
 /** Commands nested under a noun (`repo batch create`). */

@@ -66,6 +66,8 @@ export function resultsOf(chosen: readonly Candidate[], tasks: readonly string[]
                 startedAt: trial.startedAt,
                 finishedAt: trial.finishedAt,
                 ...(minutes !== undefined ? { minutes } : {}),
+                // Tells the grading this result came from apart from a later re-grade.
+                gradedAt: trial.gradedAt ?? null,
                 evaluationId: result.run.id,
                 trialIndex: result.index,
                 batchId: result.run.batchId,

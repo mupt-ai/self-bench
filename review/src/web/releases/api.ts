@@ -2,12 +2,7 @@ import type { ReleaseView } from "../../../../src/public/release-views";
 import { signInOn401 } from "../../session-expired";
 import { repoPath } from "../api";
 
-export type { ReleasePreview } from "../../../../src/public/release-build";
-export type {
-  ReleaseList,
-  ReleaseSummary,
-  ReleaseView,
-} from "../../../../src/public/release-views";
+export type { ReleaseSummary, ReleaseView } from "../../../../src/public/release-views";
 
 export function releasesUrl(org: string, repo: string): string {
   return `${repoPath(org, repo)}/releases`;

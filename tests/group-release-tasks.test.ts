@@ -35,12 +35,12 @@ test("a group publishes its tasks and trials as a repository does, each task nam
 
   const view = await json<{
     head: { id: string } | null;
-    preview: { fingerprint: string; settings: { key: string }[] };
+    preview: { fingerprint: string; cohorts: { current: { rows: { key: string }[] } } };
   }>(`${RELEASES}/preview`);
   const released = await request(RELEASES, {
     method: "POST",
     body: JSON.stringify({
-      settings: view.preview.settings.map((setting) => setting.key),
+      settings: view.preview.cohorts.current.rows.map((setting) => setting.key),
       head: view.head?.id ?? null,
       fingerprint: view.preview.fingerprint,
       publishTasks: true,
@@ -48,10 +48,6 @@ test("a group publishes its tasks and trials as a repository does, each task nam
     }),
   });
   expect(released.status).toBe(201);
-  expect((await released.json()).release).toMatchObject({
-    tasksPublished: true,
-    trialsPublished: true,
-  });
 
   const served = (
     await json<{ group: { releaseId: string } }>("/api/public/groups/acme/python-web")

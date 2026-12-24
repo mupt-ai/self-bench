@@ -46,7 +46,7 @@ test("a release publishes the latest model summaries on the settings it releases
   });
   const published = await release(settings, true);
   expect(published.status).toBe(201);
-  expect((await published.json()).release.summariesPublished).toBe(true);
+  expect((await server.preview()).preview.published.summarizedAt).toBe(report.summarizedAt);
   // Everyone sees them on the repository's public page.
   const shown = await (await server.request("/api/public/repos/vercel/next.js", {}, null)).text();
   expect(shown).toContain("It finishes migrations.");

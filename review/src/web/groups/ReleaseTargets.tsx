@@ -7,7 +7,7 @@ import { type Benchmark, fetchBenchmarks } from "../benchmarks/api";
 import { DataTable, Notice } from "../primitives/ui";
 import { useOrg } from "../shell/SiteLayout";
 
-/** One thing the workspace can release, and where its Releases page is. */
+/** One thing the workspace can release, and where its Public Results page is. */
 interface Releasable {
   name: string;
   to: string;
@@ -52,7 +52,7 @@ function releasables(repos: ConnectedRepo[], benchmarks: Benchmark[]): Targets {
 
 /**
  * The Release page's lists of what can be released besides groups: the workspace's repositories,
- * its public benchmarks, and its custom benchmarks, each opening its own Releases page.
+ * its public benchmarks, and its custom benchmarks, each opening its own Public Results page.
  */
 export function ReleaseTargets() {
   const { org } = useOrg();
@@ -99,7 +99,7 @@ function TargetList({ title, items }: { title: string; items: Releasable[] }) {
                     <Link
                       className="hover:underline"
                       to={item.to}
-                      aria-label={`Releases for ${item.name}`}
+                      aria-label={`Public Results for ${item.name}`}
                     >
                       {item.name}
                     </Link>

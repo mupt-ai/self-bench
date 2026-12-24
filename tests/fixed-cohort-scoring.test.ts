@@ -1,9 +1,16 @@
 import { expect, test } from "bun:test";
 import { bestAttempt, scoreCohort } from "../src/evaluation/scoring.js";
-import { buildRelease, previewRelease, ReleaseRefused } from "../src/public/release-build.js";
 import { membersOf } from "../src/public/release-groups.js";
 import { resultsBySetting } from "../src/public/release-results.js";
-import { approvedTasks, full, inputs, key, names, run } from "./support/release-fixture.js";
+import {
+  approvedTasks,
+  inputs,
+  key,
+  names,
+  publish,
+  rowsOf,
+  run,
+} from "./support/release-fixture.js";
 
 const context = {
   repository: { id: 70107786, fullName: "vercel/next.js" },
@@ -34,23 +41,16 @@ test("fixed-cohort release pins accuracy to the explicit cohort and reports atte
     runs: [fullModel, partialModel],
     tasks: approvedTasks(cohortNames),
   });
-  const preview = previewRelease(all);
-  const partialPreview = preview.settings.find((setting) => setting.label === "PARTIAL");
-  expect(partialPreview?.coverage.sort()).toEqual([0, 1]);
-  expect(partialPreview?.attempted?.sort()).toEqual([0, 1, 2, 3]);
-  expect(partialPreview?.errors).toEqual([2]);
-  expect(partialPreview?.unpriced).toEqual([3]);
+  const partialRow = rowsOf(all).find((row) => row.label === "PARTIAL");
+  expect(partialRow?.next?.graded).toBe(2);
 
   // Baseline fixed-cohort release with just the full model.
-  const baseline = buildRelease(all, [keyOf("full")], { ...context, tasks: cohortKeys });
+  const baseline = publish(all, [keyOf("full")], context);
   const baselineAccuracy = baseline.payload.settings[0]?.accuracy;
   expect(baselineAccuracy).toBe(60);
 
   // Adding the partial model over the same fixed cohort must NOT alter the full model's accuracy.
-  const withPartial = buildRelease(all, [keyOf("full"), keyOf("partial")], {
-    ...context,
-    tasks: cohortKeys,
-  });
+  const withPartial = publish(all, [keyOf("full"), keyOf("partial")], context);
   expect(withPartial.payload.cohortMode).toBe("fixed");
   expect(withPartial.payload.tasks).toBe(5);
   const fullScored = withPartial.payload.settings.find((s) => s.model.label === "FULL");
@@ -81,7 +81,7 @@ test("fixed-cohort release pins accuracy to the explicit cohort and reports atte
   ];
   expect(Object.keys(partialDetail ?? {}).sort()).toEqual([key("t1"), key("t2")].sort());
 
-  // Shared `scoreCohort` matches `buildRelease` identically and exposes exact attempt refs.
+  // Shared `scoreCohort` matches the release identically and exposes exact attempt refs.
   const bySetting = resultsBySetting([fullModel, partialModel]);
   const direct = bySetting.get(keyOf("partial"));
   if (!direct || !partialScored) throw new Error("Expected partial setting results");
@@ -92,23 +92,6 @@ test("fixed-cohort release pins accuracy to the explicit cohort and reports atte
     `${partialModel.id}:t1`,
     `${partialModel.id}:t2`,
   ]);
-});
-
-test("fixed-cohort release refuses empty, unapproved, or completely ungraded cohorts", () => {
-  const all = inputs({ runs: [full("a", ["t1", "t2"])], tasks: approvedTasks(["t1", "t2", "t3"]) });
-  expect(() => buildRelease(all, [keyOf("a")], { ...context, tasks: [] })).toThrow(ReleaseRefused);
-  expect(() => buildRelease(all, [keyOf("a")], { ...context, tasks: [key("unknown")] })).toThrow(
-    ReleaseRefused,
-  );
-  expect(() => buildRelease(all, [keyOf("a")], { ...context, tasks: [key("t3")] })).toThrow(
-    ReleaseRefused,
-  );
-  expect(() => buildRelease(all, [keyOf("a")], { ...context, cohortMode: "fixed" })).toThrow(
-    ReleaseRefused,
-  );
-  expect(() =>
-    buildRelease(all, [keyOf("a")], { ...context, tasks: [key("t1")], cohortMode: "intersection" }),
-  ).toThrow(ReleaseRefused);
 });
 
 test("group member scoring pins each member's accuracy to the member's fixed cohort", () => {

@@ -1,7 +1,8 @@
 import { evaluationTaskKey } from "../../src/contracts/evaluation.js";
 import type { EvaluationRun, EvaluationTrial } from "../../src/evaluation/types.js";
 import type { Harness } from "../../src/gateway/routing.js";
-import type { ReleaseInputs } from "../../src/public/release-build.js";
+import { buildRelease, type ReleaseChoice, releaseHash } from "../../src/public/release-build.js";
+import { previewRelease, type ReleaseInputs } from "../../src/public/release-preview.js";
 import type { CredentialFacts } from "../../src/public/release-results.js";
 import type { ReleaseTask } from "../../src/public/release-rule.js";
 
@@ -94,7 +95,23 @@ export function inputs(
   return {
     tasks: approvedTasks(names(1, 40)),
     credentials,
-    everReleased: new Set(),
     ...partial,
   };
+}
+
+/** The preview's rows over the approved tasks, or over the published ones when they are the same. */
+export function rowsOf(source: ReleaseInputs) {
+  const { current, published } = previewRelease(source).cohorts;
+  return (current ?? published)?.rows ?? [];
+}
+
+/** Builds what publishing `settings` would write, with its hash. */
+export function publish(
+  source: ReleaseInputs,
+  settings: readonly string[] | undefined,
+  context: Parameters<typeof buildRelease>[2],
+  choice: ReleaseChoice = {},
+) {
+  const built = buildRelease(source, { ...choice, ...(settings ? { settings } : {}) }, context);
+  return { ...built, hash: releaseHash(built) };
 }

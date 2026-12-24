@@ -42,14 +42,14 @@ async function customBenchmark() {
 test("a custom benchmark is released like a public one, under /evals/<workspace>/<name>", async () => {
   await customBenchmark();
   const base = "/api/orgs/acme/repos/evals/data-bugs/releases";
-  const view = await json<{ preview: { fingerprint: string; settings: { key: string }[] } }>(
-    `${base}/preview`,
-  );
-  expect(view.preview.settings).toHaveLength(1);
+  const view = await json<{
+    preview: { fingerprint: string; cohorts: { current: { rows: { key: string }[] } } };
+  }>(`${base}/preview`);
+  expect(view.preview.cohorts.current.rows).toHaveLength(1);
   const released = await request(base, {
     method: "POST",
     body: JSON.stringify({
-      settings: view.preview.settings.map((setting) => setting.key),
+      settings: view.preview.cohorts.current.rows.map((setting) => setting.key),
       head: null,
       fingerprint: view.preview.fingerprint,
     }),
@@ -73,8 +73,7 @@ test("a custom benchmark is released like a public one, under /evals/<workspace>
   // It is not a repository's page: the same name without `evals` is nothing.
   expect((await request("/api/public/results/acme/data-bugs")).status).toBe(404);
 
-  const [row] = (await json<{ releases: { id: string }[] }>(base)).releases;
-  const withdrawn = await request(`${base}/${row?.id}/withdraw`, { method: "POST", body: "{}" });
+  const withdrawn = await request(`${base}/unpublish`, { method: "POST", body: "{}" });
   expect(withdrawn.status).toBe(200);
   expect((await request("/api/public/results/evals/acme/data-bugs")).status).toBe(404);
 });
@@ -83,7 +82,9 @@ test("an unlisted workspace may not release a custom benchmark", async () => {
   const configured = process.env.SELFBENCH_RELEASE_GITHUB_IDS;
   delete process.env.SELFBENCH_RELEASE_GITHUB_IDS;
   try {
-    expect((await request("/api/orgs/acme/repos/evals/data-bugs/releases")).status).toBe(403);
+    expect((await request("/api/orgs/acme/repos/evals/data-bugs/releases/preview")).status).toBe(
+      403,
+    );
   } finally {
     process.env.SELFBENCH_RELEASE_GITHUB_IDS = configured;
   }

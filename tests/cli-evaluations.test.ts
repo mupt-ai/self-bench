@@ -67,48 +67,47 @@ test("compare flags become one batch of every model on the same harnesses", () =
   });
 });
 
-test("release publish releases exactly the preview it read, with its default settings", async () => {
+test("release publish keeps what is public, changed only as its flags say", async () => {
+  const row = (key: string, extra: object) => ({
+    key,
+    label: key.toUpperCase(),
+    harness: "pi",
+    reasoningLevel: "high",
+    changed: false,
+    ...extra,
+  });
   const preview = {
     preview: {
       fingerprint: "f".repeat(64),
-      tasks: [{}],
-      unrun: 0,
-      settings: [
-        {
-          key: "a",
-          label: "A",
-          harness: "pi",
-          reasoningLevel: "high",
-          coverage: [0],
-          ticked: true,
+      published: { tasks: 1 },
+      cohorts: {
+        published: {
+          tasks: 1,
+          rows: [row("a", { published: {}, changed: true }), row("b", {})],
         },
-        {
-          key: "b",
-          label: "B",
-          harness: "pi",
-          reasoningLevel: "high",
-          coverage: [],
-          ticked: false,
-        },
-      ],
+      },
     },
     head: { id: "11111111-1111-4111-8111-111111111111" },
   };
-  const { sent } = await cli(["release", "publish", "--repo", "acme/app", "--publish-tasks"], {
+  const replies = {
     [`GET ${repo}/releases/preview`]: preview,
-    [`POST ${repo}/releases`]: { release: { id: "r" } },
-  });
-  expect(sent.at(-1)?.body).toEqual({
-    settings: ["a"],
+    [`POST ${repo}/releases`]: { release: { settings: 1, tasks: 1 } },
+  };
+  const publish = async (...flags: string[]) =>
+    (await cli(["release", "publish", "--repo", "acme/app", ...flags], replies)).sent.at(-1)?.body;
+  const confirmed = {
+    tasks: "published",
     head: preview.head.id,
     fingerprint: preview.preview.fingerprint,
-    publishTasks: true,
+  };
+  expect(await publish()).toEqual({ ...confirmed, settings: ["a"], update: [] });
+  expect(await publish("--add", "b", "--update-all", "--no-publish-tasks")).toEqual({
+    ...confirmed,
+    settings: ["a", "b"],
+    update: ["a"],
+    publishTasks: false,
   });
-  await expect(
-    cli(["release", "publish", "--repo", "acme/app", "--setting", "zzz"], {
-      [`GET ${repo}/releases/preview`]: preview,
-    }),
-  ).rejects.toThrow("not in the preview: zzz");
+  await expect(publish("--add", "zzz")).rejects.toThrow("not in the preview: zzz");
 });
 
 test("task explain asks for each unexplained failure, then shows the task's results", async () => {

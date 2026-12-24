@@ -86,7 +86,7 @@ function isUnpricedGraded(trial: EvaluationTrial): boolean {
 }
 
 /** Classifies a non-eligible attempt for fixed-cohort breakdowns. */
-export function nonEligibleKind(trial: EvaluationTrial): "unpriced" | "error" | "other" {
+function nonEligibleKind(trial: EvaluationTrial): "unpriced" | "error" | "other" {
   if (isUnpricedGraded(trial)) return "unpriced";
   if (
     trialOutcome(trial) === "error" ||

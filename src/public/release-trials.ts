@@ -12,6 +12,51 @@ export interface ReleasedResult {
   trialIndex?: number;
   /** Wall-clock minutes the attempt took, when it was timed (recorded at release). */
   minutes?: number;
+  /** When the counted result was graded; absent on a release from before this was recorded. */
+  gradedAt?: string | null;
+  /** In its place, on one of those: when the release that counted it was written. */
+  countedAt?: string;
+  /** The artifact holding the grading as published, which no re-grade rewrites. */
+  graded?: string;
+}
+
+/** The parts of a trial a re-grade rewrites. */
+export type GradedTrial = Pick<
+  PublishedTrial,
+  "rewards" | "agentTimedOut" | "verifierTimedOut" | "failureSummary" | "verifierOutput"
+>;
+
+/**
+ * A counted trial's grading, redacted. Empty when it was re-graded since it was counted, and so
+ * no longer says how the published result was reached.
+ */
+export function gradedTrial(
+  trial: EvaluationTrial,
+  counted: Pick<ReleasedResult, "gradedAt" | "countedAt">,
+  hosts: readonly string[],
+): GradedTrial {
+  const { gradedAt, countedAt } = counted;
+  const regraded =
+    gradedAt !== undefined
+      ? (trial.gradedAt ?? null) !== gradedAt
+      : !!countedAt && !!trial.gradedAt && trial.gradedAt > countedAt;
+  if (regraded) return { rewards: {} };
+  const output = verifierOutput(trial.log, hosts);
+  return {
+    // The verifier's checks (task/verifier.ts): the reward and each condition it requires.
+    rewards: trial.rewards,
+    ...(trial.agentTimedOut ? { agentTimedOut: true } : {}),
+    ...(trial.verifierTimedOut ? { verifierTimedOut: true } : {}),
+    ...(output ? { verifierOutput: output } : {}),
+    ...(trial.failureSummary
+      ? {
+          failureSummary: {
+            ...trial.failureSummary,
+            text: redacted(trial.failureSummary.text, hosts),
+          },
+        }
+      : {}),
+  };
 }
 
 /**
@@ -26,6 +71,7 @@ export interface ReleasedResults {
   results: Record<string, Record<string, ReleasedResult>>;
   /** The hosts of the custom endpoints its settings used, which stay private. */
   endpointHosts: string[];
+  releasedAt?: string;
 }
 
 /** The hosts of a release's custom endpoints, from its `detail.settingsDetail` routes. */
@@ -53,6 +99,8 @@ export interface TrialSource {
   run(line: TrialLine, evaluationId: string): Promise<EvaluationRun | undefined>;
   /** One of a run's artifacts by its name in `trial.artifacts`, as text. */
   artifact(line: TrialLine, evaluationId: string, name: string): Promise<string | undefined>;
+  /** A published grading (`ReleasedResult.graded`). */
+  grading(key: string): Promise<GradedTrial | undefined>;
 }
 
 /**
@@ -85,6 +133,9 @@ function partsOf(settingKey: string): string[] | undefined {
     return undefined;
   }
 }
+
+/** The generation run a task key names. */
+const partsOfTask = (taskKey: string): string => partsOf(taskKey)?.[0] ?? "";
 
 /** The public id of the setting a key names, joined as `settingOf` (evaluation/setting.ts) joins it. */
 export const settingIdOf = (settingKey: string): string | undefined =>
@@ -145,47 +196,48 @@ export function publishedTrial(
     taskId: string;
     result: ReleasedResult;
     endpointHosts?: readonly string[];
+    /** When the release was written: a later re-grade is not the grading it published. */
+    releasedAt?: string;
   },
   /** The trial's steps, when read again from its transcript (`fullerSteps`). */
   steps?: readonly SolverStep[],
+  /** Its grading as published, when the release stored it. */
+  graded?: GradedTrial,
 ): PublishedTrial | undefined {
   const { result } = chosen;
   const trial = result.trialIndex === undefined ? undefined : run.trials[result.trialIndex];
   if (
     !trial ||
     trial.harness !== partsOf(chosen.settingKey)?.[1] ||
-    evaluationTaskKey(trial.runId, trial.taskId) !== chosen.taskKey
+    // A re-grade against the task's current version moves the trial to that version's run.
+    (evaluationTaskKey(trial.runId, trial.taskId) !== chosen.taskKey &&
+      !(
+        trial.gradedAt &&
+        evaluationTaskKey(partsOfTask(chosen.taskKey), trial.taskId) === chosen.taskKey
+      ))
   )
     return undefined;
   const hosts = chosen.endpointHosts ?? [];
-  const output = verifierOutput(trial.log, hosts);
   return {
     taskId: chosen.taskId,
     settingId: chosen.settingId,
     // What the release counted, not the trial's reward read again.
     passed: result.pass === true,
-    // The verifier's checks (task/verifier.ts): the reward and each condition it requires.
-    rewards: trial.rewards,
+    ...(graded ??
+      gradedTrial(
+        trial,
+        { ...(chosen.releasedAt ? { countedAt: chosen.releasedAt } : {}), ...result },
+        hosts,
+      )),
     ...(trial.startedAt ? { startedAt: trial.startedAt } : {}),
     ...(trial.finishedAt ? { finishedAt: trial.finishedAt } : {}),
     ...(trial.agentStartedAt ? { agentStartedAt: trial.agentStartedAt } : {}),
     ...(trial.agentFinishedAt ? { agentFinishedAt: trial.agentFinishedAt } : {}),
-    ...(trial.agentTimedOut ? { agentTimedOut: true } : {}),
-    ...(trial.verifierTimedOut ? { verifierTimedOut: true } : {}),
     ...(run.agentMinutes !== undefined ? { agentMinutes: run.agentMinutes } : {}),
     ...(trial.apiCostUsd !== undefined ? { apiCostUsd: trial.apiCostUsd } : {}),
     ...(trial.costSource ? { costSource: trial.costSource } : {}),
     ...(trial.tokenUsage ? { tokenUsage: trial.tokenUsage } : {}),
     ...(trial.cacheWritesInferred ? { cacheWritesInferred: true } : {}),
     steps: (steps ?? trial.steps).map((step) => redactedStep(step, hosts)),
-    ...(output ? { verifierOutput: output } : {}),
-    ...(trial.failureSummary
-      ? {
-          failureSummary: {
-            ...trial.failureSummary,
-            text: redacted(trial.failureSummary.text, hosts),
-          },
-        }
-      : {}),
   };
 }

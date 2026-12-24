@@ -6,7 +6,13 @@ import { type GitHubRepo, isPrBenchmark, type RepoStore } from "../../db/repos.j
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { track } from "../../lib/telemetry/posthog.js";
-import { type GroupMember, groupHref, membersOf } from "../../public/release-groups.js";
+import { releaseHash } from "../../public/release-build.js";
+import {
+  type GroupMember,
+  type GroupReleasePayload,
+  groupHref,
+  membersOf,
+} from "../../public/release-groups.js";
 import type { ReleaseTask } from "../../public/release-rule.js";
 import { lineInputs, lookupRepositoryById, releaseTasks } from "../../public/release-sources.js";
 import type { Reply } from "./org-scope.js";
@@ -19,9 +25,9 @@ import {
   publisherOf,
 } from "./release-line.js";
 
-/** `[org, slug, section?, action?]`. */
+/** `[org, slug, section?]`. */
 const route =
-  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/groups\/([a-z0-9-]{1,60})\/releases(?:\/(preview|[a-f0-9-]{36}))?(?:\/(withdraw))?$/;
+  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/groups\/([a-z0-9-]{1,60})\/releases(?:\/(preview|unpublish))?$/;
 
 export interface GroupReleaseRoutesOptions extends LineRoutesOptions {
   readonly db: Database;
@@ -55,7 +61,7 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
 
   /** Each member as GitHub reports it now, or why the group cannot be released. */
   const publicMembers = async (
-    members: readonly GitHubRepo[],
+    members: readonly Pick<GitHubRepo, "githubId" | "fullName">[],
     token: string,
   ): Promise<{ repositories: GroupMember["repository"][] } | { reply: Reply }> => {
     const repositories: GroupMember["repository"][] = [];
@@ -125,9 +131,12 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
       return { inputs, ...(report ? { report } : {}) };
     },
     async build({ tenant, subject, token, body, gathered }) {
-      const { group, members, owner } = subject;
+      const { group, members } = subject;
+      // Keeping the published tasks keeps the members they came from, however the group has
+      // changed since; moving to the current tasks takes the group as it is.
+      const published = body.tasks === "current" ? undefined : gathered.inputs.published;
       // The page names every member, so each must still be here to be scored and checked.
-      if (members.length < group.repositoryIds.length)
+      if (!published && members.length < group.repositoryIds.length)
         return [
           400,
           {
@@ -135,9 +144,24 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
               "A repository in this group is no longer connected. Reconnect or remove it in Settings first.",
           },
         ];
-      const live = await publicMembers(members, token);
+      const listed = published?.members?.map((member) => member.repository);
+      const live = await publicMembers(
+        listed?.map(({ id, fullName }) => ({ githubId: id, fullName })) ?? members,
+        token,
+      );
       if ("reply" in live) return live.reply;
       const checked = live.repositories;
+      // Published tasks name their member as it was called then.
+      const owner = published
+        ? new Map([
+            // A member renamed since keeps its tasks by their keys.
+            ...subject.owner,
+            ...published.releasedTasks.flatMap((task) => {
+              const id = listed?.find((member) => member.fullName === task.repository)?.id;
+              return id === undefined ? [] : [[task.key, id] as const];
+            }),
+          ])
+        : subject.owner;
       const built = buildRequested(gathered, body, {
         repository: { id: group.id, fullName: group.name },
         publisher: { login: tenant.login, kind: tenant.kind },
@@ -149,14 +173,14 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
         id: setting.id,
         key: built.detail.settings[index] ?? "",
       }));
-      const results = (built.detail.results ?? {}) as Parameters<typeof membersOf>[3];
+      const results = (built.detail.results ?? {}) as unknown as Parameters<typeof membersOf>[3];
       return {
         fullName: group.slug,
         // What the page shows besides the scores: the group's own fields and its members in
         // order; stars and avatars drift without changing the release.
         hash: sha256(
           canonicalJson({
-            scores: built.hash,
+            scores: releaseHash(built),
             group: [group.slug, group.name, group.description, group.logo],
             members: checked.map(({ id, fullName }) => [id, fullName]),
           }),
@@ -178,6 +202,8 @@ export function createGroupReleaseRoutes(options: GroupReleaseRoutesOptions) {
         detail: built.detail,
       };
     },
+    membersOf: (payload) =>
+      (payload as GroupReleasePayload).members.map((member) => member.repository.id),
     changed(tenant, row, user, released) {
       options.onPublicChange?.(["/", groupHref(row.publisherLogin, row.fullName)]);
       if (released) track(user, "group release published", { group: row.fullName }, tenant);

@@ -187,20 +187,7 @@ export function createReleaseStore(db: Database, options: { now?: () => Date } =
         throw error;
       }
     },
-    /** Hides a release from the public; the line falls back to its previous release. */
-    async withdraw<Payload extends LinePayload = ReleasePayload>(
-      line: AnyLine,
-      id: string,
-      login: string,
-    ): Promise<ReleaseRow<Payload> | undefined> {
-      const [row] = await db
-        .update(releases)
-        .set({ withdrawnAt: now(), withdrawnByLogin: login })
-        .where(and(ofLine(line), eq(releases.id, id), isNull(releases.withdrawnAt)))
-        .returning();
-      return row ? rowFrom<Payload>(row) : undefined;
-    },
-    /** Withdraws every public release of a line: what deleting a group does. */
+    /** Takes a line off the public site: withdraws every one of its public releases. */
     async withdrawLine(line: AnyLine, login: string): Promise<number> {
       const rows = await db
         .update(releases)
@@ -238,6 +225,7 @@ export function createReleaseStore(db: Database, options: { now?: () => Date } =
           members: sql<unknown>`${releases.payload} -> 'members'`,
           results: sql<unknown>`${releases.detail} -> 'results'`,
           settingsDetail: sql<unknown>`${releases.detail} -> 'settingsDetail'`,
+          releasedAt: releases.releasedAt,
         })
         .from(releases)
         .where(eq(releases.id, id));
@@ -253,6 +241,7 @@ export function createReleaseStore(db: Database, options: { now?: () => Date } =
             ? (row.results as ReleasedResults["results"])
             : {},
         endpointHosts: endpointHostsOf(row.settingsDetail),
+        releasedAt: row.releasedAt.toISOString(),
       };
     },
     /**

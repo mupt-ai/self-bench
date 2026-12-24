@@ -106,12 +106,14 @@ test("a workspace that may release finds everything to release on the Release pa
   await render(true);
   expect(href("Open Python Web")).toBe("/groups/python-web");
   expect(container.querySelector('button[aria-label="New Group"]')).not.toBeNull();
-  expect(href("Releases for team/api")).toBe("/releases/repos/team/api");
-  expect(href("Releases for harbor/terminal-bench")).toBe("/releases/public/harbor/terminal-bench");
-  expect(href("Releases for data-bugs")).toBe("/releases/custom/data-bugs");
+  expect(href("Public Results for team/api")).toBe("/releases/repos/team/api");
+  expect(href("Public Results for harbor/terminal-bench")).toBe(
+    "/releases/public/harbor/terminal-bench",
+  );
+  expect(href("Public Results for data-bugs")).toBe("/releases/custom/data-bugs");
   // Not released: a private repository, one only on Documentation Review, and a private or unfinished import.
   for (const name of ["team/secret", "team/docs", "private", "harbor/adding"])
-    expect(href(`Releases for ${name}`)).toBeUndefined();
+    expect(href(`Public Results for ${name}`)).toBeUndefined();
   expect(container.textContent).toContain("Private");
 });
 

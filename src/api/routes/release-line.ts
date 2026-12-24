@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { z } from "zod";
+import type { ArtifactStore } from "../../artifacts/index.js";
 import { canRelease, RELEASE_REFUSED } from "../../contracts/config/release.js";
+import type { Database } from "../../db/client.js";
 import {
   type AnyLine,
   currentOf,
@@ -15,44 +16,18 @@ import type { ModelSummaryReport } from "../../evaluation/summaries/model-summar
 import {
   type BuiltRelease,
   buildRelease,
-  previewRelease,
-  type ReleaseInputs,
+  type ReleaseChoice,
   ReleaseRefused,
 } from "../../public/release-build.js";
-import { type ReleaseList, summaryOf, viewOf } from "../../public/release-views.js";
+import { freezeGrading } from "../../public/release-grading.js";
+import { previewRelease, type ReleaseInputs } from "../../public/release-preview.js";
+import { releasedTrials } from "../../public/release-sources.js";
+import { summaryOf, viewOf } from "../../public/release-views.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { Reply } from "./org-scope.js";
-
-const releaseRequest = z
-  .object({
-    settings: z.array(z.string().min(1).max(4096)).min(1).max(500),
-    /** Explicit fixed task cohort (approved task keys). Omit for exploratory intersection. */
-    tasks: z.array(z.string().min(1).max(4096)).min(1).max(10_000).optional(),
-    /** Cohort selection mode recorded on the release (`fixed` or exploratory `intersection`). */
-    cohortMode: z.enum(["fixed", "intersection"]).optional(),
-    /** The line's head as the releaser saw it; null for a first release. */
-    head: z.uuid().nullable(),
-    /** The fingerprint of the preview the releaser confirmed. */
-    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
-    /** Publish the tasks too, for anyone to browse and download on selfbench.dev. */
-    publishTasks: z.boolean().optional(),
-    /** Publish each setting's result and transcript on each task too; needs `publishTasks`. */
-    publishTrials: z.boolean().optional(),
-    /** Publish the latest Model Summaries report's sections on the released settings. */
-    publishSummaries: z.boolean().optional(),
-  })
-  .strict()
-  .refine(
-    (value) => value.cohortMode !== "fixed" || value.tasks !== undefined,
-    "Fixed cohort mode requires an explicit task list.",
-  )
-  .refine(
-    (value) => !(value.cohortMode === "intersection" && value.tasks !== undefined),
-    "Intersection mode cannot specify an explicit task cohort.",
-  );
-export type ReleaseRequest = z.infer<typeof releaseRequest>;
+import { type ReleaseRequest, releaseRequest } from "./release-request.js";
 
 /** What a line's rule reads now: its inputs, and the Model Summaries report it may publish. */
 interface Gathered {
@@ -93,13 +68,17 @@ export interface LineKind<Subject> {
     body: ReleaseRequest;
     gathered: Gathered;
   }): Promise<Built | Reply>;
-  /** Told after a release or withdrawal of the line, with the row it wrote or hid. */
+  /** A group's members (GitHub ids), whose runs hold its trials too. */
+  membersOf?(payload: LinePayload): readonly number[];
+  /** Told after a publish or unpublish of the line, with the row it wrote or hid. */
   changed(tenant: Org, row: ReleaseRow<LinePayload>, user: User, released: boolean): void;
 }
 
 export interface LineRoutesOptions {
   readonly users: UserStore;
-  readonly releases: Pick<ReleaseStore, "list" | "insert" | "withdraw">;
+  readonly db: Database;
+  readonly artifacts: ArtifactStore;
+  readonly releases: Pick<ReleaseStore, "list" | "insert" | "withdrawLine">;
   readonly publicUrl: string;
   /** Origin of the results site, for links to released pages; null when there is none. */
   readonly resultsSiteUrl: string | null;
@@ -109,32 +88,20 @@ export interface LineRoutesOptions {
 export const isReply = <T extends object>(value: T | Reply): value is Reply => Array.isArray(value);
 
 /**
- * Builds the release of the ticked settings with what the request asks to publish beyond them:
- * the tasks, their trials, and the latest Model Summaries report's sections. Every kind of line
- * builds it the same way, then adds its own card metadata; a request it cannot meet is refused.
+ * Builds the release a request asks for (release-build.ts). Every kind of line builds it the
+ * same way, then adds its own card metadata; a request it cannot meet is refused.
  */
 export function buildRequested(
   gathered: Gathered,
   body: ReleaseRequest,
   context: Pick<Parameters<typeof buildRelease>[2], "repository" | "publisher">,
 ): BuiltRelease | Reply {
+  const { head: _head, fingerprint: _fingerprint, ...choice } = body;
   const { report } = gathered;
-  if (body.publishSummaries && !report)
-    return [
-      400,
-      {
-        error:
-          "There are no model summaries to publish. Summarize models on the Results page first.",
-      },
-    ];
   try {
-    return buildRelease(gathered.inputs, body.settings, {
+    return buildRelease(gathered.inputs, choice as ReleaseChoice, {
       ...context,
-      ...(body.tasks ? { tasks: body.tasks } : {}),
-      ...(body.cohortMode ? { cohortMode: body.cohortMode } : {}),
-      publishTasks: body.publishTasks === true,
-      publishTrials: body.publishTrials === true,
-      ...(body.publishSummaries && report ? { summaries: report } : {}),
+      ...(report ? { summaries: report } : {}),
     });
   } catch (error) {
     if (!(error instanceof ReleaseRefused)) throw error;
@@ -150,18 +117,20 @@ export const publisherOf = (tenant: Org) => ({
 });
 
 /**
- * A line's Releases tab: its list, the preview a release must match, the release itself, and
- * withdrawals. A release names the head and preview fingerprint it was confirmed on, so a
- * teammate's release, or results that changed since, answer 409 with the fresh preview; the same
- * results released again write no row.
+ * A line's publish page: what is public beside what the results give now, publishing, and
+ * unpublishing. A publish names the head and preview fingerprint it was confirmed on, so a
+ * teammate's publish, or results that changed since, answer 409 with the fresh preview; the
+ * same page published again writes no row.
  */
 export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: LineKind<Subject>) {
   const { users, releases } = options;
   const list = (line: AnyLine) => releases.list<LinePayload>(line);
   const view = async (tenant: Org, subject: Subject, rows: readonly ReleaseRow<LinePayload>[]) => {
     const gathered = await kind.gather(tenant, subject, rows);
-    return { gathered, view: viewOf(rows, previewRelease(gathered.inputs), gathered.report) };
+    const preview = previewRelease(gathered.inputs);
+    return { gathered, view: viewOf(rows, preview, options.resultsSiteUrl, gathered.report) };
   };
+  const trials = releasedTrials(options.db, options.artifacts);
 
   const release = async (
     tenant: Org,
@@ -179,8 +148,8 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
         409,
         {
           error: head
-            ? `${head.releasedByLogin} released at ${head.releasedAt}. Review the refreshed preview.`
-            : "The release you saw is gone. Review the refreshed preview.",
+            ? `${head.releasedByLogin} published at ${head.releasedAt}. Review the refreshed preview.`
+            : "What you saw is gone. Review the refreshed preview.",
           ...fresh,
         },
       ];
@@ -190,7 +159,7 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
         409,
         {
           error:
-            "Results, tasks, or the current release changed since you opened this. Review the refreshed preview.",
+            "Results, tasks, or the public page changed since you opened this. Review the refreshed preview.",
           ...fresh,
         },
       ];
@@ -203,7 +172,12 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
     const now = await list(line);
     const current = currentOf(now);
     if (current && current.hash === built.hash && headOf(now)?.id === head?.id)
-      return [200, { unchanged: true, release: summaryOf(current, now) }];
+      return [200, { unchanged: true, release: summaryOf(current) }];
+    if (built.payload.trialsPublished) {
+      const members = kind.membersOf?.(built.payload);
+      const home = { ...line, ...(members ? { members } : {}) };
+      await freezeGrading(options.artifacts, trials, home, built.detail);
+    }
     try {
       const row = await releases.insert<LinePayload>({
         line,
@@ -216,13 +190,13 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
         detail: built.detail,
       });
       kind.changed(tenant, row, user, true);
-      return [201, { release: summaryOf(row, await list(line)) }];
+      return [201, { release: summaryOf(row) }];
     } catch (error) {
       if (!(error instanceof ReleaseConflict)) throw error;
       return [
         409,
         {
-          error: "Someone else released first. Review the refreshed preview.",
+          error: "Someone else published first. Review the refreshed preview.",
           ...(await view(tenant, subject, await list(line))).view,
         },
       ];
@@ -240,7 +214,7 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
       const match = kind.route.exec(url.pathname);
       if (!match?.[1] || !match[2]) return false;
       response.setHeader("cache-control", "no-store");
-      const [section, action] = [match[3], match[4]];
+      const section = match[3];
       const tenant = await tenantFor(users, user, match[1]);
       // Releasing is only for the workspaces a deployment lists, whatever is released.
       if (tenant && !canRelease(tenant)) {
@@ -260,22 +234,15 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
       const line = kind.lineOf(tenant, subject);
       const rows = await list(line);
       let reply: Reply;
-      if (request.method === "GET" && !section) {
-        const listed: ReleaseList = {
-          releases: rows.map((row) => summaryOf(row, rows)),
-          resultsSiteUrl: options.resultsSiteUrl,
-        };
-        reply = [200, listed];
-      } else if (request.method === "GET" && section === "preview") {
+      if (request.method === "GET" && section === "preview") {
         reply = [200, (await view(tenant, subject, rows)).view];
-      } else if (mutation && section && section !== "preview" && action === "withdraw") {
-        const withdrawn = z.uuid().safeParse(section).success
-          ? await releases.withdraw<LinePayload>(line, section, user.login)
-          : undefined;
-        if (withdrawn) kind.changed(tenant, withdrawn, user, false);
-        reply = withdrawn
-          ? [200, { release: summaryOf(withdrawn, await list(line)) }]
-          : [404, { error: "Release not found or already withdrawn" }];
+      } else if (mutation && section === "unpublish") {
+        const current = currentOf(rows);
+        if (current) {
+          await releases.withdrawLine(line, user.login);
+          kind.changed(tenant, current, user, false);
+        }
+        reply = current ? [200, { unpublished: true }] : [404, { error: "Nothing is public here" }];
       } else if (mutation && !section) {
         const body = releaseRequest.parse(
           JSON.parse((await readBody(request, 1024 * 1024)).toString()),

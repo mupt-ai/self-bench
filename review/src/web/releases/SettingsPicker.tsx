@@ -29,7 +29,9 @@ export function Tick({
   mixed = false,
   disabled,
   onChange,
+  "aria-label": label,
 }: {
+  "aria-label"?: string;
   id: string;
   checked: boolean;
   mixed?: boolean;
@@ -38,10 +40,11 @@ export function Tick({
 }) {
   const Mark = mixed ? Minus : Check;
   return (
-    <span className="relative inline-flex size-4 shrink-0">
+    <span className="relative inline-flex size-4 shrink-0 align-middle">
       <input
         type="checkbox"
         id={id}
+        aria-label={label}
         aria-checked={mixed ? "mixed" : checked}
         checked={checked}
         disabled={disabled}

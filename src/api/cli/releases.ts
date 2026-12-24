@@ -1,102 +1,122 @@
+import type { ReleaseView } from "../../public/release-views.js";
 import { requestJson } from "./api-client.js";
-import { list, parse, positional, scopePath, type Values } from "./args.js";
+import { list, parse, scopePath, type Values } from "./args.js";
 import { print, table } from "./output.js";
 
-interface PreviewSetting {
-  key: string;
-  label: string;
-  harness: string;
-  reasoningLevel: string;
-  coverage: number[];
-  ticked: boolean;
-}
-
-interface ReleaseView {
-  preview: { fingerprint: string; tasks: unknown[]; unrun: number; settings: PreviewSetting[] };
-  head: { id: string } | null;
-}
-
-interface Release {
-  id: string;
-  releasedAt: string;
-  releasedBy: string;
-  tasks: number;
-  settings: number;
-  current: boolean;
-  withdrawnAt?: string;
-}
-
-const releaseTable = (releases: Release[]) =>
-  table(releases, [
-    ["RELEASE", (release) => release.id],
-    ["RELEASED", (release) => release.releasedAt],
-    ["BY", (release) => release.releasedBy],
-    ["TASKS", (release) => release.tasks],
-    ["SETTINGS", (release) => release.settings],
-    ["STATE", (release) => (release.withdrawnAt ? "withdrawn" : release.current ? "current" : "")],
-  ]);
+type Preview = ReleaseView["preview"];
+type Row = NonNullable<Preview["cohorts"]["current"]>["rows"][number];
 
 /**
- * `release list|preview|publish|withdraw`: a public repository's, group's, or Public Benchmark's
- * results on selfbench.dev. Publishing releases the preview it just read, so it never publishes
- * unseen results.
+ * `release preview|publish|unpublish`: a public repository's, group's, or benchmark's results on
+ * selfbench.dev. Publishing changes only what its flags name, on the preview it just read, so it
+ * never publishes unseen results.
  */
 export async function releaseCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
-  const { values, positionals } = parse(rest, {
+  const { values } = parse(rest, {
     setting: { type: "string", multiple: true },
+    add: { type: "string", multiple: true },
+    remove: { type: "string", multiple: true },
+    update: { type: "string", multiple: true },
     "all-settings": { type: "boolean", default: false },
-    "publish-tasks": { type: "boolean", default: false },
-    "publish-trials": { type: "boolean", default: false },
-    "publish-summaries": { type: "boolean", default: false },
+    "update-all": { type: "boolean", default: false },
+    "current-tasks": { type: "boolean", default: false },
+    "publish-tasks": { type: "boolean" },
+    "no-publish-tasks": { type: "boolean" },
+    "publish-trials": { type: "boolean" },
+    "no-publish-trials": { type: "boolean" },
+    "publish-summaries": { type: "boolean" },
+    "no-publish-summaries": { type: "boolean" },
+    "update-summaries": { type: "boolean" },
   });
   const base = `${scopePath(values)}/releases`;
-  if (action === "list") {
-    const reply = await requestJson(base);
-    return print(values, reply, () => releaseTable(reply.releases as Release[]));
+  if (action === "unpublish") {
+    const reply = await requestJson(`${base}/unpublish`, "POST", {});
+    return print(values, reply, () => "Unpublished.");
   }
-  if (action === "withdraw") {
-    const id = encodeURIComponent(positional(positionals, 0, "RELEASE_ID"));
-    const reply = await requestJson(`${base}/${id}/withdraw`, "POST");
-    return print(values, reply, () => releaseTable([reply.release as Release]));
-  }
+  if (action !== "preview" && action !== "publish")
+    throw new Error("usage: sbench release preview|publish|unpublish --repo R");
   const view = (await requestJson(`${base}/preview`)) as unknown as ReleaseView;
-  if (action === "preview") return print(values, view, () => previewView(view));
-  if (action !== "publish")
-    throw new Error("usage: sbench release list|preview|publish --repo R | release withdraw ID");
+  const current = values["current-tasks"] === true || !view.preview.published;
+  const cohort =
+    (current ? view.preview.cohorts.current : undefined) ?? view.preview.cohorts.published;
+  if (!cohort) throw new Error("nothing to publish yet; run models on approved tasks first");
+  if (action === "preview") return print(values, view, () => previewView(view, cohort));
+  const toggle = (name: "tasks" | "trials" | "summaries") =>
+    values[`publish-${name}`] === true
+      ? true
+      : values[`no-publish-${name}`] === true
+        ? false
+        : undefined;
+  const [tasks, trials, summaries] = [toggle("tasks"), toggle("trials"), toggle("summaries")];
   const reply = await requestJson(base, "POST", {
-    settings: chosenSettings(values, view.preview.settings),
+    ...chosen(values, cohort.rows),
+    tasks: current ? "current" : "published",
     head: view.head?.id ?? null,
     fingerprint: view.preview.fingerprint,
-    ...(values["publish-tasks"] === true ? { publishTasks: true } : {}),
-    ...(values["publish-trials"] === true ? { publishTrials: true } : {}),
-    ...(values["publish-summaries"] === true ? { publishSummaries: true } : {}),
+    ...(tasks === undefined ? {} : { publishTasks: tasks }),
+    ...(trials === undefined ? {} : { publishTrials: trials }),
+    ...(summaries === undefined ? {} : { publishSummaries: summaries }),
+    ...(values["update-summaries"] === true ? { updateSummaries: true } : {}),
   });
-  print(values, reply, () => `Released.\n${releaseTable([reply.release as Release])}`);
+  const { release, unchanged } = reply as unknown as {
+    release: { settings: number; tasks: number };
+    unchanged?: boolean;
+  };
+  print(values, reply, () =>
+    unchanged
+      ? "Nothing changed."
+      : `Published ${release.settings} settings on ${release.tasks} tasks.`,
+  );
 }
 
-/** `--setting` keys, every setting with `--all-settings`, or else the ones the app pre-ticks. */
-function chosenSettings(values: Values, settings: PreviewSetting[]): string[] {
-  const named = list(values, "setting");
-  const keys = new Set(settings.map((setting) => setting.key));
-  const unknown = named.filter((key) => !keys.has(key));
-  if (unknown.length) throw new Error(`not in the preview: ${unknown.join(", ")}`);
-  const chosen = named.length
-    ? named
-    : settings
-        .filter((setting) => values["all-settings"] === true || setting.ticked)
-        .map((setting) => setting.key);
-  if (chosen.length === 0) throw new Error("no settings to release; run `sbench release preview`");
-  return chosen;
+/**
+ * The rows to be public and those to update: what is public now, or exactly the `--setting`
+ * keys, then `--add` and `--remove`.
+ */
+function chosen(values: Values, rows: Row[]) {
+  const keys = new Set(rows.map((row) => row.key));
+  const named = (flag: string) => {
+    const given = list(values, flag);
+    const unknown = given.filter((key) => !keys.has(key));
+    if (unknown.length) throw new Error(`not in the preview: ${unknown.join(", ")}`);
+    return given;
+  };
+  const exact = named("setting");
+  const [add, remove, update] = [named("add"), named("remove"), named("update")];
+  const start =
+    values["all-settings"] === true
+      ? rows.map((row) => row.key)
+      : exact.length
+        ? exact
+        : rows.filter((row) => row.published).map((row) => row.key);
+  const settings = [...new Set([...start, ...add, ...update])].filter(
+    (key) => !remove.includes(key),
+  );
+  if (!settings.length)
+    throw new Error("no settings to publish; name one with --add, or run `release unpublish`");
+  const changed =
+    values["update-all"] === true ? rows.filter((row) => row.changed).map((row) => row.key) : [];
+  return {
+    settings,
+    update: [...new Set([...update, ...changed])].filter((key) => settings.includes(key)),
+  };
 }
 
-function previewView(view: ReleaseView): string {
-  const { preview } = view;
-  const settings = table(preview.settings, [
-    ["SETTING", (setting) => `${setting.label} · ${setting.reasoningLevel} · ${setting.harness}`],
-    ["TASKS RUN", (setting) => `${setting.coverage.length}/${preview.tasks.length}`],
-    ["DEFAULT", (setting) => (setting.ticked ? "yes" : "")],
-    ["KEY", (setting) => setting.key],
+const score = (of: Row["next"]) => (of ? `${of.passed}/${of.tasks}` : "");
+
+function previewView(view: ReleaseView, cohort: { tasks: number; rows: Row[] }): string {
+  const rows = table(cohort.rows, [
+    ["SETTING", (row) => `${row.label} · ${row.reasoningLevel} · ${row.harness}`],
+    ["PUBLIC", (row) => score(row.published)],
+    ["NOW", (row) => score(row.next)],
+    ["STATE", (row) => (!row.published ? "not public" : row.changed ? "changed" : "public")],
+    ["KEY", (row) => row.key],
   ]);
-  return `${preview.tasks.length} approved tasks, ${preview.unrun} unrun\n\n${settings}`;
+  const { published, cohorts } = view.preview;
+  const moved =
+    published && cohorts.current && cohorts.published
+      ? `\n${cohorts.current.tasks} tasks are approved now; --current-tasks scores on those.`
+      : "";
+  return `${cohort.tasks} tasks${moved}\n\n${rows}`;
 }

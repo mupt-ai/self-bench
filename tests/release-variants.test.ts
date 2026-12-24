@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import { runCondition } from "../src/evaluation/conditions.js";
-import { buildRelease, previewRelease } from "../src/public/release-build.js";
-import { approvedTasks, inputs, run } from "./support/release-fixture.js";
+import { approvedTasks, inputs, publish, rowsOf, run } from "./support/release-fixture.js";
 
-test("a release offers a saved harness's setting, named by it and not ticked until released", () => {
+test("a release offers a saved harness's setting, named by it not public until published", () => {
   const source = inputs({
     tasks: approvedTasks(["t1"]),
     runs: [
@@ -15,15 +14,14 @@ test("a release offers a saved harness's setting, named by it and not ticked unt
       },
     ],
   });
-  const settings = previewRelease(source).settings;
-  expect(settings.map((setting) => [setting.condition?.name, setting.ticked])).toEqual([
-    [undefined, false],
-    ["With Skills", false],
+  const rows = rowsOf(source);
+  expect(rows.map((row) => [row.label.endsWith("(With Skills)"), row.published])).toEqual([
+    [false, undefined],
+    [true, undefined],
   ]);
-  expect(settings[1]?.label).toEndWith("(With Skills)");
 });
 
-test("a release offers a repo ablation, named by it and not ticked until released", () => {
+test("a release offers a repo ablation, named by it not public until published", () => {
   const source = inputs({
     tasks: approvedTasks(["t1"]),
     runs: [
@@ -35,13 +33,8 @@ test("a release offers a repo ablation, named by it and not ticked until release
       },
     ],
   });
-  const settings = previewRelease(source).settings;
-  expect(settings.map((setting) => [setting.condition?.environment?.name, setting.ticked])).toEqual(
-    [
-      [undefined, false],
-      ["No AGENTS.md", false],
-    ],
-  );
+  const rows = rowsOf(source);
+  expect(rows.map((row) => row.label.endsWith("(No AGENTS.md)")).sort()).toEqual([false, true]);
 });
 
 test("a repo ablation or a saved harness never takes a model's place on the frontier", () => {
@@ -61,8 +54,8 @@ test("a repo ablation or a saved harness never takes a model's place on the fron
       },
     ],
   });
-  const keys = previewRelease(source).settings.map((setting) => setting.key);
-  const { settings } = buildRelease(source, keys, {
+  const keys = rowsOf(source).map((row) => row.key);
+  const { settings } = publish(source, keys, {
     repository: { id: 1, fullName: "a/b" },
     publisher: { login: "acme", kind: "org" },
   }).payload;
