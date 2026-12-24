@@ -34,9 +34,10 @@ function releaseSettingOf(
   credentials?: ReadonlyMap<string, CredentialFacts>,
 ): Setting | undefined {
   if (!run.credentials) return undefined;
-  const credentialId = run.credentials.modelCredentialId;
-  if (credentials && credentialId !== MANAGED_MODEL && !credentials.has(credentialId))
-    return undefined;
+  const { modelCredentialId: id, subscriptionUserId } = run.credentials;
+  // A member's private account is never among the workspace's credentials.
+  const known = subscriptionUserId !== undefined || id === MANAGED_MODEL || credentials?.has(id);
+  if (credentials && !known) return undefined;
   return settingOf(run, harness);
 }
 
