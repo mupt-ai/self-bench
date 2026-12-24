@@ -25,19 +25,27 @@ function summarizeAttempts(
 
 /** Changes whenever anything the release would contain, or the line's head, changes. */
 export function fingerprintOf(
-  inputs: { tasks: readonly ReleaseTask[]; headId?: string; currentId?: string },
+  inputs: {
+    tasks: readonly ReleaseTask[];
+    headId?: string;
+    currentId?: string;
+    published?: { tasks: readonly string[] };
+    publishedLost?: boolean;
+  },
   all: readonly Candidate[],
 ): string {
-  const approved = new Set(approvedKeys(inputs.tasks));
+  // The published tasks are offered too, approved still or not.
+  const offered = new Set([...approvedKeys(inputs.tasks), ...(inputs.published?.tasks ?? [])]);
   return sha256(
     canonicalJson({
       head: inputs.headId ?? null,
       current: inputs.currentId ?? null,
+      lost: inputs.publishedLost === true,
       tasks: [...inputs.tasks].sort((left, right) => left.key.localeCompare(right.key)),
       settings: all.map((entry) => [
         entry.setting.key,
-        summarizeAttempts(entry.results, approved),
-        summarizeAttempts(entry.latest, approved),
+        summarizeAttempts(entry.results, offered),
+        summarizeAttempts(entry.latest, offered),
       ]),
     }),
   );
@@ -66,6 +74,8 @@ export function resultsOf(chosen: readonly Candidate[], tasks: readonly string[]
                 startedAt: trial.startedAt,
                 finishedAt: trial.finishedAt,
                 ...(minutes !== undefined ? { minutes } : {}),
+                // Tells the grading this result came from apart from a later re-grade.
+                gradedAt: trial.gradedAt ?? null,
                 evaluationId: result.run.id,
                 trialIndex: result.index,
                 batchId: result.run.batchId,

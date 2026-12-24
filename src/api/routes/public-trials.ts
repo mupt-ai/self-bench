@@ -52,6 +52,8 @@ export interface ChosenTrial {
   result: ReleasedResult;
   /** The release's custom endpoint hosts, redacted from what is served. */
   endpointHosts: readonly string[];
+  /** When the release was written: a later re-grade is not the grading it published. */
+  releasedAt?: string;
 }
 
 export interface TrialBodiesOptions {
@@ -84,7 +86,13 @@ export function createTrialBodies(options: TrialBodiesOptions) {
       const steps = await fullerSteps(recorded, (name) =>
         trials.artifact(chosen.line, evaluationId, name),
       );
-      const trial = publishedTrial(run, chosen, steps);
+      const { graded } = chosen.result;
+      const trial = publishedTrial(
+        run,
+        chosen,
+        steps,
+        graded ? await trials.grading(graded) : undefined,
+      );
       return trial ? tagged(JSON.stringify(trial)) : undefined;
     });
   };

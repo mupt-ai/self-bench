@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { previewRelease } from "../src/public/release-build.js";
+import { previewRelease } from "../src/public/release-preview.js";
 import { unsolvedTasks } from "../src/public/release-rule.js";
 import { approvedTasks, inputs, names, run } from "./support/release-fixture.js";
 
@@ -12,7 +12,7 @@ test("a task three or more settings ran and none passed is unsolved", () => {
   expect(unsolvedTasks([...failing(3), [["t1", true] as const]]).size).toBe(0);
 });
 
-test("the preview flags unsolved tasks without changing coverage or ticks", () => {
+test("the preview flags unsolved tasks without changing coverage", () => {
   const runs = [
     run({ model: "s1", results: { t1: 1, t2: 0, t3: 0 } }),
     run({ model: "s2", results: { t1: 1, t2: 0, t3: 0 } }),
@@ -20,10 +20,7 @@ test("the preview flags unsolved tasks without changing coverage or ticks", () =
   ];
   const preview = previewRelease(inputs({ runs, tasks: approvedTasks(names(1, 3)) }));
   // t1 was passed and t3 has only two results.
-  expect(preview.tasks.map((task) => task.unsolved)).toEqual([undefined, 3, undefined]);
-  expect(preview.settings.map((setting) => setting.coverage)).toEqual([
-    [0, 1, 2],
-    [0, 1, 2],
-    [0, 1],
-  ]);
+  const cohort = preview.cohorts.current;
+  expect(cohort?.unsolved.map((task) => [task.taskId, task.settings])).toEqual([["t2", 3]]);
+  expect(cohort?.rows.map((row) => row.next?.graded)).toEqual([3, 3, 2]);
 });

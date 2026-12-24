@@ -1,6 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
 import React from "react";
-import { useSearchParams } from "react-router";
 import { isEvalName } from "../../../../src/contracts/evals";
 import { BENCHMARKS } from "../../../../src/public/paths";
 import { formatAgo, plural } from "../api";
@@ -8,10 +7,10 @@ import { useRepoParams } from "../paths";
 import { ConfirmDialog } from "../primitives/ConfirmDialog";
 import { GhostRelease } from "../primitives/ghosts";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { InfoTooltip } from "../primitives/tooltip";
 import {
   Button,
   buttonStyles,
-  DataTable,
   EmptyState,
   Notice,
   PageContent,
@@ -21,110 +20,156 @@ import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import {
   publicPageUrl,
-  type ReleaseList,
+  ReleaseRequestError,
   type ReleaseSummary,
+  type ReleaseView,
   releaseRequest,
   releasesUrl,
 } from "./api";
-import type { ReleaseSubject } from "./PublishOptions";
-import { ReleaseDialog } from "./ReleaseDialog";
+import { Cohorts } from "./Cohorts";
+import {
+  PublishOptions,
+  privacyNote,
+  REPOSITORY_SUBJECT,
+  type ReleaseSubject,
+} from "./PublishOptions";
+import { PublishTable } from "./PublishTable";
+import { type Choice, changes, initialChoice, keptChoice, missing } from "./publish-choice";
+import { Unsolved } from "./Unsolved";
 
-/** What a Releases tab releases: a repository, or a repository group. */
+/** What a publish page publishes: a repository, a benchmark, or a repository group. */
 export interface ReleaseTarget {
   url: string;
   /** What titles name it by. */
   label: string;
   /** A repository's `owner/name`, for links to its tasks; none for a group. */
   repo?: string;
-  /** What the release dialog says it publishes, for a target that is not a repository or group. */
-  releaseSummary?: string;
-  /** What the release is of, as its privacy note names it; a repository by default. */
+  /** What is published, as its privacy note names it; a repository by default. */
   subject?: ReleaseSubject;
   /** Its public page on selfbench.dev. */
   pageUrl(site: string, release: ReleaseSummary): string;
-  description: string;
-  /** What is public while nothing is released. */
-  empty: string;
 }
 
-/** The repository the route names, as a Releases tab releases it. */
+/** The repository the route names, as its publish page publishes it. */
 function useRepositoryTarget(): ReleaseTarget {
   const { org } = useOrg();
   const { owner = "", name = "" } = useRepoParams();
   const repo = `${owner}/${name}`;
-  // A custom benchmark is released as a public benchmark is: under Public Benchmarks, by its
+  // A custom benchmark is published as a public benchmark is: under Public Benchmarks, by its
   // workspace's name and its own, with no pull requests behind its tasks.
-  if (isEvalName(repo)) {
-    const page = `${org.login}/${name}`;
+  if (isEvalName(repo))
     return {
       url: releasesUrl(org.login, repo),
       label: name,
       repo,
       pageUrl: (site, release) =>
         publicPageUrl(site, `${BENCHMARKS}/${release.fullName}`, release.publisher),
-      releaseSummary:
-        "Publish this benchmark's results on selfbench.dev, where anyone can see them.",
       subject: { name: "the benchmark", pullRequests: false },
-      description:
-        "Publish this benchmark's results on selfbench.dev, under Public Benchmarks. Each release is kept.",
-      empty: `Nothing from this workspace is public for ${page}. Release Results publishes accuracy and cost for the settings you choose.`,
     };
-  }
   return {
     url: releasesUrl(org.login, repo),
     label: repo,
     repo,
     pageUrl: (site, release) => publicPageUrl(site, release.fullName, release.publisher),
-    description: "Publish this repository's results on selfbench.dev. Each release is kept.",
-    empty: `Nothing from this workspace is public for ${repo}. Release Results publishes accuracy and cost for the settings you choose.`,
   };
 }
 
-/** The Releases tab: this workspace's releases of the repository, and the Release action. */
 export function ReleasesPage() {
   return <Releases target={useRepositoryTarget()} />;
 }
 
-/** A Releases tab: the target's releases, and the Release action. */
+/** What is public beside what the results give now, and the one button that makes them match. */
 export function Releases({ target }: { target: ReleaseTarget }) {
   const { org } = useOrg();
   const { url, label } = target;
-  useDocumentTitle(`Releases · ${label}`);
-  const [list, setList] = React.useState<ReleaseList>();
+  useDocumentTitle(`Public Results · ${label}`);
+  const [state, setState] = React.useState<{ view: ReleaseView; choice: Choice }>();
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
-  // The Results page's Release Results shortcut lands here with the dialog open.
-  const [search, setSearch] = useSearchParams();
-  const [releasing, setReleasing] = React.useState(search.get("release") === "1");
-  React.useEffect(() => {
-    if (search.has("release")) setSearch({}, { replace: true });
-  }, [search, setSearch]);
-  const [withdrawing, setWithdrawing] = React.useState<ReleaseSummary>();
+  const [busy, setBusy] = React.useState(false);
+  const [unpublishing, setUnpublishing] = React.useState(false);
   // Only the latest request may set state: one page instance serves every repository.
   const latest = React.useRef(0);
   const load = React.useCallback(async () => {
     latest.current += 1;
     const request = latest.current;
     try {
-      const next = await releaseRequest<ReleaseList>(url);
+      const view = await releaseRequest<ReleaseView>(`${url}/preview`);
       if (request !== latest.current) return;
-      setList(next);
+      setState({ view, choice: initialChoice(view) });
       setError("");
     } catch (cause) {
       if (request !== latest.current) return;
-      setError(cause instanceof Error ? cause.message : "Could not load releases");
+      setError(cause instanceof Error ? cause.message : "Could not load the public results");
     }
   }, [url]);
   React.useEffect(() => {
-    setList(undefined);
+    setState(undefined);
+    setNotice("");
     void load();
   }, [load]);
-  const current = list?.releases.find((release) => release.current);
-  const site = list?.resultsSiteUrl;
+
+  const view = state?.view;
+  const choice = state?.choice;
+  const cohort = choice && view?.preview.cohorts[choice.cohort];
+  const current = view?.current;
+  const site = view?.resultsSiteUrl;
+  const setChoice = (next: Choice) => view && setState({ view, choice: next });
+
+  const summaries = view?.summaries && {
+    covered: view.summaries.configurations.filter((key) => choice?.ticked.has(key)).length,
+    ticked: choice?.ticked.size ?? 0,
+    summarizedAt: view.summaries.summarizedAt,
+  };
+  const publicSummaries = view?.preview.published?.summarizedAt;
+  const newerSummaries =
+    !!publicSummaries && !!summaries && summaries.summarizedAt > publicSummaries;
+  const publishSummaries =
+    !!choice?.publish.summaries && (!!publicSummaries || !!summaries?.covered);
+
+  const publish = async () => {
+    if (!view || !choice) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await releaseRequest<{ release: ReleaseSummary; unchanged?: boolean }>(url, {
+        settings: [...choice.ticked],
+        update: choice.cohort === "published" ? [...choice.update] : [],
+        tasks: choice.cohort,
+        head: view.head?.id ?? null,
+        fingerprint: view.preview.fingerprint,
+        publishTasks: choice.publish.tasks,
+        publishTrials: choice.publish.tasks && choice.publish.trials,
+        publishSummaries,
+        updateSummaries: newerSummaries && choice.updateSummaries,
+      });
+      await load();
+      setNotice(
+        result.unchanged
+          ? "The public page already matches."
+          : `Published ${plural(result.release.settings, "setting")} on ${plural(result.release.tasks, "task")}.`,
+      );
+    } catch (cause) {
+      if (cause instanceof ReleaseRequestError && cause.fresh) {
+        setState({ view: cause.fresh, choice: keptChoice(choice, cause.fresh) });
+        setError(cause.message);
+      } else setError(cause instanceof Error ? cause.message : "Could not publish");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const change = cohort && choice ? changes(choice, cohort.rows) : undefined;
+  const blocked =
+    !cohort ||
+    !choice ||
+    choice.ticked.size === 0 ||
+    cohort.rows.some((row) => missing(choice, row));
 
   return (
     <PageContent>
-      <PageHeader title="Releases" description={target.description}>
+      <PageHeader title="Public Results" description="What anyone can see on selfbench.dev.">
         {current && site && (
           <a
             className={buttonStyles.secondary}
@@ -136,8 +181,13 @@ export function Releases({ target }: { target: ReleaseTarget }) {
             <ArrowUpRight aria-hidden="true" />
           </a>
         )}
-        <Button variant="primary" onClick={() => setReleasing(true)}>
-          Release Results
+        {current && (
+          <Button disabled={busy} onClick={() => setUnpublishing(true)}>
+            Unpublish
+          </Button>
+        )}
+        <Button variant="primary" disabled={busy || blocked} onClick={() => void publish()}>
+          {busy ? "Publishing…" : "Publish"}
         </Button>
       </PageHeader>
       {notice && (
@@ -146,106 +196,84 @@ export function Releases({ target }: { target: ReleaseTarget }) {
         </Notice>
       )}
       {error && <Notice className="mb-4">{error}</Notice>}
-      {!list ? (
-        !error && <ListSkeleton label="Loading Releases" />
-      ) : list.releases.length === 0 ? (
-        <EmptyState title="Not Released Yet" visual={<GhostRelease repo={label} />}>
-          {target.empty}
+      {!view || !choice || !cohort ? (
+        !error && <ListSkeleton label="Loading Public Results" />
+      ) : cohort.rows.length === 0 ? (
+        <EmptyState title="Nothing to Publish Yet" visual={<GhostRelease repo={label} />}>
+          Run models on approved tasks first; every completed, verified result shows up here.
         </EmptyState>
       ) : (
-        <DataTable>
-          <thead>
-            <tr>
-              <th>Released</th>
-              <th>By</th>
-              <th>Settings</th>
-              <th>Tasks</th>
-              <th>Status</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.releases.map((release) => (
-              <tr key={release.id}>
-                <td>
-                  {new Date(release.releasedAt).toLocaleString()}
-                  <small>{formatAgo(release.releasedAt)}</small>
-                </td>
-                <td>{release.releasedBy}</td>
-                <td className="font-mono">{release.settings}</td>
-                <td className="font-mono">
-                  {release.tasks}
-                  {/* Their files are public on selfbench.dev, to browse and download, and with
-                        trials, each setting's result and transcript on them. */}
-                  {release.tasksPublished && (
-                    <small className="font-sans">
-                      {release.trialsPublished ? "Published with Results" : "Published"}
-                    </small>
-                  )}
-                </td>
-                <td>
-                  {release.withdrawnAt ? "Withdrawn" : release.current ? "Current" : "Superseded"}
-                  {release.withdrawnAt && (
-                    <small>
-                      by {release.withdrawnBy} {formatAgo(release.withdrawnAt)}
-                    </small>
-                  )}
-                </td>
-                <td className="text-right">
-                  {!release.withdrawnAt && (
-                    <Button size="small" variant="ghost" onClick={() => setWithdrawing(release)}>
-                      Withdraw
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-1.5 text-sm" aria-live="polite">
+              <span>
+                {current
+                  ? `Published ${formatAgo(current.releasedAt)} by ${current.releasedBy}.`
+                  : "Nothing is public yet."}
+                {change &&
+                  (change.added || change.updated || change.removed
+                    ? ` Publishing adds ${change.added}, updates ${change.updated}, and removes ${change.removed}.`
+                    : "")}
+              </span>
+              <InfoTooltip
+                label={privacyNote(
+                  org,
+                  { ...choice.publish, summaries: publishSummaries },
+                  target.subject ?? REPOSITORY_SUBJECT,
+                )}
+                contentClassName="border border-border bg-card text-foreground"
+              />
+            </p>
+            {view.preview.cohorts.published && view.preview.cohorts.current ? (
+              <Cohorts
+                published={view.preview.cohorts.published.tasks}
+                approved={view.preview.cohorts.current.tasks}
+                value={choice.cohort}
+                disabled={busy}
+                onChange={(next) =>
+                  setChoice(keptChoice({ ...choice, cohort: next, update: new Set() }, view))
+                }
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">{plural(cohort.tasks, "task")}</p>
+            )}
+          </div>
+          <PublishTable rows={cohort.rows} choice={choice} disabled={busy} onChange={setChoice} />
+          {target.repo && <Unsolved tasks={cohort.unsolved} repo={target.repo} />}
+          <PublishOptions
+            publish={choice.publish}
+            disabled={busy}
+            {...(summaries ? { summaries } : {})}
+            summariesPublic={!!publicSummaries}
+            {...(newerSummaries
+              ? {
+                  update: {
+                    checked: choice.updateSummaries,
+                    onChange: (updateSummaries: boolean) =>
+                      setChoice({ ...choice, updateSummaries }),
+                  },
+                }
+              : {})}
+            onChange={(next) => setChoice({ ...choice, publish: next })}
+          />
+        </div>
       )}
-      {releasing && (
-        <ReleaseDialog
-          url={url}
-          {...(target.repo ? { repo: target.repo } : {})}
-          {...(target.releaseSummary ? { summary: target.releaseSummary } : {})}
-          {...(target.subject ? { subject: target.subject } : {})}
-          workspace={org}
-          onClose={() => setReleasing(false)}
-          onReleased={(release, unchanged) => {
-            setReleasing(false);
-            setNotice(
-              unchanged
-                ? "Nothing changed since the current release, so no new release was written."
-                : `Released ${plural(release.settings, "setting")} on ${plural(release.tasks, "task")}.`,
-            );
-            void load();
-          }}
-        />
-      )}
-      {withdrawing && (
+      {unpublishing && (
         <ConfirmDialog
-          title="Withdraw Release"
-          confirmLabel="Withdraw"
-          busyLabel="Withdrawing…"
-          failure="Could not withdraw"
-          onClose={() => setWithdrawing(undefined)}
+          title="Unpublish"
+          confirmLabel="Unpublish"
+          busyLabel="Unpublishing…"
+          failure="Could not unpublish"
+          onClose={() => setUnpublishing(false)}
           onConfirm={async () => {
-            await releaseRequest(`${url}/${withdrawing.id}/withdraw`, {});
-            setWithdrawing(undefined);
-            setNotice(
-              withdrawing.current
-                ? "Withdrawn. Within a minute the public page shows the previous release, if there is one."
-                : "Withdrawn.",
-            );
+            await releaseRequest(`${url}/unpublish`, {});
+            setUnpublishing(false);
             await load();
+            setNotice("Unpublished. The public page is gone within a minute.");
           }}
         >
-          {withdrawing.current
-            ? "Within a minute the public page goes back to this workspace's previous release, or disappears if there is none."
-            : "This release is not public now. Withdrawing it means it is never shown again."}{" "}
-          Withdrawing cannot be undone, but you can release again at any time.
+          This workspace's results for {label} leave selfbench.dev. You can publish again at any
+          time.
         </ConfirmDialog>
       )}
     </PageContent>

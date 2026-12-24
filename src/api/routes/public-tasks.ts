@@ -12,7 +12,7 @@ import { type ChosenTrial, createTrialBodies, type TrialBodiesOptions } from "./
 /**
  * A release's tasks, their files and their downloads never change (each release pins the
  * compiled task its evaluations ran, and artifacts are written once), but they must go when the
- * release is withdrawn or replaced, within the minute the release dialog promises. So the CDN and
+ * release is withdrawn or replaced, within the minute the Public Results page promises. So the CDN and
  * browsers keep them a minute, then ask again, and a copy that is still current costs a bodyless
  * 304. A new release has new addresses, so none of this delays one.
  */
@@ -117,6 +117,7 @@ export function createPublicTaskRoutes(options: PublicTaskRoutesOptions) {
             taskId: task.id,
             result,
             endpointHosts: released.endpointHosts,
+            ...(released.releasedAt ? { releasedAt: released.releasedAt } : {}),
           });
         }
         if (bySetting.size > 0) {

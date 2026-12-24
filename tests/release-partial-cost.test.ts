@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildRelease, previewRelease } from "../src/public/release-build.js";
-import { approvedTasks, inputs, run } from "./support/release-fixture.js";
+import { approvedTasks, inputs, publish, rowsOf, run } from "./support/release-fixture.js";
 
 test("a public release prices a setting by the mean of its priced tasks", () => {
   const source = inputs({
@@ -9,10 +8,9 @@ test("a public release prices a setting by the mean of its priced tasks", () => 
   });
   // The second task has no price.
   delete source.runs[0]?.trials[1]?.apiCostUsd;
-  const preview = previewRelease(source);
-  const release = buildRelease(
+  const release = publish(
     source,
-    preview.settings.map((s) => s.key),
+    rowsOf(source).map((row) => row.key),
     {
       repository: { id: 1, fullName: "test/repo" },
       publisher: { login: "test", kind: "org" },

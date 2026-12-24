@@ -9,6 +9,7 @@ import { readModelSummaries } from "../../evaluation/summaries/model-summary.js"
 import { catalogVersion } from "../../gateway/catalog.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { BENCHMARKS } from "../../public/paths.js";
+import { releaseHash } from "../../public/release-build.js";
 import type { ReleaseTask } from "../../public/release-rule.js";
 import { lineInputs } from "../../public/release-sources.js";
 import {
@@ -21,9 +22,9 @@ import {
 } from "./release-line.js";
 
 const NAME = "[A-Za-z0-9][A-Za-z0-9._-]{0,98}";
-/** `[org, registry org/name, section?, action?]`. */
+/** `[org, registry org/name, section?]`. */
 const route = new RegExp(
-  `^/api/orgs/([A-Za-z0-9_.-]+)/benchmarks/(${NAME}/${NAME})/releases(?:/(preview|[a-f0-9-]{36}))?(?:/(withdraw))?$`,
+  `^/api/orgs/([A-Za-z0-9_.-]+)/benchmarks/(${NAME}/${NAME})/releases(?:/(preview|unpublish))?$`,
 );
 
 export interface BenchmarkReleaseRoutesOptions extends LineRoutesOptions {
@@ -92,7 +93,7 @@ export function createBenchmarkReleaseRoutes(options: BenchmarkReleaseRoutesOpti
       if (isReply(built)) return built;
       return {
         fullName: benchmark.name,
-        hash: built.hash,
+        hash: releaseHash(built),
         payload: {
           ...built.payload,
           benchmark: { ref: benchmark.ref },

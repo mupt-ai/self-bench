@@ -8,6 +8,7 @@ import { readModelSummaries } from "../../evaluation/summaries/model-summary.js"
 import { catalogVersion } from "../../gateway/catalog.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { BENCHMARKS } from "../../public/paths.js";
+import { releaseHash } from "../../public/release-build.js";
 import { releaseInputs } from "../../public/release-sources.js";
 import {
   buildRequested,
@@ -19,9 +20,9 @@ import {
 } from "./release-line.js";
 
 const NAME = "[A-Za-z0-9][A-Za-z0-9._-]{0,79}";
-/** `[org, slug, section?, action?]`: a custom benchmark is a repo `evals/<slug>`. */
+/** `[org, slug, section?]`: a custom benchmark is a repo `evals/<slug>`. */
 const route = new RegExp(
-  `^/api/orgs/([A-Za-z0-9_.-]+)/repos/${EVAL_OWNER}/(${NAME})/releases(?:/(preview|[a-f0-9-]{36}))?(?:/(withdraw))?$`,
+  `^/api/orgs/([A-Za-z0-9_.-]+)/repos/${EVAL_OWNER}/(${NAME})/releases(?:/(preview|unpublish))?$`,
 );
 
 export interface EvalReleaseRoutesOptions extends LineRoutesOptions {
@@ -64,7 +65,7 @@ export function createEvalReleaseRoutes(options: EvalReleaseRoutesOptions) {
       if (isReply(built)) return built;
       return {
         fullName: name,
-        hash: built.hash,
+        hash: releaseHash(built),
         payload: {
           ...built.payload,
           benchmark: { ref: "custom" },

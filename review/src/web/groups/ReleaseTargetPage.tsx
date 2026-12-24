@@ -4,7 +4,7 @@ import { Breadcrumbs, PageFrame } from "../primitives/ui";
 import { ReleasesPage } from "../releases/ReleasesPage";
 
 /**
- * One repository's, public benchmark's, or custom benchmark's Releases page, under Release at
+ * One repository's, public benchmark's, or custom benchmark's Public Results page, under Release at
  * /releases/{repos|public|custom}/…, with a way back to the Release page.
  */
 export function ReleaseTargetPage({ kind }: { kind: "repos" | "public" | "custom" }) {

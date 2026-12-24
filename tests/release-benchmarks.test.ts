@@ -127,7 +127,7 @@ afterAll(async () => {
 /** Releases every setting the preview offers, with `extra` in the body. */
 async function release(extra: Record<string, unknown> = {}) {
   const view = await (await request(`${base}/preview`)).json();
-  const settings = view.preview.settings.map((setting: { key: string }) => setting.key);
+  const settings = view.preview.cohorts.current.rows.map((setting: { key: string }) => setting.key);
   const body = { settings, head: view.head?.id ?? null, fingerprint: view.preview.fingerprint };
   return request(base, { method: "POST", body: JSON.stringify({ ...body, ...extra }) });
 }
@@ -136,7 +136,7 @@ test("a public benchmark is released with its tasks and trials, under /evals, ma
   // Its tasks and each setting's trial on them, as a repository's release publishes them.
   const response = await release({ publishTasks: true, publishTrials: true });
   expect(response.status).toBe(201);
-  expect((await response.json()).release).toMatchObject({ tasks: 3, settings: 2, current: true });
+  expect((await response.json()).release).toMatchObject({ tasks: 3, settings: 2 });
   expect(changed.at(-1)).toEqual(["/evals", `/evals/${NAME}`, `/evals/${NAME}/acme`]);
 
   const served = await request(`/api/public/results/evals/${NAME}`, {}, null);

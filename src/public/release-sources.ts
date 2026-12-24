@@ -5,7 +5,7 @@ import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "../db/client.js";
 import { credentialAuths } from "../db/credentials.js";
 import { withEvaluationStore } from "../db/evaluations.js";
-import { currentOf, headOf, type ReleaseRow } from "../db/releases.js";
+import { currentOf, headOf, type LinePayload, type ReleaseRow } from "../db/releases.js";
 import { credentials, repos } from "../db/schema.js";
 import { runnable, taskState } from "../db/task-record.js";
 import { createTaskStore } from "../db/tasks.js";
@@ -14,11 +14,12 @@ import { evaluationPrefix, getEvaluation, live } from "../evaluation/store.js";
 import { withAgentTimings } from "../evaluation/trials/agent-timing.js";
 import type { EvaluationRun } from "../evaluation/types.js";
 import { apiHeaders, GitHubOAuthError } from "../third_party/github/oauth.js";
-import type { ReleaseInputs } from "./release-build.js";
+import type { GroupMember } from "./release-groups.js";
+import type { Published, ReleaseInputs } from "./release-preview.js";
 import type { CredentialFacts } from "./release-results.js";
 import type { ReleaseTask } from "./release-rule.js";
 import type { TrialLine, TrialSource } from "./release-trials.js";
-import type { ReleaseRepository } from "./release-types.js";
+import type { ReleasePublished, ReleaseRepository, ReleaseSetting } from "./release-types.js";
 
 /**
  * Reads what a release is built from. Read-only, and wider than the app's stores on purpose:
@@ -66,7 +67,38 @@ async function releaseCredentials(
 }
 
 /** A row of a release line: a repository's (ReleaseRow) or a group's. */
-type LineRow = Pick<ReleaseRow, "id" | "predecessorId" | "withdrawnAt" | "detail">;
+type LineRow = Pick<
+  ReleaseRow<LinePayload>,
+  "id" | "predecessorId" | "withdrawnAt" | "releasedAt" | "payload" | "detail"
+>;
+
+/** What is public: a line's current release, as its row records it. */
+function publishedOf(row: LineRow): Published {
+  const { detail } = row;
+  const payload = row.payload as ReleasePublished & {
+    settings: ReleaseSetting[];
+    cohortMode?: Published["cohortMode"];
+    members?: GroupMember[];
+  };
+  const strings = (value: unknown) =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  return {
+    releasedAt: row.releasedAt,
+    settings: payload.settings,
+    keys: strings(detail.settings),
+    tasks: strings(detail.tasks),
+    releasedTasks: Array.isArray(detail.releasedTasks)
+      ? (detail.releasedTasks as ReleaseTask[])
+      : [],
+    results: (detail.results ?? {}) as Published["results"],
+    settingsDetail: (detail.settingsDetail ?? {}) as Published["settingsDetail"],
+    ...(payload.cohortMode ? { cohortMode: payload.cohortMode } : {}),
+    tasksPublished: payload.tasksPublished === true,
+    trialsPublished: payload.trialsPublished === true,
+    ...(payload.modelSummaries ? { modelSummaries: payload.modelSummaries } : {}),
+    ...(payload.members ? { members: payload.members } : {}),
+  };
+}
 
 /** Everything the release rule reads for one connected repository and its line's rows. */
 export function releaseInputs(
@@ -112,26 +144,11 @@ export async function lineInputs(
   ]);
   const head = headOf(rows);
   const current = currentOf(rows);
-  const keys = (row: LineRow, field: "tasks" | "settings" | "declined") => {
-    const value = row.detail[field];
-    return Array.isArray(value)
-      ? value.filter((item): item is string => typeof item === "string")
-      : [];
-  };
   return {
     tasks: taskList,
     runs,
     credentials: credentialFacts,
-    ...(current
-      ? {
-          previous: {
-            tasks: keys(current, "tasks"),
-            settings: keys(current, "settings"),
-            declined: keys(current, "declined"),
-          },
-        }
-      : {}),
-    everReleased: new Set(rows.flatMap((row) => keys(row, "tasks"))),
+    ...(current ? { published: publishedOf(current) } : {}),
     ...(head ? { headId: head.id } : {}),
     ...(current ? { currentId: current.id } : {}),
   };
@@ -195,6 +212,10 @@ export function releasedTrials(db: Database, artifacts: ArtifactStore): TrialSou
     return undefined;
   };
   return {
+    async grading(key) {
+      const bytes = await artifacts.getByKey(key);
+      return bytes ? JSON.parse(Buffer.from(bytes).toString("utf8")) : undefined;
+    },
     async run(line, evaluationId): Promise<EvaluationRun | undefined> {
       return (await located(line, evaluationId))?.run;
     },

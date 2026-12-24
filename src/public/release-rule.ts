@@ -7,8 +7,8 @@ import type { Setting, SettingResults } from "./release-results.js";
 import type { ReleaseSetting } from "./release-types.js";
 
 /**
- * The release rule as pure functions. The releaser ticks settings; the task set is every
- * approved task all of them have a result for; scores are over exactly that set.
+ * The release rule as pure functions: which tasks and settings a release may use, and each
+ * setting's scores over one set of tasks.
  */
 
 /**
@@ -29,13 +29,6 @@ export interface ReleaseTask
   state: TaskState | "deleted";
   /** Whether a release may use it: see `runnable()`. */
   runnable: boolean;
-}
-
-/** What the line's current release recorded, for the default ticks. */
-export interface PreviousRelease {
-  tasks: readonly string[];
-  settings: readonly string[];
-  declined: readonly string[];
 }
 
 /** A setting the dialog can offer, with the approved tasks it has a result for; never empty. */
@@ -66,37 +59,8 @@ export function candidates(
     .sort((left, right) => left.setting.id.localeCompare(right.setting.id));
 }
 
-const covers = (candidate: Candidate, tasks: Iterable<string>) => {
-  for (const task of tasks) if (!candidate.coverage.has(task)) return false;
-  return true;
-};
-
-/** The settings pre-ticked when the dialog opens: those covering what remains of the current
- * release's task set, minus the ones declined last time. */
-export function defaultTicks(
-  all: readonly Candidate[],
-  approved: readonly string[],
-  previous: PreviousRelease | undefined,
-): string[] {
-  const allowed = new Set(approved);
-  const base = (previous?.tasks ?? []).filter((task) => allowed.has(task));
-  // Every setting covers the empty set, so an empty base must not pre-tick anything.
-  if (base.length === 0) return [];
-  const declined = new Set(previous?.declined.map(currentKey) ?? []);
-  const released = new Set(previous?.settings ?? []);
-  return all
-    .filter(
-      (entry) =>
-        covers(entry, base) &&
-        !declined.has(entry.setting.key) &&
-        // A saved harness's setting starts ticked only once its publisher has released it.
-        (!entry.setting.condition || released.has(entry.setting.key)),
-    )
-    .map((entry) => entry.setting.key);
-}
-
 /** Convert a stored pre-merge setting key to its model / harness / reasoning identity. */
-function currentKey(key: string): string {
+export function currentKey(key: string): string {
   try {
     const parts: unknown = JSON.parse(key);
     if (!Array.isArray(parts) || parts.length < 5) return key;
@@ -157,17 +121,6 @@ export function unsolvedCandidates(all: readonly Candidate[]): Map<string, numbe
       }),
     ),
   );
-}
-
-/** Settings that cover the task set but were not chosen. */
-export function declinedFor(
-  all: readonly Candidate[],
-  chosen: ReadonlySet<string>,
-  tasks: readonly string[],
-): string[] {
-  return all
-    .filter((entry) => !chosen.has(entry.setting.key) && covers(entry, tasks))
-    .map((entry) => entry.setting.key);
 }
 
 /** Settings no other setting beats on both cost (lower) and accuracy (higher). */

@@ -6,6 +6,7 @@ import { type GitHubRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js
 import { readModelSummaries } from "../../evaluation/summaries/model-summary.js";
 import { catalogVersion } from "../../gateway/catalog.js";
 import { track } from "../../lib/telemetry/posthog.js";
+import { releaseHash } from "../../public/release-build.js";
 import {
   type GitHubRepository,
   lookupRepositoryById,
@@ -22,10 +23,10 @@ import {
 } from "./release-line.js";
 
 const NAME = "[A-Za-z0-9_.-]+";
-/** `[org, owner/name, section?, action?]`. */
+/** `[org, owner/name, section?]`. */
 const route = new RegExp(
   // Not `evals/<name>`, a custom benchmark's, which eval-releases.ts answers.
-  `^/api/orgs/(${NAME})/repos/(?!evals/)(${NAME}/${NAME})/releases(?:/(preview|[a-f0-9-]{36}))?(?:/(withdraw))?$`,
+  `^/api/orgs/(${NAME})/repos/(?!evals/)(${NAME}/${NAME})/releases(?:/(preview|unpublish))?$`,
 );
 
 export interface ReleaseRoutesOptions extends LineRoutesOptions {
@@ -98,7 +99,7 @@ export function createReleaseRoutes(options: ReleaseRoutesOptions) {
       const { private: isPrivate, archived, ...repository } = github;
       return {
         fullName: github.fullName,
-        hash: built.hash,
+        hash: releaseHash(built),
         payload: {
           ...built.payload,
           repository: { ...repository, ...built.payload.repository },

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { sendApiError } from "../src/api/http.js";
 import { createPublicReleaseRoutes } from "../src/api/routes/public-releases.js";
 import type { ReleaseLine } from "../src/db/releases.js";
@@ -12,7 +13,6 @@ const none = async () => undefined;
 const LINE: ReleaseLine = { orgId: 7, githubRepoId: 70107786 };
 const SOL = JSON.stringify(["sol", "codex", "high"]);
 const CUSTOM = JSON.stringify(["custom/qwen", "pi", "default"]);
-
 const task = (taskId: string): ReleaseTask => ({
   key: JSON.stringify(["batch-1", taskId]),
   runId: "batch-1",
@@ -105,11 +105,11 @@ const servers: Server[] = [];
 afterEach(async () => {
   for (const server of servers.splice(0)) {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 
-/** Two releases of the same results that published their tasks; only one its trials too. */
+/** Two releases of the same results and tasks; only one published its trials. */
 async function serve() {
   const runReads: string[] = [];
   const released: ReleasedResults = {
@@ -126,6 +126,7 @@ async function serve() {
     {
       artifacts: { stat: none, openReadByKey: none, getByKey: none },
       trials: {
+        grading: none,
         run: async (at, evaluationId) => {
           runReads.push(evaluationId);
           return at.orgId === LINE.orgId ? RUNS[evaluationId] : undefined;
@@ -143,10 +144,9 @@ async function serve() {
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No port");
+  const { port } = server.address() as AddressInfo;
   const get = (path: string, init: RequestInit = {}) =>
-    fetch(`http://127.0.0.1:${address.port}/api/public/releases/${path}`, init);
+    fetch(`http://127.0.0.1:${port}/api/public/releases/${path}`, init);
   return { get, runReads };
 }
 

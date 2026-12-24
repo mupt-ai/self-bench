@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { createReleaseStore, currentOf, headOf } from "../src/db/releases.js";
+import { releases } from "../src/db/schema.js";
 import { RELEASE_SCHEMA_VERSION, type ReleasePayload } from "../src/public/release-types.js";
 import { testDatabase } from "./support/site-fixture.js";
 
@@ -57,7 +59,10 @@ test("the chain, not the clock, decides the current release, in the app and in p
   ).toEqual([third.id]);
 
   // Withdrawing the head: the public falls back along the chain; the head stays the anchor.
-  await store.withdraw(line, third.id, "marco");
+  await database.db
+    .update(releases)
+    .set({ withdrawnAt: new Date(), withdrawnByLogin: "marco" })
+    .where(eq(releases.id, third.id));
   const after = await store.list(line);
   expect(headOf(after)?.id).toBe(third.id);
   expect(currentOf(after)?.id).toBe(second.id);
@@ -86,6 +91,7 @@ test("a release's results are read with the line that ran them, and nothing for 
     line: { orgId: 7, githubRepoId: 42 },
     results,
     endpointHosts: ["llm.corp.example"],
+    releasedAt: row.releasedAt,
   });
   expect(await store.releasedResults("00000000-0000-4000-8000-000000000000")).toBeUndefined();
 });

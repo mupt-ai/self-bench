@@ -1,12 +1,19 @@
 import { expect, test } from "bun:test";
-import { buildRelease, previewRelease, ReleaseRefused } from "../src/public/release-build.js";
+import { ReleaseRefused } from "../src/public/release-build.js";
+import { type Published, previewRelease } from "../src/public/release-preview.js";
 import { frontierOf } from "../src/public/release-rule.js";
-import { approvedTasks, full, inputs, key, names, run } from "./support/release-fixture.js";
+import {
+  approvedTasks,
+  full,
+  inputs,
+  key,
+  names,
+  publish,
+  rowsOf,
+  run,
+} from "./support/release-fixture.js";
 
-/**
- * Worked cases of the release rule. Unless a case says otherwise, the line's current release
- * covers tasks t1..t40 with settings s1..s10.
- */
+/** Worked cases of the release rule: what a publish keeps, adds, updates, and drops. */
 const context = {
   repository: { id: 70107786, fullName: "vercel/next.js" },
   publisher: { login: "acme", kind: "org" as const },
@@ -14,119 +21,85 @@ const context = {
 const tPrev = names(1, 40);
 const sPrev = names(1, 10).map((index) => `s${index.slice(1)}`);
 const keyOf = (model: string) => JSON.stringify([model, "codex", "default"]);
-const legacyKeyOf = (model: string) =>
-  JSON.stringify([model, "codex", "openai", "api-key", "default", ""]);
-const previous = (declined: string[] = []) => ({
-  tasks: tPrev.map(key),
-  settings: sPrev.map((model) => legacyKeyOf(model)),
-  declined,
-});
-const ticked = (preview: ReturnType<typeof previewRelease>) =>
-  preview.settings.filter((setting) => setting.ticked).map((setting) => setting.label);
 const baseRuns = () => sPrev.map((model) => full(model, tPrev));
 
-test("a first release pre-ticks nothing and lists every setting with its coverage", () => {
-  const preview = previewRelease(inputs({ runs: baseRuns() }));
-  expect(ticked(preview)).toEqual([]);
-  expect(preview.settings).toHaveLength(10);
-  expect(preview.settings[0]?.coverage).toHaveLength(40);
-  expect(preview.tasks.every((task) => task.status === "new")).toBe(true);
+/** `built` as the line's public release, its setting keys as `stored` writes them. */
+function published(
+  built: ReturnType<typeof publish>,
+  stored: (key: string) => string = (same) => same,
+): Published {
+  const { payload, detail } = built;
+  return {
+    releasedAt: "2026-09-02T00:00:00.000Z",
+    settings: payload.settings,
+    keys: detail.settings.map(stored),
+    tasks: detail.tasks,
+    releasedTasks: detail.releasedTasks,
+    results: Object.fromEntries(
+      Object.entries(detail.results).map(([setting, results]) => [stored(setting), results]),
+    ),
+    settingsDetail: {},
+    ...(payload.cohortMode ? { cohortMode: payload.cohortMode } : {}),
+    tasksPublished: false,
+    trialsPublished: false,
+  };
+}
+
+test("publishing again keeps every public score, whatever the results give now", () => {
+  const first = publish(inputs({ runs: baseRuns() }), [keyOf("s1"), keyOf("s2")], context);
+  const rerun = run({
+    model: "s1",
+    createdAt: "2026-09-03T00:00:00Z",
+    results: Object.fromEntries(tPrev.map((name) => [name, 0])),
+  });
+  const all = inputs({ runs: [...baseRuns(), rerun], published: published(first) });
+  const again = publish(all, undefined, context);
+  expect(again.payload).toEqual(first.payload);
+  expect(again.hash).toBe(first.hash);
+  expect(rowsOf(all).filter((row) => row.changed)).toMatchObject([
+    { key: keyOf("s1"), published: { passed: 40 }, next: { passed: 0 } },
+  ]);
+  const updated = publish(all, undefined, context, { update: [keyOf("s1")] });
+  expect(updated.payload.settings.map((setting) => setting.passed)).toEqual([0, 40]);
 });
 
-test("a rejected task drops out, and a setting that lacked only it is ticked", () => {
-  const runs = [
-    ...baseRuns(),
-    full(
-      "s11",
-      tPrev.filter((name) => name !== "t7"),
-    ),
-  ];
-  const tasks = approvedTasks(tPrev).map((task) =>
+test("a row kept from a release under an older key is still its setting's", () => {
+  const legacy = (current: string) => {
+    const [model, harness, level] = JSON.parse(current);
+    return JSON.stringify([model, harness, "openai", "api-key", level, ""]);
+  };
+  const first = publish(inputs({ runs: baseRuns() }), [keyOf("s1")], context);
+  const all = inputs({ runs: baseRuns(), published: published(first, legacy) });
+  const [row] = rowsOf(all).filter((entry) => entry.published);
+  expect(row).toMatchObject({ key: keyOf("s1"), changed: false });
+  expect(publish(all, undefined, context).detail.settings).toEqual([legacy(keyOf("s1"))]);
+});
+
+test("the published tasks stay until the publisher moves to the approved ones", () => {
+  const first = publish(inputs({ runs: baseRuns() }), [keyOf("s1")], context);
+  const tasks = approvedTasks(names(1, 41)).map((task) =>
     task.taskId === "t7" ? { ...task, state: "rejected" as const, runnable: false } : task,
   );
-  const preview = previewRelease(inputs({ runs, tasks, previous: previous() }));
-  expect(ticked(preview)).toHaveLength(11);
-  expect(preview.removed.map((task) => task.taskId)).toEqual(["t7"]);
-  const release = buildRelease(
-    inputs({ runs, tasks, previous: previous() }),
-    preview.settings.map((s) => s.key),
-    context,
-  );
-  expect(release.payload.tasks).toBe(39);
+  const all = inputs({ runs: baseRuns(), tasks, published: published(first) });
+  const { cohorts } = previewRelease(all);
+  expect([cohorts.published?.tasks, cohorts.current?.tasks]).toEqual([40, 40]);
+  expect(publish(all, undefined, context).detail.tasks).toContain(key("t7"));
+  // A re-run on t7, public but no longer approved, still makes an open page stale.
+  const rerun = run({ model: "s1", createdAt: "2026-09-03T00:00:00Z", results: { t7: 0 } });
+  const later = inputs({ runs: [...baseRuns(), rerun], tasks, published: published(first) });
+  expect(previewRelease(later).fingerprint).not.toBe(previewRelease(all).fingerprint);
+  const moved = publish(all, undefined, context, { tasks: "current" });
+  expect(moved.detail.tasks).toContain(key("t41"));
+  expect(moved.detail.tasks).not.toContain(key("t7"));
+  // s1 never ran t41, so it counts against it.
+  expect(moved.payload.settings[0]).toMatchObject({ tasks: 40, passed: 39 });
 });
 
-test("a task everyone ran joins; the ticked set covers it", () => {
-  const runs = sPrev.map((model) => full(model, names(1, 41)));
-  const tasks = approvedTasks(names(1, 41));
-  const preview = previewRelease(inputs({ runs, tasks, previous: previous() }));
-  expect(ticked(preview)).toHaveLength(10);
-  expect(preview.tasks.find((task) => task.taskId === "t41")?.status).toBe("new");
-  const chosen = preview.settings.filter((setting) => setting.ticked).map((setting) => setting.key);
-  expect(
-    buildRelease(inputs({ runs, tasks, previous: previous() }), chosen, context).payload.tasks,
-  ).toBe(41);
-});
-
-test("one setting lagging keeps the old task set; un-ticking it grows the set", () => {
-  const runs = [...sPrev.slice(0, 9).map((model) => full(model, names(1, 43))), full("s10", tPrev)];
-  const all = inputs({ runs, tasks: approvedTasks(names(1, 43)), previous: previous() });
-  const preview = previewRelease(all);
-  const chosen = preview.settings.filter((setting) => setting.ticked).map((setting) => setting.key);
-  expect(chosen).toHaveLength(10);
-  expect(buildRelease(all, chosen, context).payload.tasks).toBe(40);
-  const without = buildRelease(
-    all,
-    chosen.filter((entry) => entry !== keyOf("s10")),
-    context,
-  );
-  expect(without.payload.tasks).toBe(43);
-  expect(without.detail.declined).toEqual([]);
-});
-
-test("a partial new setting is listed, not ticked; ticking it shrinks the task set", () => {
-  const all = inputs({
-    runs: [...baseRuns(), full("kimi", [...names(1, 10), "t41"])],
-    tasks: approvedTasks(names(1, 41)),
-    previous: previous(),
-  });
-  const preview = previewRelease(all);
-  expect(ticked(preview)).not.toContain("KIMI");
-  const chosen = [...preview.settings.filter((s) => s.ticked).map((s) => s.key), keyOf("kimi")];
-  expect(buildRelease(all, chosen, context).payload.tasks).toBe(10);
-});
-
-test("a task released before, removed, and approved again is labelled returning", () => {
-  const runs = sPrev.map((model) => full(model, tPrev));
-  const prior = { ...previous(), tasks: tPrev.filter((name) => name !== "t7").map(key) };
-  const preview = previewRelease(
-    inputs({ runs, previous: prior, everReleased: new Set(tPrev.map(key)) }),
-  );
-  expect(preview.tasks.find((task) => task.taskId === "t7")?.status).toBe("returning");
-  expect(ticked(preview)).toHaveLength(10);
-});
-
-test("a setting declined last time stays unticked", () => {
-  const preview = previewRelease(
-    inputs({ runs: baseRuns(), previous: previous([legacyKeyOf("s10")]) }),
-  );
-  expect(ticked(preview)).toHaveLength(9);
-  expect(ticked(preview)).not.toContain("S10");
-});
-
-test("every previous task removed behaves like a first release", () => {
-  const tasks = approvedTasks(names(41, 45));
-  const preview = previewRelease(
-    inputs({ runs: sPrev.map((model) => full(model, names(41, 45))), tasks, previous: previous() }),
-  );
-  expect(ticked(preview)).toEqual([]);
-  expect(preview.removed).toHaveLength(40);
-});
-
-test("disjoint or empty selections are refused", () => {
-  const all = inputs({ runs: [full("a", names(1, 5)), full("b", names(6, 10))] });
-  expect(() => buildRelease(all, [keyOf("a"), keyOf("b")], context)).toThrow(ReleaseRefused);
-  expect(() => buildRelease(all, [], context)).toThrow(ReleaseRefused);
-  expect(() => buildRelease(all, [keyOf("nobody")], context)).toThrow(ReleaseRefused);
+test("empty and unknown selections are refused", () => {
+  const all = inputs({ runs: baseRuns() });
+  expect(() => publish(all, [], context)).toThrow(ReleaseRefused);
+  expect(() => publish(all, undefined, context)).toThrow(ReleaseRefused);
+  expect(() => publish(all, [keyOf("nobody")], context)).toThrow(ReleaseRefused);
 });
 
 test("a repeated trial counts once, and the later one wins", () => {
@@ -137,7 +110,7 @@ test("a repeated trial counts once, and the later one wins", () => {
     [late, early],
   ]) {
     const all = inputs({ runs, tasks: approvedTasks(["t3"]) });
-    const release = buildRelease(all, [keyOf("s1")], context);
+    const release = publish(all, [keyOf("s1")], context);
     expect(release.payload.settings[0]?.passed).toBe(1);
     expect(release.payload.settings[0]?.tasks).toBe(1);
   }
@@ -159,7 +132,7 @@ test("failed, unverified, out-of-range, and costless trials are not results", ()
   // A trial whose cost was never recorded.
   delete partial.trials[4]?.apiCostUsd;
   const all = inputs({ runs: [partial], tasks: approvedTasks(names(1, 7)) });
-  expect(previewRelease(all).settings[0]?.coverage).toEqual([0]);
+  expect(rowsOf(all)[0]?.next?.graded).toBe(1);
 });
 
 test("provider, sign-in, and endpoint runs combine by model with the latest trial per task", () => {
@@ -183,15 +156,11 @@ test("provider, sign-in, and endpoint runs combine by model with the latest tria
     ],
     tasks: approvedTasks(["t1", "t2"]),
   });
-  const preview = previewRelease(all);
-  expect(preview.settings).toHaveLength(2);
-  expect(preview.settings.map((setting) => setting.coverage)).toEqual([
-    [0, 1],
-    [0, 1],
-  ]);
-  const release = buildRelease(
+  const rows = rowsOf(all);
+  expect(rows.map((row) => row.next?.graded)).toEqual([2, 2]);
+  const release = publish(
     all,
-    preview.settings.map((setting) => setting.key),
+    rows.map((row) => row.key),
     context,
   );
   const sol = release.payload.settings.find((setting) => setting.model.label === "GPT-6 Sol");
@@ -204,9 +173,9 @@ test("provider, sign-in, and endpoint runs combine by model with the latest tria
 test("the same inputs give the same hash, whatever the run order", () => {
   const runs = baseRuns();
   const all = inputs({ runs });
-  const chosen = previewRelease(all).settings.map((setting) => setting.key);
-  const first = buildRelease(all, chosen, context);
-  const again = buildRelease(inputs({ runs: [...runs].reverse() }), [...chosen].reverse(), context);
+  const chosen = rowsOf(all).map((row) => row.key);
+  const first = publish(all, chosen, context);
+  const again = publish(inputs({ runs: [...runs].reverse() }), [...chosen].reverse(), context);
   expect(again.hash).toBe(first.hash);
   expect(previewRelease(inputs({ runs: [...runs].reverse() })).fingerprint).toBe(
     previewRelease(all).fingerprint,
@@ -223,22 +192,13 @@ test("an edited review note changes the fingerprint but not the release hash", (
     ),
   });
   expect(previewRelease(noted).fingerprint).not.toBe(previewRelease(all).fingerprint);
-  const chosen = previewRelease(all).settings.map((setting) => setting.key);
-  expect(buildRelease(noted, chosen, context).hash).toBe(buildRelease(all, chosen, context).hash);
+  const chosen = rowsOf(all).map((row) => row.key);
+  expect(publish(noted, chosen, context).hash).toBe(publish(all, chosen, context).hash);
 });
 
 test("a setting whose only trials are on unapproved tasks is not listed", () => {
-  const preview = previewRelease(inputs({ runs: [...baseRuns(), full("gone", ["t99"])] }));
-  expect(preview.settings.map((setting) => setting.label)).not.toContain("GONE");
-});
-
-test("every released setting ran every released task; declined settings cover the task set", () => {
-  const runs = [...baseRuns(), full("extra", tPrev), full("partial", names(1, 20))];
-  const all = inputs({ runs });
-  const chosen = sPrev.map((model) => keyOf(model));
-  const release = buildRelease(all, chosen, context);
-  expect(release.payload.settings.every((setting) => setting.tasks === 40)).toBe(true);
-  expect(release.detail.declined).toEqual([keyOf("extra")]);
+  const rows = rowsOf(inputs({ runs: [...baseRuns(), full("gone", ["t99"])] }));
+  expect(rows.map((row) => row.label)).not.toContain("GONE");
 });
 
 test("scores: accuracy is a percentage and cost is per task; frontier drops dominated settings", () => {
@@ -259,8 +219,8 @@ test("scores: accuracy is a percentage and cost is per task; frontier drops domi
     ],
     tasks: approvedTasks(["t1", "t2"]),
   });
-  const chosen = previewRelease(all).settings.map((setting) => setting.key);
-  const { payload } = buildRelease(all, chosen, context);
+  const chosen = rowsOf(all).map((row) => row.key);
+  const { payload } = publish(all, chosen, context);
   const byLabel = Object.fromEntries(
     payload.settings.map((setting) => [setting.model.label, setting]),
   );
@@ -280,11 +240,19 @@ test("scores: accuracy is a percentage and cost is per task; frontier drops domi
 
 test("the public payload carries no task-level or private fields", () => {
   const all = inputs({ runs: baseRuns() });
-  const { payload } = buildRelease(all, [keyOf("s1")], context);
+  const { payload } = publish(all, [keyOf("s1")], context);
   const text = JSON.stringify(payload);
   for (const hidden of ["gen", "t1", "priya", "sandbox", "modal", "pricing", "tokens"])
     expect(text).not.toContain(`"${hidden}`);
   expect(Object.keys(payload).sort()).toEqual(
-    ["frontier", "publisher", "repository", "schemaVersion", "settings", "tasks"].sort(),
+    [
+      "cohortMode",
+      "frontier",
+      "publisher",
+      "repository",
+      "schemaVersion",
+      "settings",
+      "tasks",
+    ].sort(),
   );
 });

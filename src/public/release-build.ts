@@ -1,242 +1,158 @@
-import { nonEligibleKind } from "../evaluation/scoring.js";
 import type { ModelSummaryReport } from "../evaluation/summaries/model-summary.js";
-import type { EvaluationRun } from "../evaluation/types.js";
 import { canonicalJson, sha256 } from "../lib/hash.js";
-import { detailOf, fingerprintOf, resultsOf } from "./release-detail.js";
-import { type CredentialFacts, resultsBySetting, type Setting } from "./release-results.js";
+import { detailOf, resultsOf } from "./release-detail.js";
 import {
-  approvedKeys,
-  type Candidate,
-  candidates,
-  declinedFor,
-  defaultTicks,
-  type PreviousRelease,
-  type ReleaseTask,
-  scores,
-  taskSet,
-  unsolvedCandidates,
-} from "./release-rule.js";
-import { summariesFor } from "./release-summaries.js";
+  type CohortName,
+  evaluate,
+  type Published,
+  publishedRows,
+  type ReleaseInputs,
+} from "./release-preview.js";
+import { frontierOf, type ReleaseTask, scores } from "./release-rule.js";
+import { summariesOf } from "./release-summaries.js";
+import type { ReleasedResult } from "./release-trials.js";
 import {
   RELEASE_SCHEMA_VERSION,
   type ReleasePayload,
   type ReleasePublisher,
   type ReleaseRepository,
+  type ReleaseSetting,
 } from "./release-types.js";
 
-/** Everything the rule reads, gathered by the route. */
-export interface ReleaseInputs {
-  tasks: readonly ReleaseTask[];
-  runs: readonly EvaluationRun[];
-  credentials: ReadonlyMap<string, CredentialFacts>;
-  /** The line's current release, if any. */
-  previous?: PreviousRelease;
-  /** Task keys released by any earlier row of the line, to label added tasks as returning. */
-  everReleased: ReadonlySet<string>;
-  /** The line's head; part of the fingerprint, so a teammate's release is noticed. */
-  headId?: string;
-  /** The line's current release; part of the fingerprint, so a withdrawal is noticed too. */
-  currentId?: string;
-}
-
-/** A setting as the release dialog lists it. Index arrays point into `preview.tasks`. */
-interface PreviewSetting extends Omit<Setting, "key"> {
-  key: string;
-  coverage: number[];
-  /** Approved tasks with any attempt (eligible, error, unpriced, running, etc.). */
-  attempted?: number[];
-  /** Approved tasks with no eligible result whose latest attempt errored or failed verification. */
-  errors?: number[];
-  /** Approved tasks that completed and graded but had no valid cost. */
-  unpriced?: number[];
-  ticked: boolean;
-}
-
-interface PreviewTask {
-  key: string;
-  runId: string;
-  taskId: string;
-  difficulty: ReleaseTask["difficulty"];
-  sourcePr?: number;
-  sourceUrl?: string;
-  /** In the current release, new since it, or returning after an earlier release. */
-  status: "released" | "new" | "returning";
-  /** How many settings have a result on it, when enough do and none passed (`unsolvedTasks`). */
-  unsolved?: number;
-}
-
-/** What the release dialog shows, and the fingerprint the release must match. */
-export interface ReleasePreview {
-  fingerprint: string;
-  tasks: PreviewTask[];
-  /** Tasks of the current release that are no longer approved; they always drop out. */
-  removed: Pick<ReleaseTask, "key" | "runId" | "taskId" | "state" | "sourcePr">[];
-  /** Approved tasks no listed setting has a result for. */
-  unrun: number;
-  settings: PreviewSetting[];
-}
-
-interface Evaluated {
-  approved: string[];
-  all: Candidate[];
-}
-
-function evaluate(inputs: ReleaseInputs): Evaluated {
-  const approved = approvedKeys(inputs.tasks);
-  // Every run is offered, the tasks as they are beside each saved harness and repo ablation. Each
-  // of those is named by what it changes, and is not ticked until its publisher has released it.
-  return {
-    approved,
-    all: candidates(resultsBySetting(inputs.runs, inputs.credentials), approved),
-  };
-}
-
-export function previewRelease(inputs: ReleaseInputs): ReleasePreview {
-  const { approved, all } = evaluate(inputs);
-  const byKey = new Map(inputs.tasks.map((task) => [task.key, task]));
-  const previous = new Set(inputs.previous?.tasks ?? []);
-  const ticked = new Set(defaultTicks(all, approved, inputs.previous));
-  const index = new Map(approved.map((key, position) => [key, position]));
-  const covered = new Set(all.flatMap((entry) => [...entry.coverage]));
-  const unsolved = unsolvedCandidates(all);
-  return {
-    fingerprint: fingerprintOf(inputs, all),
-    tasks: approved.flatMap((key) => {
-      const task = byKey.get(key);
-      if (!task) return [];
-      const tried = unsolved.get(key);
-      return [
-        {
-          key,
-          runId: task.runId,
-          taskId: task.taskId,
-          difficulty: task.difficulty,
-          ...(task.sourcePr !== undefined ? { sourcePr: task.sourcePr } : {}),
-          ...(task.sourceUrl ? { sourceUrl: task.sourceUrl } : {}),
-          status: previous.has(key)
-            ? ("released" as const)
-            : inputs.everReleased.has(key)
-              ? ("returning" as const)
-              : ("new" as const),
-          ...(tried !== undefined ? { unsolved: tried } : {}),
-        },
-      ];
-    }),
-    removed: [...previous]
-      .filter((key) => !index.has(key))
-      .sort()
-      .map((key) => {
-        const task = byKey.get(key);
-        const [runId = "", taskId = ""] = task ? [task.runId, task.taskId] : JSON.parse(key);
-        return {
-          key,
-          runId,
-          taskId,
-          state: task?.state ?? "deleted",
-          ...(task?.sourcePr !== undefined ? { sourcePr: task.sourcePr } : {}),
-        };
-      }),
-    unrun: approved.filter((key) => !covered.has(key)).length,
-    settings: all.map((entry) => {
-      const [attempted, errors, unpriced]: [number[], number[], number[]] = [[], [], []];
-      for (const [task, attempt] of entry.latest.entries()) {
-        const position = index.get(task);
-        if (position === undefined) continue;
-        attempted.push(position);
-        if (entry.coverage.has(task)) continue;
-        const kind = nonEligibleKind(attempt.trial);
-        if (kind === "unpriced") unpriced.push(position);
-        else if (kind === "error") errors.push(position);
-      }
-      const coverage = [...entry.coverage].flatMap((key) => {
-        const position = index.get(key);
-        return position === undefined ? [] : [position];
-      });
-      const label = entry.setting.condition
-        ? `${entry.setting.label} (${entry.setting.condition.name})`
-        : entry.setting.label;
-      return {
-        ...entry.setting,
-        label,
-        coverage,
-        attempted,
-        errors,
-        unpriced,
-        ticked: ticked.has(entry.setting.key),
-      };
-    }),
-  };
-}
-
-/** Why a release cannot be written: nothing chosen, no shared task, or an unknown setting. */
+/** Why a release cannot be written: nothing chosen, or a choice no result backs. */
 export class ReleaseRefused extends Error {}
 
 export interface BuiltRelease {
   /** The public part, before the route adds card metadata and the publisher's avatar. */
   payload: ReleasePayload;
-  hash: string;
   /** Private: stored on the row, never served. */
-  detail: Record<string, unknown> & PreviousRelease;
+  detail: Record<string, unknown> & {
+    tasks: string[];
+    settings: string[];
+    releasedTasks: ReleaseTask[];
+    results: Record<string, Record<string, ReleasedResult>>;
+  };
+}
+
+/** What a publish asks for. Whatever it leaves out stays as the public has it. */
+export interface ReleaseChoice {
+  /** Row keys to be public; those public now when omitted. */
+  settings?: readonly string[];
+  /** Public rows to give their new score; the rest keep the one they have. */
+  update?: readonly string[];
+  /** Which tasks to score on. `current` gives every row its new score. */
+  tasks?: CohortName;
+  publishTasks?: boolean;
+  /** Each setting's result and transcript on each task; only ever with the tasks. */
+  publishTrials?: boolean;
+  publishSummaries?: boolean;
+  /** Replace the public summaries with the latest report's. */
+  updateSummaries?: boolean;
 }
 
 /**
- * Builds the release for the ticked settings. With `publishTasks`, selfbench.dev serves the
- * compiled task each one's evaluations ran (`detail.releasedTasks`); with `publishTrials` too,
- * each setting's trial on each (`detail.results`), which names the task, so never without it.
- * With `summaries`, the report's sections on the chosen settings (summariesFor).
+ * Builds the release the public page should show: the chosen rows, each public one with the
+ * score it has unless `update` names it, all scored on one set of tasks. With `publishTasks`,
+ * selfbench.dev serves the compiled task each evaluation ran (`detail.releasedTasks`); with
+ * `publishTrials` too, each setting's trial on each (`detail.results`), which names the task.
  */
 export function buildRelease(
   inputs: ReleaseInputs,
-  chosenKeys: readonly string[],
+  choice: ReleaseChoice,
   context: {
     repository: Pick<ReleaseRepository, "id" | "fullName">;
     publisher: ReleasePublisher;
-    /** Explicit fixed task cohort (approved task keys); when omitted, intersects chosen settings. */
-    tasks?: readonly string[];
-    cohortMode?: "fixed" | "intersection";
-    publishTasks?: boolean;
-    publishTrials?: boolean;
-    /** The latest Model Summaries report, to publish its sections on the chosen settings. */
+    /** The latest Model Summaries report. */
     summaries?: ModelSummaryReport;
   },
 ): BuiltRelease {
-  const { approved, all } = evaluate(inputs);
-  const wanted = new Set(chosenKeys);
-  const chosen = all.filter((entry) => wanted.has(entry.setting.key));
-  if (chosen.length !== wanted.size)
-    throw new ReleaseRefused("A selected setting no longer has results; refresh and try again.");
-  if (chosen.length === 0) throw new ReleaseRefused("Select at least one setting to release.");
-  const fixedCohort = context.tasks !== undefined;
-  if (context.cohortMode === "fixed" && !fixedCohort)
-    throw new ReleaseRefused("Fixed cohort mode requires an explicit task list.");
-  if (context.cohortMode === "intersection" && fixedCohort)
-    throw new ReleaseRefused("Intersection mode cannot specify an explicit task cohort.");
-  let tasks: string[];
-  if (fixedCohort) {
-    const allowed = new Set(approved);
-    tasks = [...new Set(context.tasks)].sort();
-    if (tasks.length === 0) throw new ReleaseRefused("Select at least one task for the cohort.");
-    if (tasks.some((key) => !allowed.has(key)))
-      throw new ReleaseRefused("A selected task is no longer approved; refresh and try again.");
-    if (!chosen.some((entry) => tasks.some((task) => entry.coverage.has(task))))
-      throw new ReleaseRefused("The selected settings have no graded result in this cohort.");
-  } else {
-    tasks = taskSet(chosen, approved);
-    if (tasks.length === 0)
-      throw new ReleaseRefused("The selected settings have no approved task in common.");
-  }
-  const settings = scores(chosen, tasks, { strict: !fixedCohort });
-  if (context.publishTasks) {
-    const byKey = new Map(inputs.tasks.map((task) => [task.key, task]));
-    if (tasks.some((key) => !byKey.get(key)?.bundleKey))
-      throw new ReleaseRefused("A task has no compiled files to publish; refresh and try again.");
-  }
-  const modelSummaries = context.summaries && summariesFor(context.summaries, chosen);
-  if (context.summaries && !modelSummaries)
+  const { published } = inputs;
+  const cohorts = evaluate(inputs);
+  const name = choice.tasks ?? (published ? "published" : "current");
+  // With nothing else to move to, the approved tasks are the published ones.
+  const cohort = cohorts[name] ?? cohorts.published ?? cohorts.current;
+  if (!cohort) throw new ReleaseRefused("There are no tasks to publish.");
+  const keeps = name === "published" && !!published;
+  const rows = publishedRows(published);
+  const byKey = new Map(cohort.all.map((entry) => [entry.setting.key, entry]));
+  const wanted = [...new Set(choice.settings ?? rows.keys())];
+  if (wanted.length === 0) throw new ReleaseRefused("Select at least one setting to publish.");
+  const update = new Set(choice.update);
+  if ([...update].some((key) => !wanted.includes(key)))
+    throw new ReleaseRefused("Only a selected setting can be updated.");
+  const chosen = wanted.map((key) => {
+    const now = rows.get(key);
+    const kept = keeps && !!now && !update.has(key);
+    const entry = kept ? undefined : byKey.get(key);
+    if (!kept && !entry)
+      throw new ReleaseRefused("A selected setting no longer has results; refresh and try again.");
+    return { key, now, entry };
+  });
+  const tasks = cohort.tasks;
+  if (tasks.length === 0) throw new ReleaseRefused("There are no approved tasks to publish.");
+
+  const publishTasks = choice.publishTasks ?? published?.tasksPublished ?? false;
+  const publishTrials =
+    publishTasks && (choice.publishTrials ?? published?.trialsPublished ?? false);
+  const source = new Map(
+    [...inputs.tasks, ...(keeps ? published.releasedTasks : [])].map((task) => [task.key, task]),
+  );
+  const releasedTasks = tasks.flatMap((key) => source.get(key) ?? []);
+  if (publishTasks && tasks.some((key) => !source.get(key)?.bundleKey))
+    throw new ReleaseRefused("A task has no compiled files to publish; refresh and try again.");
+
+  const fresh = chosen.flatMap(({ entry }) => entry ?? []);
+  const scored = new Map(
+    scores(fresh, tasks, { strict: false }).map((setting) => [setting.id, setting]),
+  );
+  const listed = chosen
+    .map(({ key, now, entry }) => ({
+      key,
+      stored: entry ? key : (now?.stored ?? key),
+      publicId: now?.setting.id,
+      entry,
+      setting: entry ? (scored.get(entry.setting.id) as ReleaseSetting) : now?.setting,
+    }))
+    .map((row) => ({ ...row, setting: row.setting as ReleaseSetting }))
+    .sort((left, right) => left.setting.id.localeCompare(right.setting.id));
+  // Only the tasks as they are, under each harness as it ships: a repo ablation ran other tasks
+  // and a saved harness is a variant, so neither may displace a model, nor become a headline.
+  const frontier = frontierOf(
+    listed
+      .map((row) => row.setting)
+      .filter(
+        (setting) => (setting.costedTasks ?? 1) > 0 && !setting.ablation && !setting.customHarness,
+      ),
+  );
+  const settings = listed.map(({ setting }) => ({
+    ...setting,
+    onFrontier: frontier.has(setting.id),
+  }));
+
+  const wantsSummaries = choice.publishSummaries ?? !!published?.modelSummaries;
+  const modelSummaries = wantsSummaries
+    ? summariesOf(
+        choice.updateSummaries ? undefined : published?.modelSummaries,
+        context.summaries,
+        listed.map(({ key, publicId, setting }) => ({
+          key,
+          id: setting.id,
+          ...(publicId ? { publicId } : {}),
+        })),
+      )
+    : undefined;
+  // Taking the last summarized setting off the page takes its summaries along.
+  const kept = published?.modelSummaries && !choice.updateSummaries;
+  if (choice.publishSummaries && !modelSummaries && !kept)
     throw new ReleaseRefused(
-      "The latest model summaries cover none of the selected settings. Summarize them on the Results page first.",
+      context.summaries
+        ? "The latest model summaries cover none of the selected settings. Summarize them on the Results page first."
+        : "There are no model summaries to publish. Summarize models on the Results page first.",
     );
-  const cohortMode = fixedCohort ? ("fixed" as const) : context.cohortMode;
+
+  // Kept rows alone on the published tasks are scored as they were; anything scored now is
+  // over the whole cohort.
+  const cohortMode = keeps && fresh.length === 0 ? published.cohortMode : ("fixed" as const);
   const payload: ReleasePayload = {
     schemaVersion: RELEASE_SCHEMA_VERSION,
     repository: { id: context.repository.id, fullName: context.repository.fullName },
@@ -245,30 +161,58 @@ export function buildRelease(
     ...(cohortMode ? { cohortMode } : {}),
     settings,
     frontier: settings.filter((setting) => setting.onFrontier).map((setting) => setting.id),
-    ...(context.publishTasks ? { tasksPublished: true as const } : {}),
-    ...(context.publishTasks && context.publishTrials ? { trialsPublished: true as const } : {}),
+    ...(publishTasks ? { tasksPublished: true as const } : {}),
+    ...(publishTrials ? { trialsPublished: true as const } : {}),
     ...(modelSummaries ? { modelSummaries } : {}),
   };
-  const results = resultsOf(chosen, tasks);
-  const released = new Set(tasks);
-  const taskList = [...inputs.tasks].sort((left, right) => left.key.localeCompare(right.key));
-  const declined = declinedFor(all, wanted, tasks);
-  // Covers the published numbers, which trial supplied each result, and the settings left out:
-  // declining a setting is a decision the next release's defaults must see, so it is recorded.
-  const hash = sha256(canonicalJson({ payload, results, declined }));
+  const computed = resultsOf(fresh, tasks);
   return {
     payload,
-    hash,
     detail: {
       tasks,
-      settings: chosen.map((entry) => entry.setting.key),
-      declined,
-      releasedTasks: taskList.filter((task) => released.has(task.key)),
-      allTasks: taskList,
+      settings: listed.map((row) => row.stored),
+      releasedTasks,
+      allTasks: [...inputs.tasks].sort((left, right) => left.key.localeCompare(right.key)),
       settingsDetail: Object.fromEntries(
-        chosen.map((entry) => [entry.setting.key, detailOf(entry, tasks, inputs.credentials)]),
+        listed.map(({ stored, entry }) => [
+          stored,
+          entry
+            ? detailOf(entry, tasks, inputs.credentials)
+            : (published?.settingsDetail[stored] ?? {}),
+        ]),
       ),
-      results,
+      results: Object.fromEntries(
+        listed.map(({ stored, entry }) => [
+          stored,
+          (entry ? computed[stored] : keptResults(published, stored)) ?? {},
+        ]),
+      ),
     },
   };
 }
+
+/** A public setting's results, each one from before `gradedAt` marked with when it was counted. */
+const keptResults = (published: Published | undefined, stored: string) =>
+  Object.fromEntries(
+    Object.entries(published?.results[stored] ?? {}).map(([task, result]) => [
+      task,
+      result.gradedAt === undefined && published
+        ? { countedAt: published.releasedAt, ...result }
+        : result,
+    ]),
+  );
+
+/** Covers the published numbers and which trial supplied each result: equal writes no row. */
+export const releaseHash = ({ payload, detail }: BuiltRelease) =>
+  sha256(
+    canonicalJson({
+      payload,
+      results: Object.fromEntries(
+        Object.entries(detail.results).map(([setting, byTask]) => [
+          setting,
+          // Where a grading is stored follows from the result; it is written after this.
+          Object.entries(byTask).map(([task, { graded: _, ...result }]) => [task, result]),
+        ]),
+      ),
+    }),
+  );

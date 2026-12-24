@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createGroupStore } from "../src/db/groups.js";
+import { createRepoStore } from "../src/db/repos.js";
 import { saveEvaluation } from "../src/evaluation/store.js";
 import {
   create,
@@ -35,12 +36,12 @@ test("a group publishes its tasks and trials as a repository does, each task nam
 
   const view = await json<{
     head: { id: string } | null;
-    preview: { fingerprint: string; settings: { key: string }[] };
+    preview: { fingerprint: string; cohorts: { current: { rows: { key: string }[] } } };
   }>(`${RELEASES}/preview`);
   const released = await request(RELEASES, {
     method: "POST",
     body: JSON.stringify({
-      settings: view.preview.settings.map((setting) => setting.key),
+      settings: view.preview.cohorts.current.rows.map((setting) => setting.key),
       head: view.head?.id ?? null,
       fingerprint: view.preview.fingerprint,
       publishTasks: true,
@@ -48,10 +49,6 @@ test("a group publishes its tasks and trials as a repository does, each task nam
     }),
   });
   expect(released.status).toBe(201);
-  expect((await released.json()).release).toMatchObject({
-    tasksPublished: true,
-    trialsPublished: true,
-  });
 
   const served = (
     await json<{ group: { releaseId: string } }>("/api/public/groups/acme/python-web")
@@ -85,4 +82,19 @@ test("a group publishes its tasks and trials as a repository does, each task nam
       expect(trial.status).toBe(200);
     }
   }
+
+  // Its published scores still stand on the dropped member's runs: nothing reads as changed.
+  type Row = { published?: { passed: number }; next?: { passed: number }; changed: boolean };
+  const publishedRows = async () =>
+    (await json<{ preview: { cohorts: { published: { rows: Row[] } } } }>(`${RELEASES}/preview`))
+      .preview.cohorts.published.rows;
+  const rows = await publishedRows();
+  expect(rows.map((row) => row.changed)).toEqual([false, false]);
+  expect(rows.map((row) => row.next?.passed)).toEqual(rows.map((row) => row.published?.passed));
+  // Once it is disconnected its runs are out of reach, so the public scores can only be kept.
+  await createRepoStore(fixture.database.db).disconnect(fixture.orgId, "django/django");
+  expect((await publishedRows()).map((row) => [row.changed, row.next])).toEqual([
+    [false, undefined],
+    [false, undefined],
+  ]);
 });

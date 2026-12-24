@@ -9,15 +9,17 @@ Public repositories, groups of them, public benchmarks, and custom benchmarks ca
 
 | Method | Route | Does |
 | --- | --- | --- |
-| `GET`, `POST` | `{repo}/releases` · `/api/orgs/{org}/groups/{slug}/releases` · `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/releases` | List or publish releases |
-| `GET` | `…/releases/preview` | What a release would publish |
-| `POST` | `…/releases/{id}/withdraw` | Withdraw one |
+| `GET` | `…/releases/preview` | What is public beside what results give now |
+| `POST` | `…/releases` | Make the public page match |
+| `POST` | `…/releases/unpublish` | Take the page down |
 | `GET`, `POST` | `{scope}/evaluations/exports` · `/{id}/download` · `/{id}/revoke` | Customer exports of image-backed tasks |
+
+`…` is `{repo}`, `/api/orgs/{org}/groups/{slug}`, or `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}`. A field left out keeps what is public: `settings` are the public ones, and only the keys in `update` take a new score.
 
 ## Request Body
 
 | Route | Body |
 | --- | --- |
-| `POST …/releases` | `{ settings: [keys], head, fingerprint, publishTasks?, publishTrials?, publishSummaries? }` |
+| `POST …/releases` | `{ head, fingerprint, settings?: [keys], update?: [keys], tasks?: "published" \| "current", publishTasks?, publishTrials?, publishSummaries?, updateSummaries? }` |
 
 Exports include tasks, hidden tests, and reference solutions unencrypted; see [Sharing Tasks](/concepts/how-it-works#sharing-tasks).
