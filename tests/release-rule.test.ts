@@ -84,6 +84,10 @@ test("the published tasks stay until the publisher moves to the approved ones", 
   const { cohorts } = previewRelease(all);
   expect([cohorts.published?.tasks, cohorts.current?.tasks]).toEqual([40, 40]);
   expect(publish(all, undefined, context).detail.tasks).toContain(key("t7"));
+  // A re-run on t7, public but no longer approved, still makes an open page stale.
+  const rerun = run({ model: "s1", createdAt: "2026-09-03T00:00:00Z", results: { t7: 0 } });
+  const later = inputs({ runs: [...baseRuns(), rerun], tasks, published: published(first) });
+  expect(previewRelease(later).fingerprint).not.toBe(previewRelease(all).fingerprint);
   const moved = publish(all, undefined, context, { tasks: "current" });
   expect(moved.detail.tasks).toContain(key("t41"));
   expect(moved.detail.tasks).not.toContain(key("t7"));
