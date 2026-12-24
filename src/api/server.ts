@@ -113,12 +113,12 @@ export async function startApi(
         if (await site.auth.handle(request, url, response)) return;
         if (await site.publicReleases.handle(request, url, response)) return;
         if (request.method === "GET" && isSitePage(url.pathname)) {
-          await sendReviewAsset(response, "/", head);
+          await sendReviewAsset(request, response, "/", head);
           return;
         }
       }
       if (request.method === "GET" && isReviewAssetPath(url.pathname)) {
-        await sendReviewAsset(response, url.pathname, head);
+        await sendReviewAsset(request, response, url.pathname, head);
         return;
       }
       // Trial agents authenticate with their own signed trial key, not a user or the API token.

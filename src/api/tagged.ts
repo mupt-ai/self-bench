@@ -20,7 +20,7 @@ export function tagged(body: string): TaggedBody {
   return { body, etag: `"${createHash("sha256").update(body).digest("base64url").slice(0, 27)}"` };
 }
 
-type Encoding = "br" | "gzip";
+export type Encoding = "br" | "gzip";
 
 /** Smaller bodies are sent as they are, as the load balancer does: compressing saves nothing. */
 const MIN_COMPRESSED_BYTES = 1024;
@@ -29,7 +29,7 @@ const KEEP = 64;
 const compressed = new Map<string, Buffer>();
 
 /** The encoding to send: brotli when accepted, else gzip, else none. A q of 0 refuses one. */
-function encodingFor(header: string | undefined): Encoding | undefined {
+export function encodingFor(header: string | undefined): Encoding | undefined {
   const accepted = new Set<string>();
   for (const entry of (header ?? "").split(",")) {
     const [name = "", ...params] = entry.trim().toLowerCase().split(";");
