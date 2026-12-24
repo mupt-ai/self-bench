@@ -66,6 +66,8 @@ function compressedAsset(path: string, encoding: Encoding, file: Buffer): Promis
         ? brotli(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } })
         : gzipped(file, { level: 9 });
     compressedAssets.set(key, bytes);
+    // A failure is not kept: the next request tries again.
+    bytes.catch(() => compressedAssets.delete(key));
   }
   return bytes;
 }
