@@ -61,7 +61,7 @@ async function purgeTrials(
       const listed = [
         ...(await artifacts.list(`${prefix}artifacts/${index}`)),
         ...(await artifacts.list(`${prefix}trials/${index}`)),
-        // Imported solver files are named by their content (importTrialOutput).
+        // Imported solver files each have a name of their own (importTrialOutput).
         ...(await artifacts.list(`${prefix}solver`)).filter((entry) =>
           entry.key.startsWith(`${prefix}solver/${index}.`),
         ),
