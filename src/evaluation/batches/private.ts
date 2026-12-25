@@ -9,10 +9,6 @@ import { HttpError } from "../../lib/http-error.js";
 /** Who a batch is for: its repository's or org's evaluations, and who asked. */
 export interface RunBatchOwner {
   scope: EvaluationScope;
-  /** A repository's agent time; a benchmark's tasks run with their own limits instead. */
-  agentMinutes?: number;
-  /** Sites the repository lets its tests reach while graded. */
-  gradingHosts?: readonly string[];
   orgId: number;
   tenant: string;
   login: string;

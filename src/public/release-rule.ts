@@ -18,7 +18,7 @@ import type { ReleaseSetting } from "./release-types.js";
 export interface ReleaseTask
   extends Pick<
     TaskRecord,
-    "runId" | "taskId" | "sourcePr" | "sourceUrl" | "reason" | "review" | "bundleKey"
+    "runId" | "taskId" | "sourcePr" | "sourceUrl" | "reason" | "review" | "bundleKey" | "limits"
   > {
   difficulty?: TaskRecord["difficulty"];
   /** On a group's release, the member repository (`owner/name`) the task is from. */

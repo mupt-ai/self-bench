@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ArtifactStore } from "../artifacts/index.js";
-import { trialTimeouts } from "../contracts/agent-limit.js";
 import { startFromTaskImages } from "../harnesses/harbor/registry-pull.js";
 import {
   assertHostSafePublishedTask,
@@ -45,18 +44,12 @@ export async function prepareTaskImages(
       options.vault,
     );
     const child = execution.child;
-    const taskPath = await unpackTrialTask(store, task, input.sandbox, root, {
+    const taskPath = await unpackTrialTask(store, input, task, root, {
       ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
     if (task.registry) await assertHostSafePublishedTask(taskPath, child);
-    else
-      await assertHostSafeTask(
-        taskPath,
-        child,
-        trialTimeouts(input.agentMinutes).agentSeconds,
-        input.gradingHosts,
-      );
+    else await assertHostSafeTask(taskPath, child);
     const fit = checkResources(
       requestedResources(await readTaskConfig(taskPath)),
       execution.sandboxLimits,

@@ -67,6 +67,7 @@ test("batches accept eleven scoped approved tasks without truncation", async () 
         ...task,
         bundleKey: `tasks/${task.taskId}.tar.gz`,
         resources: { cpus: 4, memoryMb: 8192, storageMb: 20480 },
+        limits: {},
       })),
     );
     const task = tasks[0];

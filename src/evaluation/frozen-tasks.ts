@@ -6,6 +6,7 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import { evaluationTaskKey } from "../contracts/evaluation.js";
 import { MAX_REGISTRY_TASKS } from "../contracts/harbor-registry.js";
 import { TASK_LIMITS } from "../contracts/task.js";
+import { editedResources } from "../contracts/task-limits.js";
 import { runnable } from "../db/task-record.js";
 import type { TaskStore } from "../db/tasks.js";
 import { checkRegistryTask, downloadRegistryTasks } from "../harnesses/harbor/registry-tasks.js";
@@ -17,7 +18,7 @@ import type { EvaluationInput } from "./types.js";
 
 type EvaluationTask = EvaluationInput["tasks"][number];
 
-/** What every generated task asks for; a trial still checks its own task.toml. */
+/** What a generated task asks for before any edit; a trial still checks its own task.toml. */
 const GENERATED_TASK_RESOURCES = {
   cpus: TASK_LIMITS.cpus,
   memoryMb: TASK_LIMITS.memoryMb,
@@ -53,12 +54,13 @@ export async function repositoryTasks(
     throw new BadRequestError("Every task must be human-approved in this repository");
   return bundles.map((task) => {
     if (!task?.bundleKey) throw new BadRequestError("Task bundle unavailable");
-    const { runId, taskId, bundleKey, images } = task;
+    const { runId, taskId, bundleKey, images, limits = {} } = task;
     return {
       runId,
       taskId,
       bundleKey,
-      resources: GENERATED_TASK_RESOURCES,
+      resources: editedResources(GENERATED_TASK_RESOURCES, limits),
+      limits,
       ...(images ? { images } : {}),
     };
   });

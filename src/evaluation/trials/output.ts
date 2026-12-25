@@ -47,6 +47,12 @@ function verifierRewards(result: unknown): Record<string, number> {
 export function agentTimedOut(result: unknown): boolean {
   return record(record(result).exception_info).exception_type === "AgentTimeoutError";
 }
+/** Records the agent minutes `config`, the trial's task.toml, gave an agent that ran out of them. */
+export function recordAgentLimit(trial: EvaluationTrial, config: Record<string, unknown>): void {
+  const seconds = record(config.agent).timeout_sec;
+  if (trial.agentTimedOut && typeof seconds === "number")
+    trial.agentMinutes = Math.round((seconds / 60) * 10) / 10;
+}
 /**
  * The scores of a trial Harbor stopped at a time limit, which is part of the task, as in Harbor's
  * own scores: a stopped agent is scored on what it left, if scored, and tests that run past theirs

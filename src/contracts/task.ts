@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AGENT_MINUTES } from "./agent-limit.js";
 import { artifactRefSchema, commitSchema, difficultySchema } from "./common.js";
 import { featureDifficulty } from "./feature-tiers.js";
 
@@ -168,9 +169,13 @@ export const IMAGE_CONTEXTS = [
   { role: "verifier", context: "tests" },
 ] as const;
 
-/** Every generated task's limits; an author fits its Dockerfile and tests to them. */
+/**
+ * What every generated task's task.toml starts with; an author fits its Dockerfile and tests to
+ * them. A person can edit a finished task's (contracts/task-limits.ts).
+ */
 export const TASK_LIMITS = {
   buildSeconds: 1500,
+  agentSeconds: AGENT_MINUTES * 60,
   testsSeconds: 1800,
   cpus: 4,
   memoryMb: 8192,

@@ -187,8 +187,8 @@ test("a Modal trial of a compacted task fetches the shared snapshot", async () =
   roots.push(root);
   const directory = await unpackTrialTask(
     store,
+    { sandbox: "modal" },
     { runId: "run-1", taskId: "task-a", bundleKey: `${second}/harbor-task.tar.gz` },
-    "modal",
     root,
     { snapshotLink: { url: "https://app.example", secret: "secret" } },
   );

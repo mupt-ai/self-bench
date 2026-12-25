@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile as readLocalFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type E2B, RateLimitError, SandboxError } from "e2b";
+import { TASK_LIMITS } from "../../contracts/task.js";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
 import { dockerfileEnv, fetchImageConfig, type OciImageConfig } from "./registry-config.js";
 import {
@@ -23,8 +24,9 @@ const MEMORY_LIMIT = /memory(?: size)? cannot be greater than (\d+)\s*MiB/i;
 /** Deterministic E2B template alias for a task image or Dockerfile context. */
 export async function e2bTemplateName(source: TaskImageSource): Promise<string> {
   const safeName = source.taskName.replace(/\//g, "__").replace(/\./g, "-");
+  const suffix = `${sizeSuffix(source)}${E2B_TEMPLATE_SUFFIX}`;
   if (source.dockerImage) {
-    return `${safeName}__${prebuiltImageHash(source.dockerImage, 12)}${E2B_TEMPLATE_SUFFIX}`;
+    return `${safeName}__${prebuiltImageHash(source.dockerImage, 12)}${suffix}`;
   }
   const hash = createHash("sha256");
   const entries = (await readdir(source.contextDir, { withFileTypes: true }).catch(() => [])).sort(
@@ -35,7 +37,18 @@ export async function e2bTemplateName(source: TaskImageSource): Promise<string> 
     hash.update(entry.name);
     hash.update(await readLocalFile(join(source.contextDir, entry.name)));
   }
-  return `${safeName}__${hash.digest("hex").slice(0, 12)}${E2B_TEMPLATE_SUFFIX}`;
+  return `${safeName}__${hash.digest("hex").slice(0, 12)}${suffix}`;
+}
+
+/**
+ * E2B fixes a sandbox's size when its template is built, so a task whose size was changed needs a
+ * template of its own. Tasks SelfBench didn't build aren't edited, and the size every built task
+ * starts with keeps the name templates always had.
+ */
+function sizeSuffix({ taskName, resources: { cpus, memoryMb } }: TaskImageSource): string {
+  if (!taskName.startsWith("selfbench/")) return "";
+  if (cpus === TASK_LIMITS.cpus && memoryMb === TASK_LIMITS.memoryMb) return "";
+  return `-${Math.ceil(cpus ?? 0)}c${memoryMb ?? 0}m`;
 }
 
 export function translateE2BPlanError(error: unknown, requestedMemoryMb?: number): unknown {

@@ -64,6 +64,13 @@
       "when": 1795900000000,
       "tag": "0053_grading_hosts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796000000000,
+      "tag": "0054_task_limits",
+      "breakpoints": true
     }
   ]
 }

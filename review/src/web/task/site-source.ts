@@ -4,8 +4,14 @@ import { type TaskItem, taskArtifactsPath } from "../api";
 import type { TaskRef } from "./review-queue";
 
 const MAX_CACHED_BUNDLES = 8;
-/** Bundles by key, oldest first. Bundle objects are written once, so a key never goes stale. */
+/**
+ * Bundles by key, oldest first. Bundle objects are written once, so a key goes stale only when its
+ * task's limits change, which its task.toml shows (forgetTaskFiles).
+ */
 const bundles = new Map<string, Promise<TaskFiles>>();
+
+/** Drops the files kept, after a change to what some task.toml says. */
+export const forgetTaskFiles = () => bundles.clear();
 
 function repoRunPath(org: string, fullName: string, runId: string): string {
   return `/api/orgs/${encodeURIComponent(org)}/repos/${fullName}/runs/${encodeURIComponent(runId)}`;

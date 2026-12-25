@@ -15,8 +15,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { AGENT_MINUTES } from "../contracts/agent-limit.js";
 import type { TaskImages } from "../contracts/index.js";
+import type { TaskLimitEdits } from "../contracts/task-limits.js";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
@@ -115,10 +115,6 @@ export const repos = pgTable(
     docsCheck: boolean("docs_check").notNull().default(false),
     /** Listed under Code Review, apart from both (contracts/repo-lists.ts). */
     codeReview: boolean("code_review").notNull().default(false),
-    /** How long a solver's agent may work on each task in this repo's evaluations. */
-    agentMinutes: integer("agent_minutes").notNull().default(AGENT_MINUTES.default),
-    /** Sites its tests may reach while graded, beyond what a task already may (grading-hosts.ts). */
-    gradingHosts: text("grading_hosts").array().notNull().default(sql`ARRAY[]::text[]`),
     connectedBy: bigint("connected_by", { mode: "number" })
       .notNull()
       .references(() => users.id),
@@ -184,6 +180,8 @@ export const tasks = pgTable(
     definition: jsonb("definition").$type<Record<string, unknown>>(),
     /** The images the accepted task was checked on, by digest; every trial starts from them. */
     images: jsonb("images").$type<TaskImages>(),
+    /** The limits a person changed, over the ones in the bundle's task.toml (task-limits.ts). */
+    limits: jsonb("limits").$type<TaskLimitEdits>(),
     reviewDecision: text("review_decision", { enum: ["approve", "reject"] }),
     reviewNote: text("review_note"),
     reviewedBy: bigint("reviewed_by", { mode: "number" }).references(() => users.id),

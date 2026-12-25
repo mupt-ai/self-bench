@@ -226,11 +226,7 @@ export async function handleScopedEvaluations(
   if (section && !SECTIONS.has(section) && !id && request.method === "POST") {
     const context = { scope, orgId, evaluationId: section, user };
     if (action === "regrade")
-      await regradeEvaluation(options, request, response, {
-        ...context,
-        dataset,
-        ...(owner.gradingHosts ? { gradingHosts: owner.gradingHosts } : {}),
-      });
+      await regradeEvaluation(options, request, response, { ...context, dataset });
     else if (action === "resume") await resumeEvaluationRoute(options, request, response, context);
     else if (action === "costs") await fillCostsRoute(options, request, response, context);
     else if (action === "cancel" || action === "delete") {

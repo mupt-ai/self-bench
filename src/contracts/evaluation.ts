@@ -9,6 +9,7 @@ import type { CatalogProvider, ModelPricing, ThinkingLevel } from "./models.js";
 import type { ResourceRequest } from "./resources.js";
 import type { TrialRubric } from "./scoring.js";
 import type { TaskImages } from "./task.js";
+import type { TaskLimitEdits } from "./task-limits.js";
 import type { TrialActivity } from "./trial-activity.js";
 
 /** Workspace API keys or gateway grants. */
@@ -88,6 +89,8 @@ export interface EvaluationTask {
   judge?: JudgeNeeds;
   /** What its task.toml asks of a sandbox, checked against the sandbox credential's limits. */
   resources?: ResourceRequest;
+  /** For a task SelfBench built, its limits as edited when the run started, or was re-graded. */
+  limits?: TaskLimitEdits;
   /** Set by a re-grade against the current version: trials grade on this entry, then join it. */
   replaces?: string;
 }
@@ -149,17 +152,12 @@ export interface EvaluationInput extends EvaluationScope {
   harnesses: Harness[];
   sandbox: EvaluationSandbox;
   tasks: EvaluationTask[];
-  /**
-   * The repository's agent minutes when the evaluation started (trialTimeouts); benchmarks run
-   * with the default. Evaluations from before repositories set it ran with the default.
-   */
+  /** The longest agent and test minutes of its tasks (runMinutes), which bound each trial. */
   agentMinutes?: number;
-  /** The repository's grading hosts at the start, or its last re-grade (grading-hosts.ts). */
+  testMinutes?: number;
+  /** Runs from before tasks had `limits`: the sites every task's tests could reach. */
   gradingHosts?: string[];
-  /**
-   * For registry tasks, which run with their own limits: the longest of them, in minutes, which
-   * bounds each `harbor run` instead of agentMinutes (trialTimeouts).
-   */
+  /** For registry tasks: the longest of their own limits, which bounds trials instead. */
   taskMinutes?: number;
   /** Max concurrent trials, split from the credentials' `maxSandboxes` limits at start. */
   maxTrials?: number;
@@ -242,8 +240,9 @@ export interface EvaluationTrial {
   solverStartedAt?: string;
   activity?: TrialActivity;
   finishedAt?: string;
-  /** The agent was stopped at its time limit (agentMinutes); the trial completes with the score of what it left. */
+  /** The agent was stopped at its time limit, `agentMinutes`; it is scored on what it left. */
   agentTimedOut?: boolean;
+  agentMinutes?: number;
   /** The task's tests ran past their time limit: the trial fails (reward 0) rather than erroring, as the agent's own. */
   verifierTimedOut?: boolean;
   /**

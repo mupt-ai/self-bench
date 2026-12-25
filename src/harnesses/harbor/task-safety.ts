@@ -2,7 +2,6 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ApplicationFailure } from "@temporalio/common";
 import { parse, stringify } from "smol-toml";
-import { trialTimeouts } from "../../contracts/agent-limit.js";
 import { isRecord } from "../../lib/util.js";
 import { hostVariableRefusal } from "./host-variables.js";
 import {
@@ -10,11 +9,7 @@ import {
   type HarborOutputGuard,
   HarborOutputLimitError,
 } from "./output-guard.js";
-import {
-  extraPackageRegistryHosts,
-  olderVerifierHosts,
-  PACKAGE_REGISTRY_HOSTS,
-} from "./package-hosts.js";
+import { invalidSite, withLimits, withPackageMirrors } from "./task-limits.js";
 
 /**
  * A task bundle reaches the worker from a sandbox, so the worker treats it as untrusted. Harbor
@@ -53,9 +48,8 @@ export function refuseWithoutRetry(error: unknown): never {
 }
 
 /**
- * Readies one Harbor run under `root` (whose `jobs/` holds its output): checks the task, gives
- * its agent `agentSeconds` (a solver's default for the generation gates' oracle and smoke agents),
- * and guards the output directories. Harbor stages sandbox downloads in TMPDIR, so the run gets
+ * Readies one Harbor run under `root` (whose `jobs/` holds its output): checks the task and
+ * guards the output directories. Harbor stages sandbox downloads in TMPDIR, so the run gets
  * its own under `root` where the guard sees them. A `published` task (from Harbor's registry) runs
  * exactly as published: it is checked but never rewritten, so it keeps its own limits.
  */
@@ -64,17 +58,13 @@ export async function prepareHarborRun(
   root: string,
   env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
-  agentSeconds = trialTimeouts().agentSeconds,
-  {
-    published = false,
-    gradingHosts,
-  }: { published?: boolean; gradingHosts?: readonly string[] | undefined } = {},
+  { published = false }: { published?: boolean } = {},
 ): Promise<{ env: NodeJS.ProcessEnv; guard: HarborOutputGuard }> {
   const scratch = join(root, "tmp");
   await mkdir(scratch, { recursive: true });
   const child = { ...env, TMPDIR: scratch };
   if (published) await assertHostSafePublishedTask(taskDirectory, child);
-  else await assertHostSafeTask(taskDirectory, child, agentSeconds, gradingHosts);
+  else await assertHostSafeTask(taskDirectory, child);
   return {
     env: child,
     guard: guardHarborOutput([join(root, "jobs"), scratch], signal),
@@ -83,64 +73,38 @@ export async function prepareHarborRun(
 
 /**
  * Refuses a task that would pull host environment into the sandbox, and rewrites task.toml from
- * the parsed value so Harbor reads exactly what was checked. Agent time and network access are
- * run policy, not task content: this also backfills older bundles with baked-in provider hosts
- * or public verifier egress. Harbor merges the trial's --allow-agent-host entries into the agent
- * allowlist, which is empty except for a greenfield task's package registries. Standard verifiers
- * run with no network egress; greenfield verifiers, and those of older tasks built to be graded on
- * the public network, reach only package registries. A verifier also reaches `gradingHosts`, the
- * sites its repository allows (contracts/grading-hosts.ts).
+ * the parsed value so Harbor reads exactly what was checked, with its limits written out
+ * (task-limits.ts): its time and sites are the task's own, and never the open internet. Harbor
+ * merges the trial's --allow-agent-host entries, its model's hosts, into the agent's allowlist.
  */
 export async function assertHostSafeTask(
   taskDirectory: string,
   harborEnv: NodeJS.ProcessEnv,
-  agentSeconds: number,
-  gradingHosts: readonly string[] = [],
 ): Promise<void> {
   const config = await readTaskConfig(taskDirectory);
   rejectHostKeys(config, "");
-  const extraHostsEnv =
-    harborEnv.SELFBENCH_EXTRA_PACKAGE_HOSTS !== undefined ? harborEnv : process.env;
-  const isGreenfield = greenfieldTask(config);
-  const extraHosts = extraPackageRegistryHosts(extraHostsEnv);
-  const packageHosts = isGreenfield ? [...new Set([...PACKAGE_REGISTRY_HOSTS, ...extraHosts])] : [];
-  config.agent = {
-    ...(isRecord(config.agent) ? config.agent : {}),
-    timeout_sec: agentSeconds,
-    network_mode: "allowlist",
-    allowed_hosts: packageHosts,
-  };
-  const verifier = isRecord(config.verifier) ? config.verifier : {};
-  const registries = isGreenfield
-    ? packageHosts
-    : olderVerifierHosts(verifier, extraHosts, gradingHosts);
-  config.verifier = lockVerifierNetwork(verifier, [...new Set([...registries, ...gradingHosts])]);
-  await writeFile(join(taskDirectory, "task.toml"), stringify(config));
+  const env = harborEnv.SELFBENCH_EXTRA_PACKAGE_HOSTS !== undefined ? harborEnv : process.env;
+  const site = invalidSite(config, env);
+  if (site) throw new UnsafeHarborTaskError(`task.toml allows ${site}, which is not a site`);
+  const limited = withMirrors(withLimits(config), env);
+  await writeFile(join(taskDirectory, "task.toml"), stringify(limited));
   await assertHostSafeCompose(taskDirectory, harborEnv);
 }
 
-/**
- * Strips public internet egress from a SelfBench verifier table and its separate environment: they
- * reach only `hosts`, or nothing (`no-network`) without any.
- */
-function lockVerifierNetwork(
-  verifier: Record<string, unknown>,
-  hosts: string[],
-): Record<string, unknown> {
-  const apply = (table: Record<string, unknown>): Record<string, unknown> => {
-    const next = { ...table };
-    if (hosts.length > 0) {
-      next.network_mode = "allowlist";
-      next.allowed_hosts = [...hosts];
-    } else {
-      next.network_mode = "no-network";
-      delete next.allowed_hosts;
-    }
-    return next;
+/** Adds the deployment's package mirrors to every table of `config` that lists a registry. */
+function withMirrors(config: Record<string, unknown>, env: NodeJS.ProcessEnv) {
+  const mirrored = (value: unknown): unknown => {
+    if (!isRecord(value)) return value;
+    const { allowed_hosts: hosts, environment } = value;
+    return {
+      ...value,
+      ...(Array.isArray(hosts)
+        ? { allowed_hosts: withPackageMirrors(hosts as string[], env) }
+        : {}),
+      ...(environment !== undefined ? { environment: mirrored(environment) } : {}),
+    };
   };
-  const next = apply(verifier);
-  if (isRecord(verifier.environment)) next.environment = apply(verifier.environment);
-  return next;
+  return { ...config, agent: mirrored(config.agent), verifier: mirrored(config.verifier) };
 }
 
 /** Whether `config` runs verification in a separate environment, enabling decoupled grading. */
@@ -179,11 +143,6 @@ export function publicAgentNetwork(config: Record<string, unknown>): boolean {
   if (typeof agent.network_mode === "string") return agent.network_mode === "public";
   if (typeof environment.network_mode === "string") return environment.network_mode === "public";
   return environment.allow_internet !== false;
-}
-
-/** SelfBench's compiler marks a greenfield task in its metadata (render.ts); authors can't. */
-function greenfieldTask(config: Record<string, unknown>): boolean {
-  return isRecord(config.metadata) && config.metadata.greenfield === true;
 }
 
 export async function readTaskConfig(taskDirectory: string): Promise<Record<string, unknown>> {

@@ -29,7 +29,7 @@ Hidden tests must share no files with the reference patch, and they may not impo
 
 ## What the Agent Sees
 
-The agent gets the base snapshot, the instruction, and its environment. It never sees the held-out tests or the reference solution. Its network reaches only its model's host, and its model calls can't use the provider's own web search, web fetch, or remote MCP servers either: the gateway takes them out of every call, unless the harness's options turn web search on (`disable_web_search: false`). A public benchmark's task that gives its agent the public network keeps them, as Harbor keeps the harness's own. The verifier applies its patch to a clean copy, then restores the held-out test files, so tampering can only produce a tree it could have written directly.
+The agent gets the base snapshot, the instruction, and its environment. It never sees the held-out tests or the reference solution. Its network reaches only its model's host and any sites its task [lists for it](/api/review#task-limits), and its model calls can't use the provider's own web search, web fetch, or remote MCP servers either: the gateway takes them out of every call, unless the harness's options turn web search on (`disable_web_search: false`). A public benchmark's task that gives its agent the public network keeps them, as Harbor keeps the harness's own. The verifier applies its patch to a clean copy, then restores the held-out test files, so tampering can only produce a tree it could have written directly.
 
 ## Feature Tasks
 

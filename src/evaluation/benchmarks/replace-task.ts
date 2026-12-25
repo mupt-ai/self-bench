@@ -2,10 +2,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
-import { trialTimeouts } from "../../contracts/agent-limit.js";
+import { type TaskLimitEdits, taskLimitChangesSchema } from "../../contracts/task-limits.js";
 import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { ConnectedRepo } from "../../db/repos.js";
 import type { TaskRecord } from "../../db/tasks.js";
+import { explicitLimits, limitsOf } from "../../harnesses/harbor/task-limits.js";
 import {
   assertHostSafeTask,
   readTaskConfig,
@@ -100,15 +101,22 @@ export async function replaceBuiltTask(
   repo: Pick<ConnectedRepo, "orgId" | "kind">,
   task: TaskRecord,
   env: NodeJS.ProcessEnv,
-  swap: (version: { runId: string; bundleKey: string }) => Promise<boolean>,
+  swap: (version: {
+    runId: string;
+    bundleKey: string;
+    limits?: TaskLimitEdits;
+  }) => Promise<boolean>,
 ): Promise<{ runId: string; digest: string }> {
   const runId = `upload-${crypto.randomUUID()}`;
   const bundleKey = `runs/${runId}/verify/${task.candidateId}/harbor-task.tar.gz`;
+  let limits: TaskLimitEdits | undefined;
   const frozen = await swapUpload(
     { parts, artifacts, orgId: repo.orgId, name: `selfbench/${task.taskId}`, env },
     () => bundleKey,
-    () => swap({ runId, bundleKey }),
-    (directory) => checkBuiltTask(directory, repo, task, env),
+    () => swap({ runId, bundleKey, ...(limits ? { limits } : {}) }),
+    async (directory) => {
+      limits = await checkBuiltTask(directory, repo, task, env);
+    },
   );
   return { runId, digest: frozen.runId.slice("harbor:".length) };
 }
@@ -116,18 +124,20 @@ export async function replaceBuiltTask(
 /**
  * What a trial of a built task would refuse, refused now. It also may not start from the old
  * version's images, as execution-task.tar.gz does: they hold the old files, so edits would be lost.
- * `directory` is a scratch copy of the stored task: the check rewrites its task.toml.
+ * `directory` is a scratch copy of the stored task: the check rewrites its task.toml. Returns the
+ * limits that file says, or nothing for one from before task.toml said them.
  */
 async function checkBuiltTask(
   directory: string,
   repo: Pick<ConnectedRepo, "kind">,
   task: TaskRecord,
   env: NodeJS.ProcessEnv,
-) {
-  const { metadata } = await readTaskConfig(directory);
+): Promise<TaskLimitEdits | undefined> {
+  const config = await readTaskConfig(directory);
+  const { metadata } = config;
   if (repo.kind === "github" && isRecord(metadata) && metadata.greenfield)
     throw new BadRequestError("Only a custom benchmark's tasks can be greenfield");
-  await assertHostSafeTask(directory, env, trialTimeouts().agentSeconds).catch((error) => {
+  await assertHostSafeTask(directory, env).catch((error) => {
     throw error instanceof UnsafeHarborTaskError ? new BadRequestError(error.message) : error;
   });
   for (const context of ["environment", "tests"]) {
@@ -139,4 +149,14 @@ async function checkBuiltTask(
         `${context}/Dockerfile starts from the current version's image. Edit harbor-task.tar.gz, not execution-task.tar.gz.`,
       );
   }
+  if (!explicitLimits(config)) return undefined;
+  // Its own times and size already say these; a run is bounded and checked by the row's.
+  const stated = Object.entries(limitsOf(config)).map(([name, value]) => [
+    name,
+    typeof value === "number" ? Math.ceil(value) : value,
+  ]);
+  const limits = taskLimitChangesSchema.safeParse(Object.fromEntries(stated));
+  if (limits.success) return limits.data as TaskLimitEdits;
+  const [issue] = limits.error.issues;
+  throw new BadRequestError(`task.toml's ${issue?.path.join(".")}: ${issue?.message}`);
 }

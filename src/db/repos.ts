@@ -25,8 +25,6 @@ export interface ConnectedRepo extends RepoListFlags {
   /** Keep building tasks as pull requests merge; off means on demand only. */
   readonly continuous: boolean;
   /** How long a solver's agent may work on each task (trialTimeouts). */
-  readonly agentMinutes: number;
-  readonly gradingHosts: string[];
   readonly connectedBy: { readonly id: number; readonly login: string };
   readonly connectedAt: string;
 }
@@ -85,8 +83,6 @@ export interface RepoStore {
     fullName: string,
     settings: {
       continuous?: boolean | undefined;
-      agentMinutes?: number | undefined;
-      gradingHosts?: string[] | undefined;
     },
   ): Promise<ConnectedRepo | undefined>;
 }
@@ -203,8 +199,6 @@ function repoFrom(row: { repo: typeof repos.$inferSelect; login: string }): Conn
     defaultBranch: row.repo.defaultBranch,
     private: row.repo.private,
     continuous: row.repo.continuous,
-    agentMinutes: row.repo.agentMinutes,
-    gradingHosts: row.repo.gradingHosts,
     prBenchmark: row.repo.prBenchmark,
     docsCheck: row.repo.docsCheck,
     codeReview: row.repo.codeReview,

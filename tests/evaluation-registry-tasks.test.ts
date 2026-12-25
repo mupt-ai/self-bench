@@ -79,14 +79,16 @@ test("registry tasks freeze once each, unchanged, into bundles a trial runs exac
   // A trial unpacks the bundle and passes the same check with a worker's environment, and
   // Harbor reads every file byte for byte as published: its image, network, and limits included.
   const trialRoot = await temporary();
-  const taskPath = await unpackTrialTask(store, task, "docker", trialRoot, {});
+  const taskPath = await unpackTrialTask(store, { sandbox: "docker" }, task, trialRoot, {});
   expect(taskPath).toBe(join(trialRoot, "task", "harbor-task"));
   const worker = { PATH: "/usr/bin", MODAL_TOKEN_SECRET: "as-secret" };
-  await prepareHarborRun(taskPath, trialRoot, worker, undefined, 600, { published: true });
+  await prepareHarborRun(taskPath, trialRoot, worker, undefined, { published: true });
   for (const [path, text] of Object.entries(build.files))
     expect(await readFile(join(taskPath, path), "utf8")).toBe(text);
   // The `harbor run` around it is bounded by those limits, not a repository's agent time.
-  expect(trialTimeouts(undefined, task.minutes).harborMs).toBe((14 + 30) * 60_000);
+  expect(trialTimeouts({ ...(task.minutes ? { taskMinutes: task.minutes } : {}) }).harborMs).toBe(
+    (14 + 30) * 60_000,
+  );
 });
 
 test("an unsafe task in a registry dataset refuses the whole dataset, and nothing is stored", async () => {

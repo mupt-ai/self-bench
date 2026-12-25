@@ -5,6 +5,8 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip, createGzip } from "node:zlib";
 import { extract, type Headers, pack } from "tar-stream";
 import type { ArtifactStore } from "../artifacts/index.js";
+import type { TaskLimitEdits } from "../contracts/task-limits.js";
+import { tomlWithLimits } from "../harnesses/harbor/task-limits.js";
 import { GATE_TASK_FILE, SNAPSHOT_PATHS } from "../sandbox/gate-bundle.js";
 
 /** The largest archive served; a task without its repository snapshots is far smaller. */
@@ -34,15 +36,16 @@ export class TaskArchiveTooLarge extends Error {}
  * repository snapshots (`environment/repo.tar.gz` and `tests/repo.tar.gz`, each the repository
  * at the task's base commit, tens of MB or more), under `folder/` so that tasks unpack side by
  * side. Read from the gate task beside a compiled bundle when there is one (kilobytes), else
- * from the bundle itself. The same bundle always gives the same bytes. Undefined when no object
+ * from the bundle itself. The same bundle and `limits` always give the same bytes. Undefined when no object
  * is at `bundleKey`.
  */
 export function taskArchive(
   store: Store,
   bundleKey: string,
   folder: string,
+  limits?: TaskLimitEdits,
 ): Promise<TaskArchive | undefined> {
-  const id = `${bundleKey}#${folder}`;
+  const id = `${bundleKey}#${folder}#${JSON.stringify(limits)}`;
   const found = kept.get(id);
   if (found) {
     kept.delete(id);
@@ -51,7 +54,7 @@ export function taskArchive(
   }
   const pending = inFlight.get(id);
   if (pending) return pending;
-  const promise = build(store, bundleKey, folder)
+  const promise = build(store, bundleKey, folder, limits)
     .then((archive) => {
       if (archive) remember(id, archive);
       return archive;
@@ -75,6 +78,7 @@ async function build(
   store: Store,
   bundleKey: string,
   folder: string,
+  limits?: TaskLimitEdits,
 ): Promise<TaskArchive | undefined> {
   // The gate task is the compiled bundle without its snapshots (src/sandbox/gate-bundle.ts).
   const gateKey = bundleKey.endsWith(COMPILED_BUNDLE)
@@ -83,18 +87,24 @@ async function build(
   const gate = gateKey ? await store.stat(gateKey).catch(() => undefined) : undefined;
   const body = await store.openReadByKey(gate && gateKey ? gateKey : bundleKey);
   if (!body) return undefined;
-  const bytes = await repack(body, folder, new Set(SNAPSHOT_PATHS), MAX_ARCHIVE_BYTES);
+  const bytes = await repack(
+    body,
+    { folder, omitted: new Set(SNAPSHOT_PATHS), limits },
+    MAX_ARCHIVE_BYTES,
+  );
   const etag = `"${createHash("sha256").update(bytes).digest("base64url").slice(0, 27)}"`;
   return { bytes, etag };
 }
 
+interface RepackOptions {
+  folder: string;
+  omitted: ReadonlySet<string>;
+  /** The limits its task.toml says; a task SelfBench didn't build keeps its own. */
+  limits: TaskLimitEdits | undefined;
+}
+
 /** The archive's task entries, renamed from `harbor-task/` to `folder/`, `omitted` left out. */
-async function repack(
-  body: Readable,
-  folder: string,
-  omitted: ReadonlySet<string>,
-  limit: number,
-): Promise<Buffer> {
+async function repack(body: Readable, options: RepackOptions, limit: number): Promise<Buffer> {
   const input = extract();
   const reading = pipeline(body, createGunzip(), input);
   // A failure here also ends the loop below; it is rethrown by the final await.
@@ -112,7 +122,7 @@ async function repack(
   const writing = pipeline(output, createGzip(), collect);
   writing.catch(() => undefined);
   try {
-    await copyEntries(input, output, { folder, omitted });
+    await copyEntries(input, output, options);
     await reading;
     await writing;
   } catch (error) {
@@ -127,9 +137,8 @@ async function repack(
 async function copyEntries(
   input: ReturnType<typeof extract>,
   output: ReturnType<typeof pack>,
-  options: { folder: string; omitted: ReadonlySet<string> },
+  { folder, omitted, limits }: RepackOptions,
 ): Promise<void> {
-  const { folder, omitted } = options;
   for await (const entry of input) {
     const name = entryPath(entry.header.name);
     const { type } = entry.header;
@@ -150,6 +159,13 @@ async function copyEntries(
       mtime: entry.header.mtime,
       size: type === "file" ? entry.header.size : 0,
     };
+    if (path === "task.toml" && limits) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of entry) chunks.push(chunk as Buffer);
+      const text = tomlWithLimits(Buffer.concat(chunks).toString("utf8"), limits);
+      output.entry({ ...header, size: Buffer.byteLength(text) }, text);
+      continue;
+    }
     await new Promise<void>((resolve, reject) => {
       const sink = output.entry(header, (error) => (error ? reject(error) : resolve()));
       entry.on("error", reject);

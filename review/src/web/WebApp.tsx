@@ -32,7 +32,6 @@ import { AddScenarioPage } from "./pages/AddScenarioPage";
 import { EvalsPage } from "./pages/EvalsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RepoPage } from "./pages/RepoPage";
-import { RepoSettingsPage } from "./pages/RepoSettingsPage";
 import { ReposPage } from "./pages/ReposPage";
 import { TaskPage } from "./pages/TaskPage";
 import { ErrorBoundary } from "./primitives/ErrorBoundary";
@@ -245,7 +244,6 @@ function repoRoutes() {
       <Route path="dataset" element={<Navigate to=".." replace />} />
       <Route path="run" element={<RunPage />} />
       <Route path="environments" element={<EnvironmentsPage />} />
-      <Route path="settings" element={<RepoSettingsPage />} />
       <Route
         path="settings/credentials"
         element={<Navigate to="/settings/credentials" replace />}

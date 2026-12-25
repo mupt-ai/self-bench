@@ -1,6 +1,7 @@
-import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { TaskImages } from "../contracts/index.js";
+import type { TaskLimitChanges, TaskLimitEdits } from "../contracts/task-limits.js";
 import {
   TaskNotFoundError,
   TaskNotSettledError,
@@ -40,6 +41,8 @@ export interface TaskRecord {
   readonly bundleKey?: string;
   /** The images the accepted task's trials start from. */
   readonly images?: TaskImages;
+  /** The limits a person changed on it (contracts/task-limits.ts). */
+  readonly limits?: TaskLimitEdits;
   readonly review?: {
     readonly decision: ReviewDecision;
     readonly note: string;
@@ -94,6 +97,15 @@ export interface TaskStore extends ReturnType<typeof taskLifecycle> {
   ): Promise<"deleted" | "active" | "missing">;
   /** Puts an uploaded version in an approved task's place; false when it isn't one any more. */
   replace(taskRowId: number, version: TaskReplacement): Promise<boolean>;
+  /**
+   * Changes the limits of a repository's finished tasks, together: their versions, approvals and
+   * results stay. Returns the ids of those it changed, leaving out any not finished or gone.
+   */
+  setLimits(
+    repoId: number,
+    taskRowIds: readonly number[],
+    changes: TaskLimitChanges,
+  ): Promise<number[]>;
   review(
     taskRowId: number,
     verdict: { decision: ReviewDecision; note: string; userId: number },
@@ -128,6 +140,10 @@ export function createTaskStore(db: Database, options: { now?: () => Date } = {}
     );
     if (!row) throw new TaskNotFoundError();
     return taskFrom(row);
+  };
+  const limitsOfRow = async (id: number) => {
+    const [row] = await db.select({ limits: tasks.limits }).from(tasks).where(eq(tasks.id, id));
+    return row?.limits ?? null;
   };
   // A person reviews only a task its workflow has settled.
   const reviewSettled = async (
@@ -164,7 +180,12 @@ export function createTaskStore(db: Database, options: { now?: () => Date } = {}
             startedBy: row.startedBy,
             startedAt: now(),
             ...(row.revision
-              ? { revisedFrom: row.revision.from, feedback: row.revision.feedback }
+              ? {
+                  revisedFrom: row.revision.from,
+                  feedback: row.revision.feedback,
+                  // A revision keeps the limits a person gave the task.
+                  limits: await limitsOfRow(row.revision.from),
+                }
               : {}),
           },
           options?.exactRunId,
@@ -218,6 +239,25 @@ export function createTaskStore(db: Database, options: { now?: () => Date } = {}
       return rows.map(taskFrom);
     },
     deleteTask: (repoId, runId, taskId) => tombstoneTask(db, repoId, runId, taskId, now),
+    async setLimits(repoId, taskRowIds, changes) {
+      if (taskRowIds.length === 0) return [];
+      const own = sql`coalesce(${tasks.limits}, '{}'::jsonb)`;
+      const kept = changes.testHosts ? sql`${own} - 'addedTestHosts'` : own;
+      const rows = await db
+        .update(tasks)
+        .set({ limits: sql`(${kept}) || ${JSON.stringify(changes)}::jsonb` })
+        .where(
+          and(
+            eq(tasks.repoId, repoId),
+            inArray(tasks.id, [...taskRowIds]),
+            isNull(tasks.deletedAt),
+            eq(tasks.pipelineStatus, "accepted"),
+            isNotNull(tasks.bundleKey),
+          ),
+        )
+        .returning({ id: tasks.id });
+      return rows.map((row) => row.id);
+    },
     replace: (taskRowId, version) => replaceTaskRow(db, taskRowId, version, now()),
     review: (taskRowId, verdict) =>
       reviewSettled(taskRowId, {

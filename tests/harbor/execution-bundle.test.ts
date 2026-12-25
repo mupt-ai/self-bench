@@ -102,13 +102,13 @@ test("accepted tasks deliver native Harbor files, while build inputs remain immu
   await mkdir(trial);
   const directory = await unpackTrialTask(
     store,
+    { sandbox: "modal" },
     {
       runId: "run-native",
       taskId: "task",
       bundleKey,
       images: task.images,
     },
-    "modal",
     trial,
     {},
   );
@@ -127,7 +127,7 @@ test("accepted tasks deliver native Harbor files, while build inputs remain immu
     `FROM ${task.images.verifier}\n`,
   );
   expect(await readFile(join(directory, "tests/test.patch"), "utf8")).toBe("hidden-tests");
-  await assertHostSafeTask(directory, {}, 60);
+  await assertHostSafeTask(directory, {});
   const config = parse(await readFile(join(directory, "task.toml"), "utf8"));
   expect(config.verifier).toMatchObject({
     environment_mode: "separate",
@@ -151,8 +151,8 @@ test("accepted tasks deliver native Harbor files, while build inputs remain immu
     await mkdir(fallbackRoot);
     const fallback = await unpackTrialTask(
       store,
+      { sandbox },
       { runId: "run-native", taskId: "task", bundleKey },
-      sandbox,
       fallbackRoot,
       {},
     );

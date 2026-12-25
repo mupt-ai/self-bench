@@ -142,8 +142,6 @@ export async function groupRoutes(
   if (evaluations) {
     const [, section, id, action] = evaluations;
     if (section === "exports") return send([404, { error: "Not found" }]);
-    // A group's tasks get as long as its most generous member gives its own.
-    const agentMinutes = Math.max(...members.map((repo) => repo.agentMinutes));
     const starting = section === "batches" && !id && method === "POST";
     await handleScopedEvaluations(options, {
       request,
@@ -152,8 +150,6 @@ export async function groupRoutes(
       user,
       owner: {
         scope: { groupId: group.id },
-        ...(members.length > 0 ? { agentMinutes } : {}),
-        gradingHosts: [...new Set(members.flatMap((repo) => repo.gradingHosts))],
         orgId: tenant.id,
         tenant: tenant.login,
         login: user.login,

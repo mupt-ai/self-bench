@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { deleteTask, type TaskItem } from "../api";
 import { Button } from "../primitives/ui";
 import { DeleteTasksDialog } from "./DeleteTasksDialog";
+import { LimitsDialog } from "./LimitsDialog";
 import { TaskList } from "./TaskList";
 import { deleteSelectedTasks, taskKey } from "./task-deletion";
 
@@ -29,6 +30,7 @@ export function ReviewTaskList({
 }) {
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [deleting, setDeleting] = React.useState(false);
+  const [editing, setEditing] = React.useState<TaskItem[] | null>(null);
   const [pendingDelete, setPendingDelete] = React.useState<TaskItem[] | null>(null);
   const lock = React.useRef(false);
   const [result, setResult] = React.useState<Awaited<
@@ -43,6 +45,8 @@ export function ReviewTaskList({
   const selectable = visible.filter((task) => task.pipelineStatus !== "in_progress");
   const selectedTasks = selectable.filter((task) => selected.has(taskKey(task)));
   const selectedVisible = selectedTasks.length;
+  // Only a finished task has a task.toml to change.
+  const editable = selectedTasks.filter((task) => task.pipelineStatus === "accepted");
   const removeTasks = async (targets: TaskItem[]) => {
     if (targets.length === 0 || lock.current) return;
     lock.current = true;
@@ -86,6 +90,13 @@ export function ReviewTaskList({
               Clear
             </Button>
             <Button
+              size="small"
+              disabled={deleting || editable.length === 0}
+              onClick={() => setEditing(editable)}
+            >
+              Edit Limits
+            </Button>
+            <Button
               variant="destructive"
               size="small"
               aria-busy={deleting}
@@ -97,6 +108,14 @@ export function ReviewTaskList({
           </>,
           actionsTarget,
         )}
+      {editing && (
+        <LimitsDialog
+          org={org}
+          fullName={fullName}
+          tasks={editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {pendingDelete && (
         <DeleteTasksDialog
           tasks={pendingDelete}

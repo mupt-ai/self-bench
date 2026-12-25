@@ -1,3 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
+import { evaluationTaskKey } from "../../contracts/evaluation.js";
+import type { TaskLimitEdits } from "../../contracts/task-limits.js";
+import { taskMinutes } from "../../evaluation/batches/task-minutes.js";
+import { frozenLimits } from "../../evaluation/task-bundle.js";
 import type { EvaluationInput, EvaluationTrial } from "../../evaluation/types.js";
 import type { Context } from "./regrade.js";
 
@@ -57,4 +62,33 @@ export async function currentTaskInput(
   }
   if (widened.size === 0) return { error: "No task can be re-graded against its current version." };
   return { input: { ...input, tasks }, indices: [...widened].sort((a, b) => a - b) };
+}
+
+/**
+ * `input` with the selected trials' tasks at their limits now, `current` by task key; the same
+ * object when none changed. The rest keep what they ran with.
+ */
+export function withCurrentLimits(
+  input: EvaluationInput,
+  indices: readonly number[],
+  current: ReadonlyMap<string, TaskLimitEdits> | undefined,
+): EvaluationInput {
+  const selected = new Set(indices.map((index) => Math.floor(index / input.harnesses.length)));
+  let changed = false;
+  const tasks = input.tasks.map((task, position) => {
+    const limits = selected.has(position)
+      ? current?.get(evaluationTaskKey(task.runId, task.taskId))
+      : undefined;
+    if (!limits || isDeepStrictEqual(limits, frozenLimits(input, task))) return task;
+    changed = true;
+    return { ...task, limits };
+  });
+  if (!changed) return input;
+  const { agentMinutes = 0, testMinutes = 0 } = taskMinutes(tasks);
+  return {
+    ...input,
+    tasks,
+    agentMinutes: Math.max(input.agentMinutes ?? 0, agentMinutes),
+    testMinutes: Math.max(input.testMinutes ?? 0, testMinutes),
+  };
 }

@@ -2,14 +2,15 @@ import { MessageSquareText } from "lucide-react";
 import React from "react";
 import { Link, useNavigate } from "react-router";
 import type { TaskItem } from "../api";
-import { buttonStyles } from "../primitives/ui";
+import { Button, buttonStyles } from "../primitives/ui";
 import { feedbackLink } from "./feedback-link";
+import { LimitsDialog } from "./LimitsDialog";
 import { ReviewBar } from "./ReviewBar";
 import { isTyping } from "./review-queue";
 
 /**
  * The task's actions: Give Feedback (or `F`), which opens the Feedback tab with the cursor in it,
- * and, once the task is built, Approve and Reject. Feedback on a finished task revises it; on one
+ * and, once the task is built, Edit Limits, Approve and Reject. Feedback on a finished task revises it; on one
  * still generating, it steers the author.
  */
 export function TaskActions({
@@ -18,13 +19,17 @@ export function TaskActions({
   task,
   onReview,
   onDecided,
+  onLimits,
 }: {
   org: string;
   fullName: string;
   task: TaskItem;
   onReview: (updated: TaskItem) => void;
   onDecided?: (updated: TaskItem) => void;
+  /** Told when the task's limits, and so its task.toml, changed. */
+  onLimits?: () => void;
 }) {
+  const [editing, setEditing] = React.useState(false);
   const navigate = useNavigate();
   const reviewable =
     task.state !== "in_progress" && task.state !== "failed" && task.state !== "cancelled";
@@ -47,6 +52,20 @@ export function TaskActions({
         <MessageSquareText className="size-4" aria-hidden="true" />
         Give Feedback
       </Link>
+      {task.pipelineStatus === "accepted" && (
+        <Button className="max-sm:px-2" onClick={() => setEditing(true)}>
+          Edit Limits
+        </Button>
+      )}
+      {editing && (
+        <LimitsDialog
+          org={org}
+          fullName={fullName}
+          tasks={[task]}
+          onClose={() => setEditing(false)}
+          onSaved={onLimits}
+        />
+      )}
       {reviewable && (
         <ReviewBar
           org={org}

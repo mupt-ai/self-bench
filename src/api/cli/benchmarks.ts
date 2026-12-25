@@ -2,28 +2,23 @@ import { EVAL_OWNER } from "../../contracts/evals.js";
 import { requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath } from "./args.js";
 import { print, table } from "./output.js";
-import { listRepos, orgPath, type Repo, repoAction, SETTINGS } from "./workspace.js";
+import { listRepos, orgPath, type Repo, repoAction } from "./workspace.js";
 
-const CUSTOM_USAGE = "sbench custom list | custom create NAME | custom show|update|delete NAME";
+const CUSTOM_USAGE = "sbench custom list | custom create NAME | custom show|delete NAME";
 
 const slugOf = (repo: Repo) => repo.fullName.slice(EVAL_OWNER.length + 1);
 
 /**
- * `custom list|create|show|update|delete`: the workspace's Custom Benchmarks, collections of tasks
+ * `custom list|create|show|delete`: the workspace's Custom Benchmarks, collections of tasks
  * written from descriptions with no repository behind them. Each is stored as the repository
  * `evals/<slug>`, so `--custom NAME` and `--repo evals/NAME` name the same one.
  */
 export async function customCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
-  const { values, positionals } = parse(rest, SETTINGS);
+  const { values, positionals } = parse(rest);
   if (action === "list") {
     const customs = await listRepos(values, "eval");
-    return print(values, { repos: customs }, () =>
-      table(customs, [
-        ["CUSTOM BENCHMARK", slugOf],
-        ["AGENT MINUTES", (repo) => repo.agentMinutes],
-      ]),
-    );
+    return print(values, { repos: customs }, () => table(customs, [["CUSTOM BENCHMARK", slugOf]]));
   }
   const name = positionals.join(" ") || flag(values, "custom");
   if (!name) throw new Error(`usage: ${CUSTOM_USAGE}`);
@@ -33,8 +28,7 @@ export async function customCommand(args: string[]): Promise<void> {
     return print(values, reply, () => `Created ${slug}; pass it as --custom ${slug}.`);
   }
   const path = repositoryPath({ ...values, repo: undefined, custom: name });
-  if (!(await repoAction(action, values, path, `sbench custom update ${name}`)))
-    throw new Error(`usage: ${CUSTOM_USAGE}`);
+  if (!(await repoAction(action, values, path))) throw new Error(`usage: ${CUSTOM_USAGE}`);
 }
 
 interface Benchmark {

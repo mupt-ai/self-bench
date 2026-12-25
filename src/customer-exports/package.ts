@@ -1,5 +1,6 @@
 import { strToU8, type Zippable, zipSync } from "fflate";
 import type { ArtifactStore } from "../artifacts/index.js";
+import { tomlWithLimits } from "../harnesses/harbor/task-limits.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { readExecutionBundle } from "./bundle.js";
 import type { CustomerExportRequest } from "./types.js";
@@ -71,7 +72,7 @@ export async function customerPackage(
     for (const path of required) {
       const file = bundle.get(path);
       if (file === undefined) throw new BadRequestError(`Task ${task.taskId} is missing ${path}`);
-      let text = file;
+      let text = path === "task.toml" ? tomlWithLimits(file, task.limits) : file;
       if (path.endsWith("Dockerfile")) {
         const original = path.startsWith("environment/") ? pair.agent : pair.verifier;
         if (text.trim() !== `FROM ${original}`)

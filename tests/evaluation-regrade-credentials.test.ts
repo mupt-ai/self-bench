@@ -3,7 +3,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { regradeEvaluation } from "../src/api/routes/regrade.js";
 import { LOCAL_DOCKER_SANDBOX } from "../src/contracts/config/providers.js";
+import { evaluationTaskKey } from "../src/contracts/evaluation.js";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
+import type { TaskLimitEdits } from "../src/contracts/task-limits.js";
 import { getEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import { summarizable } from "../src/evaluation/summaries/model-summary.js";
 import { gradeTrial } from "../src/evaluation/trials/grade.js";
@@ -58,7 +60,7 @@ async function regrade(
     started?: boolean;
     current?: EvaluationInput["tasks"];
     userId?: number;
-    gradingHosts?: string[];
+    limits?: TaskLimitEdits;
   } = {},
 ) {
   const dispatched: EvaluationInput[] = [];
@@ -94,8 +96,16 @@ async function regrade(
       orgId: 1,
       evaluationId: made.input.id,
       user: { id: options.userId ?? 1, githubId: 1, login: "tester" },
-      dataset: { select: async () => options.current ?? made.input.tasks },
-      ...(options.gradingHosts ? { gradingHosts: options.gradingHosts } : {}),
+      dataset: {
+        select: async () => options.current ?? made.input.tasks,
+        limits: async () =>
+          new Map(
+            made.input.tasks.map((task) => [
+              evaluationTaskKey(task.runId, task.taskId),
+              options.limits ?? {},
+            ]),
+          ),
+      },
     },
   );
   return { status, body: JSON.parse(payload) as Record<string, unknown>, dispatched };
@@ -238,22 +248,28 @@ test("an imported trial of a replaced task, with its credentials gone, is graded
   expect(summarizable(run ? [run] : [], [{ runId: old.runId, taskId: old.taskId }]).size).toBe(0);
 });
 
-test("a re-grade uses the sites its repository allows now, and only the tests reach them", async () => {
-  const made = await fixture();
+test("a re-grade uses the task's limits as they are now, and only the tests reach its sites", async () => {
+  // It ran when its repository gave every task's tests a site of its own.
+  const made = await fixture(false, (input) => {
+    input.gradingHosts = ["old.example.com"];
+  });
+  const limits = { testHosts: ["example.com"], memoryMb: 16_384, testMinutes: 50 };
   // Trials still going must match their batch, so it can't change under them.
-  const early = await regrade(made, { trials: [0] }, { gradingHosts: ["example.com"] });
+  const early = await regrade(made, { trials: [0] }, { limits });
   expect(early.status).toBe(409);
   expect((await made.vault.batches.find(made.input.batchId ?? ""))?.inputs[0]).toEqual(made.input);
   await updateEvaluation(made.store, made.input, made.input.id, (run) => {
     run.finishedAt = new Date().toISOString();
   });
 
-  const accepted = await regrade(made, { trials: [0] }, { gradingHosts: ["example.com"] });
+  const accepted = await regrade(made, { trials: [0] }, { limits });
   expect(accepted.status).toBe(202);
   const [input] = accepted.dispatched;
-  expect(input?.gradingHosts).toEqual(["example.com"]);
+  expect(input?.tasks[0]?.limits).toEqual(limits);
+  // The activity around the longer tests gets longer too.
+  expect(input?.testMinutes).toBe(50);
   const batch = await made.vault.batches.find(made.input.batchId ?? "");
-  expect(batch?.inputs[0]?.gradingHosts).toEqual(["example.com"]);
+  expect(batch?.inputs[0]?.tasks[0]?.limits).toEqual(limits);
   // A re-grade that read the batch before the change can't write over it.
   if (!input) throw new Error("not dispatched");
   expect(await made.vault.batches.updateInput(batch?.id ?? "", made.input, made.input)).toBe(false);
@@ -264,9 +280,12 @@ test("a re-grade uses the sites its repository allows now, and only the tests re
     vault: made.vault,
     taskEnvFactory: fake.factory,
   });
-  expect(JSON.stringify(fake.starts)).toContain("example.com");
+  const started = JSON.stringify(fake.starts);
+  expect(started).toContain('"example.com"');
+  expect(started).not.toContain("old.example.com");
+  expect(started).toContain('"memoryMb":16384');
 
-  // Clearing the list takes them away again.
+  // Clearing the edits takes them away again.
   const cleared = await regrade(made, { trials: [0] });
-  expect(cleared.dispatched[0]?.gradingHosts).toBeUndefined();
+  expect(cleared.dispatched[0]?.tasks[0]?.limits).toEqual({});
 });

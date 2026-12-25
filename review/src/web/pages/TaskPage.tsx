@@ -53,6 +53,7 @@ function TaskPageContent() {
   const [revisions, setRevisions] = React.useState<TaskItem[]>([]);
   // Sending feedback starts a revision, which the page then follows until it finishes.
   const [followed, setFollowed] = React.useState(0);
+  const [edits, setEdits] = React.useState(0); // Of its limits, which the task.toml shown says.
   const title = taskTitle(task ?? { taskId });
   useDocumentTitle(`${title} · SelfBench`);
   const [error, setError] = React.useState<string | null>(null);
@@ -95,9 +96,7 @@ function TaskPageContent() {
   );
   const technicalDetails = task ? taskTechnicalDetails(task.reason, task.reasonSummary) : undefined;
 
-  const onReview = (updated: TaskItem) => setTask(updated);
-  const location = useLocation();
-  const queue = readQueue(location.state);
+  const queue = readQueue(useLocation().state);
   const position = queue ? queuePosition(queue, { runId, taskId }) : undefined;
   const navigate = useNavigate();
   // Replacing keeps the browser's Back button one step from the list, however many tasks were seen.
@@ -219,13 +218,15 @@ function TaskPageContent() {
               org={org.login}
               fullName={fullName}
               task={task}
-              onReview={onReview}
+              onReview={setTask}
               onDecided={onDecided}
+              onLimits={() => setEdits((count) => count + 1)}
             />
           </div>
         </div>
       </header>
       <TaskView
+        key={edits}
         source={source}
         row={rowFor(task)}
         feedback={

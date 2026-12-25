@@ -33,6 +33,7 @@ import {
   environmentSecrets,
   piFailure,
   record,
+  recordAgentLimit,
   redactOutput,
   trialLog,
   wholeTranscripts,
@@ -62,9 +63,8 @@ export interface RunnerOptions {
 }
 
 /**
- * Runs one trial under this attempt's claim (claimTrial), so the solver starts at most once.
- * Separate-verifier tasks solve with `--disable-verification`, persist solver outputs, and return
- * `{ needsGrading: true }` so verification runs in an independent, retryable activity.
+ * Runs one trial under this attempt's claim (claimTrial), so the solver starts at most once. With a
+ * separate verifier it persists the outputs and returns `needsGrading`: grading retries on its own.
  */
 export async function executeTrial(
   store: ArtifactStore,
@@ -95,18 +95,19 @@ export async function executeTrial(
       env: environment,
       claimId: claim.claimId,
     });
-    const separate = hasSeparateVerifier(await readTaskConfig(ready.taskPath));
+    const config = await readTaskConfig(ready.taskPath);
+    const separate = hasSeparateVerifier(config);
     if (stopping?.aborted) throw new WorkerStoppingError();
     await claim.startSolver();
     solving = true;
-    const context = { ...ready, ...claim };
-    const material = await runTrial({ ...context, store, index, redact, options, separate });
+    const context = { ...ready, ...claim, store, index, redact, options, separate };
+    const material = await runTrial(context);
     needsGrading = separate;
-    // Kept before the trial is saved completed, so no explanation can start without it.
+    recordAgentLimit(trial, config);
     if (material !== undefined)
       await keepFailureMaterial(store, { ...scopeOf(input), id: input.id, index }, material);
   } catch (error) {
-    // This attempt lost its claim (or its evaluation stopped); the trial's holder records it.
+    // This attempt lost its claim; the trial's holder records it.
     if (error instanceof RepeatSpendError) {
       options.signal?.throwIfAborted();
       throw error;
@@ -252,7 +253,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
       });
   }, options.pollMs ?? 3000);
   try {
-    const timeoutMs = trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs;
+    const timeoutMs = trialTimeouts(run).harborMs;
     const trialSignal = AbortSignal.any([context.guard.signal, AbortSignal.timeout(timeoutMs)]);
     await context.guard.watch(
       runNativeTrial({

@@ -1,8 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
 import { EVAL_OWNER, evalSlug, isEvalName, MAX_EVAL_NAME_LENGTH } from "../../contracts/evals.js";
-import { gradingHost, MAX_GRADING_HOSTS } from "../../contracts/grading-hosts.js";
 import { isRepoList, onList, REPO_LISTS, type RepoListFlags } from "../../contracts/repo-lists.js";
 import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
@@ -20,21 +18,9 @@ const listRoute = new RegExp(`^/api/orgs/${ORG}/repos$`);
 const evalsRoute = new RegExp(`^/api/orgs/${ORG}/evals$`);
 const evalSchema = z.strictObject({ name: z.string().trim().min(1).max(MAX_EVAL_NAME_LENGTH) });
 const itemRoute = new RegExp(`^/api/orgs/${ORG}/repos/${REPO}/${REPO}$`);
-const gradingHostSchema = z.string().transform((value, context) => {
-  const host = gradingHost(value);
-  if (host) return host;
-  context.addIssue({ code: "custom", message: "not a site" });
-  return z.NEVER;
-});
 const settingsSchema = z
   .strictObject({
     continuous: z.boolean().optional(),
-    agentMinutes: z.int().min(AGENT_MINUTES.min).max(AGENT_MINUTES.max).optional(),
-    gradingHosts: z
-      .array(gradingHostSchema)
-      .max(MAX_GRADING_HOSTS)
-      .transform((hosts) => [...new Set(hosts)])
-      .optional(),
   })
   .refine((settings) => Object.keys(settings).length > 0);
 
@@ -183,7 +169,7 @@ export function createConnectedRepoRoutes(
         );
         if (!settings.success) {
           sendJson(response, 400, {
-            error: `Set continuous (true or false), agentMinutes (${AGENT_MINUTES.min}–${AGENT_MINUTES.max}), or gradingHosts (up to ${MAX_GRADING_HOSTS} sites, such as example.com)`,
+            error: "Set continuous (true or false)",
           });
           return true;
         }
@@ -226,8 +212,6 @@ function repoResponse(
   defaultBranch: string;
   private: boolean;
   continuous: boolean;
-  agentMinutes: number;
-  gradingHosts: string[];
   docsDataset?: string;
   docsGithubId?: number;
   docsGithubApiUrl?: string;
@@ -240,8 +224,6 @@ function repoResponse(
     defaultBranch: repo.defaultBranch,
     private: repo.private,
     continuous: repo.continuous,
-    agentMinutes: repo.agentMinutes,
-    gradingHosts: repo.gradingHosts,
     prBenchmark: repo.prBenchmark,
     docsCheck: repo.docsCheck,
     codeReview: repo.codeReview,
