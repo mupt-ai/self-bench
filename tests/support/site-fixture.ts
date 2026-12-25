@@ -161,6 +161,7 @@ export interface AuthServerOptions {
   readonly reviewChanged?: (taskRowId: number) => Promise<void>;
   readonly now?: () => Date;
   readonly managedOffering?: boolean;
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 /** The site's routes over a fresh PGlite database on a real loopback server; other paths 404. */
@@ -181,10 +182,12 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
     fetchImpl,
     ...(options.now ? { now: options.now } : {}),
     ...(options.managedOffering ? { managedOffering: true } : {}),
+    ...(options.env ? { env: options.env } : {}),
   });
   let origin = "";
   const keyRoutes = createApiKeyRoutes({
     keys: apiKeys,
+    ...(options.env ? { env: options.env } : {}),
     get publicUrl() {
       return origin;
     },

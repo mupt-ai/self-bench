@@ -72,6 +72,21 @@ describe("api key store", () => {
 });
 
 describe("api key routes", () => {
+  test("a write key runs private accounts unless it is created without them", async () => {
+    server = await startAuthServer({
+      fetchImpl: fakeGitHub().fetch,
+      env: { SELFBENCH_SUBSCRIPTIONS: "embedded" },
+    });
+    const headers = await signedIn(server);
+    expect((await mint(server, headers, { name: "CI" })).key).toMatchObject({
+      subscriptions: true,
+    });
+    const without = await mint(server, headers, { name: "CI", subscriptions: false });
+    expect(without.key).not.toHaveProperty("subscriptions");
+    const reader = await mint(server, headers, { name: "CI", scope: "read" });
+    expect(reader.key).not.toHaveProperty("subscriptions");
+  });
+
   test("keys are created from a browser session, shown once, and revoked", async () => {
     server = await startAuthServer({ fetchImpl: fakeGitHub().fetch });
     const headers = await signedIn(server);

@@ -110,6 +110,29 @@ test("the CLI signs in through the browser and gets a key only with its PKCE ver
   expect((await site.request("/api/me", { headers: bearer })).status).toBe(401);
 });
 
+test("a CLI key runs its owner's private subscriptions where the deployment offers them", async () => {
+  server = await startAuthServer({
+    fetchImpl: fakeGitHub().fetch,
+    env: { SELFBENCH_SUBSCRIPTIONS: "embedded" },
+  });
+  const site = server;
+  const { cookie } = await signedIn(site);
+  const page = await site.request(`/auth/cli?${asked}`, { headers: { cookie } });
+  expect(await page.text()).toContain("private Codex and Claude Code subscriptions");
+  const approved = await site.request("/auth/cli", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+    body: asked.toString(),
+  });
+  const code = new URL(approved.headers.get("location") ?? "").searchParams.get("code");
+  const issued = await site.request("/auth/cli/token", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, verifier }),
+  });
+  expect((await issued.json()).key).toMatchObject({ scope: "write", subscriptions: true });
+});
+
 test("CLI authorization codes are single-use across replicas and concurrent exchanges", async () => {
   const vault = memoryVault();
   server = await startAuthServer({ fetchImpl: fakeGitHub().fetch, vault });

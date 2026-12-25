@@ -74,6 +74,7 @@ export const WORKSPACE: Group = {
           summary: "Model and sandbox credentials (admins)",
           verbs: [
             { name: "list", summary: "List saved credentials, with the IDs flags take" },
+            { name: "limits", summary: "Usage left on your Codex and Claude Code accounts" },
             {
               name: "add",
               summary: "Pick a provider and paste a key",

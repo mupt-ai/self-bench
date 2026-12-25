@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { mayRunSubscriptions } from "../../db/api-keys.js";
 import type { User } from "../../db/users.js";
 import { accounts, embedded, plans } from "../../gateway/subscriptions/accounts.js";
 import { readBody } from "../http.js";
@@ -21,8 +22,9 @@ export async function subscriptionRoutes(
   response: ServerResponse,
   user: User,
 ) {
-  const match = /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/subscriptions$/.exec(url.pathname);
+  const match = /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/subscriptions(\/limits)?$/.exec(url.pathname);
   if (!match) return false;
+  const limits = match[2] !== undefined;
   const env = options.env ?? process.env;
   const scope = await openOrgScope(
     options,
@@ -30,15 +32,17 @@ export async function subscriptionRoutes(
     response,
     user,
     match[1] ?? "",
-    embedded(env) && !!options.vault && !user.apiKey,
+    // A key that runs the accounts may see what is left of them; the rest is the browser's.
+    embedded(env) && !!options.vault && (limits ? mayRunSubscriptions(user) : !user.apiKey),
   );
   if ("sent" in scope || !options.vault) return true;
   const { tenant, send } = scope;
   const owner = { orgId: tenant.id, userId: user.id };
   try {
     const store = accounts(options.vault, owner);
-    if (request.method === "GET") return send([200, await store.list()]);
-    if (request.method !== "POST") return send([405, { error: "Method not allowed" }]);
+    if (request.method === "GET")
+      return send([200, limits ? { accounts: await store.limits() } : await store.list()]);
+    if (limits || request.method !== "POST") return send([405, { error: "Method not allowed" }]);
     const body = action.parse(JSON.parse((await readBody(request, 4096)).toString()));
     if ("kind" in body) return send([200, await store.begin(body.kind, body.name)]);
     if ("cancel" in body) {

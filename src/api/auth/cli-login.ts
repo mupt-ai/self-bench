@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ApiKeyStore } from "../../db/api-keys.js";
 import { type EncryptedRecordStore, RecordStoreError } from "../../db/encrypted-records.js";
 import type { User, UserStore } from "../../db/users.js";
+import { embedded } from "../../gateway/subscriptions/accounts.js";
 import { constantTimeEqual, deriveKey, hmacSign } from "../../lib/crypto.js";
 import { readBody, sendJson } from "../http.js";
 import type { AuthConfig } from "./config.js";
@@ -43,6 +44,8 @@ export interface CliLoginOptions {
   /** The browser session's user, or undefined when nobody is signed in. */
   readonly sessionUser: (request: IncomingMessage) => Promise<User | undefined>;
   readonly now: () => Date;
+  /** Where it offers My Subscriptions, the key runs its owner's accounts; the process's by default. */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 const USED_CODES_PATH = "cli-login/used";
@@ -86,6 +89,7 @@ function codeConsumer(
  * five minutes; only the CLI that holds the verifier can exchange one.
  */
 export function createCliLogin(options: CliLoginOptions) {
+  const subscriptions = embedded(options.env ?? process.env);
   const key = deriveKey(options.config.sessionSecret, "cli-login");
   const consume = codeConsumer(options.records, options.now);
   const sign = (payload: string) => `${payload}.${hmacSign(key, payload)}`;
@@ -130,7 +134,7 @@ export function createCliLogin(options: CliLoginOptions) {
 button{font:inherit;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#0f9d76;color:#fff;cursor:pointer}
 code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
 <h1>Authorize the SelfBench CLI</h1>
-<p>Signed in as <b>${escapeHtml(user.login)}</b>. The CLI on <code>${escapeHtml(request.name)}</code> will get a personal API key that can do whatever you can in your workspaces.</p>
+<p>Signed in as <b>${escapeHtml(user.login)}</b>. The CLI on <code>${escapeHtml(request.name)}</code> will get a personal API key that can do whatever you can in your workspaces${subscriptions ? ", including runs on your private Codex and Claude Code subscriptions" : ""}.</p>
 <p>Only continue if you just ran <code>sbench login</code>.</p>
 <form method="post" action="/auth/cli">${hidden}<button type="submit">Authorize</button></form>`);
   };
@@ -160,6 +164,7 @@ code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
         const created = await options.apiKeys.create(user.id, {
           name: `CLI on ${claims.name}`,
           scope: "write",
+          subscriptions,
         });
         response.setHeader("cache-control", "no-store");
         sendJson(response, 201, { ...created, user: { login: user.login } });

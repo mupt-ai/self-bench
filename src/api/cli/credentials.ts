@@ -1,3 +1,4 @@
+import { type AccountLimits, windowLabel } from "../../gateway/subscriptions/limits.js";
 import { requestJson } from "./api-client.js";
 import { flag, org, parse, positional, type Values } from "./args.js";
 import { addCredential, savedLine } from "./credential-add.js";
@@ -16,7 +17,33 @@ const FLAGS = {
 
 const basePath = (values: Values) => `/api/orgs/${encodeURIComponent(org(values))}/credentials`;
 
-/** `credential list|add|rename|remove`: the workspace's saved keys. */
+/** A row per limit; an account without one still shows, with why. */
+function limitsTable(accounts: AccountLimits[]): string {
+  const rows = accounts.flatMap(({ name, subscription, limits, error }) => {
+    const account = { name, plan: subscription, limit: "", used: "", resets: "" };
+    if (!limits.length) return [{ ...account, limit: error ?? "none reported" }];
+    return limits.map((window) => ({
+      ...account,
+      limit: windowLabel(window.minutes, window.modelFamily),
+      used: `${Math.round(window.utilization * 100)}%`,
+      resets: new Date(window.resetsAt).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+    }));
+  });
+  return table(rows, [
+    ["NAME", (row) => row.name],
+    ["PLAN", (row) => row.plan],
+    ["LIMIT", (row) => row.limit],
+    ["USED", (row) => row.used],
+    ["RESETS", (row) => row.resets],
+  ]);
+}
+
+/** `credential list|limits|add|rename|remove`: the workspace's saved keys and your accounts. */
 export async function credentialCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   const { values, positionals } = parse(rest, FLAGS);
@@ -25,7 +52,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
     case "list": {
       const reply = await requestJson(base);
       type Row = { id: string; name: string; kind: string; auth: string; subscription?: string };
-      // Your own private accounts follow, when the key may run them (Use My Subscriptions).
+      // Your own private accounts follow, when the key may run them.
       const rows = [
         ...(reply.credentials as Row[]),
         ...((reply.privateAccounts as Row[] | undefined) ?? []),
@@ -38,6 +65,10 @@ export async function credentialCommand(args: string[]): Promise<void> {
           ["AUTH", (entry) => (entry.subscription ? "private" : entry.auth)],
         ]),
       );
+    }
+    case "limits": {
+      const reply = await requestJson(base.replace(/credentials$/, "subscriptions/limits"));
+      return print(values, reply, () => limitsTable(reply.accounts as AccountLimits[]));
     }
     case "add": {
       const saved = await addCredential(base, values);
@@ -57,7 +88,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
     }
     default:
       throw new Error(
-        "usage: sbench workspace credential list|add | workspace credential rename|remove ID",
+        "usage: sbench workspace credential list|limits|add | workspace credential rename|remove ID",
       );
   }
 }

@@ -17,13 +17,14 @@ icon: "key"
 | `POST` | `/api/orgs/{org}/github` | Move a GitHub organization's connection here; admins of both workspaces |
 | `POST` | `/api/orgs/{org}/settings` | Set the display name; admins only |
 | `GET` | `/api/orgs/{org}/credentials` | Saved model and sandbox credentials (never secrets); `privateAccounts`, your own [subscription](/concepts/credentials#my-subscriptions) accounts, for a browser session or a key with `subscriptions` |
+| `GET` | `/api/orgs/{org}/subscriptions/limits` | `{ accounts: [{ id, name, subscription, limits, error? }] }`: each private account's usage as its provider reports it now. A limit is `{ minutes, utilization, resetsAt }`, with `utilization` from 0 to 1; same access as `privateAccounts` |
 | `POST`, `…/{id}/update`, `…/{id}/delete` | `/api/orgs/{org}/credentials` | Add, rename, or remove; admins only |
 
 ## Request Bodies
 
 | Route | Body |
 | --- | --- |
-| `POST /api/api-keys` | `{ name, scope: "read" \| "write", subscriptions?: boolean }` (browser session). `subscriptions` lets a write key run your private accounts |
+| `POST /api/api-keys` | `{ name, scope: "read" \| "write", subscriptions?: boolean }` (browser session). `subscriptions` lets a write key run your private accounts; a write key gets it unless you send `false` |
 | `POST /api/orgs` | `{ login, name? }`; `login` can't be a GitHub account's login |
 | `POST /api/orgs/{org}/invites` | `{ login, role?: "admin" \| "member" }` |
 | `POST /api/orgs/{org}/members/{login}/role` | `{ role: "admin" \| "member" }` |

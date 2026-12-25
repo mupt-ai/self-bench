@@ -8,9 +8,12 @@ import { gzippedTar } from "./support/tar.js";
 const env = { ...evaluationEnv, SELFBENCH_SUBSCRIPTIONS: "embedded" };
 const path = "/api/orgs/avyay/subscriptions";
 
-// Only a write key its owner opted in may list, start and resume runs on that owner's accounts.
-test("an opted-in key runs its owner's private account; other keys and owners cannot", async () => {
+// Only a write key created with subscriptions may list, start and resume runs on its owner's
+// accounts, and read what is left of them.
+test("a key with subscriptions runs its owner's private account; other keys and owners cannot", async () => {
   const site = await evaluationServer(undefined, {}, env);
+  const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+  let usageStatus = 200;
   const original = globalThis.fetch;
   const spy = spyOn(globalThis, "fetch").mockImplementation((async (
     input: string | URL | Request,
@@ -18,6 +21,13 @@ test("an opted-in key runs its owner's private account; other keys and owners ca
   ) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.origin === site.origin) return original(input, init);
+    if (url.pathname === "/api/oauth/usage")
+      return usageStatus === 200
+        ? Response.json({
+            five_hour: { utilization: 40, resets_at: resetsAt },
+            seven_day: { utilization: 100, resets_at: resetsAt },
+          })
+        : Response.json({}, { status: usageStatus });
     return Response.json({
       access_token: "secret-access",
       refresh_token: "secret-refresh",
@@ -71,6 +81,29 @@ test("an opted-in key runs its owner's private account; other keys and owners ca
     const visible = await (await as(opted.secret, "/api/orgs/avyay/credentials")).json();
     expect(visible.privateAccounts).toEqual([account]);
     expect(JSON.stringify(visible)).not.toMatch(/secret-access|secret-refresh|private\.test/);
+    const limits = `${path}/limits`;
+    for (const { secret } of [plain, reader]) expect((await as(secret, limits)).status).toBe(404);
+    expect(await (await as(other.secret, limits)).json()).toEqual({ accounts: [] });
+    const { id, name, subscription } = account;
+    const read = await (await as(opted.secret, limits)).json();
+    expect(read).toEqual({
+      accounts: [
+        {
+          id,
+          name,
+          subscription,
+          limits: [
+            { minutes: 300, utilization: 0.4, resetsAt },
+            { minutes: 10_080, utilization: 1, resetsAt },
+          ],
+        },
+      ],
+    });
+    // One account the provider won't report on doesn't fail the read.
+    usageStatus = 429;
+    const failed = await (await as(opted.secret, limits)).json();
+    expect(failed.accounts[0]).toMatchObject({ id, limits: [], error: expect.any(String) });
+    expect((await as(opted.secret, limits, { remove: id })).status).toBe(405);
     // Connecting, cancelling and removing accounts stay with the signed-in browser.
     expect((await as(opted.secret, path)).ok).toBeFalse();
     expect((await as(opted.secret, path, { remove: account.id })).ok).toBeFalse();
