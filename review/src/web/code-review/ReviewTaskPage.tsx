@@ -4,12 +4,13 @@ import type { TaskSource } from "../../sources/types";
 import type { TaskFiles } from "../../types";
 import { requestJson } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { cn } from "../primitives/cn";
 import { GitHubMark } from "../primitives/GitHubMark";
 import { pageGutter } from "../primitives/layout";
 import { Breadcrumbs, Button, buttonStyles, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { QueueNav } from "../task/QueueNav";
-import { useDecisionKeys } from "../task/ReviewBar";
+import { RejectButton, useDecisionKeys } from "../task/ReviewBar";
 import { queuePosition, readQueue } from "../task/review-queue";
 import { StateStamp } from "../task/state";
 import { TaskSkeleton } from "../task/TaskSkeleton";
@@ -65,7 +66,7 @@ export function ReviewTaskPage() {
   return (
     <div className="grid h-full min-h-0 min-w-0 flex-none grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
       <header
-        className={`flex flex-wrap items-start justify-between gap-4 border-b border-border bg-background py-5 ${pageGutter}`}
+        className={`grid min-w-0 gap-3 border-b border-border bg-background py-4 ${pageGutter}`}
       >
         <div className="min-w-0">
           <Breadcrumbs items={[parent, { label, to: back, mono: true }, { label: "Task" }]} />
@@ -80,12 +81,9 @@ export function ReviewTaskPage() {
               <GitHubMark className="ml-2 inline size-4 align-[-0.125em] text-faint group-hover:text-foreground" />
             </a>
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StateStamp state={entry.state} />
-          </div>
           {error && <Notice className="mt-3">{error}</Notice>}
         </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
           {queue && position && (
             <QueueNav
               queue={queue}
@@ -98,21 +96,35 @@ export function ReviewTaskPage() {
               }
             />
           )}
-          {entry.state === "accepted" && (
-            <a className={buttonStyles.secondary} href={`${base}/${entry.id}.tar.gz`}>
-              Download Dataset
-            </a>
-          )}
-          {entry.state !== "rejected" && (
-            <Button variant="destructive" disabled={!!busy} title="Reject (R)" onClick={reject}>
-              Reject
-            </Button>
-          )}
-          {entry.state !== "accepted" && (
-            <Button variant="primary" disabled={!!busy} title="Approve (A)" onClick={approve}>
-              Approve
-            </Button>
-          )}
+          <fieldset
+            className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2"
+            aria-label="Task Review"
+          >
+            <span role="status" className="mr-1 inline-flex">
+              <StateStamp state={entry.state} compact />
+            </span>
+            {entry.state === "accepted" && (
+              <a
+                className={cn(buttonStyles.secondary, "h-8 px-3 text-[13px]")}
+                href={`${base}/${entry.id}.tar.gz`}
+              >
+                Download Dataset
+              </a>
+            )}
+            {entry.state !== "rejected" && <RejectButton disabled={!!busy} onClick={reject} />}
+            {entry.state !== "accepted" && (
+              <Button
+                variant="primary"
+                size="small"
+                disabled={!!busy}
+                title="Approve (A)"
+                aria-keyshortcuts="A"
+                onClick={approve}
+              >
+                Approve
+              </Button>
+            )}
+          </fieldset>
         </div>
       </header>
       <TaskView

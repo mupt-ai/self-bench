@@ -131,7 +131,7 @@ function TaskPageContent() {
   return (
     <div className="grid h-full min-h-0 min-w-0 flex-none grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
       <header
-        className={`flex flex-wrap items-start justify-between gap-4 border-b border-border bg-background py-5 ${pageGutter}`}
+        className={`grid min-w-0 gap-3 border-b border-border bg-background py-4 ${pageGutter}`}
       >
         <div className="min-w-0">
           <Breadcrumbs
@@ -198,9 +198,9 @@ function TaskPageContent() {
             </p>
           ) : null}
         </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
           {queue && position && <QueueNav queue={queue} position={position} onGo={goTo} />}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             <TaskGenerationControls
               task={task}
               org={org.login}

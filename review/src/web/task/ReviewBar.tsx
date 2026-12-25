@@ -1,4 +1,4 @@
-import { Check, CircleX } from "lucide-react";
+import { Check, CircleX, X } from "lucide-react";
 import React from "react";
 import { clearReview, formatAgo, putReview, type TaskItem } from "../api";
 import { Button, Input } from "../primitives/ui";
@@ -19,6 +19,22 @@ export function useDecisionKeys(enabled: boolean, approve: () => void, reject: (
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [enabled]);
+}
+
+/** Secondary in the toolbar, with a danger cue on the icon. */
+export function RejectButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return (
+    <Button
+      size="small"
+      disabled={disabled}
+      title="Reject (R)"
+      aria-keyshortcuts="R"
+      onClick={onClick}
+    >
+      <X className="size-3.5 text-destructive" aria-hidden="true" />
+      Reject
+    </Button>
+  );
 }
 
 /**
@@ -166,20 +182,13 @@ export function ReviewBar({
         </form>
       ) : (
         <>
+          <RejectButton disabled={busy} onClick={() => setRejecting(true)} />
           <Button
-            type="button"
-            variant="destructive"
-            disabled={busy}
-            title="Reject (R)"
-            onClick={() => setRejecting(true)}
-          >
-            Reject
-          </Button>
-          <Button
-            type="button"
             variant="primary"
+            size="small"
             disabled={busy}
             title="Approve (A)"
+            aria-keyshortcuts="A"
             onClick={() => decide("approve")}
           >
             {busy ? "Saving…" : "Approve"}
