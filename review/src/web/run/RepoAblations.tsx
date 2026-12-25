@@ -4,18 +4,18 @@ import type { EnvironmentItem } from "../environments/environment-api";
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
 
-/** What the Tasks box picks beside its tasks: the repo ablations to run them in too. */
+/** What the Tasks box picks beside its tasks: the repo variants to run them in too. */
 export interface AblationPick {
-  /** The repository's repo ablations; undefined until they load. */
+  /** The repository's repo variants; undefined until they load. */
   environments: EnvironmentItem[] | undefined;
-  /** The picked repo ablations, by id. */
+  /** The picked repo variants, by id. */
   picked: number[];
-  /** Whether the tasks also run as they are; only asked once a repo ablation is picked. */
+  /** Whether the tasks also run as they are; only asked once a repo variant is picked. */
   original: boolean;
   onChange: (picked: number[], original: boolean) => void;
 }
 
-/** A Run draft's repo ablation picks, and how the Tasks box changes them. */
+/** A Run draft's repo variant picks, and how the Tasks box changes them. */
 export function ablationPick<Draft extends { environments?: number[]; baseline?: boolean }>(
   draft: Draft,
   environments: EnvironmentItem[] | undefined,
@@ -41,8 +41,8 @@ const badge =
   "flex h-5 items-center gap-1 rounded-sm bg-foreground/[0.07] px-1.5 text-xs text-muted-foreground";
 
 /**
- * One line in the Tasks box: the picked repo ablations as badges, a "+" that adds one from a
- * searchable list, and whether the original tasks run beside them. Nothing for a repository with no repo ablations.
+ * One line in the Tasks box: the picked repo variants as badges, a "+" that adds one from a
+ * searchable list, and whether the original tasks run beside them. Nothing for a repository with no repo variants.
  */
 export function RepoAblations({
   environments,
@@ -60,7 +60,7 @@ export function RepoAblations({
           .filter((id) => !environments.some((entry) => entry.id === id))
           .map((id) => ({ id, name: `Deleted (${id})` })),
       ]
-    : picked.map((id) => ({ id, name: `Repo Ablation ${id}` }));
+    : picked.map((id) => ({ id, name: `Repo Variant ${id}` }));
   if (entries.length === 0) return null;
   const unpicked = entries.filter((entry) => !picked.includes(entry.id));
   const remove = (id: number) => {
@@ -70,14 +70,14 @@ export function RepoAblations({
   };
   return (
     <fieldset
-      aria-label="Repo Ablations"
+      aria-label="Repo Variants"
       disabled={disabled}
       className="flex min-w-0 flex-wrap items-center gap-2 border-0 border-t border-border px-4 py-2.5"
     >
       <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        Repo Ablations
+        Repo Variants
         <InfoTooltip
-          label={`Each picked repo ablation runs every row again on the tasks it built, with their files changed. Tasks it has no ready build for are left out. Pick up to ${MAX_PICKED}.`}
+          label={`Each picked repo variant runs every row again on the tasks it built, with their files changed. Tasks it has no ready build for are left out. Pick up to ${MAX_PICKED}.`}
         />
       </span>
       {picked.map((id) => {
@@ -100,8 +100,8 @@ export function RepoAblations({
         <ModelPicker
           models={unpicked.map((entry) => ({ id: String(entry.id), label: entry.name }))}
           value=""
-          label="Add Repo Ablation"
-          noun="Repo Ablations"
+          label="Add Repo Variant"
+          noun="Repo Variants"
           icon={<Plus aria-hidden="true" className="size-3.5" />}
           onSelect={(entry) => onChange([...picked, Number(entry.id)], original)}
         />
@@ -116,7 +116,7 @@ export function RepoAblations({
             onChange={(event) => onChange(picked, event.target.checked)}
           />
           Original Tasks
-          <InfoTooltip label="Also run the tasks as they are. Turn off to run only the picked repo ablations." />
+          <InfoTooltip label="Also run the tasks as they are. Turn off to run only the picked repo variants." />
         </label>
       )}
     </fieldset>

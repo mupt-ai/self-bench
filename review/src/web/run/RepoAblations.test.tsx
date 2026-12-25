@@ -12,7 +12,7 @@ import { environment, inBrowser } from "./run-harness-fixture";
 type Picks = Pick<RunDraft, "environments" | "baseline">;
 const second: EnvironmentItem = { ...environment, id: 9, name: "No Docs" };
 
-test("the Tasks box picks repo ablations, and whether the original tasks run beside them", async () => {
+test("the Tasks box picks repo variants, and whether the original tasks run beside them", async () => {
   let latest: Picks = {};
   function Picker() {
     const [draft, setDraft] = useState<Picks>({});
@@ -40,18 +40,18 @@ test("the Tasks box picks repo ablations, and whether the original tasks run bes
       container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? undefined;
     /** Opens "+" and picks `name` from its list. */
     const add = async (name: string) => {
-      await act(async () => button("Add Repo Ablation")?.click());
+      await act(async () => button("Add Repo Variant")?.click());
       const option = [...browser.document.querySelectorAll('[role="option"]')].find(
         (entry) => entry.textContent === name,
       ) as unknown as HTMLButtonElement | undefined;
       if (!option) throw new Error(`Missing ${name}`);
       await act(async () => option.click());
     };
-    expect(container.querySelector('fieldset[aria-label="Repo Ablations"]')).not.toBeNull();
+    expect(container.querySelector('fieldset[aria-label="Repo Variants"]')).not.toBeNull();
     // The old box, and its list of harnesses, are gone: a harness is each model row's own.
-    expect(container.textContent).not.toContain("Harnesses and Repo Ablations");
+    expect(container.textContent).not.toContain("Ablation");
     expect(container.querySelector('fieldset[aria-label="Harnesses"]')).toBeNull();
-    // Nothing to leave out until a repo ablation is picked.
+    // Nothing to leave out until a repo variant is picked.
     expect(box("Original Tasks")).toBeUndefined();
     await add("No AGENTS.md");
     expect(latest).toEqual({ environments: [7] });
@@ -62,7 +62,7 @@ test("the Tasks box picks repo ablations, and whether the original tasks run bes
     await add("No Docs");
     expect(latest).toEqual({ environments: [7, 9], baseline: false });
     // With every one picked, "+" has nothing to offer and goes.
-    expect(button("Add Repo Ablation")).toBeUndefined();
+    expect(button("Add Repo Variant")).toBeUndefined();
     // Removing the last one runs the original tasks again: there is nothing else to run.
     await act(async () => button("Remove No AGENTS.md")?.click());
     await act(async () => button("Remove No Docs")?.click());
@@ -71,7 +71,7 @@ test("the Tasks box picks repo ablations, and whether the original tasks run bes
   });
 });
 
-test("the Tasks box shows no repo ablations where there are none, and keeps a deleted pick to unpick", () => {
+test("the Tasks box shows no repo variants where there are none, and keeps a deleted pick to unpick", () => {
   const render = (ablations?: AblationPick) =>
     renderToStaticMarkup(
       <MemoryRouter>
@@ -86,9 +86,9 @@ test("the Tasks box shows no repo ablations where there are none, and keeps a de
         />
       </MemoryRouter>,
     );
-  // A benchmark or a group has no repo ablations; a repository with none shows no line.
-  expect(render()).not.toContain("Repo Ablations");
-  expect(render(ablationPick({}, [], () => undefined))).not.toContain("Repo Ablations");
+  // A benchmark or a group has no repo variants; a repository with none shows no line.
+  expect(render()).not.toContain("Repo Variants");
+  expect(render(ablationPick({}, [], () => undefined))).not.toContain("Repo Variants");
   expect(render(ablationPick({ environments: [8] }, [environment], () => undefined))).toContain(
     "Deleted (8)",
   );
@@ -97,7 +97,7 @@ test("the Tasks box shows no repo ablations where there are none, and keeps a de
   const loading = render(
     ablationPick({ environments: [8], baseline: false }, undefined, () => undefined),
   );
-  expect(loading).toContain("Repo Ablation 8");
+  expect(loading).toContain("Repo Variant 8");
   expect(loading).toContain("Original Tasks");
-  expect(render(ablationPick({}, undefined, () => undefined))).not.toContain("Repo Ablations");
+  expect(render(ablationPick({}, undefined, () => undefined))).not.toContain("Repo Variants");
 });

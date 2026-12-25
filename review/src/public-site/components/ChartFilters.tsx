@@ -37,7 +37,7 @@ const GROUPS: FilterGroup[] = [
     label: "Tasks",
     options: [
       { value: "original", label: "Original" },
-      { value: "ablation", label: "Ablation" },
+      { value: "ablation", label: "Variant" },
     ],
     value: taskKind,
   },

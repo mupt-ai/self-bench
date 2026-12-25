@@ -64,7 +64,7 @@ test("a harness's subagents run on its own credential while it serves the row, e
   );
 });
 
-test("the Run page says why a row's saved harness or a repo ablation cannot run", () => {
+test("the Run page says why a row's saved harness or a repo variant cannot run", () => {
   const on = (harness: number, agent: Row["harnesses"][number], catalogId = "gpt-6-sol") =>
     harnessesProblem(draft([row(agent, { harness, catalogId })]), choices);
   expect(on(2, "pi")).toBe(
@@ -88,9 +88,9 @@ test("the Run page says why a row's saved harness or a repo ablation cannot run"
     harnessesProblem(draft([row("pi"), row("codex", { harness: 2 })]), choices),
   ).toBeUndefined();
   expect(harnessesProblem(draft([row("codex")], { environments: [8] }), choices)).toBe(
-    "A picked repo ablation was deleted. Unpick it.",
+    "A picked repo variant was deleted. Unpick it.",
   );
-  // Until the repo ablations load, a picked one is not called deleted.
+  // Until the repo variants load, a picked one is not called deleted.
   expect(
     harnessesProblem(draft([row("codex")], { environments: [8] }), {
       ...choices,
@@ -98,7 +98,7 @@ test("the Run page says why a row's saved harness or a repo ablation cannot run"
     }),
   ).toBeUndefined();
   expect(harnessesProblem(draft([row("codex")], { baseline: false }), choices)).toBe(
-    "Pick a repo ablation, or include the original tasks.",
+    "Pick a repo variant, or include the original tasks.",
   );
   expect(
     harnessesProblem(draft([row("codex")], { baseline: false, environments: [7] }), choices),

@@ -118,7 +118,7 @@ export function EnvironmentDetail({
           </Button>
         )}
         <Button variant="ghost" disabled={busy !== null} onClick={() => void act("delete")}>
-          {busy === "delete" ? "Deleting…" : "Delete Repo Ablation"}
+          {busy === "delete" ? "Deleting…" : "Delete Variant"}
         </Button>
       </div>
     </div>

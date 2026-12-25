@@ -20,14 +20,14 @@ const coverage = ({ tasks }: EnvironmentItem) =>
 
 /**
  * A repository's environments: scripts that change every approved task's files, such as no
- * AGENTS.md or a framework build, each task built and checked once. The Run page's Repo Ablations
+ * AGENTS.md or a framework build, each task built and checked once. The Run page's Repo Variants
  * pick one to run every task as it built them, beside the tasks as they are.
  */
 export function EnvironmentsPage() {
   const { org } = useOrg();
   const { owner = "", name = "" } = useRepoParams();
   const fullName = `${owner}/${name}`;
-  useDocumentTitle(`Repo Ablations · ${fullName} · SelfBench`);
+  useDocumentTitle(`Repo Variants · ${fullName} · SelfBench`);
   const [environments, setEnvironments] = React.useState<EnvironmentItem[]>();
   const [error, setError] = React.useState<string | null>(null);
   // Tasks a new environment could not start; kept apart from load errors, which reloads clear.
@@ -65,7 +65,7 @@ export function EnvironmentsPage() {
     <PageContent>
       <PageHeader
         className="mb-6"
-        title="Repo Ablations"
+        title="Repo Variants"
         description="Change every task's files once, then compare runs with and without the change."
       >
         <Button
@@ -77,7 +77,7 @@ export function EnvironmentsPage() {
           }}
         >
           <Plus className="size-4" aria-hidden="true" />
-          New Repo Ablation
+          New Variant
         </Button>
       </PageHeader>
       {error && <Notice className="mb-5">{error}</Notice>}
@@ -85,20 +85,20 @@ export function EnvironmentsPage() {
       {!environments ? (
         !error && (
           <p role="status" className="text-sm text-muted-foreground">
-            Loading repo ablations…
+            Loading repo variants…
           </p>
         )
       ) : environments.length === 0 ? (
-        <EmptyState title="No Repo Ablations Yet">
+        <EmptyState title="No Repo Variants Yet">
           Remove AGENTS.md, add a docs block, or swap a package build for every approved task. Then
-          pick it under Repo Ablations on the Run page.
+          pick it under Repo Variants on the Run page.
         </EmptyState>
       ) : (
         <DataTable>
           <thead>
             <tr>
               <th className="w-8" aria-label="Details" />
-              <th>Repo Ablation</th>
+              <th>Repo Variant</th>
               <th>Tasks</th>
               <th className="text-right">Created</th>
             </tr>

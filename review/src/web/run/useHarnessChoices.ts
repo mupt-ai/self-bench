@@ -7,7 +7,7 @@ import type { HarnessChoices } from "./run-harnesses";
 
 /**
  * What a Run page picks from: the workspace's saved harnesses, for each model row's Harness, and
- * the repository's repo ablations when the page is a repository's (a benchmark or a group has none).
+ * the repository's repo variants when the page is a repository's (a benchmark or a group has none).
  */
 export function useHarnessChoices(
   org: string,
