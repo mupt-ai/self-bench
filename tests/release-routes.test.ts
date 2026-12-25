@@ -226,8 +226,8 @@ test("new approved tasks join only when the publisher scores on them", async () 
   expect((await server.release({ tasks: "current" })).status).toBe(201);
   const scores = await publicScores();
   expect(scores.SOL).toMatchObject({ passed: 4, tasks: 4 });
-  // The others never ran t4, so it counts against them.
-  expect(scores.TERRA).toMatchObject({ passed: 3, tasks: 4 });
+  // The others never ran t4, so they are not ranked on the new cohort.
+  expect(Object.keys(scores)).toEqual(["SOL"]);
 });
 
 test("unpublishing takes the page down, and the next publish starts from nothing", async () => {
@@ -272,9 +272,13 @@ test("mutations need the site's own origin", async () => {
   expect(response.status).toBe(403);
 });
 
-test("a setting that ran part of the tasks counts the rest against it", async () => {
+test("a partial score is kept privately but omitted from the public release", async () => {
   await server.save(full("partial", ["t1"]));
   expect((await server.release()).status).toBe(201);
-  const partial = (await publicScores()).PARTIAL;
-  expect(partial).toMatchObject({ tasks: 3, graded: 1, passed: 1, errors: 0, unpriced: 0 });
+  expect((await publicScores()).PARTIAL).toBeUndefined();
+  const view = await server.preview();
+  const partial = view.preview.cohorts.published.rows.find(
+    (row: { label: string }) => row.label === "PARTIAL",
+  );
+  expect(partial.published).toMatchObject({ tasks: 3, graded: 1, passed: 1, hidden: true });
 });

@@ -3,15 +3,15 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { sendApiError } from "../src/api/http.js";
 import { createPublicReleaseRoutes } from "../src/api/routes/public-releases.js";
-import type { ReleaseLine } from "../src/db/releases.js";
 import type { EvaluationRun, EvaluationTrial } from "../src/evaluation/types.js";
 import type { ReleaseTask } from "../src/public/release-rule.js";
 import type { ReleasedResults } from "../src/public/release-trials.js";
-import type { PublishedLine, PublishedTrial } from "../src/public/release-types.js";
+import type { PublishedTrial } from "../src/public/release-types.js";
+import { PUBLIC_TRIAL_LINE, trialReleaseLine } from "./support/public-trial-release.js";
 
 const none = async () => undefined;
-const LINE: ReleaseLine = { orgId: 7, githubRepoId: 70107786 };
 const SOL = JSON.stringify(["sol", "codex", "high"]);
+const PARTIAL = JSON.stringify(["partial", "codex", "high"]);
 const CUSTOM = JSON.stringify(["custom/qwen", "pi", "default"]);
 const task = (taskId: string): ReleaseTask => ({
   key: JSON.stringify(["batch-1", taskId]),
@@ -63,7 +63,6 @@ const trial = (taskId: string, harness: EvaluationTrial["harness"], reward: numb
     ],
   }) satisfies EvaluationTrial;
 
-/** One run per setting: Sol passed the first task and failed the second, the custom model both. */
 const RUNS: Record<string, EvaluationRun> = {
   "run-sol": {
     trials: [trial("next-pr-1", "codex", 1), trial("next-pr-2", "codex", 0)],
@@ -74,32 +73,18 @@ const RUNS: Record<string, EvaluationRun> = {
   } as unknown as EvaluationRun,
 };
 
-/** The transcripts runs kept, by run and artifact name. */
 const ARTIFACTS: Record<string, string> = {};
 
 const results = (evaluationId: string, passes: boolean[]) =>
   Object.fromEntries(
     ["next-pr-1", "next-pr-2"].map((id, index) => [
       JSON.stringify(["batch-1", id]),
-      { pass: passes[index] === true, evaluationId, trialIndex: index },
+      Object.assign(
+        { evaluationId, trialIndex: index },
+        index in passes && { pass: !!passes[index] },
+      ),
     ]),
   );
-
-const line = (releaseId: string, trialsPublished: boolean): PublishedLine => ({
-  release: {
-    schemaVersion: 1,
-    releaseId,
-    releasedAt: "2026-10-01T00:00:00Z",
-    repository: { id: LINE.githubRepoId, fullName: "vercel/next.js" },
-    publisher: { login: "mupt-ai", kind: "org" },
-    tasks: 2,
-    settings: [],
-    frontier: [],
-    tasksPublished: true,
-    ...(trialsPublished ? { trialsPublished: true as const } : {}),
-  },
-  endorsed: false,
-});
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -109,17 +94,23 @@ afterEach(async () => {
   }
 });
 
-/** Two releases of the same results and tasks; only one published its trials. */
 async function serve() {
   const runReads: string[] = [];
   const released: ReleasedResults = {
-    line: LINE,
-    results: { [SOL]: results("run-sol", [true, false]), [CUSTOM]: results("run-custom", [true]) },
+    line: PUBLIC_TRIAL_LINE,
+    results: {
+      [SOL]: results("run-sol", [true]), // A legacy counted failure omits pass.
+      [CUSTOM]: results("run-custom", [true]),
+      [PARTIAL]: results("run-sol", [true]),
+    },
     endpointHosts: ["private-endpoint.example.com"],
   };
   const routes = createPublicReleaseRoutes(
     {
-      currentLines: async () => [line("with-trials", true), line("tasks-only", false)],
+      currentLines: async () => [
+        trialReleaseLine("with-trials", true),
+        trialReleaseLine("tasks-only", false),
+      ],
       releasedTasks: async () => [task("next-pr-1"), task("next-pr-2")],
       releasedResults: async () => released,
     },
@@ -129,7 +120,7 @@ async function serve() {
         grading: none,
         run: async (at, evaluationId) => {
           runReads.push(evaluationId);
-          return at.orgId === LINE.orgId ? RUNS[evaluationId] : undefined;
+          return at.orgId === PUBLIC_TRIAL_LINE.orgId ? RUNS[evaluationId] : undefined;
         },
         artifact: async (_at, evaluationId, name) => ARTIFACTS[`${evaluationId}/${name}`],
       },
@@ -163,6 +154,15 @@ test("a release that published its trials lists whether each setting passed each
   ]);
   const quiet = (await (await get("tasks-only/tasks")).json()) as { tasks: object[] };
   expect(quiet.tasks.every((entry) => !("passed" in entry))).toBe(true);
+});
+
+test("a hidden setting's recorded trial is not accessible even by its direct address", async () => {
+  const { get, runReads } = await serve();
+  const response = await get(
+    `with-trials/tasks/next-pr-1/trials/${encodeURIComponent("partial|codex|high")}`,
+  );
+  expect(response.status).toBe(404);
+  expect(runReads).toEqual([]);
 });
 
 test("a trial is its result, grading, failure summary, and redacted transcript, never the rest of its log", async () => {

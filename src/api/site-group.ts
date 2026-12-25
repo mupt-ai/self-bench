@@ -1,6 +1,7 @@
 import { groupHref, mostAccurate, type PublishedGroup } from "../public/release-groups.js";
 import { groupDescription, groupTitle } from "../public/seo.js";
 import { percent } from "../public/setting-table.js";
+import { NO_COMPLETE_SETTINGS } from "../public/visible-results.js";
 import { escapeText } from "./http.js";
 import { HOME_LINK, link, main, publishedText, settingsTable } from "./site-body.js";
 import { type PageHead, resultsStructuredData } from "./site-head.js";
@@ -72,7 +73,7 @@ export function groupBody(group: PublishedGroup): string {
           "<h2>All Settings</h2>",
           settingsTable(group.settings),
         ]
-      : ["<p>This release has no settings.</p>"]),
+      : [`<p>${NO_COMPLETE_SETTINGS}</p>`]),
     "<h2>Repositories</h2>",
     `<ul>${members.join("")}</ul>`,
     // As on the page, what it published beyond its scores follows its repositories.

@@ -33,6 +33,7 @@ const view = {
         rows: [
           row("Rerun", { published: score(2), next: score(3), changed: true }),
           row("Fresh", { next: score(4) }),
+          row("Partial", { next: { ...score(2), graded: 3, hidden: true } }),
         ],
       },
     },
@@ -120,4 +121,10 @@ test("a ticked Update and a ticked new row are what publishing sends", async () 
   await act(async () => box("Public: Fresh")?.click());
   expect(container.textContent).toContain("adds 1, updates 1, and removes 0");
   expect(await publish()).toMatchObject({ settings: ["Rerun", "Fresh"], update: ["Rerun"] });
+});
+
+test("a selected partial score preserves private figures but is marked hidden publicly", async () => {
+  await act(async () => box("Public: Partial")?.click());
+  expect(container.textContent).toContain("Hidden from Public Results");
+  expect(container.textContent).toContain("3 Graded");
 });

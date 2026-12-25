@@ -1,6 +1,7 @@
 import { directoryOf } from "../../../src/public/directory";
 import { resultsName } from "../../../src/public/paths";
 import { groupCardOf } from "../../../src/public/release-groups";
+import { visibleGroup, visibleResults } from "../../../src/public/visible-results";
 import type {
   PublicGroup,
   PublicGroupCard,
@@ -63,10 +64,12 @@ const sameName = (left: string, right: string) => left.toLowerCase() === right.t
  * `groups` are the groups' current releases. Used by tests and the local fixture loader.
  */
 export function memorySource(
-  pages: readonly PublicRepoPage[],
+  storedPages: readonly PublicRepoPage[],
   published: MemoryTasks = {},
-  groups: readonly PublicGroup[] = [],
+  storedGroups: readonly PublicGroup[] = [],
 ): PublicSource {
+  const pages = storedPages.map((page) => ({ ...page, release: visibleResults(page.release) }));
+  const groups = storedGroups.map(visibleGroup);
   const newestFirst = (candidates: readonly PublicRepoPage[]) =>
     [...candidates].sort((left, right) =>
       right.release.releasedAt.localeCompare(left.release.releasedAt),

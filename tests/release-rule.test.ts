@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
+import { frontierOf } from "../src/public/frontier.js";
 import { ReleaseRefused } from "../src/public/release-build.js";
 import { type Published, previewRelease } from "../src/public/release-preview.js";
-import { frontierOf } from "../src/public/release-rule.js";
 import {
   approvedTasks,
   full,

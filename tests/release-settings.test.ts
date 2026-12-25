@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { paretoFrontier } from "@mupt-ai/dari-pareto";
 import { setGatewayListing } from "../src/gateway/registry.js";
-import { frontierOf } from "../src/public/release-rule.js";
+import { frontierOf } from "../src/public/frontier.js";
 import { approvedTasks, full, inputs, names, rowsOf, run } from "./support/release-fixture.js";
 
 /** How runs resolve to settings: catalog ids across the catalog change, and credentials. */

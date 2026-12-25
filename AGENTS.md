@@ -43,6 +43,7 @@
 All of it is built from the released lines on every request, so a release or withdrawal needs no step of its own. What does need keeping up is the server's copy of the site itself.
 
 - **Only an explicit publish changes what is public.** A release row is an immutable copy; runs, re-runs and re-grades never touch it. The app's Public Results page (`ReleasesPage.tsx`) shows each setting's public score beside what results give now, and one Publish makes the page match: a public row keeps its score unless the publisher updates it (`buildRelease` in `src/public/release-build.ts`), new settings start unticked, and a published trial's grading is stored with the release (`release-grading.ts`). Unpublish withdraws the whole line. Release rows are internal: never show their history in the app.
+- **Public rankings require a complete cohort.** The public snapshot omits whole settings that lack an eligible grade on any released task or have recorded coverage errors. It reranks only the remaining settings, without changing their scores or the task cohort. The same view drives the public API, page text, link cards, summaries, and trial access. The stored release and private diagnostics do not change; a graded failure remains a result.
 - **What is automatic.** The server builds each of these from the released lines:
   - the head: title, description, canonical address, Open Graph and X tags, and the link preview image (`src/api/site-head.ts`, `src/api/link-card.ts`)
   - the page's text (`src/api/site-body.ts`) and the API response its first render reads (`pageData`)

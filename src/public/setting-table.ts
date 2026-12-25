@@ -81,30 +81,6 @@ export function rankSettings<T extends Pick<ReleaseSetting, "id" | "accuracy" | 
   );
 }
 
-/**
- * Concise cohort breakdown for partial or non-clean settings (e.g. `"30/40 graded · 2 errors"`),
- * or `undefined` when every cohort task was graded cleanly.
- */
-export function cohortBreakdown(
-  setting: Pick<ReleaseSetting, "tasks" | "attempted" | "graded" | "errors" | "unpriced">,
-): string | undefined {
-  const graded = setting.graded ?? setting.tasks;
-  const errors = setting.errors ?? 0;
-  const unpriced = setting.unpriced ?? 0;
-  if (graded >= setting.tasks && errors === 0 && unpriced === 0) return undefined;
-  const parts = [`${graded}/${setting.tasks} graded`];
-  if (
-    setting.attempted !== undefined &&
-    setting.attempted > graded &&
-    errors === 0 &&
-    unpriced === 0
-  )
-    parts.push(`${setting.attempted} attempted`);
-  if (errors > 0) parts.push(`${errors} ${errors === 1 ? "error" : "errors"}`);
-  if (unpriced > 0) parts.push(`${unpriced} unpriced`);
-  return parts.join(" · ");
-}
-
 export type SettingsTableColumnId =
   | "model"
   | "harness"
@@ -134,10 +110,7 @@ export const SETTINGS_TABLE_COLUMNS: readonly SettingsTableColumn[] = [
   {
     id: "accuracy",
     header: "Accuracy",
-    text: (setting) => {
-      const breakdown = cohortBreakdown(setting);
-      return breakdown ? `${percent(setting.accuracy)} (${breakdown})` : percent(setting.accuracy);
-    },
+    text: (setting) => percent(setting.accuracy),
   },
   {
     id: "cost",

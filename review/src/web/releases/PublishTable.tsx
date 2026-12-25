@@ -41,6 +41,8 @@ function Figure({
 
 function statusOf(row: PreviewRow, choice: Choice): string {
   const ticked = choice.ticked.has(row.key);
+  const selected = takesNew(choice, row) || !row.published ? row.next : row.published;
+  if (ticked && selected?.hidden) return "Hidden from Public Results";
   if (!row.published) return ticked ? "Will Be Added" : "Not Public";
   if (!ticked) return "Will Be Removed";
   if (takesNew(choice, row)) {
@@ -137,7 +139,14 @@ export function PublishTable({
                 <Figure {...figure} format={cost} />
               </td>
               <td className="text-muted-foreground">
-                {statusOf(row, choice)}
+                {shown?.hidden && choice.ticked.has(row.key) ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    {statusOf(row, choice)}
+                    <InfoTooltip label="Only settings with eligible graded results on every task appear publicly." />
+                  </span>
+                ) : (
+                  statusOf(row, choice)
+                )}
                 {row.changed &&
                   row.published &&
                   row.next &&
