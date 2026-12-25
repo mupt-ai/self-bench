@@ -263,7 +263,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
         const outputs = await readTrialOutputs(artifacts, trialRows);
         const run = evaluationFromRows(evalRow, trialRows, outputs);
         const before = run.trials.map((trial) => JSON.stringify(trial));
-        if (change(run) === false) return run;
+        if ((await change(run)) === false) return run;
         run.revision = evalRow.revision + 1;
         const { id: _, ...evalFields } = toEvaluationInsert(run, evalRow.hydrated);
         await tx.update(evaluations).set(evalFields).where(eq(evaluations.id, id));

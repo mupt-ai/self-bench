@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
@@ -105,8 +105,6 @@ export async function importTrialOutput(
   const early = run && refusal(run, index);
   if (!run || early) throw early ?? new HttpError(404, "Evaluation not found");
 
-  // Named by its content, so imports racing with different files never overwrite one another.
-  const key = `${evaluationPrefix(scope, id)}solver/${index}.imported-${sha256.slice(0, 32)}.tar.gz`;
   const marker: ImportedOutput = {
     by,
     at: new Date().toISOString(),
@@ -123,10 +121,13 @@ export async function importTrialOutput(
     { name: "result.json", content: Buffer.from(JSON.stringify(result, null, 2)) },
     ...files.map((file) => ({ name: `artifacts/${file.path}`, content: file.content })),
   ]);
-  await store.put(key, gzipSync(tar), "application/gzip");
+  // Each import's own name: an archive holds the time it was packed, so the same files packed twice
+  // differ, and the store refuses other bytes under a name it has.
+  const key = `${evaluationPrefix(scope, id)}solver/${index}.imported-${randomUUID()}.tar.gz`;
 
   const outcome: { value?: ImportedTrial | HttpError } = {};
-  await updateEvaluation(store, scope, id, (latest) => {
+  // The archive is stored under the evaluation's lock, so no other import or purge comes between.
+  await updateEvaluation(store, scope, id, async (latest) => {
     const problem = refusal(latest, index);
     const trial = latest.trials[index];
     if (problem || !trial) {
@@ -146,16 +147,13 @@ export async function importTrialOutput(
             );
       return false;
     }
+    await store.put(key, gzipSync(tar), "application/gzip");
     trial.solverArchiveKey = key;
     trial.importedOutput = marker;
     outcome.value = { outcome: "imported", importedOutput: marker };
+    return true;
   });
-  // Our archive is kept only when the trial now points at it.
   const settled = outcome.value;
-  if (!settled || settled instanceof HttpError || settled.outcome !== "imported") {
-    const holder = (await getEvaluation(store, scope, id, { includeOutput: false }))?.trials[index];
-    if (holder?.solverArchiveKey !== key) await store.delete(key).catch(() => undefined);
-  }
   if (!settled) throw new Error("Import did not settle");
   if (settled instanceof HttpError) throw settled;
   return settled;
