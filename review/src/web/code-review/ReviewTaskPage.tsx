@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { TaskSource } from "../../sources/types";
 import type { TaskFiles } from "../../types";
@@ -37,13 +37,19 @@ export function ReviewTaskPage() {
     }),
     [base, label, taskId, title],
   );
-  const approve = () => {
-    if (entry && !busy && entry.state !== "accepted")
-      void act("approve", { caseId: entry.id, revision: entry.revision });
+  // Two quick presses of a shortcut land before `busy` re-renders; the ref drops the second.
+  const deciding = useRef(false);
+  const decide = (action: "approve" | "reject") => {
+    if (!entry || busy || deciding.current) return;
+    if (entry.state === (action === "approve" ? "accepted" : "rejected")) return;
+    deciding.current = true;
+    const body = action === "approve" ? { revision: entry.revision } : {};
+    void act(action, { caseId: entry.id, ...body }).finally(() => {
+      deciding.current = false;
+    });
   };
-  const reject = () => {
-    if (entry && !busy && entry.state !== "rejected") void act("reject", { caseId: entry.id });
-  };
+  const approve = () => decide("approve");
+  const reject = () => decide("reject");
   useDecisionKeys(!!entry, approve, reject);
   if (!data && !error)
     return <TaskSkeleton fullName={label} pages={back} parent={parent} taskId={taskId} />;
@@ -77,11 +83,7 @@ export function ReviewTaskPage() {
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <StateStamp state={entry.state} />
           </div>
-          {error && (
-            <Notice tone="info" className="mt-3">
-              {error}
-            </Notice>
-          )}
+          {error && <Notice className="mt-3">{error}</Notice>}
         </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {queue && position && (
