@@ -19,14 +19,18 @@ export function TaskView({
   source,
   row,
   feedback,
+  evidence,
 }: {
   source: TaskSource;
   row: TaskRow;
   feedback?: React.ReactNode;
+  evidence?: React.ReactNode;
 }) {
   const [files, setFiles] = React.useState<TaskFiles | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const { asked, visit } = useFeedbackRequest();
+  const review = !!evidence;
+  const [retry, setRetry] = React.useState(0);
   const canFeedback = !!feedback;
   const [tab, setTab] = React.useState<Tab>(asked && canFeedback ? "feedback" : "file");
   // Give Feedback (or a link from Results) asks for the tab while the page is open, too.
@@ -38,10 +42,17 @@ export function TaskView({
   // The page hands in a new source on every status poll; the bundle is re-read only when it changes.
   const loadedKey = React.useRef<string | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry repeats the same file request.
   React.useEffect(() => {
     let cancelled = false;
     const load = async () => {
       try {
+        if (review) {
+          setError(null);
+          const loaded = await source.loadFiles(row.id);
+          if (!cancelled) setFiles(loaded);
+          return;
+        }
         const found = await source.artifacts?.(row.id);
         if (cancelled) return;
         const first = found?.bundles[0];
@@ -66,7 +77,7 @@ export function TaskView({
     return () => {
       cancelled = true;
     };
-  }, [source, row.id]);
+  }, [source, row.id, review, retry]);
 
   const model = React.useMemo(() => (files ? buildTaskModel(files) : null), [files]);
 
@@ -99,7 +110,7 @@ export function TaskView({
   const tabs: [Tab, string][] = [
     ["file", openFile ? `File · ${openFile.path.split("/").pop()}` : "File"],
     ["environment", "Environment"],
-    ["pipeline", "Pipeline"],
+    ["pipeline", review ? "Evidence" : "Pipeline"],
     ...(feedback ? ([["feedback", "Feedback"]] as [Tab, string][]) : []),
   ];
 
@@ -148,9 +159,16 @@ export function TaskView({
         {tab === "feedback" && feedback ? (
           feedback
         ) : error && tab !== "pipeline" ? (
-          <p className={`${notice} !text-destructive`}>{error}</p>
+          <p className={`${notice} !text-destructive`}>
+            {error}{" "}
+            {review && (
+              <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>
+                Try Again
+              </button>
+            )}
+          </p>
         ) : tab === "pipeline" ? (
-          <AgentWorkSheet source={source} row={row} />
+          (evidence ?? <AgentWorkSheet source={source} row={row} />)
         ) : tab === "file" ? (
           <FileViewer
             key={openFile?.path ?? ""}

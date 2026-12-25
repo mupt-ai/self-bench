@@ -4,6 +4,7 @@ import { z } from "zod";
 import { reviewAttempt } from "../../code-review/attempt.js";
 import { generateReviewCases } from "../../code-review/history/index.js";
 import { reviewModel } from "../../code-review/model.js";
+import { reviewTaskFiles } from "../../code-review/snapshot/harbor.js";
 import { buildReviewDataset, withReviewSnapshot } from "../../code-review/snapshot/index.js";
 import { reviewStore } from "../../code-review/store.js";
 import { isCodeReview } from "../../db/repos.js";
@@ -14,6 +15,7 @@ import { sha256 } from "../../lib/hash.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
+import { queueReviewPreview } from "./review-previews.js";
 import { reviewAccess } from "./review-source.js";
 
 const generate = z.strictObject({
@@ -42,7 +44,7 @@ export async function codeReviewRoute(
   user: User,
 ) {
   const match =
-    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(regression|generate|approve|reject|run|[a-f0-9]{64}\.tar\.gz))?$/.exec(
+    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(regression|generate|approve|reject|run|[a-f0-9]{64}(?:\.tar\.gz|\/files)))?$/.exec(
       url.pathname,
     );
   if (!match?.[1] || !match[2]) return false;
@@ -89,21 +91,22 @@ export async function codeReviewRoute(
     );
     return true;
   }
-  if (!deciding && active.has(tenant.id)) {
+  const preview = action.endsWith("/files");
+  const exclusive = !deciding && !preview;
+  if (exclusive && active.has(tenant.id)) {
     sendJson(response, 429, {
       error: "Another code review operation is running. Try again shortly.",
     });
     return true;
   }
-  if (!deciding) active.add(tenant.id);
+  if (exclusive) active.add(tenant.id);
   let stage = "Invalid code review request.";
   try {
     const body = post ? JSON.parse((await readBody(request, 8192)).toString()) : undefined;
     if (action === "generate") {
       const { source, pullNumbers } = generate.parse(body);
       if (source === "regression") {
-        stage =
-          "Regression replay requires Docker, a pinned pytest image, the vault and a generation worker.";
+        stage = "Regression tests require a configured test environment.";
         regressionImage();
         if (!options.regressions) throw new Error(stage);
         stage = "Could not queue regression generation.";
@@ -152,6 +155,16 @@ export async function codeReviewRoute(
         return true;
       }
       sendJson(response, 200, { caseId: seed.id, decision: action });
+      return true;
+    }
+    if (preview) {
+      stage = "Could not load the task files. Check GitHub access and snapshot limits.";
+      const files = queueReviewPreview(tenant.id, `${user.id}/${repo.id}/${seed.id}`, () =>
+        withReviewSnapshot(seed, { token }, (snapshot) => reviewTaskFiles(seed, snapshot)),
+      );
+      if (!files)
+        sendJson(response, 429, { error: "Too many tasks are loading. Try again shortly." });
+      else sendJson(response, 200, { taskId: seed.id, files: await files });
       return true;
     }
     if ((await store.states()).get(seed.id)?.state !== "accepted") {
@@ -204,7 +217,7 @@ export async function codeReviewRoute(
   } catch {
     sendJson(response, 400, { error: stage });
   } finally {
-    if (!deciding) active.delete(tenant.id);
+    if (exclusive) active.delete(tenant.id);
   }
   return true;
 }

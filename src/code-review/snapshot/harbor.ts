@@ -93,11 +93,11 @@ export function* tree({ files, modes }: ReviewSnapshot): Generator<[string, Buff
 }
 
 /** Private dataset for SelfBench's standard Harbor import. Never expose the outer archive to solvers. */
-export async function buildReviewDataset(
+async function reviewEntries(
   seed: ReviewSnapshot["point"] & { bugs: ReviewBug[] },
   snapshot: ReviewSnapshot,
   judgeModel = "gpt-4.1-mini",
-) {
+): Promise<[string, string | Buffer, number?][]> {
   const { repository, baseSha, headSha } = snapshot.point;
   if (
     seed.repository !== repository ||
@@ -111,7 +111,7 @@ export async function buildReviewDataset(
     .digest("hex")
     .slice(0, 24)}`;
   const name = `selfbench/${slug}`;
-  return archive([
+  return [
     ["dataset.toml", stringify({ dataset: { name }, tasks: [{ name }] })],
     [`${slug}/task.toml`, config(name, judgeModel)],
     [`${slug}/instruction.md`, instruction],
@@ -127,5 +127,21 @@ export async function buildReviewDataset(
     [`${slug}/tests/grading.mjs`, gradingSource()],
     [`${slug}/tests/bugs.json`, JSON.stringify(seed.bugs)],
     [`${slug}/tests/review.diff`, snapshot.diff],
-  ]);
+  ];
+}
+
+export async function buildReviewDataset(...args: Parameters<typeof reviewEntries>) {
+  return archive(await reviewEntries(...args));
+}
+
+/** Task-relative files for the authenticated viewer. Never return the repository archive. */
+export async function reviewTaskFiles(...args: Parameters<typeof reviewEntries>) {
+  const entries = await reviewEntries(...args);
+  return entries
+    .filter(([name]) => name.includes("/"))
+    .map(([name, body]) => ({
+      path: name.slice(name.indexOf("/") + 1),
+      sizeBytes: Buffer.byteLength(body),
+      ...(typeof body === "string" ? { text: body } : {}),
+    }));
 }

@@ -15,6 +15,7 @@ export const FILTERS: Filter[] = [
 ];
 
 export function TaskFilters({
+  filters = FILTERS,
   counts,
   filter,
   onFilter,
@@ -23,7 +24,8 @@ export function TaskFilters({
   disabled,
   actions,
 }: {
-  counts: Record<Filter, number> | null;
+  filters?: readonly Filter[];
+  counts: Partial<Record<Filter, number>> | null;
   filter: Filter;
   onFilter(filter: Filter): void;
   query: string;
@@ -54,7 +56,7 @@ export function TaskFilters({
             disabled={disabled}
             onChange={(event) => onFilter(event.target.value as Filter)}
           >
-            {FILTERS.map((key) => (
+            {filters.map((key) => (
               <option key={key} value={key}>
                 {key === "all" ? "All Tasks" : STATE_LABEL[key]}
                 {counts ? ` (${counts[key]})` : ""}

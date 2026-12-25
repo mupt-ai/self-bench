@@ -1,5 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Link, Outlet, useMatch, useParams } from "react-router";
 import type { ReviewCandidate, ReviewRun } from "../../../../src/code-review/store";
 import { fetchConnectedRepos, repoPath, requestJson } from "../api";
 import { CodeReviewScope } from "../evaluation/useEvaluationScope";
@@ -9,7 +17,7 @@ import { useOrg } from "../shell/SiteLayout";
 
 export const codeReviewPath = (fullName: string) => `/code-review/${fullName}`;
 
-export type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
+type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
 type Action = "generate" | "approve" | "reject" | "run";
 
 /**
@@ -20,7 +28,7 @@ interface CodeReview {
   /** The API its cases and runs are under. */
   base: string;
   data?: Data;
-  setData(data: Data): void;
+  reload(): Promise<void>;
   error: string;
   busy?: Action;
   /** Sends one action and reloads the cases and runs. Undefined when it failed (`error`). */
@@ -77,20 +85,48 @@ function Connected({ org, repo }: { org: string; repo: string }) {
 }
 
 export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
+  const orgContext = useOrg();
+  const viewingTask = useMatch("/code-review/:owner/:name/tasks/:taskId");
   const base = `${repoPath(org, repo)}/code-review`;
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Action>();
-  useEffect(() => {
-    let live = true;
-    requestJson<Data>(base).then(
-      (found) => live && setData(found),
-      (cause: Error) => live && setError(cause.message),
-    );
-    return () => {
-      live = false;
-    };
+  // Replay, batch publication and decisions can reload concurrently. Keep the newest successful read.
+  const version = useRef(0);
+  const applied = useRef(0);
+  // A fallback snapshot must not clear an error from a more recent refresh.
+  const settled = useRef(0);
+  const [loadError, setLoadError] = useState("");
+  const reload = useCallback(async () => {
+    const request = ++version.current;
+    try {
+      const found = await requestJson<Data>(base);
+      if (request > applied.current) {
+        applied.current = request;
+        setData(found);
+      }
+      if (request > settled.current) {
+        settled.current = request;
+        setLoadError("");
+      }
+    } catch (cause) {
+      if (request > settled.current) {
+        settled.current = request;
+        setLoadError(cause instanceof Error ? cause.message : "Could not refresh code review.");
+      }
+      // Pollers need to retry unless a newer successful read already covers their update.
+      if (request > applied.current) throw cause;
+    }
   }, [base]);
+  // Initial and post-action reads surface the ordered loadError directly in the page.
+  const refreshPage = useCallback(() => reload().catch(() => undefined), [reload]);
+  useEffect(() => {
+    void refreshPage();
+    return () => {
+      applied.current = ++version.current;
+      settled.current = version.current;
+    };
+  }, [refreshPage]);
   const act = useCallback(
     async <T,>(action: Action, body: unknown) => {
       setError("");
@@ -106,22 +142,27 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
         setError(cause instanceof Error ? cause.message : "Code review failed.");
       }
       // A failed review is still recorded, and a refused decision means the case has changed.
-      await requestJson<Data>(base).then(setData, (cause: Error) =>
-        setError((current) => current || cause.message),
-      );
+      await refreshPage();
       setBusy(undefined);
       return result;
     },
-    [base],
+    [base, refreshPage],
   );
   const review = useMemo(
-    () => ({ base, data, setData, error, busy, act }),
-    [base, data, error, busy, act],
+    () => ({ base, data, reload, error: error || loadError, busy, act }),
+    [base, data, reload, error, loadError, busy, act],
   );
   return (
     <CodeReviewScope>
       <Context.Provider value={review}>
-        <ScopeLayout runsEnabled={false} />
+        {viewingTask ? (
+          <Outlet context={orgContext} />
+        ) : (
+          <ScopeLayout
+            runsEnabled={false}
+            afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
+          />
+        )}
       </Context.Provider>
     </CodeReviewScope>
   );

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import type { TaskItem } from "../api";
-import { TaskList } from "./TaskList";
+import { TaskList, TaskTable } from "./TaskList";
 
 test("deletion controls sit outside task links and active generation stays disabled even when approved", () => {
   const tasks = [
@@ -40,4 +40,31 @@ test("deletion controls sit outside task links and active generation stays disab
   const links = html.match(/<a\b[^>]*>.*?<\/a>/g) ?? [];
   expect(links).toHaveLength(2);
   expect(links.every((link) => !link.includes("<button") && !link.includes("<input"))).toBe(true);
+});
+
+test("review rows use the dataset table without requiring generation or deletion metadata", () => {
+  const task = { runId: "head", taskId: "case", sourcePr: 41, state: "needs_review" as const };
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <TaskTable
+        tasks={[task]}
+        selected={new Set(["head:case"])}
+        busy={false}
+        back="/code-review/demo/cache?q=cache"
+        href={(row) => `/code-review/demo/cache/tasks/${row.taskId}?q=cache`}
+        actions={() => <button type="button">Approve</button>}
+        onSelect={() => {}}
+        name={() => "src/cache.ts"}
+        subtitle={() => "Bug Fix"}
+        heading="Bugs"
+        metric={() => "2"}
+      />
+    </MemoryRouter>,
+  );
+  expect(html).toContain('aria-label="Select src/cache.ts from Bug Fix" checked=""');
+  expect(html).toContain('href="/code-review/demo/cache/tasks/case?q=cache"');
+  expect(html).toContain(">Bugs<");
+  expect(html).toContain(">Needs Review<");
+  expect(html).toContain("</a><button");
+  expect(html).not.toMatch(/Difficulty|Delete Task/);
 });

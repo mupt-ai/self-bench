@@ -1,5 +1,4 @@
 import React from "react";
-import { fetchMergedPullRequests, type MergedPullRequest } from "../api";
 import { Dialog, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { Button, Notice } from "../primitives/ui";
 import type { SiteOrg } from "../session";
@@ -9,6 +8,7 @@ import { GenerationSteps } from "./GenerationSteps";
 import { PrSelectionList } from "./PrSelectionList";
 import { addPullRequest } from "./task-start-api";
 import { useGenerationSettings } from "./useGenerationSettings";
+import { useMergedPrList } from "./useMergedPrList";
 
 export interface AddPrSheetProps {
   org: SiteOrg;
@@ -19,7 +19,6 @@ export interface AddPrSheetProps {
 
 /** One merged PR becomes one task: the pipeline authors and verifies it in its own workflow. */
 export function AddPrSheet({ org, fullName, onClose, onComplete }: AddPrSheetProps) {
-  const [search, setSearch] = React.useState("");
   const [step, setStep] = React.useState<1 | 2>(1);
   const {
     settings,
@@ -32,57 +31,13 @@ export function AddPrSheet({ org, fullName, onClose, onComplete }: AddPrSheetPro
   const [selected, setSelected] = React.useState<Set<number>>(new Set());
   const [started, setStarted] = React.useState<Set<number>>(new Set());
   const submitting = React.useRef(false);
-  const [rows, setRows] = React.useState<MergedPullRequest[]>([]);
-  const [page, setPage] = React.useState(1);
-  const [nextPage, setNextPage] = React.useState<number | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [listError, setListError] = React.useState<string | null>(null);
-  const [retry, setRetry] = React.useState(0);
-  const [incomplete, setIncomplete] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<{
     started: number;
     failed: { number: number; message: string }[];
   } | null>(null);
   const closeButton = React.useRef<HTMLButtonElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry explicitly reloads the same page.
-  React.useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setListError(null);
-    fetchMergedPullRequests(org.login, fullName, page).then(
-      (result) => {
-        if (!active) return;
-        setRows((previous) =>
-          page === 1
-            ? result.pullRequests
-            : [
-                ...previous,
-                ...result.pullRequests.filter(
-                  (row) => !previous.some((item) => item.number === row.number),
-                ),
-              ],
-        );
-        setNextPage(result.nextPage);
-        setIncomplete(result.incomplete);
-        setLoading(false);
-      },
-      (cause: Error) => {
-        if (!active) return;
-        setListError(cause.message);
-        setLoading(false);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [org.login, fullName, page, retry]);
-
-  const query = search.trim().toLowerCase();
-  const visible = rows.filter((pr) =>
-    `${pr.title} #${pr.number} ${pr.author}`.toLowerCase().includes(query),
-  );
-
+  const listing = useMergedPrList(org.login, fullName);
   const submit = async () => {
     if (!selected.size || submitting.current || !valid) return;
     submitting.current = true;
@@ -122,17 +77,10 @@ export function AddPrSheet({ org, fullName, onClose, onComplete }: AddPrSheetPro
         <GenerationSteps step={step} firstStep="Select PRs" />
         {step === 1 ? (
           <PrSelectionList
-            search={search}
-            setSearch={setSearch}
-            visible={visible}
+            {...listing}
             selected={selected}
             started={started}
             busy={busy}
-            loading={loading}
-            listError={listError}
-            query={query}
-            incomplete={incomplete}
-            nextPage={nextPage}
             onToggle={(number) => {
               setSelected((current) => {
                 const next = new Set(current);
@@ -141,10 +89,6 @@ export function AddPrSheet({ org, fullName, onClose, onComplete }: AddPrSheetPro
                 return next;
               });
               setError(null);
-            }}
-            onRetry={() => setRetry((value) => value + 1)}
-            onMore={() => {
-              if (nextPage !== null) setPage(nextPage);
             }}
           />
         ) : (

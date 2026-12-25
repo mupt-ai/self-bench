@@ -1,9 +1,26 @@
 import { useEffect, useState } from "react";
 import type { ReviewCase } from "../../../../src/code-review/history";
 import { requestJson } from "../api";
-import { InfoTooltip } from "../primitives/tooltip";
-import { Button, fieldStyles, Input, Notice, Select } from "../primitives/ui";
-import type { Data } from "./CodeReviewLayout";
+import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { Button, Notice, PageContent, PageHeader, Select } from "../primitives/ui";
+import { useDocumentTitle } from "../session";
+import { useCodeReview } from "./CodeReviewLayout";
+import { RegressionStatus } from "./RegressionStatus";
+import { StartReviewBatch } from "./StartReviewBatch";
+export function ReviewBatchPage() {
+  const { label } = useEvaluationScope();
+  useDocumentTitle(`Batch Generation · ${label} · SelfBench`);
+  return (
+    <PageContent>
+      <PageHeader
+        title="Batch Generation"
+        description="Scan merged pull requests and review proposed bugs before adding tasks to the dataset."
+      />
+      <ReviewDataset />
+      <RegressionStatus />
+    </PageContent>
+  );
+}
 
 type DatasetStatus = {
   status: "IDLE" | "RUNNING" | "AWAITING_APPROVAL" | "FAILED" | "COMPLETED";
@@ -22,7 +39,8 @@ type DatasetStatus = {
     refused?: number;
   };
 };
-export function ReviewDataset({ base, setData }: { base: string; setData: (d: Data) => void }) {
+function ReviewDataset() {
+  const { base, reload } = useCodeReview();
   const [state, setState] = useState<DatasetStatus>();
 
   const [busy, setBusy] = useState(false);
@@ -40,8 +58,7 @@ export function ReviewDataset({ base, setData }: { base: string; setData: (d: Da
         if (result.status === "RUNNING" || result.status === "AWAITING_APPROVAL")
           timer = setTimeout(poll, 10000);
         if (result.outcome === "published") {
-          const data = await requestJson<Data>(base);
-          if (live) setData(data);
+          await reload();
         }
       } catch (e) {
         if (live) setError(e instanceof Error ? e.message : "Could not load dataset.");
@@ -52,7 +69,7 @@ export function ReviewDataset({ base, setData }: { base: string; setData: (d: Da
       live = false;
       clearTimeout(timer);
     };
-  }, [url, base, setData, busy, error]);
+  }, [url, reload, busy, error]);
   async function send(action: string, body: unknown) {
     setBusy(true);
     setError("");
@@ -71,12 +88,7 @@ export function ReviewDataset({ base, setData }: { base: string; setData: (d: Da
   }
   const summary = state?.summary;
   return (
-    <fieldset
-      className="space-y-4 border-y border-border py-4"
-      disabled={busy}
-      aria-label="Review Dataset"
-    >
-      <legend className="font-medium">Review Dataset</legend>
+    <fieldset className="panel min-w-0 space-y-4 p-4" disabled={busy} aria-label="Review Dataset">
       {error && (
         <Notice>
           {error}{" "}
@@ -133,98 +145,9 @@ export function ReviewDataset({ base, setData }: { base: string; setData: (d: Da
         />
       )}
       {state && ["IDLE", "COMPLETED", "FAILED"].includes(state.status) && (
-        <Start start={(body) => send("", body)} />
+        <StartReviewBatch start={(body) => send("", body)} />
       )}
     </fieldset>
-  );
-}
-
-const labels = {
-  feedback: "Addressed Feedback",
-  fix: "Bug Fixes",
-  incident: "Linked Regressions",
-  frozen: "Selected PRs",
-};
-function Start({ start }: { start: (body: unknown) => void }) {
-  const [sources, setSources] = useState(["feedback"]);
-  const [numbers, setNumbers] = useState("");
-  const [limit, setLimit] = useState("20");
-  const [verify, setVerify] = useState(false);
-  const frozen = sources.includes("frozen");
-  return (
-    <form
-      className="space-y-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        start({
-          sources,
-          ...(frozen
-            ? {
-                pullNumbers: numbers
-                  .trim()
-                  .split(/[,\s]+/)
-                  .map(Number),
-              }
-            : {}),
-          scanLimit: Number(limit),
-          concurrency: 2,
-          verify,
-        });
-      }}
-    >
-      <div className="flex flex-wrap gap-4 text-sm">
-        {Object.entries(labels).map(([source, label]) => (
-          <label key={source} className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={sources.includes(source)}
-              onChange={(e) =>
-                setSources(
-                  e.target.checked ? [...sources, source] : sources.filter((s) => s !== source),
-                )
-              }
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-end gap-4">
-        {frozen && (
-          <label htmlFor="dataset-prs" className={fieldStyles}>
-            Selected PR Numbers
-            <Input
-              id="dataset-prs"
-              required
-              placeholder="32, 45"
-              value={numbers}
-              onChange={(e) => setNumbers(e.target.value)}
-            />
-          </label>
-        )}
-        <label htmlFor="dataset-limit" className={fieldStyles}>
-          PR Limit
-          <Input
-            id="dataset-limit"
-            type="number"
-            min={1}
-            max={200}
-            required
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-          />
-        </label>
-        <div className="flex items-center gap-2 py-2 text-sm">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} />
-            Require pytest Replay
-          </label>
-          <InfoTooltip label="Only include regressions reproduced in an isolated container. Requires a configured pytest image." />
-        </div>
-        <Button type="submit" disabled={!sources.length} variant="primary">
-          Start Dataset
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -264,8 +187,7 @@ export function Decide({
           {c.bugs.map((bug, i) => (
             <details key={bug.id}>
               <summary className="cursor-pointer break-all">
-                {bug.path}:{bug.line} ·{" "}
-                {c.provenance[i]?.reviewer?.login ?? c.provenance[i]?.method}
+                {bug.path}:{bug.line} · {c.provenance[i]?.reviewer?.login ?? "Repository History"}
               </summary>
               <pre className="whitespace-pre-wrap break-words py-2">
                 {[bug.impact, bug.mechanism, bug.evidence].join("\n\n")}
