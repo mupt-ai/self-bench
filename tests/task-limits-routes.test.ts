@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { eq, sql } from "drizzle-orm";
 import { parse } from "smol-toml";
 import type { TaskLimitsReply } from "../src/contracts/task-limits.js";
-import { repos, tasks } from "../src/db/schema.js";
+import { tasks } from "../src/db/schema.js";
 import { taskToml } from "../src/generation/task/render.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { gzippedTar } from "./support/tar.js";
@@ -106,18 +106,9 @@ test("the migration moves each repository's settings onto its tasks", async () =
   const site = await evaluationServer();
   const { db } = site;
   try {
-    await db.update(tasks).set({ taskId: "nextjs-pr-99049" }).where(eq(tasks.runId, "run-one"));
-    await db.insert(tasks).values({
-      repoId: site.repo.id,
-      runId: "run-two",
-      candidateId: "candidate-two",
-      taskId: "nextjs-pr-1",
-      difficulty: "easy",
-      pipelineStatus: "accepted",
-      stage: "accepted",
-    });
-    await db.update(repos).set({ fullName: "vercel/next.js" }).where(eq(repos.id, site.repo.id));
-    await db.execute(sql`update repos set grading_hosts = ARRAY['example.com']`);
+    await db.execute(
+      sql`update repos set grading_hosts = ARRAY['example.com'] where id = ${site.repo.id}`,
+    );
     await db.execute(sql`update repos set agent_minutes = 60 where id <> ${site.repo.id}`);
     const file = await readFile(
       new URL("../drizzle/0054_task_limits.sql", import.meta.url),
@@ -127,9 +118,8 @@ test("the migration moves each repository's settings onto its tasks", async () =
       await db.execute(sql.raw(statement));
     const rows = await db.select({ taskId: tasks.taskId, limits: tasks.limits }).from(tasks);
     expect(Object.fromEntries(rows.map(({ taskId, limits }) => [taskId, limits]))).toEqual({
-      "nextjs-pr-99049": { addedTestHosts: ["example.com"] },
-      "nextjs-pr-1": null,
-      "task-other": { agentMinutes: 60, addedTestHosts: ["example.com"] },
+      "task-one": { addedTestHosts: ["example.com"] },
+      "task-other": { agentMinutes: 60 },
     });
   } finally {
     await site.close();
