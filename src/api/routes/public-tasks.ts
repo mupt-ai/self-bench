@@ -127,7 +127,8 @@ export function createPublicTaskRoutes(options: PublicTaskRoutesOptions) {
         for (const [settingKey, results] of Object.entries(released.results)) {
           const settingId = settingIdOf(settingKey);
           const result = results[taskKey];
-          if (!settingId || !ids?.has(settingId) || typeof result?.pass !== "boolean") continue;
+          // Stored results are counted grades; old releases can omit pass for a failure.
+          if (!settingId || !ids?.has(settingId) || !result) continue;
           bySetting.set(settingId, {
             line: released.line,
             settingKey,

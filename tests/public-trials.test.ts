@@ -5,7 +5,7 @@ import { sendApiError } from "../src/api/http.js";
 import { createPublicReleaseRoutes } from "../src/api/routes/public-releases.js";
 import type { EvaluationRun, EvaluationTrial } from "../src/evaluation/types.js";
 import type { ReleaseTask } from "../src/public/release-rule.js";
-import type { ReleasedResults } from "../src/public/release-trials.js";
+import type { ReleasedResult, ReleasedResults } from "../src/public/release-trials.js";
 import type { PublishedTrial } from "../src/public/release-types.js";
 import { PUBLIC_TRIAL_LINE, trialReleaseLine } from "./support/public-trial-release.js";
 
@@ -77,7 +77,7 @@ const RUNS: Record<string, EvaluationRun> = {
 /** The transcripts runs kept, by run and artifact name. */
 const ARTIFACTS: Record<string, string> = {};
 
-const results = (evaluationId: string, passes: boolean[]) =>
+const results = (evaluationId: string, passes: boolean[]): Record<string, ReleasedResult> =>
   Object.fromEntries(
     ["next-pr-1", "next-pr-2"].map((id, index) => [
       JSON.stringify(["batch-1", id]),
@@ -94,12 +94,15 @@ afterEach(async () => {
 });
 
 /** Two releases of the same results and tasks; only one published its trials. */
-async function serve() {
+async function serve({ legacyFailure = false } = {}) {
   const runReads: string[] = [];
+  const sol = results("run-sol", [true, false]);
+  if (legacyFailure)
+    sol[JSON.stringify(["batch-1", "next-pr-2"])] = { evaluationId: "run-sol", trialIndex: 1 };
   const released: ReleasedResults = {
     line: PUBLIC_TRIAL_LINE,
     results: {
-      [SOL]: results("run-sol", [true, false]),
+      [SOL]: sol,
       [CUSTOM]: results("run-custom", [true]),
       [PARTIAL]: results("run-sol", [true]),
     },
@@ -154,6 +157,15 @@ test("a release that published its trials lists whether each setting passed each
   ]);
   const quiet = (await (await get("tasks-only/tasks")).json()) as { tasks: object[] };
   expect(quiet.tasks.every((entry) => !("passed" in entry))).toBe(true);
+});
+
+test("a legacy grade without a pass field stays a failure in the grid and trace", async () => {
+  const { get } = await serve({ legacyFailure: true });
+  const { tasks } = await (await get("with-trials/tasks")).json();
+  expect(tasks[1].passed["sol|codex|high"]).toBe(false);
+  const response = await get(`with-trials/tasks/next-pr-2/trials/${SOL_ID}`);
+  expect(response.status).toBe(200);
+  expect((await response.json()).passed).toBe(false);
 });
 
 test("a hidden setting's recorded trial is not accessible even by its direct address", async () => {
