@@ -9,8 +9,8 @@ export const STATE_LABEL: Record<TaskState, string> = {
   in_progress: "In Progress",
 };
 
-/** Readable status text with a small dot after it, shared by task lists and review. */
-export function StateStamp({ state }: { state: TaskState }) {
+/** Text with a status dot in lists, or a compact badge in the task header. */
+export function StateStamp({ state, compact = false }: { state: TaskState; compact?: boolean }) {
   const colors: Record<TaskState, string> = {
     needs_review: "text-warning",
     accepted: "text-success",
@@ -21,7 +21,11 @@ export function StateStamp({ state }: { state: TaskState }) {
   };
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap text-xs leading-5 font-medium after:ml-2 after:size-1.5 after:shrink-0 after:rounded-full after:bg-current after:content-[''] ${colors[state]}`}
+      className={`inline-flex items-center whitespace-nowrap text-xs font-medium ${
+        compact
+          ? "rounded-sm bg-current/8 px-2 py-0.5 leading-4"
+          : "leading-5 after:ml-2 after:size-1.5 after:shrink-0 after:rounded-full after:bg-current after:content-['']"
+      } ${colors[state]}`}
     >
       {STATE_LABEL[state]}
     </span>

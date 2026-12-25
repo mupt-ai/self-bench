@@ -35,7 +35,7 @@ export function LiveTaskState({
     };
   }, [task.runId, task.state, org, fullName]);
   if (!task.runId.startsWith("batch-") || task.state !== "in_progress")
-    return <StateStamp state={task.state} />;
+    return <StateStamp state={task.state} compact />;
   const progress = status?.tasks?.find((entry) => entry.candidateId === task.candidateId);
   const activity = status?.activity?.[task.candidateId]?.state;
   const stage =
