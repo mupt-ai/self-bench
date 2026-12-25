@@ -89,21 +89,27 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Action>();
-  // Replay, batch publication and decisions can reload concurrently. Only the latest read wins.
+  // Replay, batch publication and decisions can reload concurrently. Keep the newest successful read.
   const version = useRef(0);
+  const applied = useRef(0);
+  const [loadError, setLoadError] = useState("");
   const reload = useCallback(async () => {
     const request = ++version.current;
     try {
       const found = await requestJson<Data>(base);
-      if (request === version.current) setData(found);
+      if (request > applied.current) {
+        applied.current = request;
+        setData(found);
+        setLoadError("");
+      }
     } catch (cause) {
-      if (request === version.current) throw cause;
+      if (request > applied.current) throw cause;
     }
   }, [base]);
   useEffect(() => {
-    void reload().catch((cause: Error) => setError(cause.message));
+    void reload().catch((cause: Error) => setLoadError(cause.message));
     return () => {
-      version.current++;
+      applied.current = ++version.current;
     };
   }, [reload]);
   const act = useCallback(
@@ -128,8 +134,8 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
     [base, reload],
   );
   const review = useMemo(
-    () => ({ base, data, reload, error, busy, act }),
-    [base, data, reload, error, busy, act],
+    () => ({ base, data, reload, error: error || loadError, busy, act }),
+    [base, data, reload, error, loadError, busy, act],
   );
   return (
     <CodeReviewScope>
