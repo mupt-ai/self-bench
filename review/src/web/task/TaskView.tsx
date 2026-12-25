@@ -110,7 +110,7 @@ export function TaskView({
   const tabs: [Tab, string][] = [
     ["file", openFile ? `File · ${openFile.path.split("/").pop()}` : "File"],
     ["environment", "Environment"],
-    ["pipeline", review ? "Evidence" : "Pipeline"],
+    ["pipeline", "Pipeline"],
     ...(feedback ? ([["feedback", "Feedback"]] as [Tab, string][]) : []),
   ];
 

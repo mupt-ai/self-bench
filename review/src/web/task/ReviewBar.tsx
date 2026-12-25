@@ -4,6 +4,23 @@ import { clearReview, formatAgo, putReview, type TaskItem } from "../api";
 import { Button, Input } from "../primitives/ui";
 import { isTyping } from "./review-queue";
 
+/** `A` approves and `R` rejects the task on screen. */
+export function useDecisionKeys(enabled: boolean, approve: () => void, reject: () => void) {
+  const actions = React.useRef({ approve, reject });
+  actions.current = { approve, reject };
+  React.useEffect(() => {
+    if (!enabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key !== "a" && event.key !== "r") return;
+      event.preventDefault();
+      actions.current[event.key === "a" ? "approve" : "reject"]();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [enabled]);
+}
+
 /**
  * Approve decides in one click (or `A`); Reject (or `R`) asks for an optional reason first.
  * `onDecided` hears only new decisions, so the page can move on to the next task.
@@ -64,21 +81,11 @@ export function ReviewBar({
   const decided = !!task.review;
   const decideRef = React.useRef(decide);
   decideRef.current = decide;
-  React.useEffect(() => {
-    if (decided || rejecting) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (isTyping(event)) return;
-      if (event.key === "a") {
-        event.preventDefault();
-        decideRef.current("approve");
-      } else if (event.key === "r") {
-        event.preventDefault();
-        setRejecting(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [decided, rejecting]);
+  useDecisionKeys(
+    !decided && !rejecting,
+    () => decideRef.current("approve"),
+    () => setRejecting(true),
+  );
 
   const clear = () => {
     setBusy(true);

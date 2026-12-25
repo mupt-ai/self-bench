@@ -4,10 +4,12 @@ import type { TaskSource } from "../../sources/types";
 import type { TaskFiles } from "../../types";
 import { requestJson } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { GitHubMark } from "../primitives/GitHubMark";
 import { pageGutter } from "../primitives/layout";
 import { Breadcrumbs, Button, buttonStyles, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { QueueNav } from "../task/QueueNav";
+import { useDecisionKeys } from "../task/ReviewBar";
 import { queuePosition, readQueue } from "../task/review-queue";
 import { StateStamp } from "../task/state";
 import { TaskSkeleton } from "../task/TaskSkeleton";
@@ -35,6 +37,14 @@ export function ReviewTaskPage() {
     }),
     [base, label, taskId, title],
   );
+  const approve = () => {
+    if (entry && !busy && entry.state !== "accepted")
+      void act("approve", { caseId: entry.id, revision: entry.revision });
+  };
+  const reject = () => {
+    if (entry && !busy && entry.state !== "rejected") void act("reject", { caseId: entry.id });
+  };
+  useDecisionKeys(!!entry, approve, reject);
   if (!data && !error)
     return <TaskSkeleton fullName={label} pages={back} parent={parent} taskId={taskId} />;
   if (!entry)
@@ -55,16 +65,25 @@ export function ReviewTaskPage() {
           <Breadcrumbs items={[parent, { label, to: back, mono: true }, { label: "Task" }]} />
           <h1 className="text-xl leading-7 font-medium wrap-anywhere">
             <a
-              className="hover:underline"
+              className="group hover:underline hover:underline-offset-4"
               target="_blank"
               rel="noreferrer"
               href={`https://github.com/${label}/pull/${entry.pullNumber}`}
             >
               {title}
+              <GitHubMark className="ml-2 inline size-4 align-[-0.125em] text-faint group-hover:text-foreground" />
             </a>
           </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <StateStamp state={entry.state} />
+          </div>
+          {error && (
+            <Notice tone="info" className="mt-3">
+              {error}
+            </Notice>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {queue && position && (
             <QueueNav
               queue={queue}
@@ -77,31 +96,22 @@ export function ReviewTaskPage() {
               }
             />
           )}
-          <StateStamp state={entry.state} />
-          {entry.state !== "rejected" && (
-            <Button
-              variant="destructive"
-              disabled={!!busy}
-              onClick={() => void act("reject", { caseId: entry.id })}
-            >
-              Reject
-            </Button>
-          )}
-          {entry.state !== "accepted" ? (
-            <Button
-              variant="primary"
-              disabled={!!busy}
-              onClick={() => void act("approve", { caseId: entry.id, revision: entry.revision })}
-            >
-              Approve
-            </Button>
-          ) : (
+          {entry.state === "accepted" && (
             <a className={buttonStyles.secondary} href={`${base}/${entry.id}.tar.gz`}>
               Download Dataset
             </a>
           )}
+          {entry.state !== "rejected" && (
+            <Button variant="destructive" disabled={!!busy} title="Reject (R)" onClick={reject}>
+              Reject
+            </Button>
+          )}
+          {entry.state !== "accepted" && (
+            <Button variant="primary" disabled={!!busy} title="Approve (A)" onClick={approve}>
+              Approve
+            </Button>
+          )}
         </div>
-        {error && <Notice>{error}</Notice>}
       </header>
       <TaskView
         key={entry.id}

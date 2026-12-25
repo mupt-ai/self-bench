@@ -44,12 +44,19 @@ function config(name: string, judgeModel: string) {
   };
   return stringify({
     schema_version: HARBOR_SCHEMA_VERSION,
-    task: { name, version: "1.0.0", description: "Review a proposed code change." },
-    metadata: { source: "code_review" },
-    agent: { network_mode: "no-network" },
+    task: {
+      name,
+      version: "1.0.0",
+      description: "Review a proposed code change.",
+      keywords: ["software-engineering", "code-review", "private-swe", "selfbench"],
+    },
+    // Nothing here names the repository or its commits: a reviewer must not be able to look up the fix.
+    metadata: { selfbench_task_id: name.slice(name.indexOf("/") + 1), source: "code_review" },
+    agent: { user: "root", timeout_sec: TASK_LIMITS.agentSeconds, network_mode: "no-network" },
     environment: { ...limits, network_mode: "no-network" },
     verifier: {
       timeout_sec: TASK_LIMITS.testsSeconds,
+      user: "root",
       environment_mode: "separate",
       network_mode: "public",
       environment: { ...limits, network_mode: "public" },
