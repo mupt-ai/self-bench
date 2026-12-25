@@ -16,7 +16,7 @@ const ONE_WEEK_MS = 7 * 24 * 60 * 60_000;
 export function UsageLimits({ limits }: { limits: UsageLimit[] }) {
   if (limits.length === 0) return null;
   return (
-    <dl className="mt-2 grid grid-cols-[minmax(min-content,1fr)_auto_auto] items-center gap-x-3 gap-y-2 text-xs sm:grid-cols-[6rem_minmax(3rem,1fr)_auto_7rem] sm:gap-x-4 lg:grid-cols-[8rem_minmax(3rem,1fr)_minmax(6rem,auto)_8rem]">
+    <dl className="mt-2 grid grid-cols-[minmax(min-content,1fr)_auto_auto] items-center gap-x-3 gap-y-2 text-xs sm:grid-cols-[6rem_minmax(3rem,1fr)_minmax(5.5rem,auto)_7rem] sm:gap-x-4 lg:grid-cols-[8rem_minmax(3rem,1fr)_minmax(5.5rem,auto)_8rem]">
       {limits.map((limit) => {
         const percent = Math.min(100, Math.round(limit.utilization * 100));
         const reached = percent >= 100;
