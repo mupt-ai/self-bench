@@ -54,7 +54,9 @@ export async function execInDaytona(
         ? `bash ${file}`
         : `name=$(id -nu ${shellQuote(user)}) && chown "$name" ${file} && su -s /bin/bash "$name" -c ${shellQuote(`bash ${file}`)}`;
     const wrapped = `chmod 600 ${file}; ${run} </dev/null; code=$?; rm -f ${file}; exit $code`;
+    signal.throwIfAborted();
     await shell.createSession(session);
+    signal.throwIfAborted();
     const { cmdId } = await shell.executeSessionCommand(session, {
       command: `bash -c ${shellQuote(wrapped)}`,
       runAsync: true,
@@ -78,8 +80,9 @@ export async function execInDaytona(
     }
   };
 
+  const launched = launch();
   try {
-    const cmdId = await raceAbort(launch(), signal);
+    const cmdId = await raceAbort(launched, signal);
     let dropped = false;
     const streamed = shell
       .getSessionCommandLogs(session, cmdId, take("stdout"), take("stderr"))
@@ -99,11 +102,12 @@ export async function execInDaytona(
       exitCode,
     };
   } catch (error) {
-    // Out of time or cancelled: ending the session ends the command.
-    await Promise.race([
-      shell.deleteSession(session).catch(() => undefined),
-      sleep(END_SESSION_MS),
-    ]);
+    // Out of time or cancelled: ending the session ends the command, once it can't start any more.
+    const ended = launched
+      .catch(() => undefined)
+      .then(() => shell.deleteSession(session))
+      .catch(() => undefined);
+    await Promise.race([ended, sleep(END_SESSION_MS)]);
     if (deadline.aborted && !options.signal?.aborted) {
       const late = new Error(`Command exceeded its ${Math.round(timeoutMs / 1000)}s time limit`);
       late.name = "TimeoutError";

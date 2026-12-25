@@ -17,9 +17,10 @@ const source: TaskImageSource = {
 /** Daytona's client and one sandbox, in the order they are asked for things. */
 function fakeDaytona(
   over: {
-    create?: (options: { onSnapshotCreateLogs?: (chunk: string) => void }) => void;
+    create?: (options: { onSnapshotCreateLogs?: (chunk: string) => void }) => void | Promise<void>;
     exitCode?: () => number | undefined;
     streamDrops?: boolean;
+    slowSession?: Promise<void>;
     refuseNetwork?: boolean;
   } = {},
 ) {
@@ -40,7 +41,7 @@ function fakeDaytona(
       downloadFile: async () => Promise.reject(new Error("not found")),
     },
     process: {
-      createSession: async () => undefined,
+      createSession: () => over.slowSession ?? Promise.resolve(),
       executeSessionCommand: async (_s: string, { command }: { command: string }) => {
         commands.push(command);
         return { cmdId: "cmd" };
@@ -62,7 +63,7 @@ function fakeDaytona(
     ) => {
       calls.push("create");
       created.push(params);
-      over.create?.(options);
+      await over.create?.(options);
       return sandbox;
     },
   } as unknown as Daytona;
@@ -73,13 +74,22 @@ function fakeDaytona(
       ? Response.json({ id: "reg-1", sent: init.body })
       : new Response(null, { status: 200 });
   }) as unknown as typeof fetch;
-  const start = (network: NetworkPolicy = { mode: "public" }, from = source) =>
+  const start = (
+    network: NetworkPolicy = { mode: "public" },
+    from = source,
+    signal?: AbortSignal,
+  ) =>
     createDaytonaTaskEnvDriver({
       clientFactory: () => client,
       fetch: fetchFn,
       capacityWaitsMs: [1, 1],
       pollMs: 1,
-    }).start({ source: from, network, env: { DAYTONA_API_KEY: "k" } });
+    }).start({
+      source: from,
+      network,
+      env: { DAYTONA_API_KEY: "k" },
+      ...(signal ? { signal } : {}),
+    });
   return { start, calls, files, created, commands };
 }
 
@@ -116,9 +126,12 @@ test("every network policy is enforced, at the start and on a running sandbox", 
   const daytona = fakeDaytona();
   const env = await daytona.start();
   await env.setNetworkPolicy?.(SITES);
+  await env.setNetworkPolicy?.({ mode: "no-network" });
   await env.setNetworkPolicy?.({ mode: "public" });
-  expect(daytona.calls.slice(-2)).toEqual([
-    'network {"networkBlockAll":false,"domainAllowList":"gw.test","networkAllowList":""}',
+  // Each update clears the lists the one before it left.
+  expect(daytona.calls.slice(-3)).toEqual([
+    'network {"networkBlockAll":false,"networkAllowList":"","domainAllowList":"gw.test"}',
+    'network {"networkBlockAll":true,"networkAllowList":"","domainAllowList":""}',
     'network {"networkBlockAll":false,"networkAllowList":"","domainAllowList":""}',
   ]);
   const refused = await fakeDaytona({ refuseNetwork: true }).start();
@@ -156,6 +169,33 @@ test("a command that runs out of time, or is cancelled, is ended", async () => {
   const stopped = env.exec("hang", { signal: AbortSignal.timeout(30), timeoutMs: 60_000 });
   await expect(stopped).rejects.toThrow();
   expect(daytona.calls.filter((call) => call === "end session")).toHaveLength(2);
+
+  // Cancelled while it was starting: it never starts, and its session is ended once it exists.
+  let open = () => {};
+  const slow = fakeDaytona({ slowSession: new Promise((resolve) => (open = resolve)) });
+  const late = (await slow.start()).exec("solve", { timeoutMs: 20 });
+  setTimeout(() => open(), 60);
+  await expect(late).rejects.toMatchObject({ name: "TimeoutError" });
+  expect(slow.commands).toEqual([]);
+  expect(slow.calls.at(-1)).toBe("end session");
+});
+
+test("a build that is cancelled is reported as cancelled, and leaves no sandbox", async () => {
+  const cancel = new AbortController();
+  let finish = () => {};
+  const daytona = fakeDaytona({
+    create: (options) => {
+      options.onSnapshotCreateLogs?.("Step 1/2");
+      cancel.abort(new Error("trial cancelled"));
+      return new Promise<void>((resolve) => (finish = resolve));
+    },
+  });
+  await expect(daytona.start(undefined, source, cancel.signal)).rejects.toThrow(
+    /^trial cancelled$/,
+  );
+  finish();
+  await Bun.sleep(5);
+  expect(daytona.calls.at(-1)).toBe("delete sandbox");
 });
 
 test("a full account is waited for, and another refusal is not", async () => {

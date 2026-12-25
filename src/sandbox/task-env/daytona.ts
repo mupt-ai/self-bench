@@ -53,13 +53,11 @@ function defaultDaytonaClient(env: NodeJS.ProcessEnv): Daytona {
  */
 export function daytonaNetwork(policy: NetworkPolicy, running = false) {
   const hosts = policy.mode === "allowlist" ? [...new Set(policy.allowedHosts)] : [];
-  if (policy.mode === "no-network" || (policy.mode === "allowlist" && hosts.length === 0))
-    return { networkBlockAll: true };
   return {
-    networkBlockAll: false,
+    // An allowlist of nothing is no network.
+    networkBlockAll: policy.mode !== "public" && hosts.length === 0,
+    ...(running ? { networkAllowList: "", domainAllowList: "" } : {}),
     ...(hosts.length > 0 ? { domainAllowList: hosts.join(",") } : {}),
-    ...(running ? { networkAllowList: "" } : {}),
-    ...(running && hosts.length === 0 ? { domainAllowList: "" } : {}),
   };
 }
 
@@ -175,8 +173,10 @@ export function createDaytonaTaskEnvDriver(
           return await (signal ? raceAbort(creating, signal) : creating);
         } catch (error) {
           // A create that outlives its trial must not leave a sandbox running.
-          if (signal?.aborted)
+          if (signal?.aborted) {
             creating.then((late) => late.delete(DELETE_TIMEOUT_SEC)).catch(() => undefined);
+            throw error;
+          }
           const log = built.trim();
           if (!log || !(error instanceof Error)) throw error;
           throw new Error(`${error.message}\nThe build's last output:\n${log}`, { cause: error });
