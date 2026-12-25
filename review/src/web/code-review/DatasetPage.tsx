@@ -136,7 +136,9 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
                 name={({ entry }) => entry.bugs[0]?.path ?? caseLabel(entry)}
                 subtitle={({ entry }) => `${SOURCES[entry.source]} · ${entry.headSha.slice(0, 8)}`}
                 heading="Bugs"
-                metric={({ entry }) => String(entry.bugs.length)}
+                metric={({ entry }) =>
+                  `${entry.bugs.length} ${entry.bugs.length === 1 ? "Bug" : "Bugs"}`
+                }
                 onSelect={(row, checked) =>
                   setSelected((current) => {
                     const next = new Set(current);
