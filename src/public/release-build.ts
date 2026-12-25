@@ -1,5 +1,6 @@
 import type { ModelSummaryReport } from "../evaluation/summaries/model-summary.js";
 import { canonicalJson, sha256 } from "../lib/hash.js";
+import { frontierOf } from "./frontier.js";
 import { detailOf, resultsOf } from "./release-detail.js";
 import {
   type CohortName,
@@ -8,7 +9,7 @@ import {
   publishedRows,
   type ReleaseInputs,
 } from "./release-preview.js";
-import { frontierOf, type ReleaseTask, scores } from "./release-rule.js";
+import { type ReleaseTask, scores } from "./release-rule.js";
 import { summariesOf } from "./release-summaries.js";
 import type { ReleasedResult } from "./release-trials.js";
 import {

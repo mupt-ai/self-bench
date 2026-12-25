@@ -2,6 +2,7 @@ import { resultsName } from "../../../../../src/public/paths";
 import type { PublicRepoPage, PublicSetting } from "../../contract";
 import { memorySource, type PublicSource } from "../../source";
 import { page, setting } from "../../test-fixture";
+import { syntheticCoveragePages } from "./synthetic-coverage";
 import { syntheticGroupRoutes, syntheticGroups, syntheticGroupTasks } from "./synthetic-groups";
 import { anthropic, type Model, openai, routed } from "./synthetic-models";
 import { OPENED_SETTING, OPENED_TASK, syntheticTasks } from "./synthetic-tasks";
@@ -209,6 +210,7 @@ function syntheticPages(): PublicRepoPage[] {
         ),
       ],
     }),
+    ...syntheticCoveragePages(),
     // The longest names and description a card and a title have to fit.
     page({
       releaseId: "synthetic-long-name",

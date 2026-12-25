@@ -5,7 +5,11 @@ import { editTaskToml } from "../../artifacts/task-toml.js";
 import { tomlWithLimits } from "../../harnesses/harbor/task-limits.js";
 import type { ReleaseTask } from "../../public/release-rule.js";
 import { type ReleasedResults, settingIdOf } from "../../public/release-trials.js";
-import type { PublishedTask, PublishedTaskFiles } from "../../public/release-types.js";
+import type {
+  PublishedRelease,
+  PublishedTask,
+  PublishedTaskFiles,
+} from "../../public/release-types.js";
 import { TaskArchiveTooLarge, taskArchive } from "../../public/task-archive.js";
 import { sendJson } from "../http.js";
 import { sendTagged, type TaggedBody, tagged } from "../tagged.js";
@@ -31,6 +35,8 @@ const KEPT_RELEASES = 64;
 
 /** Where a published task's compiled bundle is, and the limits its task.toml is shown with. */
 type PublishedBundle = Pick<ReleaseTask, "limits"> & { key: string };
+
+type TaskRelease = Pick<PublishedRelease, "releaseId" | "settings" | "trialsPublished">;
 
 /**
  * One release's tasks: the list it answers with, each task's compiled bundle by id, and, when the
@@ -96,17 +102,21 @@ export function createPublicTaskRoutes(options: PublicTaskRoutesOptions) {
   const files = new Map<string, TaggedBody>();
   const { releasedResults, trials } = options;
   const trialBody = trials ? createTrialBodies({ trials }) : undefined;
-  // A release's trials are published or not for good, so its index is kept either way.
-  const indexOf = (releaseId: string, withTrials: boolean): Promise<TaskIndex | undefined> => {
+  const indexOf = ({
+    releaseId,
+    settings,
+    trialsPublished,
+  }: TaskRelease): Promise<TaskIndex | undefined> => {
     const found = indexes.get(releaseId);
     if (found) {
       indexes.delete(releaseId);
       indexes.set(releaseId, found);
       return found;
     }
+    const ids = trialsPublished ? new Set(settings.map(({ id }) => id)) : undefined;
     const reading = Promise.all([
       options.releasedTasks(releaseId),
-      withTrials && trialBody ? releasedResults?.(releaseId) : undefined,
+      ids && trialBody ? releasedResults?.(releaseId) : undefined,
     ]).then(([tasks, released]) => {
       if (!tasks) return undefined;
       const entries = publishedTasks(tasks);
@@ -117,7 +127,7 @@ export function createPublicTaskRoutes(options: PublicTaskRoutesOptions) {
         for (const [settingKey, results] of Object.entries(released.results)) {
           const settingId = settingIdOf(settingKey);
           const result = results[taskKey];
-          if (!settingId || !result) continue;
+          if (!settingId || !ids?.has(settingId) || typeof result?.pass !== "boolean") continue;
           bySetting.set(settingId, {
             line: released.line,
             settingKey,
@@ -169,12 +179,12 @@ export function createPublicTaskRoutes(options: PublicTaskRoutesOptions) {
     async handle(
       request: IncomingMessage,
       response: ServerResponse,
-      release: { releaseId: string; trialsPublished?: true },
+      release: TaskRelease,
       rest: readonly string[],
     ): Promise<void> {
       response.setHeader("x-robots-tag", "noindex");
       const { releaseId } = release;
-      const index = await indexOf(releaseId, release.trialsPublished === true);
+      const index = await indexOf(release);
       if (!index) return missing(response);
       if (rest.length === 0) {
         sendTagged(request, response, index.list, {

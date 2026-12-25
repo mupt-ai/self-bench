@@ -9,7 +9,7 @@ import { ReleaseSections, ReleaseViewers } from "../components/ReleaseSections";
 import { ResultHead } from "../components/ResultHead";
 import { SettingsPanels, useSettingMarks } from "../components/SettingsPanels";
 import type { PublicGroup, PublicGroupCard, PublicGroupMember } from "../contract";
-import { pageBody, revealGroup, shownLine } from "../effects/marks";
+import { revealGroup, shownLine } from "../effects/marks";
 import { bodyHeld, watchBodyHold } from "../effects/transition-run";
 import { percent, settingLabel } from "../format";
 import { AdaptiveTable, type Column } from "../mobile/AdaptiveTable";
@@ -110,19 +110,14 @@ function Group({ line, head, group }: { line: string; head: GroupHead; group?: P
         ]}
       />
 
-      {group &&
-        (group.settings.length > 0 ? (
-          <SettingsPanels
-            {...marks}
-            settings={group.settings}
-            chartKey={group.releaseId}
-            note="Each setting scored over every repository's tasks together."
-          />
-        ) : (
-          <p className="text-muted-foreground" {...pageBody}>
-            This release has no settings.
-          </p>
-        ))}
+      {group && (
+        <SettingsPanels
+          {...marks}
+          settings={group.settings}
+          chartKey={group.releaseId}
+          note="Each setting scored over every repository's tasks together."
+        />
+      )}
 
       {group && (
         <section {...revealGroup} className="flex min-w-0 flex-col gap-3">

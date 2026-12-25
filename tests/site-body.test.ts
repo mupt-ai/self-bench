@@ -140,21 +140,17 @@ test("published model summaries follow the settings table, each under its settin
   expect(repositoryBody([acme]) ?? "").not.toContain("Model Summaries");
 });
 
-test("SSR settingsTable uses SETTINGS_TABLE_COLUMNS and renders cohort breakdowns", () => {
-  const partial: ReleaseSetting = {
-    ...setting("partial", "Partial Model", 25, 1.5),
+test("SSR settingsTable uses SETTINGS_TABLE_COLUMNS and preserves the released score and time", () => {
+  const complete: ReleaseSetting = {
+    ...setting("complete", "Complete Model", 25, 1.5),
     tasks: 20,
     passed: 5,
-    attempted: 12,
-    graded: 10,
-    errors: 1,
-    unpriced: 1,
     minutesPerTask: 90,
   };
-  const ssr = settingsTable([partial]);
+  const ssr = settingsTable([complete]);
   const ssrHeaders = [...ssr.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1]);
   expect(ssrHeaders).toEqual(SETTINGS_TABLE_COLUMNS.map((column) => column.header));
-  expect(ssr).toContain("10/20 graded · 1 error · 1 unpriced");
+  expect(ssr).toContain("25%");
   expect(ssr).toContain("1.5 h");
   const exploratory = repositoryBody([
     { ...acme, release: { ...acme.release, cohortMode: "intersection" } },

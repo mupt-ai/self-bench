@@ -148,7 +148,7 @@ export function Releases({ target }: { target: ReleaseTarget }) {
       setNotice(
         result.unchanged
           ? "The public page already matches."
-          : `Published ${plural(result.release.settings, "setting")} on ${plural(result.release.tasks, "task")}.`,
+          : `Published results on ${plural(result.release.tasks, "task")}.`,
       );
     } catch (cause) {
       if (cause instanceof ReleaseRequestError && cause.fresh) {

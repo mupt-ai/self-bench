@@ -2,6 +2,7 @@ import { directoryOf } from "../public/directory.js";
 import { resultsName } from "../public/paths.js";
 import { groupCardOf, groupLogoHref, type PublishedGroup } from "../public/release-groups.js";
 import type { PublishedLine, PublishedRelease, ReleasePublished } from "../public/release-types.js";
+import { visibleGroup, visibleResults } from "../public/visible-results.js";
 import { type TaggedBody, tagged } from "./tagged.js";
 
 /**
@@ -17,7 +18,7 @@ export interface Snapshot {
    * Current releases by id, a group's too, with what each published beyond its scores: the
    * public task routes serve only what a current release published.
    */
-  byRelease: Map<string, Pick<PublishedRelease, "releaseId"> & ReleasePublished>;
+  byRelease: Map<string, Pick<PublishedRelease, "releaseId" | "settings"> & ReleasePublished>;
   /** Every group's current release, newest first. */
   groups: PublishedGroup[];
   releases: () => TaggedBody;
@@ -57,8 +58,11 @@ function keptBodies<T>(): (key: string, value: T | undefined) => TaggedBody | un
   };
 }
 
-export function snapshotOf(lines: PublishedLine[], released: PublishedGroup[] = []): Snapshot {
-  let groups = released;
+export function snapshotOf(
+  storedLines: PublishedLine[],
+  released: PublishedGroup[] = [],
+): Snapshot {
+  const lines = storedLines.map((line) => ({ ...line, release: visibleResults(line.release) }));
   const byRepository = new Map<string, PublishedLine[]>();
   for (const line of lines) {
     const key = resultsName(line.release).toLowerCase();
@@ -68,13 +72,14 @@ export function snapshotOf(lines: PublishedLine[], released: PublishedGroup[] = 
   // logo is served on its own (`logo`), so what is served of the group names only its address.
   const byGroup = new Map<string, PublishedGroup>();
   const logos = new Map<string, string>();
-  for (const group of groups) {
+  for (const stored of released) {
+    const group = visibleGroup(stored);
     const key = groupKey(group.publisher.login, group.slug);
     if (byGroup.has(key)) continue;
     if (group.logo) logos.set(key, group.logo);
     byGroup.set(key, group.logo ? { ...group, logo: groupLogoHref(group) } : group);
   }
-  groups = [...byGroup.values()];
+  const groups = [...byGroup.values()];
   const repositoryBodies = keptBodies<{ lines: PublishedLine[] }>();
   const groupBodies = keptBodies<{ group: PublishedGroup }>();
   const group = (publisher: string, slug: string) => byGroup.get(groupKey(publisher, slug));

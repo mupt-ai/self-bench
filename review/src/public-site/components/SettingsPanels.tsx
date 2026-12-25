@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NO_COMPLETE_SETTINGS } from "../../../../src/public/visible-results";
 import type { ChartView } from "../chart-views";
 import type { PublicSetting } from "../contract";
 import { pageBody, revealGroup } from "../effects/marks";
@@ -68,6 +69,12 @@ export function SettingsPanels({
   const filters = useSettingFilters(settings, chartKey);
   const shown = settings.filter(filters.shows);
   const [view, setView] = useState<ChartView>("accuracy-cost");
+  if (settings.length === 0)
+    return (
+      <p className="text-muted-foreground" {...pageBody}>
+        {NO_COMPLETE_SETTINGS}
+      </p>
+    );
   return (
     // Side by side, the chart stays in view while the table scrolls past it.
     <div

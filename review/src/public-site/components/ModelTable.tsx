@@ -1,7 +1,6 @@
 import { thinkingLevels } from "../../../../src/contracts/models";
 import { knownCostLabel } from "../../../../src/evaluation/cost/total";
 import {
-  cohortBreakdown,
   rankSettings,
   SETTINGS_TABLE_COLUMNS,
   type SettingsTableColumnId,
@@ -88,23 +87,9 @@ export function ModelTable({
     accuracy: {
       role: "metric",
       className: "w-48",
-      cell: (row) => {
-        const breakdown = cohortBreakdown(row);
-        return (
-          <span className="flex flex-col gap-0.5">
-            <Bar
-              value={row.accuracy / 100}
-              label={percent(row.accuracy)}
-              color="var(--foreground)"
-            />
-            {breakdown && (
-              <span className="text-right font-mono text-[10px] text-muted-foreground compact:text-[11px]">
-                {breakdown}
-              </span>
-            )}
-          </span>
-        );
-      },
+      cell: (row) => (
+        <Bar value={row.accuracy / 100} label={percent(row.accuracy)} color="var(--foreground)" />
+      ),
       sort: { key: "accuracy", first: SORTS.accuracy.first },
     },
     cost: {

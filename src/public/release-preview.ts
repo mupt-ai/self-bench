@@ -15,6 +15,7 @@ import {
 import type { ReleasedResult } from "./release-trials.js";
 import type { ReleaseModelSummaries, ReleasePayload, ReleaseSetting } from "./release-types.js";
 import { dollars } from "./setting-table.js";
+import { completeCoverage } from "./visible-results.js";
 
 /** What is public now: the line's current release, as its row records it. */
 export interface Published {
@@ -65,6 +66,8 @@ export interface Score {
   costedTasks: number;
   /** Tasks with a graded result; fewer than `tasks` counts the rest against its accuracy. */
   graded: number;
+  /** Set when the public view omits this score. */
+  hidden?: true;
 }
 
 /** One row of the publish table: a configuration that is public, has results, or both. */
@@ -73,7 +76,7 @@ export interface PreviewRow {
   label: string;
   harness: ReleaseSetting["harness"];
   reasoningLevel: ReleaseSetting["reasoningLevel"];
-  /** What the public sees. */
+  /** The score stored with the release, even when hidden from the public view. */
   published?: Score;
   /** What the workspace's results give now; absent without a graded result on the cohort. */
   next?: Score;
@@ -149,6 +152,7 @@ const scoreOf = (setting: ReleaseSetting): Score => ({
   costPerTaskUsd: setting.costPerTaskUsd,
   costedTasks: setting.costedTasks ?? setting.tasks,
   graded: setting.graded ?? setting.tasks,
+  ...(!completeCoverage(setting) ? { hidden: true as const } : {}),
 });
 
 /** Whether the results give a public setting other numbers, or other tasks passed. */
@@ -159,6 +163,7 @@ function differs(
   after: Record<string, ReleasedResult> | undefined,
 ): boolean {
   if (now.passed !== next.passed || now.tasks !== next.tasks) return true;
+  if (completeCoverage(now) !== completeCoverage(next)) return true;
   if ((now.graded ?? now.tasks) !== (next.graded ?? next.tasks)) return true;
   // As the site shows it, so a sum taken in another order is not a change.
   if (dollars(now.costPerTaskUsd) !== dollars(next.costPerTaskUsd)) return true;
