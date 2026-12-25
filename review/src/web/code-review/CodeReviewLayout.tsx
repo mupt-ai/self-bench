@@ -92,6 +92,8 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
   // Replay, batch publication and decisions can reload concurrently. Keep the newest successful read.
   const version = useRef(0);
   const applied = useRef(0);
+  // A fallback snapshot must not clear an error from a more recent refresh.
+  const settled = useRef(0);
   const [loadError, setLoadError] = useState("");
   const reload = useCallback(async () => {
     const request = ++version.current;
@@ -100,16 +102,23 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
       if (request > applied.current) {
         applied.current = request;
         setData(found);
+      }
+      if (request > settled.current) {
+        settled.current = request;
         setLoadError("");
       }
     } catch (cause) {
-      if (request > applied.current) throw cause;
+      if (request > settled.current) {
+        settled.current = request;
+        setLoadError(cause instanceof Error ? cause.message : "Could not refresh code review.");
+      }
     }
   }, [base]);
   useEffect(() => {
-    void reload().catch((cause: Error) => setLoadError(cause.message));
+    void reload();
     return () => {
       applied.current = ++version.current;
+      settled.current = version.current;
     };
   }, [reload]);
   const act = useCallback(
@@ -127,7 +136,7 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
         setError(cause instanceof Error ? cause.message : "Code review failed.");
       }
       // A failed review is still recorded, and a refused decision means the case has changed.
-      await reload().catch((cause: Error) => setLoadError(cause.message));
+      await reload();
       setBusy(undefined);
       return result;
     },
