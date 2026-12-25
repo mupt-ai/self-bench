@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import type { TaskSource } from "../../sources/types";
 import type { TaskFiles } from "../../types";
 import { requestJson } from "../api";
@@ -7,6 +7,8 @@ import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { pageGutter } from "../primitives/layout";
 import { Breadcrumbs, Button, buttonStyles, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
+import { QueueNav } from "../task/QueueNav";
+import { queuePosition, readQueue } from "../task/review-queue";
 import { StateStamp } from "../task/state";
 import { TaskSkeleton } from "../task/TaskSkeleton";
 import { TaskView } from "../task/TaskView";
@@ -15,7 +17,9 @@ import { useCodeReview } from "./CodeReviewLayout";
 
 export function ReviewTaskPage() {
   const { taskId = "" } = useParams();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
+  const navigate = useNavigate();
+  const queue = readQueue(state);
   const { pages, label, parent } = useEvaluationScope();
   const back = pages + search;
   const { base, data, act, busy, error } = useCodeReview();
@@ -41,6 +45,7 @@ export function ReviewTaskPage() {
         </Notice>
       </PageFrame>
     );
+  const position = queue && queuePosition(queue, { taskId, runId: entry.headSha });
   return (
     <div className="grid h-full min-h-0 min-w-0 flex-none grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
       <header
@@ -60,6 +65,18 @@ export function ReviewTaskPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {queue && position && (
+            <QueueNav
+              queue={queue}
+              position={position}
+              onGo={(task) =>
+                navigate(`${pages}/tasks/${encodeURIComponent(task.taskId)}${search}`, {
+                  state: { queue },
+                  replace: true,
+                })
+              }
+            />
+          )}
           <StateStamp state={entry.state} />
           {entry.state !== "rejected" && (
             <Button

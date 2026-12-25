@@ -2,10 +2,10 @@ import { cn } from "../primitives/cn";
 import { TaskListHeader } from "./TaskList";
 import { taskDetailsLayout, taskRowLayout } from "./task-list-layout";
 
-export function TaskListSkeleton() {
+export function TaskListSkeleton({ heading = "Difficulty" }: { heading?: string }) {
   return (
     <>
-      <TaskListHeader />
+      <TaskListHeader heading={heading} />
       <ul
         className="pointer-events-none list-none divide-y divide-border"
         aria-busy="true"

@@ -1,5 +1,5 @@
 import { Ellipsis, Trash2 } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import type { TaskItem } from "../api";
 import {
   DropdownMenu,
@@ -9,15 +9,14 @@ import {
 } from "../primitives/dropdown-menu";
 import { Button } from "../primitives/ui";
 
-export function TaskRowActions({
-  task,
-  disabled,
-  onDelete,
-}: {
-  task: TaskItem;
-  disabled: boolean;
-  onDelete: () => void;
-}) {
+export function TaskRowActions(
+  props: { disabled: boolean } & (
+    | { task: TaskItem; onDelete: () => void }
+    | { label: string; children: ReactNode }
+  ),
+) {
+  const { disabled } = props;
+  const label = "task" in props ? `${props.task.taskId} from ${props.task.runId}` : props.label;
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   return (
@@ -31,7 +30,7 @@ export function TaskRowActions({
           ref={trigger}
           variant="ghost"
           size="icon"
-          aria-label={`Task Actions for ${task.taskId} from ${task.runId}`}
+          aria-label={`Task Actions for ${label}`}
           disabled={disabled}
           title={
             disabled
@@ -51,18 +50,22 @@ export function TaskRowActions({
           event.preventDefault();
           openingDialog.current = false;
           trigger.current?.focus();
-          onDelete();
+          if ("onDelete" in props) props.onDelete();
         }}
       >
-        <DropdownMenuItem
-          className="text-destructive data-[highlighted]:text-destructive"
-          onSelect={() => {
-            openingDialog.current = true;
-          }}
-        >
-          <Trash2 aria-hidden="true" />
-          Delete Task
-        </DropdownMenuItem>
+        {"children" in props ? (
+          props.children
+        ) : (
+          <DropdownMenuItem
+            className="text-destructive data-[highlighted]:text-destructive"
+            onSelect={() => {
+              openingDialog.current = true;
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            Delete Task
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

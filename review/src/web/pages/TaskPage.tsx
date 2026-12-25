@@ -1,4 +1,3 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import React from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { fetchTask, type TaskItem } from "../api";
@@ -6,20 +5,14 @@ import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { useRepoParams } from "../paths";
 import { GitHubMark } from "../primitives/GitHubMark";
 import { pageGutter } from "../primitives/layout";
-import { Breadcrumbs, Button, Notice, PageFrame } from "../primitives/ui";
+import { Breadcrumbs, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle, useGitHubUrl } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { FeaturePullRequests } from "../task/FeaturePullRequests";
 import { FeedbackSheet } from "../task/FeedbackSheet";
 import { LiveTaskState } from "../task/LiveTaskState";
-import {
-  isTyping,
-  queuePosition,
-  type ReviewQueue,
-  readQueue,
-  type TaskRef,
-  taskPagePath,
-} from "../task/review-queue";
+import { QueueNav } from "../task/QueueNav";
+import { queuePosition, readQueue, type TaskRef, taskPagePath } from "../task/review-queue";
 import { prefetchTaskFiles, rowFor, siteTaskSource } from "../task/site-source";
 import { TaskActions } from "../task/TaskActions";
 import { TaskCost, TaskGenerationControls } from "../task/TaskGenerationControls";
@@ -239,61 +232,5 @@ function TaskPageContent() {
         }
       />
     </div>
-  );
-}
-
-/** Previous / next through the list the task was opened from, also on `K` / `J`. */
-function QueueNav({
-  queue,
-  position,
-  onGo,
-}: {
-  queue: ReviewQueue;
-  position: NonNullable<ReturnType<typeof queuePosition>>;
-  onGo: (task: TaskRef) => void;
-}) {
-  const { previous, next } = position;
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isTyping(event)) return;
-      const target = event.key === "j" ? next : event.key === "k" ? previous : undefined;
-      if (!target) return;
-      event.preventDefault();
-      onGo(target);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [previous, next, onGo]);
-  return (
-    <nav className="flex items-center gap-1" aria-label="Task Queue">
-      <Link className="mr-2 text-xs text-muted-foreground hover:text-foreground" to={queue.back}>
-        Back to {queue.backLabel}
-      </Link>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Previous Task"
-        title="Previous Task (K)"
-        disabled={!previous}
-        onClick={() => previous && onGo(previous)}
-      >
-        <ChevronLeft aria-hidden="true" />
-      </Button>
-      <span className="text-xs tabular-nums text-muted-foreground" role="status">
-        {position.index + 1} of {queue.tasks.length}
-      </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Next Task"
-        title="Next Task (J)"
-        disabled={!next}
-        onClick={() => next && onGo(next)}
-      >
-        <ChevronRight aria-hidden="true" />
-      </Button>
-    </nav>
   );
 }
