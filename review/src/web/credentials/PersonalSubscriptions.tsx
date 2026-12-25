@@ -42,7 +42,7 @@ function useLimits(url: string, accounts: Account[]) {
 }
 
 function AccountUsage({ usage }: { usage: AccountLimits | undefined }) {
-  if (usage?.error) return <p className="mt-1 text-[13px] text-muted-foreground">{usage.error}</p>;
+  if (usage?.error) return <p className="mt-2 text-[13px] text-muted-foreground">{usage.error}</p>;
   return (
     <UsageLimits
       limits={(usage?.limits ?? []).map((window) => ({
