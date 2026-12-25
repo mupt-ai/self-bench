@@ -112,15 +112,19 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
         settled.current = request;
         setLoadError(cause instanceof Error ? cause.message : "Could not refresh code review.");
       }
+      // Pollers need to retry unless a newer successful read already covers their update.
+      if (request > applied.current) throw cause;
     }
   }, [base]);
+  // Initial and post-action reads surface the ordered loadError directly in the page.
+  const refreshPage = useCallback(() => reload().catch(() => undefined), [reload]);
   useEffect(() => {
-    void reload();
+    void refreshPage();
     return () => {
       applied.current = ++version.current;
       settled.current = version.current;
     };
-  }, [reload]);
+  }, [refreshPage]);
   const act = useCallback(
     async <T,>(action: Action, body: unknown) => {
       setError("");
@@ -136,11 +140,11 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
         setError(cause instanceof Error ? cause.message : "Code review failed.");
       }
       // A failed review is still recorded, and a refused decision means the case has changed.
-      await reload();
+      await refreshPage();
       setBusy(undefined);
       return result;
     },
-    [base, reload],
+    [base, refreshPage],
   );
   const review = useMemo(
     () => ({ base, data, reload, error: error || loadError, busy, act }),
