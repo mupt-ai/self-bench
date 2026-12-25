@@ -2,12 +2,15 @@ import { timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
+import { promisify } from "node:util";
+import { brotliCompress, constants, gzip } from "node:zlib";
 import { z } from "zod";
 import { IMPORT_ROUTE } from "../contracts/harbor-registry.js";
 import { HttpError } from "../lib/http-error.js";
 import { projectRoot } from "../lib/project-paths.js";
 import { reportError } from "../lib/telemetry/sentry.js";
 import { bearerToken, errorMessage } from "../lib/util.js";
+import { type Encoding, encodingFor } from "./tagged.js";
 
 export async function readBody(
   request: IncomingMessage,
@@ -48,8 +51,30 @@ export function isReviewAssetPath(pathname: string): boolean {
   return pathname === "/" || ICONS.has(pathname) || pathname.startsWith("/assets/");
 }
 
+const brotli = promisify(brotliCompress);
+const gzipped = promisify(gzip);
+/** Compressed hashed assets, by path and encoding: each one's bytes never change. */
+const compressedAssets = new Map<string, Promise<Buffer>>();
+
+/** The app's host has no CDN or load balancer compression, so its scripts are compressed here. */
+function compressedAsset(path: string, encoding: Encoding, file: Buffer): Promise<Buffer> {
+  const key = `${path}:${encoding}`;
+  let bytes = compressedAssets.get(key);
+  if (!bytes) {
+    bytes =
+      encoding === "br"
+        ? brotli(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } })
+        : gzipped(file, { level: 9 });
+    compressedAssets.set(key, bytes);
+    // A failure is not kept: the next request tries again.
+    bytes.catch(() => compressedAssets.delete(key));
+  }
+  return bytes;
+}
+
 /** Serves a built file of the app; `head` is added to the page shell's head (telemetry config). */
 export async function sendReviewAsset(
+  request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
   head = "",
@@ -63,13 +88,19 @@ export async function sendReviewAsset(
   }
   try {
     const file = await readFile(path);
-    const body =
+    // Only the hashed text files under /assets/: fixed bytes, and worth compressing.
+    const compressible = pathname.startsWith("/assets/") && /\.(js|css|svg)$/.test(path);
+    const encoding = compressible ? encodingFor(request.headers["accept-encoding"]) : undefined;
+    let body: Buffer =
       head && relativePath === "index.html"
         ? Buffer.from(file.toString("utf8").replace("</head>", `  ${head}\n  </head>`))
         : file;
+    if (encoding) body = await compressedAsset(path, encoding, file);
     response.writeHead(200, {
       "content-type": contentType(path),
       "content-length": body.byteLength,
+      ...(compressible ? { vary: "Accept-Encoding" } : {}),
+      ...(encoding ? { "content-encoding": encoding } : {}),
       // Only files under /assets/ carry a content hash in their name.
       "cache-control": pathname.startsWith("/assets/")
         ? "public, max-age=31536000, immutable"
