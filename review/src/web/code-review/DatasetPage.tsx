@@ -13,7 +13,7 @@ import { RegressionStatus } from "./RegressionStatus";
 const filters: Filter[] = ["all", "needs_review", "accepted", "rejected"];
 export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) {
   const { label, pages } = useEvaluationScope();
-  const { base, data, setData, error, busy, act } = useCodeReview();
+  const { base, data, error, busy, act } = useCodeReview();
   useDocumentTitle(`${adding ? "Add PRs" : "Dataset"} · ${label} · Code Review · SelfBench`);
   const [params, setParams] = useSearchParams();
   const { state } = useLocation();
@@ -55,7 +55,7 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
           {state.report}
         </p>
       )}
-      {!adding && <RegressionStatus base={base} setData={setData} />}
+      {!adding && <RegressionStatus />}
       <section className="panel overflow-clip" aria-label="Dataset">
         <TaskFilters
           filters={filters}

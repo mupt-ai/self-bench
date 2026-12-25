@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useParams } from "react-router";
 import type { ReviewCandidate, ReviewRun } from "../../../../src/code-review/store";
 import { fetchConnectedRepos, repoPath, requestJson } from "../api";
@@ -9,7 +17,7 @@ import { useOrg } from "../shell/SiteLayout";
 
 export const codeReviewPath = (fullName: string) => `/code-review/${fullName}`;
 
-export type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
+type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
 type Action = "generate" | "approve" | "reject" | "run";
 
 /**
@@ -20,7 +28,7 @@ interface CodeReview {
   /** The API its cases and runs are under. */
   base: string;
   data?: Data;
-  setData(data: Data): void;
+  reload(): Promise<void>;
   error: string;
   busy?: Action;
   /** Sends one action and reloads the cases and runs. Undefined when it failed (`error`). */
@@ -81,16 +89,23 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Action>();
-  useEffect(() => {
-    let live = true;
-    requestJson<Data>(base).then(
-      (found) => live && setData(found),
-      (cause: Error) => live && setError(cause.message),
-    );
-    return () => {
-      live = false;
-    };
+  // Replay, batch publication and decisions can reload concurrently. Only the latest read wins.
+  const version = useRef(0);
+  const reload = useCallback(async () => {
+    const request = ++version.current;
+    try {
+      const found = await requestJson<Data>(base);
+      if (request === version.current) setData(found);
+    } catch (cause) {
+      if (request === version.current) throw cause;
+    }
   }, [base]);
+  useEffect(() => {
+    void reload().catch((cause: Error) => setError(cause.message));
+    return () => {
+      version.current++;
+    };
+  }, [reload]);
   const act = useCallback(
     async <T,>(action: Action, body: unknown) => {
       setError("");
@@ -106,17 +121,15 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
         setError(cause instanceof Error ? cause.message : "Code review failed.");
       }
       // A failed review is still recorded, and a refused decision means the case has changed.
-      await requestJson<Data>(base).then(setData, (cause: Error) =>
-        setError((current) => current || cause.message),
-      );
+      await reload().catch((cause: Error) => setError((current) => current || cause.message));
       setBusy(undefined);
       return result;
     },
-    [base],
+    [base, reload],
   );
   const review = useMemo(
-    () => ({ base, data, setData, error, busy, act }),
-    [base, data, error, busy, act],
+    () => ({ base, data, reload, error, busy, act }),
+    [base, data, reload, error, busy, act],
   );
   return (
     <CodeReviewScope>

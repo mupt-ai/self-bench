@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { requestJson } from "../api";
-import type { Data } from "./CodeReviewLayout";
+import { useCodeReview } from "./CodeReviewLayout";
 
 interface Status {
   status: string;
@@ -8,13 +8,8 @@ interface Status {
   rejected?: { pullNumber: number; reason: string }[];
   failed?: number[];
 }
-export function RegressionStatus({
-  base,
-  setData,
-}: {
-  base: string;
-  setData: (data: Data) => void;
-}) {
+export function RegressionStatus() {
+  const { base, reload } = useCodeReview();
   const [text, setText] = useState("");
   useEffect(() => {
     let live = true;
@@ -36,9 +31,8 @@ export function RegressionStatus({
           setText(`Regression replay: ${result.status.toLowerCase()}.`);
           return;
         }
-        const data = await requestJson<Data>(base);
+        await reload();
         if (!live) return;
-        setData(data);
         setText(
           [
             `Latest replay: ${result.cases?.length} ${result.cases?.length === 1 ? "candidate" : "candidates"}.`,
@@ -60,7 +54,7 @@ export function RegressionStatus({
       live = false;
       clearTimeout(timer);
     };
-  }, [base, setData]);
+  }, [base, reload]);
   return text ? (
     <p role="status" className="my-4 whitespace-pre-wrap text-sm text-muted-foreground">
       {text}

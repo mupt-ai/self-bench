@@ -4,11 +4,10 @@ import { requestJson } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { Button, Notice, PageContent, PageHeader, Select } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { type Data, useCodeReview } from "./CodeReviewLayout";
+import { useCodeReview } from "./CodeReviewLayout";
 import { RegressionStatus } from "./RegressionStatus";
 import { StartReviewBatch } from "./StartReviewBatch";
 export function ReviewBatchPage() {
-  const { base, setData } = useCodeReview();
   const { label } = useEvaluationScope();
   useDocumentTitle(`Batch Generation · ${label} · SelfBench`);
   return (
@@ -18,7 +17,7 @@ export function ReviewBatchPage() {
         description="Scan merged pull requests and review proposed bugs before adding tasks to the dataset."
       />
       <ReviewDataset />
-      <RegressionStatus base={base} setData={setData} />
+      <RegressionStatus />
     </PageContent>
   );
 }
@@ -41,7 +40,7 @@ type DatasetStatus = {
   };
 };
 function ReviewDataset() {
-  const { base, setData } = useCodeReview();
+  const { base, reload } = useCodeReview();
   const [state, setState] = useState<DatasetStatus>();
 
   const [busy, setBusy] = useState(false);
@@ -59,8 +58,7 @@ function ReviewDataset() {
         if (result.status === "RUNNING" || result.status === "AWAITING_APPROVAL")
           timer = setTimeout(poll, 10000);
         if (result.outcome === "published") {
-          const data = await requestJson<Data>(base);
-          if (live) setData(data);
+          await reload();
         }
       } catch (e) {
         if (live) setError(e instanceof Error ? e.message : "Could not load dataset.");
@@ -71,7 +69,7 @@ function ReviewDataset() {
       live = false;
       clearTimeout(timer);
     };
-  }, [url, base, setData, busy, error]);
+  }, [url, reload, busy, error]);
   async function send(action: string, body: unknown) {
     setBusy(true);
     setError("");
