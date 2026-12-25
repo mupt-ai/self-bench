@@ -15,6 +15,7 @@ import { sha256 } from "../../lib/hash.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
+import { queueReviewPreview } from "./review-previews.js";
 import { reviewAccess } from "./review-source.js";
 
 const generate = z.strictObject({
@@ -28,7 +29,6 @@ const run = z.strictObject({
   grader: explanationSelectionSchema,
 });
 const active = new Set<number>();
-const previews = new Set<number>();
 const decisionSchema = run.pick({ caseId: true }).extend({
   revision: z
     .string()
@@ -92,14 +92,14 @@ export async function codeReviewRoute(
     return true;
   }
   const preview = action.endsWith("/files");
-  const operations = preview ? previews : active;
-  if (!deciding && operations.has(tenant.id)) {
+  const exclusive = !deciding && !preview;
+  if (exclusive && active.has(tenant.id)) {
     sendJson(response, 429, {
       error: "Another code review operation is running. Try again shortly.",
     });
     return true;
   }
-  if (!deciding) operations.add(tenant.id);
+  if (exclusive) active.add(tenant.id);
   let stage = "Invalid code review request.";
   try {
     const body = post ? JSON.parse((await readBody(request, 8192)).toString()) : undefined;
@@ -157,7 +157,17 @@ export async function codeReviewRoute(
       sendJson(response, 200, { caseId: seed.id, decision: action });
       return true;
     }
-    if (!preview && (await store.states()).get(seed.id)?.state !== "accepted") {
+    if (preview) {
+      stage = "Could not load the task files. Check GitHub access and snapshot limits.";
+      const files = queueReviewPreview(tenant.id, `${user.id}/${repo.id}/${seed.id}`, () =>
+        withReviewSnapshot(seed, { token }, (snapshot) => reviewTaskFiles(seed, snapshot)),
+      );
+      if (!files)
+        sendJson(response, 429, { error: "Too many tasks are loading. Try again shortly." });
+      else sendJson(response, 200, { taskId: seed.id, files: await files });
+      return true;
+    }
+    if ((await store.states()).get(seed.id)?.state !== "accepted") {
       sendJson(response, 409, {
         error: "Approve the candidate evidence before running or exporting this case.",
       });
@@ -165,10 +175,6 @@ export async function codeReviewRoute(
     }
     stage = "Could not reconstruct the review snapshot. Check GitHub access and snapshot limits.";
     await withReviewSnapshot(seed, { token }, async (snapshot) => {
-      if (preview) {
-        sendJson(response, 200, { taskId: seed.id, files: await reviewTaskFiles(seed, snapshot) });
-        return;
-      }
       if (!selection) {
         const bytes = await buildReviewDataset(seed, snapshot);
         response.writeHead(200, {
@@ -211,7 +217,7 @@ export async function codeReviewRoute(
   } catch {
     sendJson(response, 400, { error: stage });
   } finally {
-    if (!deciding) operations.delete(tenant.id);
+    if (exclusive) active.delete(tenant.id);
   }
   return true;
 }

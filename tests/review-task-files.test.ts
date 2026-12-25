@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { queueReviewPreview } from "../src/api/routes/review-previews.js";
 import { buildReviewDataset, reviewTaskFiles } from "../src/code-review/snapshot/harbor.js";
 import { extractRegularArchive } from "../src/lib/archive.js";
 
@@ -45,4 +46,22 @@ test("review viewer shows the exported Harbor task without exposing archive byte
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("repeated task opens share the pending load and a failed preview releases the queue", async () => {
+  const calls: string[] = [];
+  const load = async () => {
+    calls.push("a");
+    throw new Error("snapshot failed");
+  };
+  const first = queueReviewPreview(1, "a", load);
+  expect(queueReviewPreview(1, "a", load)).toBe(first);
+  const next = queueReviewPreview(1, "b", async () => {
+    calls.push("b");
+    return [];
+  });
+  await expect(first).rejects.toThrow("snapshot failed");
+  expect(await next).toEqual([]);
+  expect(calls).toEqual(["a", "b"]);
+  expect(await queueReviewPreview(1, "a", async () => [])).toEqual([]);
 });
