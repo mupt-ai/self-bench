@@ -234,7 +234,9 @@ export function packArchive(
     packer.on("end", () => resolve(Buffer.concat(chunks)));
     for (const entry of entries) {
       packer.entry(
-        { name: entry.name, size: entry.content.byteLength, mode: 0o644 },
+        // A fixed time, so the same files always pack to the same bytes: the store refuses to put
+        // different bytes where an archive already is.
+        { name: entry.name, size: entry.content.byteLength, mode: 0o644, mtime: new Date(0) },
         entry.content,
       );
     }

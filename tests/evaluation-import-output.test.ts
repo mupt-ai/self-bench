@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { evaluationPrefix, getEvaluation, updateEvaluation } from "../src/evaluation/store.js";
@@ -95,6 +95,8 @@ test("imported output is saved as a solver archive that a re-grade reads, and ma
 test("importing the same files again changes nothing, and different ones are refused", async () => {
   const { store, input } = await finishedFixture();
   const first = await importTrialOutput(store, input, input.id, 0, body(), "avyay");
+  // A later second: the archive must still pack to the same bytes, or the store refuses it.
+  setSystemTime(new Date(Date.now() + 5000));
   const again = await importTrialOutput(
     store,
     input,
@@ -103,6 +105,7 @@ test("importing the same files again changes nothing, and different ones are ref
     { ...body(), source: "another label" },
     "someone-else",
   );
+  setSystemTime();
   expect(again.outcome).toBe("unchanged");
   expect(again.importedOutput).toEqual(first.importedOutput);
   await refused(
