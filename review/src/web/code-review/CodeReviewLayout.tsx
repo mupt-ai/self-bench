@@ -127,7 +127,7 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
         setError(cause instanceof Error ? cause.message : "Code review failed.");
       }
       // A failed review is still recorded, and a refused decision means the case has changed.
-      await reload().catch((cause: Error) => setError((current) => current || cause.message));
+      await reload().catch((cause: Error) => setLoadError(cause.message));
       setBusy(undefined);
       return result;
     },
