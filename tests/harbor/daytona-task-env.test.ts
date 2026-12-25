@@ -39,6 +39,7 @@ function fakeDaytona(
     fs: {
       uploadFile: async (bytes: Buffer, path: string) => void files.set(path, String(bytes)),
       downloadFile: async () => Promise.reject(new Error("not found")),
+      deleteFile: async (path: string) => void files.delete(path),
     },
     process: {
       createSession: () => over.slowSession ?? Promise.resolve(),
@@ -168,16 +169,18 @@ test("a command that runs out of time, or is cancelled, is ended", async () => {
   await expect(env.exec("hang", { timeoutMs: 30 })).rejects.toMatchObject({ name: "TimeoutError" });
   const stopped = env.exec("hang", { signal: AbortSignal.timeout(30), timeoutMs: 60_000 });
   await expect(stopped).rejects.toThrow();
-  expect(daytona.calls.filter((call) => call === "end session")).toHaveLength(2);
+  expect(daytona.calls).toContain("end session");
+  expect(daytona.files.size).toBe(0);
 
-  // Cancelled while it was starting: it never starts, and its session is ended once it exists.
+  // Cancelled while it was starting: it never starts, and its session is ended at once and again when it exists.
   let open = () => {};
   const slow = fakeDaytona({ slowSession: new Promise((resolve) => (open = resolve)) });
   const late = (await slow.start()).exec("solve", { timeoutMs: 20 });
   setTimeout(() => open(), 60);
   await expect(late).rejects.toMatchObject({ name: "TimeoutError" });
   expect(slow.commands).toEqual([]);
-  expect(slow.calls.at(-1)).toBe("end session");
+  expect(slow.calls.filter((call) => call === "end session")).toHaveLength(2);
+  expect(slow.files.size).toBe(0);
 });
 
 test("a build that is cancelled is reported as cancelled, and leaves no sandbox", async () => {

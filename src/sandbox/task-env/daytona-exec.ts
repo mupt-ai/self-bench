@@ -102,12 +102,11 @@ export async function execInDaytona(
       exitCode,
     };
   } catch (error) {
-    // Out of time or cancelled: ending the session ends the command, once it can't start any more.
-    const ended = launched
-      .catch(() => undefined)
-      .then(() => shell.deleteSession(session))
-      .catch(() => undefined);
-    await Promise.race([ended, sleep(END_SESSION_MS)]);
+    // Out of time or cancelled: ending the session ends the command, before its wrapper removes the
+    // script. Both go now, and again once a launch still under way has settled.
+    const cleanUp = () => Promise.allSettled([shell.deleteSession(session), fs.deleteFile(file)]);
+    const again = launched.then(cleanUp, cleanUp);
+    await Promise.race([Promise.all([cleanUp(), again]), sleep(END_SESSION_MS)]);
     if (deadline.aborted && !options.signal?.aborted) {
       const late = new Error(`Command exceeded its ${Math.round(timeoutMs / 1000)}s time limit`);
       late.name = "TimeoutError";
