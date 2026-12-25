@@ -200,3 +200,21 @@ test("purging a run deletes imported output and its marker with the trial's othe
   expect(trial?.solverArchiveKey).toBeUndefined();
   expect(trial?.importedOutput).toBeUndefined();
 });
+
+test("an archive a purge swept while the import waited is saved again", async () => {
+  const { store, input } = await finishedFixture();
+  const put = store.put.bind(store);
+  let swept = false;
+  store.put = async (key, value, contentType) => {
+    const saved = await put(key, value, contentType);
+    if (!swept && key.includes(".imported-")) {
+      swept = true;
+      await store.delete(key);
+    }
+    return saved;
+  };
+  await importTrialOutput(store, input, input.id, 0, body(), "avyay");
+  const key = (await getEvaluation(store, input, input.id))?.trials[0]?.solverArchiveKey ?? "";
+  expect(swept).toBe(true);
+  expect(await store.getByKey(key)).toBeDefined();
+});

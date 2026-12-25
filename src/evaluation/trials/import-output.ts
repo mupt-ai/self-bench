@@ -124,7 +124,8 @@ export async function importTrialOutput(
     { name: "result.json", content: Buffer.from(JSON.stringify(result, null, 2)) },
     ...files.map((file) => ({ name: `artifacts/${file.path}`, content: file.content })),
   ]);
-  await store.put(key, gzipSync(tar), "application/gzip");
+  const archive = gzipSync(tar);
+  await store.put(key, archive, "application/gzip");
 
   const outcome: { value?: ImportedTrial | HttpError } = {};
   await updateEvaluation(store, scope, id, (latest) => {
@@ -159,5 +160,8 @@ export async function importTrialOutput(
   }
   if (!settled) throw new Error("Import did not settle");
   if (settled instanceof HttpError) throw settled;
+  // A purge holding the lock before this import took it swept the trial's files, this one too.
+  if (settled.outcome === "imported" && !(await store.stat(key)))
+    await store.put(key, archive, "application/gzip");
   return settled;
 }
