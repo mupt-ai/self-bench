@@ -179,6 +179,8 @@ test("reports a failed load and offers to reload", async () => {
   await act(async () => root.render(<ApiKeysPage key="retry" />));
   await waitFor(() => !!container.querySelector('[role="alert"]'));
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("database unavailable");
+  // Until the list loads, a new key could silently lose the My Subscriptions default.
+  expect(button("Create Key").disabled).toBe(true);
   failing.mockRestore();
   restoreFetch = () => undefined;
   offered = true;

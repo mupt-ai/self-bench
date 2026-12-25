@@ -48,7 +48,8 @@ export function ApiKeysPage() {
   return (
     <PageFrame>
       <PageHeader title="API Keys" description="Manage keys for scripts and CI.">
-        <Button size="small" variant="primary" onClick={() => setCreating(true)}>
+        {/* Waits for the list, which says whether the dialog offers My Subscriptions. */}
+        <Button size="small" variant="primary" disabled={!keys} onClick={() => setCreating(true)}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           Create Key
         </Button>
