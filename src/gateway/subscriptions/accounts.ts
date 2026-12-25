@@ -5,6 +5,7 @@ import {
   complete,
   DariError,
   listModels,
+  readUsage,
   refresh,
   type SubscriptionCredentials,
 } from "@mupt-ai/dari-gateway/sdk";
@@ -12,6 +13,7 @@ import type { CredentialInfo } from "../../db/credentials.js";
 import type { EncryptedRecordStore } from "../../db/encrypted-records.js";
 import type { Member } from "../../db/member-records.js";
 import type { Vault } from "../../db/vault.js";
+import type { AccountLimits } from "./limits.js";
 
 export const plans = ["openai_codex", "anthropic_claude_code"] as const;
 type Kind = (typeof plans)[number];
@@ -78,6 +80,24 @@ function valid(c: SubscriptionCredentials, kind: Kind) {
 export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
   const lock = vault.memberRecords;
   if (!lock) invalid();
+  // Server only. A rotated token is committed before a second reader can use it.
+  const current = (id: string) =>
+    lock(owner, async (records) => {
+      const account = (await read(records)).value.find((a) => a.id === id);
+      if (!account) invalid();
+      const row = await records.read<SubscriptionCredentials>(secret(id));
+      if (!row || row.value.provider !== account.subscription) invalid();
+      if (Date.parse(row.value.expiresAt) > Date.now() + 60000) {
+        valid(row.value, account.subscription);
+        return row.value;
+      }
+      const next = await refresh(row.value);
+      valid(next, account.subscription);
+      if (row.value.accountId && next.accountId !== row.value.accountId) invalid();
+      if (row.value.accountEmail && next.accountEmail !== row.value.accountEmail) invalid();
+      await records.write(secret(id), next, row.version);
+      return next;
+    });
   return {
     // Discovery is independent of sign-in. An empty catalog must not lose a credential
     // or prevent its owner from disconnecting it. The SDK lists subscription models locally.
@@ -239,23 +259,36 @@ export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
       }
     },
     remove: (id: string) => lock(owner, (records) => erase(records, id, true)),
-    // Server only. A rotated token is committed before a second reader can use it.
-    current: (id: string) =>
-      lock(owner, async (records) => {
-        const account = (await read(records)).value.find((a) => a.id === id);
-        if (!account) invalid();
-        const row = await records.read<SubscriptionCredentials>(secret(id));
-        if (!row || row.value.provider !== account.subscription) invalid();
-        if (Date.parse(row.value.expiresAt) > Date.now() + 60000) {
-          valid(row.value, account.subscription);
-          return row.value;
-        }
-        const next = await refresh(row.value);
-        valid(next, account.subscription);
-        if (row.value.accountId && next.accountId !== row.value.accountId) invalid();
-        if (row.value.accountEmail && next.accountEmail !== row.value.accountEmail) invalid();
-        await records.write(secret(id), next, row.version);
-        return next;
-      }),
+    current,
+    /** Each account's usage as its provider reports it now; one that can't be read says why. */
+    limits: async (): Promise<AccountLimits[]> => {
+      const rows = await lock(owner, async (records) => (await read(records)).value);
+      return Promise.all(
+        rows.map(async ({ id, name, subscription }) => {
+          const account = { id, name, subscription };
+          try {
+            const usage = await readUsage({ ...(await current(id)), id });
+            const limits = (usage?.windows ?? []).map(({ until, ...window }) => ({
+              ...window,
+              resetsAt: until,
+            }));
+            return { ...account, limits };
+          } catch (error) {
+            console.error(
+              "subscription limits read failed",
+              error instanceof Error && error.message,
+            );
+            const expired = error instanceof DariError && error.code === "reauthorization_required";
+            return {
+              ...account,
+              limits: [],
+              error: expired
+                ? "Sign-in expired. Disconnect this account and connect it again."
+                : "Could not read this account's limits. Try again in a minute.",
+            };
+          }
+        }),
+      );
+    },
   };
 }

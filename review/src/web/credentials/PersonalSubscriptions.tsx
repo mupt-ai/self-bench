@@ -1,10 +1,12 @@
 import { Plus, Trash2 } from "lucide-react";
 import React from "react";
 import type { Account } from "../../../../src/gateway/subscriptions/accounts";
+import { type AccountLimits, windowLabel } from "../../../../src/gateway/subscriptions/limits";
 import { evaluationRequest } from "../evaluation/api";
 import { ConfirmDialog } from "../primitives/ConfirmDialog";
 import { Button, SectionHeader } from "../primitives/ui";
 import { ConnectSubscription } from "./ConnectSubscription";
+import { UsageLimits } from "./UsageLimits";
 
 const providers = [
   { name: "Codex", kind: "openai_codex", vendor: "OpenAI" },
@@ -21,6 +23,38 @@ function accountName(provider: Provider, accounts: Account[]) {
   return name;
 }
 
+/** What each account has used, as its provider reports it now; read again when accounts change. */
+function useLimits(url: string, accounts: Account[]) {
+  const [limits, setLimits] = React.useState<ReadonlyMap<string, AccountLimits>>(new Map());
+  const ids = accounts.map((a) => a.id).join();
+  React.useEffect(() => {
+    if (!ids) return;
+    let live = true;
+    evaluationRequest<{ accounts: AccountLimits[] }>(`${url}/limits`)
+      .then((reply) => live && setLimits(new Map(reply.accounts.map((a) => [a.id, a]))))
+      // The accounts still work without their meters.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [url, ids]);
+  return limits;
+}
+
+function AccountUsage({ usage }: { usage: AccountLimits | undefined }) {
+  if (usage?.error) return <p className="mt-1 text-[13px] text-muted-foreground">{usage.error}</p>;
+  return (
+    <UsageLimits
+      limits={(usage?.limits ?? []).map((window) => ({
+        key: `${window.modelFamily ?? "shared"}-${window.minutes}`,
+        label: windowLabel(window.minutes, window.modelFamily),
+        utilization: window.utilization,
+        resetsAt: window.resetsAt,
+      }))}
+    />
+  );
+}
+
 export function PersonalSubscriptions({
   org,
   accounts,
@@ -31,6 +65,7 @@ export function PersonalSubscriptions({
   refresh: () => Promise<void>;
 }) {
   const url = `/api/orgs/${encodeURIComponent(org)}/subscriptions`;
+  const limits = useLimits(url, accounts);
   const [adding, setAdding] = React.useState<Provider>();
   const [removing, setRemoving] = React.useState<Account>();
   async function remove(id: string) {
@@ -87,6 +122,7 @@ export function PersonalSubscriptions({
                           />
                           Private account
                         </p>
+                        <AccountUsage usage={limits.get(row.id)} />
                       </div>
                       <Button
                         size="icon"

@@ -11,7 +11,8 @@ const createSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
     scope: z.enum(API_KEY_SCOPES).default("write"),
-    subscriptions: z.boolean().default(false),
+    /** Left out, a write key runs its owner's private accounts where the deployment offers them. */
+    subscriptions: z.boolean().optional(),
   })
   .strict()
   .refine((input) => input.scope === "write" || !input.subscriptions);
@@ -39,6 +40,7 @@ export interface ApiKeyRoutes {
  */
 export function createApiKeyRoutes(options: ApiKeyRoutesOptions): ApiKeyRoutes {
   const { keys } = options;
+  const offered = embedded(options.env ?? process.env);
   return {
     async handle(request, url, response, user) {
       const list = listRoute.test(url.pathname);
@@ -48,8 +50,8 @@ export function createApiKeyRoutes(options: ApiKeyRoutesOptions): ApiKeyRoutes {
       if (list && request.method === "GET") {
         sendJson(response, 200, {
           keys: await keys.list(user.id),
-          // Whether a new write key may opt in to running the owner's private accounts.
-          subscriptions: embedded(options.env ?? process.env),
+          // Whether a new write key may run the owner's private accounts.
+          subscriptions: offered,
         });
         return true;
       }
@@ -76,7 +78,8 @@ export function createApiKeyRoutes(options: ApiKeyRoutesOptions): ApiKeyRoutes {
           });
           return true;
         }
-        sendJson(response, 201, await keys.create(user.id, parsed.data));
+        const { subscriptions = offered, ...input } = parsed.data;
+        sendJson(response, 201, await keys.create(user.id, { ...input, subscriptions }));
         return true;
       }
       const revoked = await keys.revoke(user.id, Number(item?.[1]));

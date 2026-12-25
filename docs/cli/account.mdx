@@ -35,7 +35,8 @@ Workspace admins connect the model access and sandboxes runs use. Secrets never 
 
 | Command | Does |
 | --- | --- |
-| `workspace credential list` | Saved credentials, with the IDs flags take (`--credential ID`). Your private accounts follow when the key has **Use My Subscriptions** |
+| `workspace credential list` | Saved credentials, with the IDs flags take (`--credential ID`). Your [private accounts](/concepts/credentials#my-subscriptions) follow |
+| `workspace credential limits` | How much of each private account's limits is used, and when they reset |
 | `workspace credential add` | Pick a provider, then paste its key (masked). Private accounts connect in the app under **My Subscriptions** |
 | `workspace credential add --kind KIND (--value-env VAR \| --value-stdin) [--name NAME]` | Add a key without prompts |
 | `workspace credential rename ID NAME` · `workspace credential remove ID` | Rename or remove one |

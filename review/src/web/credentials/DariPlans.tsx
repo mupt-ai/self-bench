@@ -2,9 +2,10 @@ import { ExternalLink } from "lucide-react";
 import React from "react";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { DariLinkStatus } from "../../../../src/gateway/dari-link/connection";
+import { windowLabel } from "../../../../src/gateway/subscriptions/limits";
 import { evaluationRequest } from "../evaluation/api";
-import { cn } from "../primitives/cn";
 import { Skeleton } from "../primitives/LoadingSkeleton";
+import { formatResetTime, type UsageLimit, UsageLimits } from "./UsageLimits";
 
 // Each plan's row and usage limits as dari.dev's subscriptions list draws them
 // (dari-mono dari-frontend/src/components/SubscriptionCredentials.tsx).
@@ -125,33 +126,6 @@ function availableAt(plan: Plan): string | null {
     : plan.available_at;
 }
 
-type UsageLimit = {
-  key: string;
-  label: string;
-  utilization: number;
-  resetsAt: string | null;
-  /** What an API key's spend limit shows in place of a percentage: "$12.30 / $50". */
-  amount?: string;
-};
-
-const ONE_WEEK = 7 * 24 * 60;
-const ONE_MONTH = 30 * 24 * 60;
-
-/** What to call a window: 5 Hour, Weekly, Monthly, Claude Fable Weekly. */
-function windowLabel(minutes: number, modelFamily?: string): string {
-  const length =
-    minutes === ONE_WEEK
-      ? "Weekly"
-      : minutes === ONE_MONTH
-        ? "Monthly"
-        : minutes % (24 * 60) === 0
-          ? `${minutes / (24 * 60)} Day`
-          : minutes % 60 === 0
-            ? `${minutes / 60} Hour`
-            : `${minutes} Minute`;
-  return modelFamily === "fable" ? `Claude Fable ${length}` : length;
-}
-
 /**
  * Every limit the plan runs against that has not reset, shortest window first, then an API key's
  * monthly spend limit when its owner set one.
@@ -189,65 +163,3 @@ const dollars = (value: number) =>
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2,
   });
-
-// One row per limit: its name, a meter that turns red at the limit, how much
-// is used, and when it resets.
-function UsageLimits({ limits }: { limits: UsageLimit[] }) {
-  if (limits.length === 0) return null;
-  return (
-    <dl className="mt-3 grid max-w-2xl grid-cols-[minmax(0,1fr)_auto_7rem] items-center gap-x-4 gap-y-2 text-xs sm:grid-cols-[8rem_minmax(3rem,1fr)_auto_8rem]">
-      {limits.map((limit) => {
-        const percent = Math.min(100, Math.round(limit.utilization * 100));
-        const reached = percent >= 100;
-        return (
-          <div key={limit.key} className="contents">
-            <dt className="truncate text-faint">{limit.label}</dt>
-            {/* Phones keep the numbers and drop the bar. */}
-            <dd className="hidden sm:block">
-              {/* biome-ignore lint/a11y/useSemanticElements: a styled bar, as dari.dev draws it. */}
-              <span
-                role="meter"
-                aria-label={`${limit.label} Usage`}
-                aria-valuenow={percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="block h-1 w-full overflow-hidden rounded-full bg-muted"
-              >
-                <span
-                  className={cn(
-                    "block h-full rounded-full",
-                    reached ? "bg-destructive" : "bg-brand",
-                  )}
-                  style={{ width: `${Math.max(percent, 1)}%` }}
-                />
-              </span>
-            </dd>
-            <dd
-              className={cn(
-                "whitespace-nowrap text-right tabular-nums",
-                reached ? "text-destructive" : "text-foreground",
-              )}
-            >
-              {limit.amount ?? (reached ? "Limit Reached" : `${percent}%`)}
-            </dd>
-            <dd className="whitespace-nowrap text-muted-foreground">
-              {limit.resetsAt ? `Resets ${formatResetTime(limit.resetsAt)}` : null}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
-  );
-}
-
-// Today's resets show the time, this week's the weekday, later ones the date:
-// a weekday alone does not say which week a monthly window resets in.
-function formatResetTime(value: string): string {
-  const date = new Date(value);
-  if (date.toDateString() === new Date().toDateString()) {
-    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  }
-  return date.getTime() - Date.now() < ONE_WEEK * 60_000
-    ? date.toLocaleDateString(undefined, { weekday: "short", hour: "numeric" })
-    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}

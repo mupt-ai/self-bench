@@ -43,6 +43,8 @@ export interface SiteAuthOptions {
   readonly records?: EncryptedRecordStore;
   /** Whether the app shows the managed offering's Billing page; reported on /api/me. */
   readonly managedOffering?: boolean;
+  /** Says whether this deployment offers My Subscriptions; defaults to the process's. */
+  readonly env?: NodeJS.ProcessEnv;
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => Date;
 }
@@ -171,10 +173,7 @@ export function createSiteAuth(options: SiteAuthOptions): SiteAuth {
   };
 
   const cliLogin = createCliLogin({
-    config,
-    users,
-    ...(options.apiKeys ? { apiKeys: options.apiKeys } : {}),
-    ...(options.records ? { records: options.records } : {}),
+    ...options,
     now,
     // Only a browser session approves a CLI; an API key can't mint another key.
     sessionUser: async (request) => {

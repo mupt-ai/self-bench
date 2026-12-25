@@ -16,7 +16,7 @@ export function CreateApiKeyDialog({
 }) {
   const [name, setName] = React.useState("");
   const [scope, setScope] = React.useState<ApiKeyScope>("write");
-  const [subscriptions, setSubscriptions] = React.useState(false);
+  const [subscriptions, setSubscriptions] = React.useState(true);
   const runsSubscriptions = offered && scope === "write" && subscriptions;
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -94,7 +94,7 @@ export function CreateApiKeyDialog({
               />
               <span className="flex items-center gap-1.5">
                 Use My Subscriptions
-                <InfoTooltip label="The key can start and resume runs on your private Codex and Claude Code accounts. It can't connect or remove them." />
+                <InfoTooltip label="The key can start and resume runs on your private Codex and Claude Code accounts, and see their limits. It can't connect or remove them." />
               </span>
             </label>
           )}

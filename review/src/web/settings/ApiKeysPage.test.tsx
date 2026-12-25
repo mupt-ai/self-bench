@@ -151,7 +151,7 @@ test("creates a key, reveals the secret exactly once, and revokes it from the li
   expect(container.textContent).toContain("API key revoked.");
 });
 
-test("a write key opts in to My Subscriptions only where the deployment offers them", async () => {
+test("a write key uses My Subscriptions unless unticked, only where the deployment offers them", async () => {
   await createKey();
   expect(requests).toContain("subscriptions false");
   offered = true;
@@ -159,9 +159,8 @@ test("a write key opts in to My Subscriptions only where the deployment offers t
   await waitFor(() => !!container.querySelector('[data-testid="api-key-card"]'));
   await click("Create Key");
   await type("api-key-name", "Agent");
-  const optIn = container.querySelector<HTMLInputElement>("#api-key-subscriptions");
-  expect(optIn?.checked).toBe(false);
-  await act(async () => optIn?.click());
+  const box = container.querySelector<HTMLInputElement>("#api-key-subscriptions");
+  expect(box?.checked).toBe(true);
   await act(async () => submit().click());
   await waitFor(() => requests.includes("subscriptions true"));
   await click("I’ve Saved It");
