@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { evaluationPrefix, getEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import { gradeTrial } from "../src/evaluation/trials/grade.js";
 import { IMPORT_LIMITS, importTrialOutput } from "../src/evaluation/trials/import-output.js";
+import { packArchive } from "../src/evaluation/trials/solver-archive.js";
 import { taskToml } from "../src/generation/task/render.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
@@ -95,8 +96,10 @@ test("imported output is saved as a solver archive that a re-grade reads, and ma
 test("importing the same files again changes nothing, and different ones are refused", async () => {
   const { store, input } = await finishedFixture();
   const first = await importTrialOutput(store, input, input.id, 0, body(), "avyay");
-  // A later second: the archive must still pack to the same bytes, or the store refuses it.
-  setSystemTime(new Date(Date.now() + 5000));
+  // An older version stamped the time into the archive, so its bytes were others under this name.
+  const saved = (await getEvaluation(store, input, input.id))?.trials[0]?.solverArchiveKey ?? "";
+  await store.delete(saved);
+  await store.put(saved, Buffer.from("packed by an older version"), "application/gzip");
   const again = await importTrialOutput(
     store,
     input,
@@ -105,7 +108,6 @@ test("importing the same files again changes nothing, and different ones are ref
     { ...body(), source: "another label" },
     "someone-else",
   );
-  setSystemTime();
   expect(again.outcome).toBe("unchanged");
   expect(again.importedOutput).toEqual(first.importedOutput);
   await refused(
@@ -198,4 +200,15 @@ test("purging a run deletes imported output and its marker with the trial's othe
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   expect(trial?.solverArchiveKey).toBeUndefined();
   expect(trial?.importedOutput).toBeUndefined();
+});
+
+test("the same files pack to the same bytes whenever they are packed", async () => {
+  const pack = () => packArchive([{ name: "result.json", content: Buffer.from("{}") }]);
+  const first = await pack();
+  setSystemTime(new Date(Date.now() + 5000));
+  try {
+    expect(await pack()).toEqual(first);
+  } finally {
+    setSystemTime();
+  }
 });

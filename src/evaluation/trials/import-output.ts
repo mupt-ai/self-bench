@@ -6,6 +6,7 @@ import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { ImportedOutput } from "../../contracts/imported-output.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { evaluationPrefix, getEvaluation, updateEvaluation } from "../store.js";
+import type { EvaluationTrial } from "../types.js";
 import { packArchive } from "./solver-archive.js";
 
 /** What one import may carry: files, bytes per file, and bytes in all. */
@@ -82,6 +83,22 @@ function refusal(
   return undefined;
 }
 
+/** What importing files with this digest gives a trial that already holds an archive, if it does. */
+function held(
+  trial: Pick<EvaluationTrial, "solverArchiveKey" | "importedOutput"> | undefined,
+  sha256: string,
+): ImportedTrial | HttpError | undefined {
+  if (!trial?.solverArchiveKey) return undefined;
+  const { importedOutput } = trial;
+  if (importedOutput?.sha256 === sha256) return { outcome: "unchanged", importedOutput };
+  return new HttpError(
+    409,
+    importedOutput
+      ? "This trial already has different imported output."
+      : "This trial already has saved agent output.",
+  );
+}
+
 /**
  * Saves `files` as the solver archive of a finished trial that has none, so it can be graded
  * again (gradeTrial): a minimal `result.json` and the files under `artifacts/`, which the verifier
@@ -104,6 +121,10 @@ export async function importTrialOutput(
   const run = await getEvaluation(store, scope, id, { includeOutput: false });
   const early = run && refusal(run, index);
   if (!run || early) throw early ?? new HttpError(404, "Evaluation not found");
+  // Settled before packing: an archive saved by an older version may not pack to the same bytes.
+  const before = held(run.trials[index], sha256);
+  if (before instanceof HttpError) throw before;
+  if (before) return before;
 
   // Named by its content, so imports racing with different files never overwrite one another.
   const key = `${evaluationPrefix(scope, id)}solver/${index}.imported-${sha256.slice(0, 32)}.tar.gz`;
@@ -133,17 +154,9 @@ export async function importTrialOutput(
       outcome.value = problem ?? new HttpError(404, "Trial not found");
       return false;
     }
-    if (trial.solverArchiveKey) {
-      const same = trial.importedOutput?.sha256 === sha256;
-      outcome.value =
-        same && trial.importedOutput
-          ? { outcome: "unchanged", importedOutput: trial.importedOutput }
-          : new HttpError(
-              409,
-              trial.importedOutput
-                ? "This trial already has different imported output."
-                : "This trial already has saved agent output.",
-            );
+    const already = held(trial, sha256);
+    if (already) {
+      outcome.value = already;
       return false;
     }
     trial.solverArchiveKey = key;
