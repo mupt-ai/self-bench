@@ -171,15 +171,15 @@ export async function regradeEvaluation(
     sendJson(response, error.status, { error: error.message });
     return;
   }
-  const limited = withCurrentLimits(input, indices, await context.dataset?.limits?.());
+  const limited = withCurrentLimits(frozen, input, indices, await context.dataset?.limits?.());
   // A trial must match its batch exactly, so the limits can't change under a run still going.
-  if (limited !== input && !run.finishedAt) {
+  if (limited.changed && !run.finishedAt) {
     sendJson(response, 409, {
       error: "A task's limits changed since this run started. Re-grade once it finishes.",
     });
     return;
   }
-  input = limited;
+  input = limited.input;
   // Trials run only what the batch reserved, so the batch names what changed from now on.
   const swapped = input !== frozen && batch;
   if (swapped && !(await options.vault?.batches.updateInput(swapped.id, input, frozen))) {

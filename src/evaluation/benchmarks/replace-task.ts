@@ -151,12 +151,15 @@ async function checkBuiltTask(
   }
   if (!explicitLimits(config)) return undefined;
   // Its own times and size already say these; a run is bounded and checked by the row's.
-  const stated = Object.entries(limitsOf(config)).map(([name, value]) => [
-    name,
-    typeof value === "number" ? Math.ceil(value) : value,
-  ]);
-  const limits = taskLimitChangesSchema.safeParse(Object.fromEntries(stated));
-  if (limits.success) return limits.data as TaskLimitEdits;
+  const stated = limitsOf(config);
+  const { agentMinutes, testMinutes } = stated;
+  // A file may state its times to the second, so only their range is checked.
+  const limits = taskLimitChangesSchema.safeParse({
+    ...stated,
+    agentMinutes: Math.ceil(agentMinutes),
+    testMinutes: Math.ceil(testMinutes),
+  });
+  if (limits.success) return { ...(limits.data as TaskLimitEdits), agentMinutes, testMinutes };
   const [issue] = limits.error.issues;
   throw new BadRequestError(`task.toml's ${issue?.path.join(".")}: ${issue?.message}`);
 }

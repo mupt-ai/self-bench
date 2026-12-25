@@ -115,13 +115,13 @@ export function editedResources(own: ResourceLimits, edits: TaskLimitEdits = {})
 /** How long the tests of a task SelfBench builds may take, unless it is edited. */
 const TEST_MINUTES = 30;
 
-/** The longest agent and test times among `tasks`, which bound every trial of a run. */
+/** The longest agent and test times among `tasks`, in whole minutes, which bound every trial of a run. */
 export function runMinutes(tasks: readonly { limits?: TaskLimitEdits }[]): {
   agentMinutes: number;
   testMinutes: number;
 } {
   const longest = (field: "agentMinutes" | "testMinutes", unedited: number) =>
-    Math.max(...tasks.map((task) => task.limits?.[field] ?? unedited), 0) || unedited;
+    Math.ceil(Math.max(...tasks.map((task) => task.limits?.[field] ?? unedited), 0)) || unedited;
   return {
     agentMinutes: longest("agentMinutes", AGENT_MINUTES),
     testMinutes: longest("testMinutes", TEST_MINUTES),

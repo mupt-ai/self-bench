@@ -65,30 +65,37 @@ export async function currentTaskInput(
 }
 
 /**
- * `input` with the selected trials' tasks at their limits now, `current` by task key; the same
- * object when none changed. The rest keep what they ran with.
+ * `input` with the selected trials' tasks at their limits now, `current` by task key, and whether
+ * any differ from what `frozen`, the run as it was reserved, gave them. The rest keep what they ran
+ * with. A task `input` swapped for its current version already has that version's limits.
  */
 export function withCurrentLimits(
+  frozen: EvaluationInput,
   input: EvaluationInput,
   indices: readonly number[],
   current: ReadonlyMap<string, TaskLimitEdits> | undefined,
-): EvaluationInput {
+): { input: EvaluationInput; changed: boolean } {
   const selected = new Set(indices.map((index) => Math.floor(index / input.harnesses.length)));
   let changed = false;
   const tasks = input.tasks.map((task, position) => {
-    const limits = selected.has(position)
-      ? current?.get(evaluationTaskKey(task.runId, task.taskId))
-      : undefined;
-    if (!limits || isDeepStrictEqual(limits, frozenLimits(input, task))) return task;
+    const ran = frozen.tasks[position];
+    if (!ran || !selected.has(position)) return task;
+    const limits =
+      current?.get(evaluationTaskKey(task.runId, task.taskId)) ??
+      (task === ran ? undefined : task.limits);
+    if (!limits || isDeepStrictEqual(limits, frozenLimits(frozen, ran))) return task;
     changed = true;
     return { ...task, limits };
   });
-  if (!changed) return input;
+  if (!changed) return { input, changed };
   const { agentMinutes = 0, testMinutes = 0 } = taskMinutes(tasks);
   return {
-    ...input,
-    tasks,
-    agentMinutes: Math.max(input.agentMinutes ?? 0, agentMinutes),
-    testMinutes: Math.max(input.testMinutes ?? 0, testMinutes),
+    changed,
+    input: {
+      ...input,
+      tasks,
+      agentMinutes: Math.max(input.agentMinutes ?? 0, agentMinutes),
+      testMinutes: Math.max(input.testMinutes ?? 0, testMinutes),
+    },
   };
 }

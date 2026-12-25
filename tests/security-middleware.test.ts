@@ -162,6 +162,10 @@ describe("org- and repo-scoped run artifacts and centralized site guards", () =>
     expect(await ownBundle.json()).toMatchObject({
       files: [{ path: "harbor-task/instruction.md", text: "solve it\n" }],
     });
+    // A task's bundle is rewritten as it is served, so it comes whole from any offset.
+    const offset = `${baseA}/pr-task-a/artifacts?key=runs/pr-task-a/bundle.tar.gz&start=10`;
+    const whole = await (await server.request(offset, { headers })).bytes();
+    expect(Buffer.from(Bun.gunzipSync(whole)).toString()).toContain("solve it");
     const ownBatchArtifact = await server.request(
       `${baseA}/batch-discovery-a/artifacts?key=${encodeURIComponent("runs/batch-discovery-a/discovery.log")}`,
       { headers },

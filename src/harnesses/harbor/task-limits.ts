@@ -63,17 +63,14 @@ export function limitsOf(config: Table, edits: TaskLimitEdits = {}): TaskLimits 
   const agent = table(config.agent);
   const seconds = (value: unknown, fallback: number) =>
     typeof value === "number" && value > 0 ? value : fallback;
-  const minutes = (value: number) => Math.round((value / 60) * 10) / 10;
   const { cpus = 1, memoryMb = 2048, storageMb = 10240 } = requestedResources(config);
   const testHosts = explicit ? statedHosts(networkOf(config)) : olderTestHosts(config);
   return {
     cpus,
     memoryMb,
     storageMb,
-    agentMinutes: explicit
-      ? minutes(seconds(agent.timeout_sec, AGENT_MINUTES * 60))
-      : AGENT_MINUTES,
-    testMinutes: minutes(seconds(table(config.verifier).timeout_sec, HARBOR_TEST_SECONDS)),
+    agentMinutes: explicit ? seconds(agent.timeout_sec, AGENT_MINUTES * 60) / 60 : AGENT_MINUTES,
+    testMinutes: seconds(table(config.verifier).timeout_sec, HARBOR_TEST_SECONDS) / 60,
     agentHosts: explicit
       ? [...statedHosts(agent)]
       : greenfield(config)
@@ -106,14 +103,14 @@ export function withLimits(config: Table, edits: TaskLimitEdits = {}): Table {
     metadata: { ...table(config.metadata), [EXPLICIT_LIMITS]: true },
     agent: {
       ...table(config.agent),
-      timeout_sec: agentSeconds ?? limits.agentMinutes * 60,
+      timeout_sec: agentSeconds ?? inSeconds(limits.agentMinutes),
       network_mode: "allowlist",
       allowed_hosts: limits.agentHosts,
     },
     environment: resized(table(config.environment), size),
     verifier: {
       ...withoutHosts(verifier),
-      ...(edits.testMinutes !== undefined ? { timeout_sec: edits.testMinutes * 60 } : {}),
+      ...(edits.testMinutes !== undefined ? { timeout_sec: inSeconds(edits.testMinutes) } : {}),
       ...network,
       ...(isRecord(verifier.environment)
         ? { environment: { ...resized(withoutHosts(verifier.environment), size), ...network } }
@@ -121,6 +118,9 @@ export function withLimits(config: Table, edits: TaskLimitEdits = {}): Table {
     },
   };
 }
+
+/** To the millisecond, as minutes that aren't whole don't multiply back exactly. */
+const inSeconds = (minutes: number) => Math.round(minutes * 60_000) / 1000;
 
 const networkTable = (hosts: readonly string[]) =>
   hosts.length > 0

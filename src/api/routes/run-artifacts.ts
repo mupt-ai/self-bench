@@ -152,15 +152,18 @@ async function serveRunArtifact(
     sendJson(response, 400, { error: "invalid start offset" });
     return;
   }
-  const body = await store.openReadByKey(key, start > 0 ? { start } : {});
+  // A bundle whose task.toml is rewritten is served whole: an offset into it means nothing in the
+  // stored one.
+  const from = toml ? 0 : start;
+  const body = await store.openReadByKey(key, from > 0 ? { start: from } : {});
   if (!body) {
     sendJson(response, 404, { error: "artifact not found" });
     return;
   }
-  response.writeHead(start > 0 ? 206 : 200, {
+  response.writeHead(from > 0 ? 206 : 200, {
     "content-type": artifactContentType(key),
     "x-content-type-options": "nosniff",
     "cache-control": "no-store",
   });
-  await pipeline(toml && start === 0 ? rewriteTaskToml(body, toml) : body, response);
+  await pipeline(toml ? rewriteTaskToml(body, toml) : body, response);
 }

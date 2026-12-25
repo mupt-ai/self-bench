@@ -139,9 +139,15 @@ async function currentLimits(
     const text = await readTaskToml(artifacts, task.bundleKey);
     if (text === undefined) return { ...ref, error: "Its bundle has no task.toml" };
     const config = parse(text) as Record<string, unknown>;
+    const limits = limitsOf(config, task.limits);
+    const tenths = (minutes: number) => Math.round(minutes * 10) / 10;
     return {
       ...ref,
-      limits: limitsOf(config, task.limits),
+      limits: {
+        ...limits,
+        agentMinutes: tenths(limits.agentMinutes),
+        testMinutes: tenths(limits.testMinutes),
+      },
       toml: tomlWithLimits(text, task.limits),
     };
   } catch (error) {

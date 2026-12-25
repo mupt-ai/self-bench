@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { regradeEvaluation } from "../src/api/routes/regrade.js";
-import { currentTaskInput } from "../src/api/routes/regrade-current.js";
+import { currentTaskInput, withCurrentLimits } from "../src/api/routes/regrade-current.js";
 import { scopeOf } from "../src/contracts/evaluation-scope.js";
+import type { TaskLimitEdits } from "../src/contracts/task-limits.js";
 import { getEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import { gradeTrial } from "../src/evaluation/trials/grade.js";
 import type { EvaluationInput } from "../src/evaluation/types.js";
@@ -175,6 +176,20 @@ test("the regrade route's currentTask swaps in the scope's current task, and ref
   ).toEqual({
     error: "A repository group's tasks can't be re-graded against their current version.",
   });
+});
+
+test("a version with other limits counts as a change, and raises what bounds its trials", async () => {
+  const { input } = await gradedFixture();
+  const [old] = input.tasks;
+  if (!old) throw new Error("fixture has no task");
+  const swap = (limits: TaskLimitEdits) => {
+    const task = { ...old, runId: "harbor:sha256:v2", limits };
+    return withCurrentLimits(input, { ...input, tasks: [task] }, [0], undefined);
+  };
+  expect(swap({}).changed).toBe(false);
+  const longer = swap({ testMinutes: 90 });
+  expect(longer.changed).toBe(true);
+  expect(longer.input).toMatchObject({ testMinutes: 90, tasks: [{ limits: { testMinutes: 90 } }] });
 });
 
 test("a task's trials on every harness are graded together against its current version", async () => {
