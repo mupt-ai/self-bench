@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { GenerationSteps } from "../generation/GenerationSteps";
 import { PrSelectionList } from "../generation/PrSelectionList";
@@ -14,7 +14,9 @@ export function AddReviewPrSheet() {
   const { org } = useOrg();
   const { label, pages } = useEvaluationScope();
   const navigate = useNavigate();
-  const close = () => void navigate(pages);
+  const { search } = useLocation();
+  const close = () => void navigate(pages + search);
+  const [submitted, setSubmitted] = useState(false);
   const { busy, error, act } = useCodeReview();
   const listing = useMergedPrList(org.login, label);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -49,13 +51,14 @@ export function AddReviewPrSheet() {
         : fixes
           ? "incident"
           : "comment";
+    setSubmitted(true);
     const result = await act<{
       cases: { id: string }[];
       rejected: { pullNumber: number; reason: string }[];
     }>("generate", { source, ...(selected.size ? { pullNumbers: [...selected] } : {}) });
     if (!result) return;
     if (replay) {
-      void navigate(`${pages}?state=all&replay=1`);
+      void navigate(`${pages}?state=all`);
       return;
     }
     const report = [
@@ -81,7 +84,7 @@ export function AddReviewPrSheet() {
           closeRef={closeButton}
           busy={!!busy}
         />
-        <GenerationSteps step={step} firstStep="Select PRs" />
+        <GenerationSteps step={step} firstStep="Select PRs" secondStep="Configure Scan" />
         {step === 1 ? (
           <>
             <label className={`${fieldStyles} mx-4 mb-3 sm:mx-6`} htmlFor="prs">
@@ -108,7 +111,7 @@ export function AddReviewPrSheet() {
           </>
         ) : (
           <fieldset disabled={!!busy} className="space-y-3 px-4 pb-6 text-sm sm:px-6">
-            <legend className="mb-3 font-medium">Find Bugs in</legend>
+            <legend className="mb-3 font-medium">Scan for Bugs</legend>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={fixes} onChange={(e) => setFixes(e.target.checked)} />
               Bug Fixes
@@ -129,7 +132,7 @@ export function AddReviewPrSheet() {
             </div>
           </fieldset>
         )}
-        {error && <Notice>{error}</Notice>}
+        {submitted && error && <Notice>{error}</Notice>}
         <DialogFooter className="sticky bottom-0 flex-wrap justify-between">
           <span className="text-sm text-muted-foreground">
             {selected.size ? `${selected.size} Selected` : "Recent Merged PRs"}

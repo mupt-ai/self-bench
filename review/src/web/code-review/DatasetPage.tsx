@@ -23,7 +23,7 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, state });
   }
   const cases = data?.cases ?? [];
   const counts = { all: cases.length, needs_review: 0, accepted: 0, rejected: 0 };
@@ -42,7 +42,12 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
         className="max-sm:flex-col max-sm:items-start"
         description="Bugs this repository shipped or caught in review, for a reviewer to find again."
       >
-        <AddTasksLink pages={pages} custom={false} disabled={!!busy} />
+        <AddTasksLink
+          pages={pages}
+          custom={false}
+          search={params.size ? `?${params}` : ""}
+          disabled={!!busy}
+        />
       </PageHeader>
       {error && data && !adding && <Notice className="mb-4">{error}</Notice>}
       {typeof state?.report === "string" && (
@@ -50,7 +55,7 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
           {state.report}
         </p>
       )}
-      {params.has("replay") && <RegressionStatus base={base} setData={setData} />}
+      {!adding && <RegressionStatus base={base} setData={setData} />}
       <section className="panel overflow-clip" aria-label="Dataset">
         <TaskFilters
           filters={filters}

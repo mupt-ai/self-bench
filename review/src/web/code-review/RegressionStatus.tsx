@@ -15,7 +15,7 @@ export function RegressionStatus({
   base: string;
   setData: (data: Data) => void;
 }) {
-  const [text, setText] = useState("Checking regression replay…");
+  const [text, setText] = useState("");
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
