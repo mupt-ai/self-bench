@@ -51,7 +51,7 @@ export function TrialDetails({
   trial: TrialTranscript;
   /** The trial's run is still queued or running, so its transcript may be partial. */
   active?: boolean;
-  /** The run's agent time limit, when it recorded one. */
+  /** The agent's time limit, when the trial or its run recorded one. */
   agentMinutes?: number;
   /** Where an artifact downloads from; without it, artifacts are not listed. */
   artifactUrl?: (name: string) => string;
@@ -66,8 +66,8 @@ export function TrialDetails({
       {trial.error && <p className="mb-4 text-sm text-destructive">{trial.error}</p>}
       {trial.agentTimedOut && (
         <p className="mb-4 text-sm text-muted-foreground">
-          The agent reached its {agentMinutes ?? AGENT_MINUTES.default}-minute limit, so it was
-          scored on the work it had done by then.
+          The agent reached its {agentMinutes ?? AGENT_MINUTES}-minute limit, so it was scored on
+          the work it had done by then.
         </p>
       )}
       {trial.verifierTimedOut && (

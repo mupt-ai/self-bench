@@ -1,3 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
+import { evaluationTaskKey } from "../../contracts/evaluation.js";
+import type { TaskLimitEdits } from "../../contracts/task-limits.js";
+import { taskMinutes } from "../../evaluation/batches/task-minutes.js";
+import { frozenLimits } from "../../evaluation/task-bundle.js";
 import type { EvaluationInput, EvaluationTrial } from "../../evaluation/types.js";
 import type { Context } from "./regrade.js";
 
@@ -57,4 +62,40 @@ export async function currentTaskInput(
   }
   if (widened.size === 0) return { error: "No task can be re-graded against its current version." };
   return { input: { ...input, tasks }, indices: [...widened].sort((a, b) => a - b) };
+}
+
+/**
+ * `input` with the selected trials' tasks at their limits now, `current` by task key, and whether
+ * any differ from what `frozen`, the run as it was reserved, gave them. The rest keep what they ran
+ * with. A task `input` swapped for its current version already has that version's limits.
+ */
+export function withCurrentLimits(
+  frozen: EvaluationInput,
+  input: EvaluationInput,
+  indices: readonly number[],
+  current: ReadonlyMap<string, TaskLimitEdits> | undefined,
+): { input: EvaluationInput; changed: boolean } {
+  const selected = new Set(indices.map((index) => Math.floor(index / input.harnesses.length)));
+  let changed = false;
+  const tasks = input.tasks.map((task, position) => {
+    const ran = frozen.tasks[position];
+    if (!ran || !selected.has(position)) return task;
+    const limits =
+      current?.get(evaluationTaskKey(task.runId, task.taskId)) ??
+      (task === ran ? undefined : task.limits);
+    if (!limits || isDeepStrictEqual(limits, frozenLimits(frozen, ran))) return task;
+    changed = true;
+    return { ...task, limits };
+  });
+  if (!changed) return { input, changed };
+  const { agentMinutes = 0, testMinutes = 0 } = taskMinutes(tasks);
+  return {
+    changed,
+    input: {
+      ...input,
+      tasks,
+      agentMinutes: Math.max(input.agentMinutes ?? 0, agentMinutes),
+      testMinutes: Math.max(input.testMinutes ?? 0, testMinutes),
+    },
+  };
 }

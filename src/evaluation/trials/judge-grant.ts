@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { ArtifactStore } from "../../artifacts/index.js";
-import { trialTimeouts } from "../../contracts/agent-limit.js";
+import { type TrialMinutes, trialTimeouts } from "../../contracts/agent-limit.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { TrialJudge } from "../../gateway/trial-key.js";
 import type { JudgeWindow } from "../../harnesses/native/verifier.js";
 import { requireEvaluations } from "../store.js";
-import type { EvaluationRun } from "../types.js";
 
 /**
  * What a trial's judge key and verifier need. A private subscription judge's key names one
@@ -18,7 +17,7 @@ export function judgeAccess(
   execution: { judge?: TrialJudge | undefined; judgeOwner?: number | undefined },
   store: ArtifactStore,
   input: EvaluationScope & { id: string },
-  run: Pick<EvaluationRun, "agentMinutes" | "taskMinutes">,
+  run: TrialMinutes,
   index: number,
   claim?: string,
 ): { judge?: TrialJudge; window?: JudgeWindow } {
@@ -26,7 +25,7 @@ export function judgeAccess(
   if (!judge || judgeOwner === undefined) return judge ? { judge } : {};
   const grant = randomUUID();
   const { id } = input;
-  const ttlMs = trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs;
+  const ttlMs = trialTimeouts(run).harborMs;
   return {
     judge: { ...judge, subscription: { userId: judgeOwner, index, grant } },
     window: {

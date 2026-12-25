@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import type { TaskLimitEdits } from "../../contracts/task-limits.js";
 import type { Database } from "../../db/client.js";
 import { tasks, taskVariants } from "../../db/schema.js";
 import { tombstone } from "./deletion.js";
@@ -8,6 +9,8 @@ export interface TaskReplacement {
   readonly runId: string;
   readonly bundleKey: string;
   readonly userId: number;
+  /** The limits its task.toml says; the old version's when the file is from before it said them. */
+  readonly limits?: TaskLimitEdits;
 }
 
 /**
@@ -59,6 +62,7 @@ export function replaceTaskRow(
       pipelineStatus: "accepted",
       stage: "accepted",
       bundleKey: version.bundleKey,
+      limits: version.limits ?? task.limits,
       reviewDecision: "approve",
       reviewNote: `Uploaded to replace ${task.runId}/${task.taskId}`,
       reviewedBy: version.userId,

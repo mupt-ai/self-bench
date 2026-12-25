@@ -203,10 +203,15 @@ const keptResults = (published: Published | undefined, stored: string) =>
   );
 
 /** Covers the published numbers and which trial supplied each result: equal writes no row. */
+const editedLimits = (tasks: readonly ReleaseTask[]) =>
+  tasks.flatMap(({ key, limits = {} }) => (Object.keys(limits).length > 0 ? [[key, limits]] : []));
+
 export const releaseHash = ({ payload, detail }: BuiltRelease) =>
   sha256(
     canonicalJson({
       payload,
+      // Published tasks show the limits they had, so an edited one is a change to publish.
+      ...(payload.tasksPublished ? { limits: editedLimits(detail.releasedTasks) } : {}),
       results: Object.fromEntries(
         Object.entries(detail.results).map(([setting, byTask]) => [
           setting,

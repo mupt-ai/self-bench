@@ -25,6 +25,7 @@ type ServerEvent =
   | "benchmark started"
   | "release published"
   | "repository group created"
+  | "task limits changed"
   | "repository group deleted"
   | "group release published"
   | "benchmark release published"

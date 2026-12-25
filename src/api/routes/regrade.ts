@@ -6,12 +6,11 @@ import type { User } from "../../db/users.js";
 import { authorizeRegrade } from "../../evaluation/batches/private.js";
 import type { EvaluationDataset } from "../../evaluation/dataset.js";
 import { getEvaluation } from "../../evaluation/store.js";
-import type { EvaluationInput } from "../../evaluation/types.js";
 import { HttpError } from "../../lib/http-error.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { withCredentialOverride } from "./regrade-credentials.js";
-import { currentTaskInput } from "./regrade-current.js";
+import { currentTaskInput, withCurrentLimits } from "./regrade-current.js";
 
 const regradeBodySchema = z
   .object({
@@ -36,16 +35,7 @@ export interface Context {
   evaluationId: string;
   user: User;
   /** What a re-grade against the current task reads the scope's tasks from. */
-  dataset?: Pick<EvaluationDataset, "select">;
-  /** The scope's grading hosts now, which a re-grade uses instead of the ones its run started with. */
-  gradingHosts?: readonly string[];
-}
-
-/** `input` graded with `hosts`; unchanged (the same object) when it already is. */
-function withGradingHosts(input: EvaluationInput, hosts: readonly string[] = []): EvaluationInput {
-  const { gradingHosts = [], ...rest } = input;
-  if (gradingHosts.join() === hosts.join()) return input;
-  return hosts.length > 0 ? { ...rest, gradingHosts: [...hosts] } : rest;
+  dataset?: Pick<EvaluationDataset, "select" | "limits">;
 }
 
 /**
@@ -53,8 +43,8 @@ function withGradingHosts(input: EvaluationInput, hosts: readonly string[] = [])
  * (`trial.solverArchiveKey`, which may be imported: importTrialOutput) for all regradable trials in
  * the run or the requested `trials` indices, without re-running the solver. `currentTask` grades
  * against the scope's current tasks; `sandboxCredentialId` and `judgeCredentialId` grade with
- * those credentials, saved on the batch's reservation, when the run's own are gone. The tests reach
- * the sites the repository allows now (`gradingHosts`).
+ * those credentials, saved on the batch's reservation, when the run's own are gone. Each trial is
+ * graded with its task's limits as they are now.
  */
 export async function regradeEvaluation(
   options: Options,
@@ -181,15 +171,15 @@ export async function regradeEvaluation(
     sendJson(response, error.status, { error: error.message });
     return;
   }
-  const hosted = withGradingHosts(input, context.gradingHosts);
-  // A trial must match its batch exactly, so the sites can't change under a run still going.
-  if (hosted !== input && !run.finishedAt) {
+  const limited = withCurrentLimits(frozen, input, indices, await context.dataset?.limits?.());
+  // A trial must match its batch exactly, so the limits can't change under a run still going.
+  if (limited.changed && !run.finishedAt) {
     sendJson(response, 409, {
-      error: "The sites tests can reach changed since this run started. Re-grade once it finishes.",
+      error: "A task's limits changed since this run started. Re-grade once it finishes.",
     });
     return;
   }
-  input = hosted;
+  input = limited.input;
   // Trials run only what the batch reserved, so the batch names what changed from now on.
   const swapped = input !== frozen && batch;
   if (swapped && !(await options.vault?.batches.updateInput(swapped.id, input, frozen))) {

@@ -20,7 +20,6 @@ export function RepoLayout() {
           ...(evalScope ? [] : [{ path: "/batches", label: "Batch Generation" }]),
           { path: "/environments", label: "Repo Variants" },
         ]}
-        afterResults={[{ path: "/settings", label: "Settings" }]}
       />
     </BatchProvider>
   );

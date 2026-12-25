@@ -11,6 +11,7 @@ icon: "list-check"
 | --- | --- | --- |
 | `GET` | `{repo}/tasks` | List tasks |
 | `GET`, `DELETE` | `{repo}/tasks/{runId}/{taskId}` | Read or delete a task |
+| `GET`, `PATCH` | `{repo}/task-limits` | Read or change the [limits](#task-limits) of one or more finished tasks |
 | `PUT` | `{repo}/tasks/{runId}/{taskId}` | [Replace an approved task](#replace-a-task) with an edited one (.tar.gz, chunked) |
 | `GET` | `…/{taskId}/draft` · `…/artifacts` | Its files as `.tar.gz`; its gate and review artifacts |
 | `PUT`, `DELETE` | `…/{taskId}/review` | Approve or reject, or clear the review |
@@ -25,6 +26,26 @@ icon: "list-check"
 | `PUT …/review` | `{ decision: "approve" \| "reject", note? }` (settled tasks only) |
 | `POST …/feedback` | `{ feedback?, draft?: base64 tar.gz (≤22 MB), generation }` returns the revision |
 | `POST …/steering` | `{ feedback }` |
+| `PATCH {repo}/task-limits` | `{ tasks: [{ runId, taskId }] (≤500), limits: { cpus?, memoryMb?, storageMb?, agentMinutes?, testMinutes?, agentHosts?, testHosts? } }` |
+
+## Task Limits
+
+A task's `task.toml` says what it may use, in Harbor's own fields. SelfBench runs it with exactly those values.
+
+| Limit | In `task.toml` | Range |
+| --- | --- | --- |
+| `cpus`, `memoryMb`, `storageMb` | `[environment]` and `[verifier.environment]` `cpus`, `memory_mb`, `storage_mb` | 1–64, 1–256 GiB, 1–500 GiB |
+| `agentMinutes` | `[agent]` `timeout_sec` | 1–180 |
+| `testMinutes` | `[verifier]` `timeout_sec` | 1–120 |
+| `agentHosts` | `[agent]` `allowed_hosts`; a run adds its model's hosts | 50 sites |
+| `testHosts` | `[verifier]` `allowed_hosts` | 50 sites |
+
+`GET {repo}/task-limits?task=RUN_ID/TASK_ID` (repeat `task`, up to 50) answers `{ tasks: [{ runId, taskId, limits, toml }] }`, with `toml` the file as a run reads it, or `error` for a task that can't be read. `PATCH` changes only the limits it names; a site list replaces the old one, and `[]` clears it. It answers `{ tasks: [{ runId, taskId, changed: true }] }`, with `error` for each task it left alone.
+
+- A change keeps the task's `runId`, approval, and results. Runs already started keep the limits they started with. New runs and [re-grades](/api/evaluate#grade-again) use the new ones.
+- Sites are full names such as `example.com`, never wildcards or addresses. No task gets the open internet: a verifier with `network_mode = "public"` reaches the package registries, without GitHub.
+- The agent's code runs while its tests do, so a site in `testHosts` that holds the solution gives it away.
+- A run is refused before it starts when a task asks for more than its sandbox credential's limits.
 
 ## Replace a Task
 
@@ -45,6 +66,6 @@ A file over 8 MiB goes up in chunks, with the same headers and statuses as [a pr
 - The new version has its own `runId`, keeps the task's name, source, and difficulty, and is approved as yours. Its results start empty.
 - The old version leaves the benchmark as a deleted task does: its results drop out of runs and Results. Its files stay, and published releases keep their results.
 - When the old version has scored results, in the benchmark or a group it is in, the request answers `409` with `scoredResults` before anything uploads. Add `?dropResults=true` to every chunk to replace it anyway.
-- It runs under a built task's rules: the benchmark's agent time, and no network for tests (package registries only, for a greenfield task or one whose `[verifier]` sets `network_mode = "public"`).
+- It runs with the [limits](#task-limits) its `task.toml` says. A file from before SelfBench wrote them there, without `explicit_limits = true` in `[metadata]`, keeps the old version's.
 - It builds from its own Dockerfiles in each evaluation, so it can't be in a customer export, and environments leave it out.
 - `409`: the task isn't approved, the benchmark or a group it is in has unfinished runs, an environment is still checking the task, or it has scored results and `dropResults=true` wasn't sent.

@@ -41,6 +41,7 @@ export async function releaseTasks(db: Database, repoId: number): Promise<Releas
     ...(task.review ? { review: task.review } : {}),
     // The compiled task its evaluations ran, so a release that publishes its tasks shows those.
     ...(task.bundleKey ? { bundleKey: task.bundleKey } : {}),
+    limits: task.limits ?? {},
     state: task.deleted ? "deleted" : taskState(task),
     runnable: !task.deleted && runnable(task),
   }));

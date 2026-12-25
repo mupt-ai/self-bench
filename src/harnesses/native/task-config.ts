@@ -205,7 +205,7 @@ export async function loadTask(
     directory: taskDirectory,
     instruction,
     config,
-    agentTimeoutSec: num(agentSection, "timeout_sec") ?? AGENT_MINUTES.default * 60,
+    agentTimeoutSec: num(agentSection, "timeout_sec") ?? AGENT_MINUTES * 60,
     ...(agentUser ? { agentUser } : {}),
     verifierTimeoutSec: num(verifierSection, "timeout_sec") ?? DEFAULT_VERIFIER_TIMEOUT_SEC,
     ...(verifierUser ? { verifierUser } : {}),

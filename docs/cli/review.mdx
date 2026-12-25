@@ -12,7 +12,8 @@ icon: "list-check"
 | `task feedback TASK_URL "TEXT"` | Tell a task what to change. Steers it while it is written, or revises it once it is done |
 | `task list B [--state STATE]` | A benchmark's tasks, with their state, difficulty, and source |
 | `task show TASK B` | A task, its review, cost, and revisions |
-| `task pull TASK [DIR] B` | Download its files: instruction, Dockerfile, patches, scripts, `workspace/` |
+| `task pull TASK [DIR] B` | Download its files: instruction, Dockerfile, patches, scripts, `workspace/`, and a finished task's `task.toml` |
+| `task set TASK... B` · `task set --all B` | Change what finished tasks may use: sandbox size, time, and sites |
 | `task approve\|reject TASK B [--note TEXT]` | Review it |
 | `task unreview\|cancel\|delete TASK B` | Clear the review, stop it being written, or delete it |
 | `task revise TASK B (--feedback TEXT \| --feedback-file F) [--draft DIR]` | Revise a finished task, with your own edits to its files |
@@ -64,9 +65,21 @@ sbench task list --repo acme/app --state needs_review
 # 6f1c2e9a/fix-invoice-rounding    needs_review  medium      PR #482
 ```
 
+## `task set`
+
+Changes the limits in each task's `task.toml`, after printing what will change. Tasks keep their results; new runs and re-grades use the new limits.
+
+```bash
+sbench task set 6f1c2e9a/fix-invoice-rounding --repo acme/app --memory-gb 16
+sbench task set --all --repo acme/app --agent-minutes 60 --dry-run
+sbench task set 6f1c2e9a/load-page --repo acme/app --test-hosts example.com
+```
+
+`--cpus`, `--memory-gb` and `--disk-gb` size the agent's sandbox and the tests' alike. `--agent-minutes` and `--test-minutes` are how long each may take. `--agent-hosts` and `--test-hosts` replace the sites each may reach, separated by commas; `""` clears a list. See [Task Limits](/api/review#task-limits) for the ranges and rules.
+
 ## `task pull` and `task revise --draft`
 
-`task pull` unpacks a task's files into a new or empty directory (`TASK_ID` by default). Edit them, then send them back with your feedback; the author revises from your copy.
+`task pull` unpacks a task's files into a new or empty directory (`TASK_ID` by default). Edit them, then send them back with your feedback; the author revises from your copy. `task.toml` is there to read: change it with [`task set`](#task-set).
 
 ```bash
 sbench task pull 6f1c2e9a/fix-invoice-rounding --repo acme/app

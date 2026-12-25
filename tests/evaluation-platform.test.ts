@@ -64,10 +64,9 @@ test("durable batch, scoped credentials, frozen tasks, partial dispatch and dele
       sandbox: "e2b",
       sandboxCredentialId: sandboxKey,
     };
-    await fixture.repos.update(fixture.repo.orgId, fixture.repo.fullName, {
-      agentMinutes: 75,
-      gradingHosts: ["example.com"],
-    });
+    const listed = await fixture.tasks.listForRepo(fixture.repo.id);
+    const rows = listed.map((task) => task.id);
+    await fixture.tasks.setLimits(fixture.repo.id, rows, { agentMinutes: 75, memoryMb: 16_384 });
     fixture.failStart(true);
     const saved = await fixture.request(`${fixture.base}/batches`, post(draft));
     expect(saved.status).toBe(202);
@@ -78,13 +77,13 @@ test("durable batch, scoped credentials, frozen tasks, partial dispatch and dele
     if (!batch) throw new Error("Missing batch");
     expect(batch.inputs[0]?.tasks).toEqual(batch.inputs[1]?.tasks);
     expect(batch.inputs[0]?.thinking).toBe("xhigh");
-    // The repo's agent limit is frozen with the tasks; changing it later leaves this run alone.
+    // The task's limits are frozen with it; changing them later leaves this run alone.
     expect(batch.inputs.map((input) => input.agentMinutes)).toEqual([75, 75]);
-    expect(batch.inputs.map((input) => input.gradingHosts)).toEqual([
-      ["example.com"],
-      ["example.com"],
-    ]);
-    await fixture.repos.update(fixture.repo.orgId, fixture.repo.fullName, { agentMinutes: 20 });
+    expect(batch.inputs[0]?.tasks[0]).toMatchObject({
+      limits: { agentMinutes: 75, memoryMb: 16_384 },
+      resources: { cpus: 4, memoryMb: 16_384 },
+    });
+    await fixture.tasks.setLimits(fixture.repo.id, rows, { agentMinutes: 20 });
     expect(JSON.stringify(batch)).not.toContain("model-secret");
     const deletion = await fixture.request(`${credentialsUrl}/${modelKey}/delete`, post({}));
     expect(deletion.status).toBe(400);

@@ -20,6 +20,12 @@ export interface ReleasedResult {
   graded?: string;
 }
 
+/** The agent's limit: what stopped the trial's own, else its run's from when a run had one. */
+function agentLimit(run: EvaluationRun, trial: EvaluationTrial): { agentMinutes?: number } {
+  const agentMinutes = trial.agentMinutes ?? run.agentMinutes;
+  return agentMinutes === undefined ? {} : { agentMinutes };
+}
+
 /** The parts of a trial a re-grade rewrites. */
 export type GradedTrial = Pick<
   PublishedTrial,
@@ -233,7 +239,7 @@ export function publishedTrial(
     ...(trial.finishedAt ? { finishedAt: trial.finishedAt } : {}),
     ...(trial.agentStartedAt ? { agentStartedAt: trial.agentStartedAt } : {}),
     ...(trial.agentFinishedAt ? { agentFinishedAt: trial.agentFinishedAt } : {}),
-    ...(run.agentMinutes !== undefined ? { agentMinutes: run.agentMinutes } : {}),
+    ...agentLimit(run, trial),
     ...(trial.apiCostUsd !== undefined ? { apiCostUsd: trial.apiCostUsd } : {}),
     ...(trial.costSource ? { costSource: trial.costSource } : {}),
     ...(trial.tokenUsage ? { tokenUsage: trial.tokenUsage } : {}),

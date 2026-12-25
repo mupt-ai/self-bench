@@ -1,5 +1,7 @@
 import type { Difficulty } from "../../contracts/index.js";
 import { TASK_LIMITS } from "../../contracts/task.js";
+import { PACKAGE_REGISTRY_HOSTS } from "../../harnesses/harbor/package-hosts.js";
+import { EXPLICIT_LIMITS } from "../../harnesses/harbor/task-limits.js";
 import { LIVE_APT_SOURCES } from "../../lib/apt-sources.js";
 import { COMPILER_REVISION, HARBOR_SCHEMA_VERSION } from "./constants.js";
 
@@ -98,6 +100,7 @@ export function taskToml(task: TaskIdentity): string {
     repo: task.repo,
     ...sourceMetadata(task),
     compiler_revision: COMPILER_REVISION,
+    [EXPLICIT_LIMITS]: true,
   };
   const limits = [
     `build_timeout_sec = ${TASK_LIMITS.buildSeconds}.0`,
@@ -105,11 +108,12 @@ export function taskToml(task: TaskIdentity): string {
     `memory_mb = ${TASK_LIMITS.memoryMb}`,
     `storage_mb = ${TASK_LIMITS.storageMb}`,
   ];
-  const isGreenfield = greenfield(task);
-  // Untrusted agent-authored code runs during verification: standard tasks get zero network
-  // egress, and greenfield tasks reach only package registries (populated by assertHostSafeTask).
-  const verifierNetwork = isGreenfield
-    ? ['network_mode = "allowlist"', "allowed_hosts = []"]
+  // A greenfield task's agent and tests install its stack, so both reach the package registries.
+  // Otherwise neither reaches anything: tests run code the agent wrote. An evaluation adds its
+  // model's hosts for the agent (--allow-agent-host).
+  const registries = `allowed_hosts = [${greenfield(task) ? PACKAGE_REGISTRY_HOSTS.map(tomlString).join(", ") : ""}]`;
+  const verifierNetwork = greenfield(task)
+    ? ['network_mode = "allowlist"', registries]
     : ['network_mode = "no-network"'];
   return `${[
     `schema_version = ${tomlString(HARBOR_SCHEMA_VERSION)}`,
@@ -124,13 +128,11 @@ export function taskToml(task: TaskIdentity): string {
     "[metadata]",
     ...Object.entries(metadata).map(([key, value]) => `${key} = ${tomlValue(value)}`),
     "",
-    // Each run gives the agent its time (prepareHarborRun), so the task sets none.
     "[agent]",
     'user = "root"',
+    `timeout_sec = ${TASK_LIMITS.agentSeconds}.0`,
     'network_mode = "allowlist"',
-    // The evaluation supplies its selected provider hosts through --allow-agent-host, and a
-    // greenfield task's package registries come from run policy too (task-safety.ts).
-    "allowed_hosts = []",
+    registries,
     "",
     "[verifier]",
     `timeout_sec = ${TASK_LIMITS.testsSeconds}.0`,

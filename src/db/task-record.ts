@@ -27,6 +27,7 @@ export function taskFrom(row: {
     ...(task.reason ? { reason: task.reason } : {}),
     ...(task.bundleKey ? { bundleKey: task.bundleKey } : {}),
     ...(task.images ? { images: task.images } : {}),
+    ...(task.limits ? { limits: task.limits } : {}),
     ...(task.reviewDecision
       ? {
           review: {

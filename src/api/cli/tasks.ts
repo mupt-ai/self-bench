@@ -21,6 +21,7 @@ import { GENERATION, generation } from "./generation.js";
 import { print, table } from "./output.js";
 import { createTask, startedLine } from "./task-create.js";
 import { taskEvaluationCommand } from "./task-evaluation.js";
+import { readLimits, setTaskLimits } from "./task-set.js";
 
 const TASK_FLAGS = {
   ...GENERATION,
@@ -43,7 +44,7 @@ interface Task {
 }
 
 const ACTIONS =
-  "list|create|show|pull|revise|steer|steering|approve|reject|unreview|cancel|delete|results|explain|audit";
+  "list|create|show|pull|set|revise|steer|steering|approve|reject|unreview|cancel|delete|results|explain|audit";
 
 /** `task <action>`: a benchmark's tasks, each named `RUN_ID/TASK_ID` as `task list` prints it. */
 export async function taskCommand(args: string[]): Promise<void> {
@@ -51,6 +52,7 @@ export async function taskCommand(args: string[]): Promise<void> {
   if (action === "results" || action === "explain" || action === "audit")
     return await taskEvaluationCommand(action, rest);
   if (action === "create") return await createTask(rest);
+  if (action === "set") return await setTaskLimits(rest);
   if (!action || !ACTIONS.split("|").includes(action))
     throw new Error(`usage: sbench task ${ACTIONS} (see sbench task --help)`);
   const { values, positionals } = parse(rest, TASK_FLAGS);
@@ -62,7 +64,7 @@ export async function taskCommand(args: string[]): Promise<void> {
     case "show":
       return print(values, await requestJson(task));
     case "pull":
-      return await pullDraft(values, `${task}/draft`, more[0] ?? taskId);
+      return await pullDraft(values, repository, { runId, taskId }, more[0] ?? taskId);
     case "revise": {
       const feedback = await textOption(values, "feedback");
       if (!feedback) throw new Error("task revise needs --feedback or --feedback-file");
@@ -142,8 +144,16 @@ async function listTasks(values: Values, repository: string): Promise<void> {
   );
 }
 
-/** Downloads the task's draft and unpacks it into a new or empty directory. */
-async function pullDraft(values: Values, path: string, directory: string): Promise<void> {
+/**
+ * Downloads the task's draft and unpacks it into a new or empty directory, with a finished task's
+ * task.toml beside it. That file is compiled, not part of a draft: `task set` changes it.
+ */
+async function pullDraft(
+  values: Values,
+  repository: string,
+  ref: { runId: string; taskId: string },
+  directory: string,
+): Promise<void> {
   const destination = resolve(directory);
   await mkdir(destination, { recursive: true });
   if ((await readdir(destination)).length > 0)
@@ -151,8 +161,14 @@ async function pullDraft(values: Values, path: string, directory: string): Promi
   const scratch = await mkdtemp(join(tmpdir(), "selfbench-draft-"));
   try {
     const archive = join(scratch, "draft.tar.gz");
-    await writeFile(archive, await requestBytes(path));
+    await writeFile(
+      archive,
+      await requestBytes(`${taskPath(repository, ref.runId, ref.taskId)}/draft`),
+    );
     await extractRegularArchive(archive, destination);
+    // The draft is already in place, and a server from before tasks had limits can't answer.
+    const [limits] = await readLimits(repository, [ref]).catch(() => []);
+    if (limits && "toml" in limits) await writeFile(join(destination, "task.toml"), limits.toml);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -165,6 +181,8 @@ async function packDraft(directory: string): Promise<string> {
   const present = new Set(await readdir(root));
   const files = [...SUBMISSION_FILES, WORKSPACE_DIRECTORY].filter((name) => present.has(name));
   if (files.length === 0) throw new Error(`${root} holds none of the task's files`);
+  if (present.has("task.toml"))
+    console.error("task.toml is not part of a draft; change it with `sbench task set`.");
   const scratch = await mkdtemp(join(tmpdir(), "selfbench-draft-"));
   try {
     const archive = join(scratch, "draft.tar.gz");

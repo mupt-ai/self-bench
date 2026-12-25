@@ -93,7 +93,7 @@ export async function gradeTrial(
         .catch(() => undefined);
     }
     let stdout = "";
-    const timeoutMs = trialTimeouts(run.agentMinutes, run.taskMinutes).harborMs;
+    const timeoutMs = trialTimeouts(input).harborMs;
     const regradeSignal = AbortSignal.any([ready.guard.signal, AbortSignal.timeout(timeoutMs)]);
     await ready.guard.watch(
       runNativeRegrade({
@@ -229,7 +229,7 @@ async function setUpGrading(
     join(root, "trial", "jobs"),
   ];
   await mkdir(join(jobs, "solver"), { recursive: true });
-  const taskPath = await unpackTrialTask(store, task, run.sandbox, trialRoot, {
+  const taskPath = await unpackTrialTask(store, input, task, trialRoot, {
     ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
@@ -251,14 +251,9 @@ async function setUpGrading(
         })
       : undefined;
   if (judgeConnection) secrets.push(judgeConnection.key);
-  const prepared = await prepareHarborRun(
-    taskPath,
-    trialRoot,
-    child,
-    options.signal,
-    trialTimeouts(run.agentMinutes).agentSeconds,
-    { published: !!task.registry, gradingHosts: input.gradingHosts },
-  ).catch(refuseWithoutRetry);
+  const prepared = await prepareHarborRun(taskPath, trialRoot, child, options.signal, {
+    published: !!task.registry,
+  }).catch(refuseWithoutRetry);
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
   const incompatible =
     judgeConfig && execution.judgeCredential

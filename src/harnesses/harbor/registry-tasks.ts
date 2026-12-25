@@ -283,7 +283,7 @@ export async function checkRegistryTask(
   };
   const total =
     seconds(config.environment, "build_timeout_sec", HARBOR_DEFAULT_SECONDS.build) +
-    seconds(config.agent, "timeout_sec", AGENT_MINUTES.default * 60) +
+    seconds(config.agent, "timeout_sec", AGENT_MINUTES * 60) +
     seconds(config.verifier, "timeout_sec", HARBOR_DEFAULT_SECONDS.verifier);
   return {
     minutes: Math.ceil(total / 60),

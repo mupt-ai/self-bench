@@ -65,6 +65,20 @@ export const TASKS: Group = {
           summary: "List notes sent and the turn that read each",
         },
         {
+          name: "set",
+          args: `TASK... | --all ${B}`,
+          summary: "Change what finished tasks may use: size, time, and sites",
+          long: 'Changes the limits in each task\'s task.toml, after printing what will change. Tasks keep\ntheir results; new runs and re-grades use the new limits. Lists replace; "" clears one.',
+          flags: [
+            ["--cpus N --memory-gb N --disk-gb N", "the sandbox's size"],
+            ["--agent-minutes N --test-minutes N", "how long the agent and the tests may take"],
+            ["--agent-hosts HOST,HOST", "sites the agent may reach, besides its model's"],
+            ["--test-hosts HOST,HOST", "sites the tests may reach"],
+            ["--all", "every finished task of the benchmark"],
+            ["--dry-run", "only print what would change"],
+          ],
+        },
+        {
           name: "approve",
           args: `TASK ${B}`,
           summary: "Approve a task",

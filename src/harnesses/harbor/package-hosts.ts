@@ -1,6 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-import { isRecord } from "../../lib/util.js";
-
 /**
  * What a greenfield agent and verifier may install a stack from, by ecosystem: the registries of
  * the runtimes the task image carries (Node, Python, Go, a JDK) and the hosts their installs
@@ -37,7 +34,10 @@ export const PACKAGE_REGISTRY_HOSTS = [
   "release-assets.githubusercontent.com",
 ] as const;
 
-const GITHUB_HOST = /(^|\.)github(usercontent)?\.com$/;
+/** The package registries without GitHub, which holds the change a task was built from. */
+export const REGISTRY_HOSTS_WITHOUT_GITHUB: readonly string[] = PACKAGE_REGISTRY_HOSTS.filter(
+  (host) => !/(^|\.)github(usercontent)?\.com$/.test(host),
+);
 
 const HOSTNAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
 
@@ -59,25 +59,4 @@ export function extraPackageRegistryHosts(env: NodeJS.ProcessEnv): string[] {
     hosts.push(host);
   }
   return hosts;
-}
-
-/**
- * The hosts an older task's verifier may reach. Before verifiers went offline, tasks were built and
- * checked with public grading, and some of their tests install packages. Those keep the package
- * registries, but not GitHub, which holds the source each task's change came from.
- */
-export function olderVerifierHosts(
-  verifier: Record<string, unknown>,
-  extraHosts: string[],
-  gradingHosts: readonly string[] = [],
-): string[] {
-  const environment = isRecord(verifier.environment) ? verifier.environment : {};
-  const { network_mode: mode, allowed_hosts: allowed } =
-    environment.network_mode === undefined ? verifier : environment;
-  const registries = PACKAGE_REGISTRY_HOSTS.filter((host) => !GITHUB_HOST.test(host));
-  const hosts = [...new Set([...registries, ...extraHosts])];
-  // Preparing a task again finds the list this wrote, with the repository's own hosts after it.
-  const written = [...new Set([...hosts, ...gradingHosts])];
-  const prepared = mode === "allowlist" && isDeepStrictEqual(allowed, written);
-  return mode === "public" || prepared ? hosts : [];
 }

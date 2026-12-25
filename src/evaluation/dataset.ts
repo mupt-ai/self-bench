@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { evaluationTaskKey } from "../contracts/evaluation.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
+import type { TaskLimitEdits } from "../contracts/task-limits.js";
 import type { FrozenTask } from "../db/benchmarks.js";
 import { runnable } from "../db/task-record.js";
 import { variantRunnable } from "../db/task-variants.js";
@@ -32,6 +33,11 @@ export interface EvaluationDataset {
   options(): Promise<{ tasks: DatasetTask[]; judge: JudgeNeeds }>;
   /** The picked tasks as evaluations run them; every task when none are named. */
   select(picked?: readonly TaskKey[]): Promise<EvaluationTask[]>;
+  /**
+   * The edited limits of the scope's tasks now, by task key, removed tasks' as they last were:
+   * what a re-grade uses. Undefined when no task of the scope can be edited.
+   */
+  limits?(): Promise<ReadonlyMap<string, TaskLimitEdits>>;
   /** The tasks results count on. */
   summaryTasks(): Promise<SummaryTask[]>;
   /**
@@ -71,6 +77,12 @@ export function repositoryDataset(tasks: TaskStore, repoId: number): EvaluationD
     async select(picked) {
       return repositoryTasks(tasks, repoId, picked ?? (await approved()));
     },
+    async limits() {
+      const every = await tasks.listWithDeleted(repoId);
+      return new Map(
+        every.map((task) => [evaluationTaskKey(task.runId, task.taskId), task.limits ?? {}]),
+      );
+    },
     async summaryTasks() {
       return (await approved()).flatMap(({ runId, taskId, bundleKey, difficulty }) =>
         bundleKey ? [{ runId, taskId, bundleKey, difficulty }] : [],
@@ -102,6 +114,7 @@ export function repositoryDataset(tasks: TaskStore, repoId: number): EvaluationD
               taskId: task.taskId,
               bundleKey: variant.bundleKey,
               ...(task.resources ? { resources: task.resources } : {}),
+              ...(task.limits ? { limits: task.limits } : {}),
               ...(variant.images ? { images: variant.images } : {}),
             },
           ];
@@ -211,6 +224,12 @@ export function groupDataset(
         [...wanted].map(([repoId, keys]) => repositoryTasks(tasks, repoId, keys)),
       );
       return chosen.flat();
+    },
+    async limits() {
+      const byMember = await Promise.all(
+        each.map(({ dataset }) => dataset.limits?.() ?? new Map()),
+      );
+      return new Map(byMember.flatMap((limits) => [...limits]));
     },
     async summaryTasks() {
       return (await Promise.all(each.map(({ dataset }) => dataset.summaryTasks()))).flat();

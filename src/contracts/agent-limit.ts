@@ -1,14 +1,34 @@
-/** Minutes a solver's agent may work on one task, set per repo and frozen into each evaluation. */
-export const AGENT_MINUTES = { default: 40, min: 10, max: 90 } as const;
+/** Minutes a solver's agent may work on one task, unless the task says otherwise. */
+export const AGENT_MINUTES = 40;
+
+/** Minutes a `harbor run` gets beyond its agent's: sandbox start, agent setup, and the tests. */
+const AROUND_AGENT = 80;
+/** Test minutes `AROUND_AGENT` has room for. */
+const ROOM_FOR_TESTS = 30;
+
+/** What bounds a run's trials: the longest agent and test times of its tasks. */
+export interface TrialMinutes {
+  agentMinutes?: number;
+  testMinutes?: number;
+  /** For registry tasks, all of a task's own limits together (its build, agent, and verifier). */
+  taskMinutes?: number;
+}
 
 /**
- * Every limit a trial runs under, from its agent minutes: the agent itself, the `harbor run`
- * around it (sandbox start, agent setup, grading: 80 minutes), and the Temporal activity around
- * that (bundle download and artifact upload: 30 more). A registry task runs with its own limits,
- * so `taskMinutes` (its build, agent, and verifier limits together) bounds its run instead, with
- * 30 minutes for sandbox start and agent setup.
+ * The limits around one trial, from its run's longest task: the `harbor run`, and the Temporal
+ * activity around that (bundle download and artifact upload: 30 minutes more). A registry task's
+ * own limits bound its run instead, with 30 minutes for sandbox start and agent setup. The agent
+ * and the tests themselves stop at their task.toml's times.
  */
-export function trialTimeouts(agentMinutes: number = AGENT_MINUTES.default, taskMinutes?: number) {
-  const harborMs = (taskMinutes !== undefined ? taskMinutes + 30 : agentMinutes + 80) * 60_000;
-  return { agentSeconds: agentMinutes * 60, harborMs, activityMs: harborMs + 30 * 60_000 };
+export function trialTimeouts({
+  agentMinutes = AGENT_MINUTES,
+  testMinutes = 0,
+  taskMinutes,
+}: TrialMinutes) {
+  const minutes =
+    taskMinutes !== undefined
+      ? taskMinutes + 30
+      : agentMinutes + AROUND_AGENT + Math.max(0, testMinutes - ROOM_FOR_TESTS);
+  const harborMs = minutes * 60_000;
+  return { harborMs, activityMs: harborMs + 30 * 60_000 };
 }

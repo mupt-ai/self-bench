@@ -15,7 +15,7 @@ const REFUSED = ["RepeatSpendError"];
 export const trialActivities = (input: EvaluationInput) =>
   proxyActivities<EvaluationActivities>(
     harbor({
-      timeout: trialTimeouts(input.agentMinutes, input.taskMinutes).activityMs,
+      timeout: trialTimeouts(input).activityMs,
       attempts: 3,
       final: REFUSED,
       heartbeat: "2 minutes",
@@ -26,7 +26,7 @@ export const trialActivities = (input: EvaluationInput) =>
 export const gradingActivities = (input: EvaluationInput) =>
   proxyActivities<EvaluationActivities>(
     harbor({
-      timeout: trialTimeouts(input.agentMinutes, input.taskMinutes).activityMs,
+      timeout: trialTimeouts(input).activityMs,
       attempts: 3,
       heartbeat: "2 minutes",
     }),

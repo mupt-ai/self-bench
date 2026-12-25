@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { cannedCli as cli } from "./support/cli-replies.js";
 
 // A developer's own `sbench login` must not leak into these tests.
@@ -81,22 +81,65 @@ test("feedback revises a finished task from its latest audit and prints the revi
   expect(printed.url).toBe("http://selfbench.test/repos/acme/app/tasks/r-2/t-1");
 });
 
-test("repo and custom update set and clear the sites tests may reach while graded", async () => {
-  const update = (args: string[], path: string) =>
-    cli([...args, "--org", "acme"], { [`PATCH ${path}`]: { repo: {} } });
-  const set = await update(
-    ["repo", "update", "acme/app", "--grading-hosts", "https://example.com/a, api.example.com"],
-    repo,
-  );
-  expect(set.sent.at(-1)?.body).toEqual({ gradingHosts: ["example.com", "api.example.com"] });
-  const cleared = await update(
-    ["custom", "update", "data-import-bugs", "--grading-hosts", ""],
-    custom,
-  );
-  expect(cleared.sent.at(-1)?.body).toEqual({ gradingHosts: [] });
-  await expect(
-    update(["repo", "update", "acme/app", "--grading-hosts", "localhost"], repo),
-  ).rejects.toThrow("not a site: localhost");
+const limits = {
+  cpus: 4,
+  memoryMb: 8192,
+  storageMb: 20_480,
+  agentMinutes: 40,
+  testMinutes: 30,
+  agentHosts: [],
+  testHosts: [],
+};
+
+test("task set says what will change, then changes only the tasks that differ", async () => {
+  const said = spyOn(console, "error").mockImplementation(() => undefined);
+  const read = `GET ${repo}/task-limits?task=r-1%2Ft-1&task=r-1%2Ft-2&task=r-1%2Ft-3`;
+  const set = (more: string[] = []) =>
+    cli(
+      [
+        "task",
+        "set",
+        "r-1/t-1",
+        "r-1/t-2",
+        "r-1/t-3",
+        "--repo",
+        "acme/app",
+        "--org",
+        "acme",
+      ].concat(["--memory-gb", "16", "--test-hosts", "https://example.com/a", ...more]),
+      {
+        [read]: {
+          tasks: [
+            { runId: "r-1", taskId: "t-1", limits, toml: "" },
+            {
+              runId: "r-1",
+              taskId: "t-2",
+              limits: { ...limits, memoryMb: 16_384, testHosts: ["example.com"] },
+              toml: "",
+            },
+            { runId: "r-1", taskId: "t-3", error: "Only a finished task has limits" },
+          ],
+        },
+        [`PATCH ${repo}/task-limits`]: { tasks: [{ runId: "r-1", taskId: "t-1", changed: true }] },
+      },
+    );
+  try {
+    const { sent, printed } = await set();
+    const told = said.mock.calls.flat().join("\n");
+    expect(told).toContain("r-1/t-1  memory 8 GB → 16 GB; test hosts none → example.com");
+    expect(told).toContain("r-1/t-3  can't change: Only a finished task has limits");
+    expect(told).toContain("1 already has these limits.");
+    expect(sent.at(-1)?.body).toEqual({
+      tasks: [{ runId: "r-1", taskId: "t-1" }],
+      limits: { memoryMb: 16_384, testHosts: ["example.com"] },
+    });
+    expect(printed.tasks).toEqual([{ runId: "r-1", taskId: "t-1", changed: true }]);
+    expect((await set(["--dry-run"])).sent.map(({ method }) => method)).toEqual(["GET"]);
+    await expect(set(["--cpus", "0"])).rejects.toThrow("--cpus takes a number from 1 to 64");
+    await expect(set(["--agent-hosts", "localhost"])).rejects.toThrow("not a site: localhost");
+  } finally {
+    said.mockRestore();
+  }
 });
 
 test("run fill-costs asks for one run's costs", async () => {

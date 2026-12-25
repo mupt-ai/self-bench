@@ -33,21 +33,17 @@ async function taskDirectory(toml: string, compose?: string): Promise<string> {
   return root;
 }
 
-test("a compiler-rendered task passes and task.toml is rewritten to the same configuration plus the agent's time", async () => {
+test("a compiler-rendered task passes and task.toml is kept to the same configuration", async () => {
   const toml = taskToml(task);
   const root = await taskDirectory(toml);
-  await assertHostSafeTask(root, harborEnv, 60);
-  const rendered = parse(toml);
-  expect(parse(await readFile(join(root, "task.toml"), "utf8"))).toEqual({
-    ...rendered,
-    agent: { ...(rendered.agent as object), timeout_sec: 60 },
-  });
+  await assertHostSafeTask(root, harborEnv);
+  expect(parse(await readFile(join(root, "task.toml"), "utf8"))).toEqual(parse(toml));
 });
 
 test("a greenfield task's agent reaches the package registries, and no other task's does", async () => {
   const agentHosts = async (toml: string) => {
     const root = await taskDirectory(toml);
-    await assertHostSafeTask(root, harborEnv, 60);
+    await assertHostSafeTask(root, harborEnv);
     const agent = parse(await readFile(join(root, "task.toml"), "utf8")).agent as {
       allowed_hosts: string[];
     };
@@ -89,18 +85,16 @@ test.each([
   ["mcp servers", '[[environment.mcp_servers]]\nname = "x"\ncommand = "sh"\n'],
 ])("task.toml with %s is refused", async (_label, toml) => {
   const root = await taskDirectory(`schema_version = "1.4"\n${toml}`);
-  await expect(assertHostSafeTask(root, harborEnv, 60)).rejects.toBeInstanceOf(
-    UnsafeHarborTaskError,
-  );
+  await expect(assertHostSafeTask(root, harborEnv)).rejects.toBeInstanceOf(UnsafeHarborTaskError);
 });
 
-test("a run gives the agent its time and an empty allowlist, whatever an older task set", async () => {
+test("an older task's agent gets 40 minutes and no sites, whatever its task.toml set", async () => {
   const root = await taskDirectory(
-    'schema_version = "1.4"\n[agent]\ntimeout_sec = 2400.0\nuser = "root"\n',
+    'schema_version = "1.4"\n[agent]\ntimeout_sec = 600.0\nuser = "root"\n',
   );
-  await assertHostSafeTask(root, harborEnv, 3600);
+  await assertHostSafeTask(root, harborEnv);
   expect(parse(await readFile(join(root, "task.toml"), "utf8")).agent).toEqual({
-    timeout_sec: 3600,
+    timeout_sec: 2400,
     user: "root",
     network_mode: "allowlist",
     allowed_hosts: [],
@@ -116,12 +110,12 @@ test.each([
   async (policy) => {
     const original = `[agent]\nuser = "root"\n${policy}\n[environment]\nnetwork_mode = "public"\n[verifier]\nnetwork_mode = "public"\n[verifier.environment]\nnetwork_mode = "public"\n`;
     const root = await taskDirectory(original);
-    await assertHostSafeTask(root, harborEnv, 60);
+    await assertHostSafeTask(root, harborEnv);
     const updated = parse(await readFile(join(root, "task.toml"), "utf8"));
     const before = parse(original);
     expect(updated.agent).toEqual({
       user: "root",
-      timeout_sec: 60,
+      timeout_sec: 2400,
       network_mode: "allowlist",
       allowed_hosts: [],
     });
@@ -133,7 +127,7 @@ test.each([
     expect(verifier.allowed_hosts).toContain("registry.npmjs.org");
     expect(verifier.allowed_hosts).toContain("files.pythonhosted.org");
     expect(`${verifier.allowed_hosts}`).not.toContain("github");
-    await assertHostSafeTask(root, harborEnv, 60);
+    await assertHostSafeTask(root, harborEnv);
     expect(parse(await readFile(join(root, "task.toml"), "utf8"))).toEqual(updated);
   },
 );
@@ -145,7 +139,7 @@ test.each([
   'user = "root"',
 ])("a verifier not built for the public network has none: %s", async (verifier) => {
   const root = await taskDirectory(`[verifier]\n${verifier}\n`);
-  await assertHostSafeTask(root, harborEnv, 60);
+  await assertHostSafeTask(root, harborEnv);
   const updated = parse(await readFile(join(root, "task.toml"), "utf8"));
   expect(updated.verifier).toMatchObject({ network_mode: "no-network" });
   expect(JSON.stringify(updated.verifier)).not.toContain("allowed_hosts");
@@ -160,7 +154,7 @@ test("greenfield verifier reaches only package registries, never public internet
       scenario: { title: "Todo", workspaceCommit: "b".repeat(40), greenfield: true },
     }),
   );
-  await assertHostSafeTask(root, harborEnv, 60);
+  await assertHostSafeTask(root, harborEnv);
   const updated = parse(await readFile(join(root, "task.toml"), "utf8")) as {
     verifier: {
       network_mode: string;
@@ -176,7 +170,7 @@ test("greenfield verifier reaches only package registries, never public internet
 
 test("free-form metadata may use any key", async () => {
   const root = await taskDirectory('schema_version = "1.4"\n[metadata]\nenv = "prod"\n');
-  await assertHostSafeTask(root, harborEnv, 60);
+  await assertHostSafeTask(root, harborEnv);
 });
 
 test("a bundle may not name its own image: only SelfBench sets docker_image", async () => {
@@ -184,7 +178,7 @@ test("a bundle may not name its own image: only SelfBench sets docker_image", as
   roots.push(task);
   for (const table of ["environment", "verifier.environment"]) {
     await writeFile(join(task, "task.toml"), `[${table}]\ndocker_image = "evil.example/x"\n`);
-    await expect(assertHostSafeTask(task, harborEnv, 60)).rejects.toThrow(`${table}.docker_image`);
+    await expect(assertHostSafeTask(task, harborEnv)).rejects.toThrow(`${table}.docker_image`);
   }
 });
 
@@ -200,44 +194,21 @@ test("a compose file may not name a credential the Harbor process holds", async 
       'schema_version = "1.4"\n',
       JSON.stringify({ services: { main: { command: ["sh", "-c", `echo ${reference}`] } } }),
     );
-    await expect(assertHostSafeTask(root, harborEnv, 60)).rejects.toThrow("MODAL_TOKEN_SECRET");
+    await expect(assertHostSafeTask(root, harborEnv)).rejects.toThrow("MODAL_TOKEN_SECRET");
   }
   const harmless = await taskDirectory(
     'schema_version = "1.4"\n',
     JSON.stringify({ services: { main: { command: ["sh", "-c", "echo $$HOME $$UNSET_NAME"] } } }),
   );
-  await assertHostSafeTask(harmless, harborEnv, 60);
+  await assertHostSafeTask(harmless, harborEnv);
 });
 
 test("an oversized compose file is refused before it is read", async () => {
   const root = await taskDirectory('schema_version = "1.4"\n', `# ${"x".repeat(300 * 1024)}\n`);
-  await expect(assertHostSafeTask(root, harborEnv, 60)).rejects.toThrow(
-    "compose file is too large",
-  );
+  await expect(assertHostSafeTask(root, harborEnv)).rejects.toThrow("compose file is too large");
 });
 
 test("an unparseable task.toml is refused", async () => {
   const root = await taskDirectory("[environment\n");
-  await expect(assertHostSafeTask(root, harborEnv, 60)).rejects.toThrow("does not parse");
+  await expect(assertHostSafeTask(root, harborEnv)).rejects.toThrow("does not parse");
 });
-
-test.each([
-  ["offline", 'network_mode = "no-network"', []],
-  ["older", 'network_mode = "public"', ["registry.npmjs.org"]],
-])(
-  "an %s task's tests also reach the repository's sites; its agent does not",
-  async (_, policy, kept) => {
-    const root = await taskDirectory(`[agent]\nuser = "root"\n[verifier]\n${policy}\n`);
-    for (let pass = 0; pass < 2; pass += 1) {
-      await assertHostSafeTask(root, harborEnv, 60, ["example.com"]);
-      const { agent, verifier } = parse(await readFile(join(root, "task.toml"), "utf8")) as Record<
-        string,
-        { network_mode: string; allowed_hosts: string[] }
-      >;
-      expect(agent?.allowed_hosts).toEqual([]);
-      expect(verifier?.network_mode).toBe("allowlist");
-      expect(verifier?.allowed_hosts).toEqual(expect.arrayContaining(["example.com", ...kept]));
-      if (kept.length === 0) expect(verifier?.allowed_hosts).toEqual(["example.com"]);
-    }
-  },
-);

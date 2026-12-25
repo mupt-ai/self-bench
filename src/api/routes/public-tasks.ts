@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { BundleNotFoundError, expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { editTaskToml } from "../../artifacts/task-toml.js";
+import { tomlWithLimits } from "../../harnesses/harbor/task-limits.js";
 import type { ReleaseTask } from "../../public/release-rule.js";
 import { type ReleasedResults, settingIdOf } from "../../public/release-trials.js";
 import type { PublishedTask, PublishedTaskFiles } from "../../public/release-types.js";
@@ -27,13 +29,16 @@ const ARCHIVE = ".tar.gz";
 /** Releases whose task lists are kept, most recently used last. */
 const KEPT_RELEASES = 64;
 
+/** Where a published task's compiled bundle is, and the limits its task.toml is shown with. */
+type PublishedBundle = Pick<ReleaseTask, "limits"> & { key: string };
+
 /**
  * One release's tasks: the list it answers with, each task's compiled bundle by id, and, when the
  * release published its trials, each trial by task id and then setting id.
  */
 interface TaskIndex {
   list: TaggedBody;
-  bundles: Map<string, string>;
+  bundles: Map<string, PublishedBundle>;
   trials: Map<string, Map<string, ChosenTrial>>;
 }
 
@@ -43,7 +48,7 @@ interface TaskIndex {
  */
 export function publishedTasks(
   tasks: readonly ReleaseTask[],
-): { key: string; task: PublishedTask; bundleKey?: string }[] {
+): { key: string; task: PublishedTask; bundle?: PublishedBundle }[] {
   const seen = new Map<string, number>();
   return [...tasks]
     .sort((left, right) => left.key.localeCompare(right.key))
@@ -59,7 +64,11 @@ export function publishedTasks(
           ...(task.sourcePr !== undefined ? { sourcePr: task.sourcePr } : {}),
           ...(task.sourceUrl ? { sourceUrl: task.sourceUrl } : {}),
         },
-        ...(task.bundleKey ? { bundleKey: task.bundleKey } : {}),
+        ...(task.bundleKey
+          ? {
+              bundle: { key: task.bundleKey, ...(task.limits ? { limits: task.limits } : {}) },
+            }
+          : {}),
       };
     });
 }
@@ -136,7 +145,7 @@ export function createPublicTaskRoutes(options: PublicTaskRoutesOptions) {
       return {
         list: tagged(JSON.stringify({ tasks: entries.map((entry) => entry.task) })),
         bundles: new Map(
-          entries.flatMap((entry) => (entry.bundleKey ? [[entry.task.id, entry.bundleKey]] : [])),
+          entries.flatMap((entry) => (entry.bundle ? [[entry.task.id, entry.bundle]] : [])),
         ),
         trials,
       };
@@ -201,26 +210,30 @@ export function createPublicTaskRoutes(options: PublicTaskRoutesOptions) {
         return;
       }
       const download = rest.length === 2 && file === `${encodedId}${ARCHIVE}`;
-      const bundleKey =
+      const bundle =
         (rest.length === 1 || download) && id.length <= 160 && TASK_ID.test(id)
           ? index.bundles.get(id)
           : undefined;
-      if (!bundleKey) return missing(response, "No such task in this release");
+      if (!bundle) return missing(response, "No such task in this release");
       // A benchmark's `org/name` id is named `org-name`, one folder and a plain file name.
-      if (download)
-        return sendArchive(request, response, options, bundleKey, id.replaceAll("/", "-"));
+      if (download) return sendArchive(request, response, options, bundle, id.replaceAll("/", "-"));
       const key = `${releaseId}/${id}`;
       let body = files.get(key);
       if (!body) {
         let expanded: Awaited<ReturnType<typeof expandBundle>>;
         try {
-          expanded = await expandBundle(options.artifacts, bundleKey);
+          expanded = await expandBundle(options.artifacts, bundle.key);
         } catch (error) {
           if (error instanceof BundleNotFoundError)
             return missing(response, "Task files not found");
           throw error;
         }
-        const answer: PublishedTaskFiles = { taskId: id, files: expanded.files };
+        const { limits } = bundle;
+        // Only a task SelfBench built has limits; a public benchmark's is shown as published.
+        const { files: shown } = limits
+          ? editTaskToml(expanded, (text) => tomlWithLimits(text, limits))
+          : expanded;
+        const answer: PublishedTaskFiles = { taskId: id, files: shown };
         body = tagged(JSON.stringify(answer));
         files.set(key, body);
         for (const oldest of files.keys()) {
@@ -241,12 +254,12 @@ async function sendArchive(
   request: IncomingMessage,
   response: ServerResponse,
   options: Pick<PublicTaskRoutesOptions, "artifacts">,
-  bundleKey: string,
+  bundle: PublishedBundle,
   id: string,
 ): Promise<void> {
   let archive: Awaited<ReturnType<typeof taskArchive>>;
   try {
-    archive = await taskArchive(options.artifacts, bundleKey, id);
+    archive = await taskArchive(options.artifacts, bundle.key, id, bundle.limits);
   } catch (error) {
     if (!(error instanceof TaskArchiveTooLarge)) throw error;
     response.setHeader("cache-control", "no-store");

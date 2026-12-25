@@ -33,6 +33,7 @@ import { memberRoutes } from "./members.js";
 import { repoTaskReplaceRoute } from "./repo-task-replace.js";
 import { savedHarnessRoutes } from "./saved-harnesses.js";
 import { subscriptionRoutes } from "./subscriptions.js";
+import { taskLimitsRoute } from "./task-limits.js";
 
 /** A repository's evaluations: what follows it is EVALUATIONS_PATH. */
 const repoRoute =
@@ -125,6 +126,7 @@ export function createEvaluationRoutes(options: EvaluationRoutesOptions) {
       if (await benchmarkRoutes(options, request, url, response, user)) return true;
       if (await groupRoutes(options, privateNow, request, url, response, user)) return true;
       if (await repoTaskReplaceRoute(options, request, url, response, user)) return true;
+      if (await taskLimitsRoute(options, request, url, response, user)) return true;
       const repoMatch = repoRoute.exec(url.pathname);
       const path = repoMatch?.[4] ? EVALUATIONS_PATH.exec(repoMatch[4]) : null;
       if (repoMatch?.[1] && repoMatch[2] && repoMatch[3] && path) {
@@ -152,8 +154,6 @@ export function createEvaluationRoutes(options: EvaluationRoutesOptions) {
         }
         const owner = {
           scope: { repoId: repo.id },
-          agentMinutes: repo.agentMinutes,
-          gradingHosts: repo.gradingHosts,
           orgId: tenant.id,
           tenant: tenant.login,
           login: user.login,

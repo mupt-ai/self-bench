@@ -73,9 +73,10 @@ describe("Harbor task compiler", () => {
     expect(taskToml).toContain('difficulty = "medium"');
     expect(taskToml).toContain(`base_commit = "${commit}"`);
     expect(taskToml).toContain("allowed_hosts = []");
-    // The agent is root, like the Dockerfile's own steps, so it sees their HOME and caches. Its
-    // time comes from the repository at each run, not the task.
-    expect(taskToml).toContain('[agent]\nuser = "root"\nnetwork_mode = "allowlist"');
+    // The agent is root, like the Dockerfile's own steps, so it sees their HOME and caches.
+    expect(taskToml).toContain(
+      '[agent]\nuser = "root"\ntimeout_sec = 2400.0\nnetwork_mode = "allowlist"',
+    );
 
     // Both images are the author's Dockerfile, then the snapshot committed as /app's base.
     const agentDockerfile = await readFile(join(output, "environment/Dockerfile"), "utf8");

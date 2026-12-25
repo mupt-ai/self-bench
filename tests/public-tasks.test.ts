@@ -137,7 +137,7 @@ test("tasks sharing an id are numbered in key order, and nothing private is list
     task("next-pr-1", "a"),
   ]);
   expect(listed.map(({ task }) => task.id)).toEqual(["next-pr-1", "next-pr-1~2"]);
-  expect(listed.map(({ bundleKey }) => bundleKey)).toEqual(["a", "b"]);
+  expect(listed.map(({ bundle }) => bundle?.key)).toEqual(["a", "b"]);
   expect(Object.keys(listed[0]?.task ?? {}).sort()).toEqual([
     "difficulty",
     "id",

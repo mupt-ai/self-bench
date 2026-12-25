@@ -98,11 +98,9 @@ describe("extra greenfield package registry hosts", () => {
     const taskToml = join(dir, "task.toml");
     await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
 
-    await assertHostSafeTask(
-      dir,
-      { SELFBENCH_EXTRA_PACKAGE_HOSTS: " Artifactory.Internal , pypi.internal , pypi.internal " },
-      600,
-    );
+    await assertHostSafeTask(dir, {
+      SELFBENCH_EXTRA_PACKAGE_HOSTS: " Artifactory.Internal , pypi.internal , pypi.internal ",
+    });
     const greenfield = parse(await readFile(taskToml, "utf8")) as {
       agent?: { allowed_hosts?: string[] };
     };
@@ -114,7 +112,7 @@ describe("extra greenfield package registry hosts", () => {
 
     // Non-greenfield tasks keep an empty allowlist regardless of SELFBENCH_EXTRA_PACKAGE_HOSTS.
     await writeFile(taskToml, "[metadata]\ngreenfield = false\n");
-    await assertHostSafeTask(dir, { SELFBENCH_EXTRA_PACKAGE_HOSTS: "artifactory.internal" }, 600);
+    await assertHostSafeTask(dir, { SELFBENCH_EXTRA_PACKAGE_HOSTS: "artifactory.internal" });
     const regular = parse(await readFile(taskToml, "utf8")) as {
       agent?: { allowed_hosts?: string[] };
     };
@@ -125,7 +123,7 @@ describe("extra greenfield package registry hosts", () => {
     process.env.SELFBENCH_EXTRA_PACKAGE_HOSTS = "codeartifact.internal";
     try {
       await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
-      await assertHostSafeTask(dir, { PATH: "/usr/bin", HOME: "/tmp" }, 600);
+      await assertHostSafeTask(dir, { PATH: "/usr/bin", HOME: "/tmp" });
       const fromWorkerEnv = parse(await readFile(taskToml, "utf8")) as {
         agent?: { allowed_hosts?: string[] };
       };
@@ -137,11 +135,9 @@ describe("extra greenfield package registry hosts", () => {
 
     await writeFile(taskToml, "[metadata]\ngreenfield = true\n");
     await expect(
-      assertHostSafeTask(
-        dir,
-        { SELFBENCH_EXTRA_PACKAGE_HOSTS: "https://artifactory.internal/npm" },
-        600,
-      ),
+      assertHostSafeTask(dir, {
+        SELFBENCH_EXTRA_PACKAGE_HOSTS: "https://artifactory.internal/npm",
+      }),
     ).rejects.toThrow("invalid hostname in SELFBENCH_EXTRA_PACKAGE_HOSTS");
   });
 });

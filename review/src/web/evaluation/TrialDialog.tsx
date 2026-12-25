@@ -242,7 +242,7 @@ function TrialDialogContent({
           <TrialDetails
             trial={trial}
             active={trial.status === "queued" || trial.status === "running"}
-            agentMinutes={run.agentMinutes}
+            agentMinutes={trial.agentMinutes ?? run.agentMinutes}
             artifactUrl={(name) =>
               `${baseUrl}/${run.id}/artifacts?name=${encodeURIComponent(name)}`
             }

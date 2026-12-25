@@ -111,7 +111,7 @@ describe("connected repos routes", () => {
       headers,
       body: JSON.stringify({ fullName: "avyay/x" }),
     });
-    expect(await created.json()).toMatchObject({ repo: { continuous: false, agentMinutes: 40 } });
+    expect(await created.json()).toMatchObject({ repo: { continuous: false } });
     const patch = (body: unknown) =>
       site.request("/api/orgs/avyay/repos/avyay/x", {
         method: "PATCH",
@@ -120,31 +120,18 @@ describe("connected repos routes", () => {
       });
     const on = await patch({ continuous: true });
     expect(on.status).toBe(200);
-    expect(await on.json()).toMatchObject({ repo: { continuous: true, agentMinutes: 40 } });
-    const longer = await patch({ agentMinutes: 60 });
-    expect(await longer.json()).toMatchObject({ repo: { continuous: true, agentMinutes: 60 } });
-    // Pasted addresses become their hosts, and each is kept once.
-    const sites = await patch({ gradingHosts: ["https://Example.com/page", "example.com"] });
-    expect(await sites.json()).toMatchObject({
-      repo: { agentMinutes: 60, gradingHosts: ["example.com"] },
-    });
+    expect(await on.json()).toMatchObject({ repo: { continuous: true } });
     for (const bad of [
       { continuous: "yes" },
-      { agentMinutes: 9 },
-      { agentMinutes: 91 },
-      { agentMinutes: 45.5 },
-      { agentMinutes: "60" },
-      { gradingHosts: "example.com" },
-      { gradingHosts: ["localhost"] },
-      { gradingHosts: ["10.0.0.1"] },
-      { gradingHosts: ["*.example.com"] },
-      { gradingHosts: Array.from({ length: 21 }, (_, i) => `h${i}.example.com`) },
+      // Time and sites are each task's own.
+      { agentMinutes: 60 },
+      { gradingHosts: ["example.com"] },
       { private: false },
       {},
     ])
       expect((await patch(bad)).status).toBe(400);
     const read = await site.request("/api/orgs/avyay/repos/avyay/x", { headers });
-    expect(await read.json()).toMatchObject({ repo: { continuous: true, agentMinutes: 60 } });
+    expect(await read.json()).toMatchObject({ repo: { continuous: true } });
     const missing = await site.request("/api/orgs/avyay/repos/avyay/none", {
       method: "PATCH",
       headers,

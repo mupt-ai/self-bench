@@ -1,4 +1,3 @@
-import { MAX_GRADING_HOSTS, parseGradingHosts } from "../../contracts/grading-hosts.js";
 import { requestJson } from "./api-client.js";
 import { flag, parse, positional, repositoryPath, type Values } from "./args.js";
 import { readConfig } from "./config.js";
@@ -38,9 +37,6 @@ export interface Repo {
   kind: "github" | "eval";
   fullName: string;
   private: boolean;
-  agentMinutes: number;
-  /** Absent from older servers. */
-  gradingHosts?: string[];
   /** False for a repository only on Documentation Review or Code Review; absent from older servers. */
   prBenchmark?: boolean;
 }
@@ -56,59 +52,31 @@ export async function listRepos(values: Values, kind: Repo["kind"]): Promise<Rep
   );
 }
 
-/** The settings `update` takes, for a repository or custom benchmark. */
-export const SETTINGS = {
-  "agent-minutes": { type: "string" },
-  "grading-hosts": { type: "string" },
-} as const;
-
-/** `--grading-hosts example.com,other.com`, replacing the list; an empty value clears it. */
-function gradingHosts(text: string): string[] {
-  const { hosts, invalid } = parseGradingHosts(text);
-  if (invalid.length > 0)
-    throw new Error(`not a site: ${invalid.join(", ")} (name sites such as example.com)`);
-  if (hosts.length > MAX_GRADING_HOSTS)
-    throw new Error(`--grading-hosts takes up to ${MAX_GRADING_HOSTS} sites`);
-  return hosts;
-}
-
-/** `repo show|update|disconnect` on `path`, which a repository or custom benchmark names. */
+/** `repo show|disconnect` on `path`, which a repository or custom benchmark names. */
 export async function repoAction(
   action: string | undefined,
   values: Values,
   path: string,
-  usage: string,
 ): Promise<boolean> {
   if (action === "show") print(values, await requestJson(path));
   else if (action === "disconnect" || action === "delete")
     print(values, await requestJson(path, "DELETE"));
-  else if (action === "update") {
-    const minutes = flag(values, "agent-minutes");
-    const hosts = flag(values, "grading-hosts");
-    if (!minutes && hosts === undefined)
-      throw new Error(`usage: ${usage} [--agent-minutes N] [--grading-hosts HOST,HOST]`);
-    const settings = {
-      ...(minutes ? { agentMinutes: Number(minutes) } : {}),
-      ...(hosts !== undefined ? { gradingHosts: gradingHosts(hosts) } : {}),
-    };
-    print(values, await requestJson(path, "PATCH", settings));
-  } else return false;
+  else return false;
   return true;
 }
 
-const REPO_USAGE = "sbench repo list | repo connect|show|update|disconnect OWNER/NAME";
+const REPO_USAGE = "sbench repo list | repo connect|show|disconnect OWNER/NAME";
 
-/** `repo list|connect|show|update|disconnect`: the workspace's Repo Benchmarks. */
+/** `repo list|connect|show|disconnect`: the workspace's Repo Benchmarks. */
 export async function repoCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
-  const { values, positionals } = parse(rest, SETTINGS);
+  const { values, positionals } = parse(rest);
   if (action === "list") {
     const repos = await listRepos(values, "github");
     return print(values, { repos }, () =>
       table(repos, [
         ["REPOSITORY", (repo) => repo.fullName],
         ["PRIVATE", (repo) => (repo.private ? "yes" : "no")],
-        ["AGENT MINUTES", (repo) => repo.agentMinutes],
       ]),
     );
   }
@@ -119,8 +87,7 @@ export async function repoCommand(args: string[]): Promise<void> {
     const base = repository.slice(0, repository.indexOf("/repos/") + "/repos".length);
     return print(values, await requestJson(base, "POST", { fullName: name }));
   }
-  if (!(await repoAction(action, values, repository, `sbench repo update ${name}`)))
-    throw new Error(`usage: ${REPO_USAGE}`);
+  if (!(await repoAction(action, values, repository))) throw new Error(`usage: ${REPO_USAGE}`);
 }
 
 /** `pr list`: a repository's merged pull requests, which `task create --pr` and batches draw on. */

@@ -2,11 +2,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { BundleNotFoundError, expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { rewriteTaskToml } from "../../artifacts/rewrite-archive.js";
+import { editTaskToml } from "../../artifacts/task-toml.js";
 import type { RepoStore } from "../../db/repos.js";
 import type { RunStore } from "../../db/runs.js";
 import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import { artifactContentType, isRunArtifactKey } from "../../generation/runs/artifacts.js";
+import { tomlWithLimits } from "../../harnesses/harbor/task-limits.js";
 import { sendJson } from "../http.js";
 import { serveBundleVideo } from "./bundle-video.js";
 import { connectedRepo } from "./connected-repo.js";
@@ -23,7 +26,7 @@ export interface RepoRunArtifactRoutesOptions {
   readonly users: UserStore;
   readonly repos: RepoStore;
   readonly runs: Pick<RunStore, "hasRun">;
-  readonly tasks: Pick<TaskStore, "hasRun">;
+  readonly tasks: Pick<TaskStore, "hasRun" | "listForRun">;
   readonly artifacts: ArtifactStore;
 }
 
@@ -76,7 +79,13 @@ export function createRepoRunArtifactRoutes(
         }
         return true;
       }
-      await serveRunArtifact(url, response, artifacts, runId, kind);
+      // The task's own bundle shows the limits it runs with now, which edits keep on its row.
+      const key = url.searchParams.get("key");
+      const task = key?.endsWith(".tar.gz")
+        ? (await tasks.listForRun(runId)).find((each) => each.bundleKey === key)
+        : undefined;
+      const edit = task && ((text: string) => tomlWithLimits(text, task.limits));
+      await serveRunArtifact(url, response, artifacts, runId, kind, edit);
       return true;
     },
   };
@@ -112,6 +121,8 @@ async function serveRunArtifact(
   store: ArtifactStore,
   runId: string,
   kind: "artifacts" | "bundle",
+  /** What the bundle's task.toml is shown and downloaded as, for a task's own bundle. */
+  toml?: (text: string) => string,
 ): Promise<void> {
   const key = url.searchParams.get("key") ?? "";
   if (kind === "bundle") {
@@ -120,7 +131,8 @@ async function serveRunArtifact(
       return;
     }
     try {
-      sendJson(response, 200, await expandBundle(store, key));
+      const files = await expandBundle(store, key);
+      sendJson(response, 200, toml ? editTaskToml(files, toml) : files);
     } catch (error) {
       if (error instanceof BundleNotFoundError) {
         sendJson(response, 404, { error: error.message });
@@ -140,15 +152,18 @@ async function serveRunArtifact(
     sendJson(response, 400, { error: "invalid start offset" });
     return;
   }
-  const body = await store.openReadByKey(key, start > 0 ? { start } : {});
+  // A bundle whose task.toml is rewritten is served whole: an offset into it means nothing in the
+  // stored one.
+  const from = toml ? 0 : start;
+  const body = await store.openReadByKey(key, from > 0 ? { start: from } : {});
   if (!body) {
     sendJson(response, 404, { error: "artifact not found" });
     return;
   }
-  response.writeHead(start > 0 ? 206 : 200, {
+  response.writeHead(from > 0 ? 206 : 200, {
     "content-type": artifactContentType(key),
     "x-content-type-options": "nosniff",
     "cache-control": "no-store",
   });
-  await pipeline(body, response);
+  await pipeline(toml ? rewriteTaskToml(body, toml) : body, response);
 }

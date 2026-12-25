@@ -64,8 +64,6 @@ test("GHES batches, scenarios, and agent auth propagate the custom host end to e
       connectedBy: { id: 1, login: "avyay" },
       connectedAt: new Date().toISOString(),
       continuous: false,
-      agentMinutes: 0,
-      gradingHosts: [],
       prBenchmark: true,
       docsCheck: false,
       codeReview: false,

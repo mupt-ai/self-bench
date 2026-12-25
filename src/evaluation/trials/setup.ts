@@ -1,7 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
-import { trialTimeouts } from "../../contracts/agent-limit.js";
 import { type GatewayConnection, gatewayConnection } from "../../gateway/connection.js";
 import { DARI_LINK_JUDGE } from "../../gateway/dari-link/judge.js";
 import { dariLinkConnection, dariRefusal } from "../../gateway/dari-link/link.js";
@@ -75,7 +74,7 @@ export async function setUpTrial(
   if (!task) throw refuseTrial("Evaluation task snapshot is missing");
   const trialRoot = join(root, "trial");
   await mkdir(trialRoot);
-  const taskPath = await unpackTrialTask(store, task, run.sandbox, trialRoot, {
+  const taskPath = await unpackTrialTask(store, input, task, trialRoot, {
     ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
@@ -180,9 +179,8 @@ export async function setUpTrial(
     trialRoot,
     gateway.child,
     options.signal,
-    trialTimeouts(run.agentMinutes).agentSeconds,
     // A registry task runs exactly as published, with its own limits.
-    { published: !!task.registry, gradingHosts: input.gradingHosts },
+    { published: !!task.registry },
   ).catch(refuseWithoutRetry);
   // A registry task's env tables read their host variables from the judge credential alone.
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
