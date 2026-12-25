@@ -11,6 +11,7 @@ import { BenchmarkTaskPage } from "./benchmarks/BenchmarkTaskPage";
 import { CodeReviewLayout } from "./code-review/CodeReviewLayout";
 import { CodeReviewDatasetPage } from "./code-review/DatasetPage";
 import { CodeReviewResultsPage } from "./code-review/ResultsPage";
+import { ReviewBatchPage } from "./code-review/ReviewDataset";
 import { CodeReviewRunPage } from "./code-review/RunPage";
 import { CredentialsPage } from "./credentials/CredentialsPage";
 import { DocsBatches } from "./docs-checks/DocsBatches";
@@ -114,6 +115,8 @@ export function WebApp() {
                   <Route path="code-review" element={<ReposPage view="review" />} />
                   <Route path="code-review/:owner/:name" element={<CodeReviewLayout />}>
                     <Route index element={<CodeReviewDatasetPage />} />
+                    <Route path="add-prs" element={<CodeReviewDatasetPage adding />} />
+                    <Route path="batches" element={<ReviewBatchPage />} />
                     <Route path="run" element={<CodeReviewRunPage />} />
                     <Route path="results" element={<CodeReviewResultsPage />} />
                   </Route>

@@ -121,7 +121,10 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
   return (
     <CodeReviewScope>
       <Context.Provider value={review}>
-        <ScopeLayout runsEnabled={false} />
+        <ScopeLayout
+          runsEnabled={false}
+          afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
+        />
       </Context.Provider>
     </CodeReviewScope>
   );

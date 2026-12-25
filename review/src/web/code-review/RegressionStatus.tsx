@@ -28,7 +28,7 @@ export function RegressionStatus({
           timer = setTimeout(poll, 10000);
           return;
         }
-        if (result.status === "IDLE") {
+        if (result.status === "IDLE" || result.status === "DISABLED") {
           setText("");
           return;
         }
@@ -62,7 +62,7 @@ export function RegressionStatus({
     };
   }, [base, setData]);
   return text ? (
-    <p role="status" className="whitespace-pre-wrap text-sm text-muted-foreground">
+    <p role="status" className="my-4 whitespace-pre-wrap text-sm text-muted-foreground">
       {text}
     </p>
   ) : null;

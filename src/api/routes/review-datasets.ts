@@ -104,7 +104,7 @@ export async function reviewDatasetRoute(
         return true;
       }
       if (scope.verify) {
-        stage = "Regression replay requires Docker and a pinned pytest image.";
+        stage = "Regression tests require a configured test environment.";
         regressionImage();
       }
       stage = "Could not start the dataset run.";

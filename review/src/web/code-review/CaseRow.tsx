@@ -1,7 +1,8 @@
 import type { ReviewCandidate } from "../../../../src/code-review/store";
 import { Button, buttonStyles } from "../primitives/ui";
 
-const STATES = { accepted: "Approved", rejected: "Excluded", needs_review: "Needs Review" };
+import { StateStamp } from "../task/state";
+
 const SOURCES = { mixed: "Both Sources", incident: "Bug Fix", comment: "Review Comment" };
 const CONFIDENCE = { high: "High Confidence", medium: "Medium Confidence" };
 
@@ -32,9 +33,9 @@ export function CaseRow({
           {SOURCES[entry.source]} · {entry.bugs.length} {entry.bugs.length === 1 ? "Bug" : "Bugs"}
         </span>
         <span
-          className={`w-24 shrink-0 text-right ${entry.state === "accepted" ? "font-medium" : "text-muted-foreground"}`}
+          className={`shrink-0 text-right ${entry.state === "accepted" ? "font-medium" : "text-muted-foreground"}`}
         >
-          {STATES[entry.state]}
+          <StateStamp state={entry.state} />
         </span>
       </summary>
       <div className="space-y-4 border-t border-border px-4 py-4">
@@ -70,7 +71,7 @@ export function CaseRow({
           )}
           {entry.state === "accepted" && (
             <a className={buttonStyles.secondary} href={`${base}/${entry.id}.tar.gz`}>
-              Download Harbor Dataset
+              Download Dataset
             </a>
           )}
         </div>

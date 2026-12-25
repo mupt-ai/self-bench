@@ -102,8 +102,7 @@ export async function codeReviewRoute(
     if (action === "generate") {
       const { source, pullNumbers } = generate.parse(body);
       if (source === "regression") {
-        stage =
-          "Regression replay requires Docker, a pinned pytest image, the vault and a generation worker.";
+        stage = "Regression tests require a configured test environment.";
         regressionImage();
         if (!options.regressions) throw new Error(stage);
         stage = "Could not queue regression generation.";
