@@ -13,10 +13,10 @@ import { RegressionStatus } from "./RegressionStatus";
 const filters: Filter[] = ["all", "needs_review", "accepted", "rejected"];
 export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) {
   const { label, pages } = useEvaluationScope();
-  const { base, data, error, busy, act } = useCodeReview();
+  const { data, error, busy } = useCodeReview();
   useDocumentTitle(`${adding ? "Add PRs" : "Dataset"} · ${label} · Code Review · SelfBench`);
   const [params, setParams] = useSearchParams();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
   const filter = filters.find((f) => f === params.get("state")) ?? "all";
   const query = params.get("q") ?? "";
   function update(key: string, value: string) {
@@ -81,17 +81,7 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
               <ul>
                 {visible.map((entry) => (
                   <li key={entry.id} className="border-t border-border first:border-t-0">
-                    <CaseRow
-                      entry={entry}
-                      base={base}
-                      busy={!!busy}
-                      onDecide={(decision) =>
-                        act(decision, {
-                          caseId: entry.id,
-                          revision: decision === "approve" ? entry.revision : undefined,
-                        })
-                      }
-                    />
+                    <CaseRow entry={entry} to={`${pages}/tasks/${entry.id}${search}`} />
                   </li>
                 ))}
               </ul>

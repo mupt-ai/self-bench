@@ -4,6 +4,7 @@ import { z } from "zod";
 import { reviewAttempt } from "../../code-review/attempt.js";
 import { generateReviewCases } from "../../code-review/history/index.js";
 import { reviewModel } from "../../code-review/model.js";
+import { reviewTaskFiles } from "../../code-review/snapshot/harbor.js";
 import { buildReviewDataset, withReviewSnapshot } from "../../code-review/snapshot/index.js";
 import { reviewStore } from "../../code-review/store.js";
 import { isCodeReview } from "../../db/repos.js";
@@ -27,6 +28,7 @@ const run = z.strictObject({
   grader: explanationSelectionSchema,
 });
 const active = new Set<number>();
+const previews = new Set<number>();
 const decisionSchema = run.pick({ caseId: true }).extend({
   revision: z
     .string()
@@ -42,7 +44,7 @@ export async function codeReviewRoute(
   user: User,
 ) {
   const match =
-    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(regression|generate|approve|reject|run|[a-f0-9]{64}\.tar\.gz))?$/.exec(
+    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(regression|generate|approve|reject|run|[a-f0-9]{64}(?:\.tar\.gz|\/files)))?$/.exec(
       url.pathname,
     );
   if (!match?.[1] || !match[2]) return false;
@@ -89,13 +91,15 @@ export async function codeReviewRoute(
     );
     return true;
   }
-  if (!deciding && active.has(tenant.id)) {
+  const preview = action.endsWith("/files");
+  const operations = preview ? previews : active;
+  if (!deciding && operations.has(tenant.id)) {
     sendJson(response, 429, {
       error: "Another code review operation is running. Try again shortly.",
     });
     return true;
   }
-  if (!deciding) active.add(tenant.id);
+  if (!deciding) operations.add(tenant.id);
   let stage = "Invalid code review request.";
   try {
     const body = post ? JSON.parse((await readBody(request, 8192)).toString()) : undefined;
@@ -153,7 +157,7 @@ export async function codeReviewRoute(
       sendJson(response, 200, { caseId: seed.id, decision: action });
       return true;
     }
-    if ((await store.states()).get(seed.id)?.state !== "accepted") {
+    if (!preview && (await store.states()).get(seed.id)?.state !== "accepted") {
       sendJson(response, 409, {
         error: "Approve the candidate evidence before running or exporting this case.",
       });
@@ -161,6 +165,10 @@ export async function codeReviewRoute(
     }
     stage = "Could not reconstruct the review snapshot. Check GitHub access and snapshot limits.";
     await withReviewSnapshot(seed, { token }, async (snapshot) => {
+      if (preview) {
+        sendJson(response, 200, { taskId: seed.id, files: await reviewTaskFiles(seed, snapshot) });
+        return;
+      }
       if (!selection) {
         const bytes = await buildReviewDataset(seed, snapshot);
         response.writeHead(200, {
@@ -203,7 +211,7 @@ export async function codeReviewRoute(
   } catch {
     sendJson(response, 400, { error: stage });
   } finally {
-    if (!deciding) active.delete(tenant.id);
+    if (!deciding) operations.delete(tenant.id);
   }
   return true;
 }

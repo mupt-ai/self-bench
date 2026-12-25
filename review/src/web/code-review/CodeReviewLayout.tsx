@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Outlet, useMatch, useParams } from "react-router";
 import type { ReviewCandidate, ReviewRun } from "../../../../src/code-review/store";
 import { fetchConnectedRepos, repoPath, requestJson } from "../api";
 import { CodeReviewScope } from "../evaluation/useEvaluationScope";
@@ -85,6 +85,8 @@ function Connected({ org, repo }: { org: string; repo: string }) {
 }
 
 export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
+  const orgContext = useOrg();
+  const viewingTask = useMatch("/code-review/:owner/:name/tasks/:taskId");
   const base = `${repoPath(org, repo)}/code-review`;
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
@@ -153,10 +155,14 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
   return (
     <CodeReviewScope>
       <Context.Provider value={review}>
-        <ScopeLayout
-          runsEnabled={false}
-          afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
-        />
+        {viewingTask ? (
+          <Outlet context={orgContext} />
+        ) : (
+          <ScopeLayout
+            runsEnabled={false}
+            afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
+          />
+        )}
       </Context.Provider>
     </CodeReviewScope>
   );

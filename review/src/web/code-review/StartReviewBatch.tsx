@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, fieldStyles, Input } from "../primitives/ui";
+import { ReviewPrPicker } from "./ReviewPrPicker";
 
 const labels = {
   feedback: "Addressed Feedback",
@@ -10,7 +11,7 @@ const labels = {
 };
 export function StartReviewBatch({ start }: { start: (body: unknown) => void }) {
   const [sources, setSources] = useState(["feedback", "fix"]);
-  const [numbers, setNumbers] = useState("");
+  const [selected, setSelected] = useState(new Set<number>());
   const [limit, setLimit] = useState("20");
   const [verify, setVerify] = useState(false);
   const frozen = sources.includes("frozen");
@@ -26,14 +27,7 @@ export function StartReviewBatch({ start }: { start: (body: unknown) => void }) 
           return;
         start({
           sources,
-          ...(frozen
-            ? {
-                pullNumbers: numbers
-                  .trim()
-                  .split(/[,\s]+/)
-                  .map(Number),
-              }
-            : {}),
+          ...(frozen ? { pullNumbers: [...selected] } : {}),
           scanLimit: Number(limit),
           concurrency: 2,
           verify,
@@ -56,19 +50,12 @@ export function StartReviewBatch({ start }: { start: (body: unknown) => void }) 
           </label>
         ))}
       </div>
+      {frozen && (
+        <div className="flex min-w-0 flex-col">
+          <ReviewPrPicker selected={selected} onChange={setSelected} limit={50} />
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-4">
-        {frozen && (
-          <label htmlFor="dataset-prs" className={fieldStyles}>
-            Selected PR Numbers
-            <Input
-              id="dataset-prs"
-              required
-              placeholder="32, 45"
-              value={numbers}
-              onChange={(e) => setNumbers(e.target.value)}
-            />
-          </label>
-        )}
         <label htmlFor="dataset-limit" className={fieldStyles}>
           PR Limit
           <Input
@@ -88,7 +75,11 @@ export function StartReviewBatch({ start }: { start: (body: unknown) => void }) 
           </label>
           <InfoTooltip label="Run repository tests in isolation and include only reproduced regressions." />
         </div>
-        <Button type="submit" disabled={!sources.length} variant="primary">
+        <Button
+          type="submit"
+          disabled={!sources.length || (frozen && (!selected.size || selected.size > 50))}
+          variant="primary"
+        >
           {verify ? "Start Batch and Run Tests" : "Start Batch"}
         </Button>
       </div>

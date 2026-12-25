@@ -39,6 +39,9 @@ export function PrSelectionList({
         className="mx-4 shrink-0 sm:mx-6"
         placeholder="Search Listed PRs…"
         aria-label="Search Listed Pull Requests"
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.preventDefault();
+        }}
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
