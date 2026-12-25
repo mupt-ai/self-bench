@@ -6,7 +6,7 @@ import { configurationName } from "./results-presentation";
 
 const condition = { id: "abc123", name: "With Skills", skills: ["https://github.com/a/b"] };
 
-test("a run with a harness or repo ablation is its own configuration, named and filtered apart from the baseline", () => {
+test("a run with a harness or repo variant is its own configuration, named and filtered apart from the baseline", () => {
   const configurations = configurationsOf(
     [run("baseline", {}, [passed("task-1")]), run("skills", { condition }, [passed("task-1")])],
     credentials,

@@ -255,7 +255,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
           setState((current) => ({ ...current, draft: { ...current.draft, tasks } }))
         }
         disabled={busy || state.submitted}
-        // A benchmark or a group has no repo ablations, so the line shows for a repository alone.
+        // A benchmark or a group has no repo variants, so the line shows for a repository alone.
         ablations={ablationPick(draft, choices.environments, (update) =>
           setState((current) => ({ ...current, draft: update(current.draft) })),
         )}

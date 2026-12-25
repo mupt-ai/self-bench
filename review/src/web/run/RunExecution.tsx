@@ -14,7 +14,7 @@ import { sandboxCredentialFor } from "./run-draft";
 
 /**
  * What the Run page edits: the tasks, models, and sandbox, the LLM judge's credential, and the
- * workspace's saved harnesses and the repository's repo ablations picked to run beside them.
+ * workspace's saved harnesses and the repository's repo variants picked to run beside them.
  */
 export type RunDraft = Omit<RunBatchSelection, "conditions"> & {
   tasks: { runId: string; taskId: string }[];
@@ -176,7 +176,7 @@ export function RunExecution({
           <div className="mt-3 flex justify-between gap-3 border-t border-border pt-3">
             <dt className="text-muted-foreground">Total Trials</dt>
             <dd className="tabular-nums">
-              {/* Each picked repo ablation runs every pair again, beside the original tasks. */}
+              {/* Each picked repo variant runs every pair again, beside the original tasks. */}
               {pairs *
                 draft.tasks.length *
                 ((draft.baseline === false ? 0 : 1) + (draft.environments?.length ?? 0))}

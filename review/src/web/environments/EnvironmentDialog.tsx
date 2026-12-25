@@ -77,7 +77,7 @@ export function EnvironmentDialog({
     >
       <section className="flex min-w-0 flex-col" aria-labelledby="create-environment-title">
         <DialogHeader
-          title="New Repo Ablation"
+          title="New Variant"
           titleId="create-environment-title"
           description="Builds every approved task with these changes."
           onClose={onClose}
@@ -92,7 +92,7 @@ export function EnvironmentDialog({
               <label htmlFor="environment-name" className={fieldStyles}>
                 <span className="flex items-center gap-1.5">
                   Name
-                  <InfoTooltip label="What this repo ablation changes, as the Run page and results will name it." />
+                  <InfoTooltip label="What this repo variant changes, as the Run page and results will name it." />
                 </span>
                 <Input
                   id="environment-name"
@@ -167,7 +167,7 @@ export function EnvironmentDialog({
               disabled={busy || !filled || (step === 2 && !valid)}
               onClick={() => (step === 1 ? setStep(2) : void submit())}
             >
-              {busy ? "Starting…" : step === 1 ? "Continue" : "Build Repo Ablation"}
+              {busy ? "Starting…" : step === 1 ? "Continue" : "Build Variant"}
             </Button>
           </div>
         </DialogFooter>

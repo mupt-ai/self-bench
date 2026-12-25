@@ -18,7 +18,7 @@ export function RepoLayout() {
       <ScopeLayout
         afterDataset={[
           ...(evalScope ? [] : [{ path: "/batches", label: "Batch Generation" }]),
-          { path: "/environments", label: "Repo Ablations" },
+          { path: "/environments", label: "Repo Variants" },
         ]}
         afterResults={[{ path: "/settings", label: "Settings" }]}
       />

@@ -8,11 +8,11 @@ import type { EnvironmentItem } from "../environments/environment-api";
 import type { SavedHarness } from "../harnesses/harness-api";
 import type { RunDraft } from "./RunExecution";
 
-/** What the Run page picks from: saved harnesses and repo ablations, and what serves subagents. */
+/** What the Run page picks from: saved harnesses and repo variants, and what serves subagents. */
 export interface HarnessChoices {
   /** The workspace's saved harnesses; undefined until they load. */
   saved: SavedHarness[] | undefined;
-  /** The repository's repo ablations; none for a benchmark or a group, undefined until they load. */
+  /** The repository's repo variants; none for a benchmark or a group, undefined until they load. */
   environments: EnvironmentItem[] | undefined;
   models: CatalogModel[];
   credentials: CredentialInfo[];
@@ -84,7 +84,7 @@ function rowProblem(row: Row, choices: HarnessChoices): string | undefined {
   return undefined;
 }
 
-/** Why the draft's saved harnesses and repo ablations can't run, if they can't. */
+/** Why the draft's saved harnesses and repo variants can't run, if they can't. */
 export function harnessesProblem(draft: RunDraft, choices: HarnessChoices): string | undefined {
   for (const row of draft.models) {
     const problem = rowProblem(row, choices);
@@ -92,9 +92,9 @@ export function harnessesProblem(draft: RunDraft, choices: HarnessChoices): stri
   }
   const ablations = draft.environments ?? [];
   if (draft.baseline === false && ablations.length === 0)
-    return "Pick a repo ablation, or include the original tasks.";
+    return "Pick a repo variant, or include the original tasks.";
   const { environments } = choices;
   if (environments && ablations.some((id) => !environments.some((entry) => entry.id === id)))
-    return "A picked repo ablation was deleted. Unpick it.";
+    return "A picked repo variant was deleted. Unpick it.";
   return undefined;
 }

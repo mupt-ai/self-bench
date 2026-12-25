@@ -28,7 +28,7 @@ test("restoring a submitted draft keeps its request identity and a new dataset s
   expect(next.submitted).toBe(false);
   expect(next.draft.tasks).toEqual([{ runId: "two", taskId: "two" }]);
 });
-test("a draft keeps each row's saved harness and its repo ablations, and drops what older drafts picked for every row", () => {
+test("a draft keeps each row's saved harness and its repo variants, and drops what older drafts picked for every row", () => {
   const state = restoreRunDraft(null, null);
   const restored = (draft: Record<string, unknown>) =>
     restoreRunDraft(JSON.stringify({ ...state, draft: { ...state.draft, ...draft } }), null).draft;
@@ -55,7 +55,7 @@ test("a draft keeps each row's saved harness and its repo ablations, and drops w
   expect(older.models).toHaveLength(1);
   expect(older.models[0]).toMatchObject({ catalogId: "gpt-6-sol", harnesses: ["codex"] });
   expect(older.id).toBe(state.draft.id);
-  // Without a repo ablation, a draft that left out the original tasks runs them again.
+  // Without a repo variant, a draft that left out the original tasks runs them again.
   expect(restored({ baseline: false })).not.toHaveProperty("baseline");
 });
 

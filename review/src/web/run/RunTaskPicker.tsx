@@ -29,7 +29,7 @@ export function RunTaskPicker({
   tasksReady: boolean;
   disabled: boolean;
   readOnly?: boolean;
-  /** The repository's repo ablations to run the tasks in too; none for a benchmark or a group. */
+  /** The repository's repo variants to run the tasks in too; none for a benchmark or a group. */
   ablations?: AblationPick;
 }) {
   // A repository's (or group's) tasks are the ones review accepted; a benchmark's are its whole

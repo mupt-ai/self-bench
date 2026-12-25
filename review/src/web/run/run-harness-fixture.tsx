@@ -5,7 +5,7 @@ import type { EnvironmentItem } from "../environments/environment-api";
 import type { SavedHarness } from "../harnesses/harness-api";
 import type { RunDraft } from "./RunExecution";
 
-// What the Run page's harness and repo ablation tests share.
+// What the Run page's harness and repo variant tests share.
 
 export const key = (id: string, kind: CredentialInfo["kind"]): CredentialInfo => ({
   id,

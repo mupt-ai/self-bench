@@ -35,7 +35,7 @@ const draftStateSchema = z.object({
     sandboxCredentialId: z.string().max(36),
     skipCompleted: z.boolean().optional(),
     judgeCredentialId: z.string().max(36).optional(),
-    // The repo ablations the tasks also run in, and whether they run as they are too. What older
+    // The repo variants the tasks also run in, and whether they run as they are too. What older
     // drafts picked for every row at once (`harnesses`, `conditions`) is dropped: a saved harness
     // is now each row's own.
     environments: z.array(z.number().int().positive()).max(MAX_PICKED).optional().catch(undefined),
@@ -44,7 +44,7 @@ const draftStateSchema = z.object({
 });
 /**
  * The draft without the keys it left unset, and with the tasks as they are run again once no repo
- * ablation is picked: there would be nothing else to run.
+ * variant is picked: there would be nothing else to run.
  */
 function withoutUnset(draft: z.infer<typeof draftStateSchema>["draft"]) {
   const { environments, baseline, models, ...rest } = draft;

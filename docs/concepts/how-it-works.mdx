@@ -51,20 +51,22 @@ Name the mistake the agent made and what a careful person would do. Attach real 
 
 A greenfield task asks which stack agents build an app best in: Next.js or Remix, Prisma or Drizzle, a framework or none. Describe the app; the author writes a spec with a fixed contract (`/app/start.sh` starts it on port 3000, and the routes, fields and labels it serves), one reference app, and hidden tests that reach the app only over HTTP and through a browser. The instruction names no stack, and the tests pass for any stack that meets the contract.
 
-The stack comes from the run: save a [harness](#harnesses-and-repo-ablations) per stack whose instructions say what to build with ("use Next.js and Drizzle", "no framework, the standard library only"), and add the same model once per harness. Results then compare the stacks on pass rate and cost, on the same tasks.
+The stack comes from the run: save a [harness](#harnesses-and-repo-variants) per stack whose instructions say what to build with ("use Next.js and Drizzle", "no framework, the standard library only"), and add the same model once per harness. Results then compare the stacks on pass rate and cost, on the same tasks.
 
 The agent may install packages from the common language registries (npm, PyPI, Go modules, Maven and Gradle) and the hosts their installs download from, such as GitHub releases; its network reaches nothing else, and it can't install system packages with apt. The image carries Node.js, Python, Go, a JDK and a C toolchain; a stack that needs another runtime isn't supported yet. Stacks that need a hosted service are out for now. Create one with **Add Custom Task → Greenfield App** in a custom benchmark, or `task create --greenfield`.
 
-## Harnesses and Repo Ablations
+<a id="harnesses-and-repo-ablations" />
+
+## Harnesses and Repo Variants
 
 A run can run every task again with something changed, beside the **Baseline**, the tasks and agents as they are. Two things can change:
 
 | Changes | Is | Belongs To |
 | --- | --- | --- |
 | The agent | A **harness**: skills, instructions, options, a subagent model | The workspace: save it once under **Harnesses**, pick it on any Run page |
-| The tasks | A **repo ablation**: a script run in every task's image | One repository: create it on that repository's **Repo Ablations** tab |
+| The tasks | A **repo variant**: a script run in every task's image | One repository: create it on that repository's **Repo Variants** tab with **New Variant** |
 
-On the Run page, each model row's **Harness** is an agent as it is or one of your saved harnesses; add the same model twice to compare the two. Pick repo ablations in the **Tasks** box: every row runs again on each one's tasks.
+On the Run page, each model row's **Harness** is an agent as it is or one of your saved harnesses; add the same model twice to compare the two. Pick repo variants in the **Tasks** box: every row runs again on each one's tasks.
 
 | Harness Field | Does |
 | --- | --- |
@@ -74,9 +76,9 @@ On the Run page, each model row's **Harness** is an agent as it is or one of you
 | Options | Options on the agent, as Harbor takes them: Claude Code's turn limit, CLI version, and `settings.json`; Codex's reasoning summary and `config.toml`; and so on. Web search is off unless `disable_web_search` is `false`, which also lets the gateway serve the provider's hosted search. Claude Code always runs with its permission checks bypassed. |
 | Subagent Model | Runs Claude Code's and Codex's subagents on another model, through the credential the harness picks, at the thinking level it picks, starting on the model's default (`high` where it has one). Picking one starts Instructions on a system prompt telling the agent to plan itself and move all implementation to subagents; edit or clear it there. See [Subagent Models](/api/evaluate#subagent-models). |
 
-A **repo ablation** changes every approved task's files with one script, run in `/app` as the task's image is built: `rm -f AGENTS.md` removes a file, `pnpm add next@15.5.0` installs another build of a package. Each task is built and checked once, never re-authored, so its instruction, tests, and reference solution stay the same; **Build Missing Tasks** builds tasks approved since and ones whose check failed. A run in a repo ablation runs the tasks it has ready and leaves out the rest.
+A **repo variant** changes every approved task's files with one script, run in `/app` as the task's image is built: `rm -f AGENTS.md` removes a file, `pnpm add next@15.5.0` installs another build of a package. Each task is built and checked once, never re-authored, so its instruction, tests, and reference solution stay the same; **Build Missing Tasks** builds tasks approved since and ones whose check failed. A run in a repo variant runs the tasks it has ready and leaves out the rest.
 
-Results count each harness and repo ablation's runs as the task's own, so each is a configuration beside the baseline, and the results filters narrow to one. Editing or deleting a saved harness changes no run that used it. Releases publish only the baseline.
+Results count each harness and repo variant's runs as the task's own, so each is a configuration beside the baseline, and the results filters narrow to one. Editing or deleting a saved harness changes no run that used it. Releases publish only the baseline.
 
 ## Results
 
