@@ -67,14 +67,12 @@ export async function reviewDrafts(
   const name = docsDatasetName(repo.orgId, repo.githubId);
   const { orgId } = key;
   const dataset =
-    (await repos.find(orgId, name)) ??
     (await repos.createEval({
       orgId,
       slug: name.slice(EVAL_OWNER.length + 1),
       createdBy: user.id,
       docsEval: true,
-    })) ??
-    (await repos.find(orgId, name));
+    })) ?? (await repos.find(orgId, name));
   if (dataset?.kind !== "eval") throw new HttpError(409, "Cannot open the docs dataset.");
   const requested = await requestedGeneration(
     options,

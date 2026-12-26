@@ -18,14 +18,13 @@ interface EvalListingRow {
 
 /** Docs Review reuses eval storage, but its datasets are not authored Custom Benchmarks. */
 export function customEvals<T extends EvalListingRow>(repos: readonly T[]): T[] {
-  // Older servers do not return evalPurpose, but still link their connected docs datasets.
-  const legacyDocs = new Set(repos.flatMap((repo) => (repo.docsDataset ? [repo.docsDataset] : [])));
+  // An active source link also identifies backing datasets on servers without persisted purpose.
+  const linkedDocs = new Set(repos.flatMap((repo) => (repo.docsDataset ? [repo.docsDataset] : [])));
   return repos.filter(
     (repo) =>
       repo.kind === "eval" &&
-      (repo.evalPurpose === undefined
-        ? !legacyDocs.has(repo.fullName)
-        : repo.evalPurpose === "custom"),
+      repo.evalPurpose !== "documentation-review" &&
+      !linkedDocs.has(repo.fullName),
   );
 }
 

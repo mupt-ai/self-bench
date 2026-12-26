@@ -104,6 +104,11 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
       .innerJoin(users, eq(users.id, repos.connectedBy));
   const byName = (orgId: number, fullName: string) =>
     and(eq(repos.orgId, orgId), eq(sql`lower(${repos.fullName})`, fullName.toLowerCase()));
+  const markDocsEval = (writer: Database, orgId: number, fullName: string) =>
+    writer
+      .update(repos)
+      .set({ docsEval: true })
+      .where(and(byName(orgId, fullName), eq(repos.kind, "eval"), eq(repos.docsEval, false)));
   const one = async (id: number): Promise<ConnectedRepo> => {
     const [row] = await select().where(eq(repos.id, id));
     if (!row) throw new Error(`repo ${id} vanished`);
@@ -140,16 +145,7 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
         if (list === "docs-checks") {
           // A legacy source may have been disconnected when the migration ran. Its stable
           // dataset name lets us classify it on reconnect without dropping any tasks.
-          await tx
-            .update(repos)
-            .set({ docsEval: true })
-            .where(
-              and(
-                byName(input.orgId, docsDatasetName(input.orgId, input.githubId)),
-                eq(repos.kind, "eval"),
-                eq(repos.docsEval, false),
-              ),
-            );
+          await markDocsEval(tx, input.orgId, docsDatasetName(input.orgId, input.githubId));
         }
         return row.id;
       });
@@ -159,24 +155,28 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
       // Lookups go by name across both kinds, so no row of either kind may already hold it.
       const fullName = `${EVAL_OWNER}/${input.slug}`;
       const [taken] = await select().where(byName(input.orgId, fullName));
-      if (taken) return undefined;
-      const [row] = await db
-        .insert(repos)
-        .values({
-          orgId: input.orgId,
-          kind: "eval",
-          githubId: null,
-          fullName,
-          docsEval: input.docsEval ?? false,
-          defaultBranch: "",
-          // An eval has no GitHub repository to be public: it is released as a benchmark is.
-          private: true,
-          connectedBy: input.createdBy,
-          connectedAt: now(),
-        })
-        .onConflictDoNothing()
-        .returning({ id: repos.id });
-      return row ? one(row.id) : undefined;
+      if (!taken) {
+        const [row] = await db
+          .insert(repos)
+          .values({
+            orgId: input.orgId,
+            kind: "eval",
+            githubId: null,
+            fullName,
+            docsEval: input.docsEval ?? false,
+            defaultBranch: "",
+            // An eval has no GitHub repository to be public: it is released as a benchmark is.
+            private: true,
+            connectedBy: input.createdBy,
+            connectedAt: now(),
+          })
+          .onConflictDoNothing()
+          .returning({ id: repos.id });
+        if (row) return one(row.id);
+      }
+      // The name may already hold an unmarked legacy row, including after a concurrent insert.
+      if (input.docsEval) await markDocsEval(db, input.orgId, fullName);
+      return undefined;
     },
     async disconnect(orgId, fullName, list = "pr-benchmarks") {
       const flag = LIST_FLAGS[list];

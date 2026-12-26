@@ -71,9 +71,9 @@ export function createConnectedRepoRoutes(
         return true;
       }
       if ((list || evals) && request.method === "GET") {
-        const connected = await repos.list(tenant.id);
+        const connected = (await repos.list(tenant.id)).map(publicRepo);
         sendJson(response, 200, {
-          repos: (evals ? customEvals(connected) : connected).map(publicRepo),
+          repos: evals ? customEvals(connected) : connected,
         });
         return true;
       }
