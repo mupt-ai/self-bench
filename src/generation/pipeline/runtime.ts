@@ -64,7 +64,16 @@ export async function withGenerationRuntime<T>(
   const settings = run.generation.settings;
   let authoring: Awaited<ReturnType<typeof stageAuthoring>>;
   try {
-    authoring = await stageAuthoring(vault.credentials, run.generation, stage);
+    if (settings.modelAccess === "local" && work === "agent")
+      throw new Error("A local generation stage cannot use a server model.");
+    authoring =
+      settings.modelAccess === "local"
+        ? {
+            provider: "anthropic",
+            model: settings.authorModel,
+            reasoningEffort: settings.reasoning,
+          }
+        : await stageAuthoring(vault.credentials, run.generation, stage);
   } catch (error) {
     throw ApplicationFailure.nonRetryable(
       error instanceof Error ? error.message : "Generation credentials unavailable",

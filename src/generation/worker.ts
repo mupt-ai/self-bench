@@ -1,4 +1,5 @@
 import { createBatchStore } from "../db/batches.js";
+import { localGenerationStore } from "../db/local-generation.js";
 import { createRunStore } from "../db/runs.js";
 import { createTaskStore } from "../db/tasks.js";
 import { createUsageStore } from "../db/usage.js";
@@ -26,7 +27,13 @@ export function generationWorkerActivities(context: WorkerContext): WorkerActivi
       ? reviewDatasetActivities({ vault, artifacts, port: reviewCallback(sandboxApi) })
       : undefined;
   const usage = vault && db ? createUsageStore(db) : undefined;
-  const { verifyCompiled, ...generation } = createActivities(config, vault, usage, dariLink);
+  const { verifyCompiled, ...generation } = createActivities(
+    config,
+    vault,
+    usage,
+    dariLink,
+    db && process.env.SELFBENCH_LOCAL_GENERATION === "true" ? localGenerationStore(db) : undefined,
+  );
   // A rejected or deleted task's images go; the reconcile needs the task rows.
   const builder = taskImageBuilder(config.taskImages);
   // Rebuilding a task's images runs its gates again, with the credentials that checked it.
@@ -62,6 +69,9 @@ function recordActivities(
   return {
     ...createBatchActivities({
       store: createBatchStore(db),
+      ...(process.env.SELFBENCH_LOCAL_GENERATION === "true"
+        ? { local: localGenerationStore(db) }
+        : {}),
       tasks,
       runs: createRunStore(db),
       artifacts,

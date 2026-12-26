@@ -1,23 +1,11 @@
-import { Link } from "react-router";
-import {
-  executionBackendLabels,
-  HOSTED_HARBOR_ENVIRONMENTS,
-  type HostedHarborEnvironment,
-  harborEnvironmentLabels,
-} from "../../../../src/contracts/config/providers";
-import {
-  credentialedSandbox,
-  type GenerationSandbox,
-  type GenerationSettings,
-  generationExecutionBackend,
-  generationSandboxLabels,
-} from "../../../../src/contracts/generation";
+import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
-import { fieldStyles, Input, Select } from "../primitives/ui";
+import { fieldStyles, Select } from "../primitives/ui";
 import type { GenerationOptions } from "./GenerationFields";
+import { SandboxFields } from "./GenerationSandboxFields";
 import { chosenModels, generationHints, modelCredentialMatches } from "./generation-defaults";
 
 const pairRow = "grid min-w-0 gap-6 sm:grid-cols-2";
@@ -35,8 +23,6 @@ export function AdvancedFields({
   /** Managed models and managed sandboxes are gated by independent platform keys. */
   managed: { models: boolean; sandbox: boolean };
 }) {
-  // Managed and Docker sandboxes take no credentials or separate verification.
-  const hosted = credentialedSandbox(value.sandbox);
   const hints = generationHints(managed, options?.sandboxes.includes("docker") ?? false);
   const models = options?.models ?? [];
   const chosen = chosenModels(value, models);
@@ -142,159 +128,7 @@ export function AdvancedFields({
           </label>
         )}
       </div>
-      <div className={pairRow}>
-        <label htmlFor="generation-sandbox" className={`${fieldStyles} content-start`}>
-          <span className="flex items-center gap-1.5">
-            Sandbox
-            <InfoTooltip label={hints.sandbox} />
-          </span>
-          <Select
-            id="generation-sandbox"
-            aria-label="Sandbox"
-            value={value.sandbox}
-            onChange={(event) => {
-              const sandbox = event.target.value as GenerationSandbox;
-              onChange({
-                ...value,
-                sandbox,
-                sandboxCredentialId: undefined,
-                sandboxImage: undefined,
-                harborEnvironment: credentialedSandbox(sandbox) ? sandbox : undefined,
-                harborCredentialId: undefined,
-              });
-            }}
-          >
-            {managed.sandbox && <option value="managed">{generationSandboxLabels.managed}</option>}
-            {options?.sandboxes
-              .filter((sandbox) => sandbox !== "managed")
-              .map((sandbox) => (
-                <option key={sandbox} value={sandbox}>
-                  {executionBackendLabels[sandbox as keyof typeof executionBackendLabels]}
-                </option>
-              ))}
-          </Select>
-        </label>
-        {hosted && (
-          <label htmlFor="generation-sandbox-key" className={`${fieldStyles} content-start`}>
-            {generationSandboxLabels[value.sandbox]} Credential
-            <Select
-              id="generation-sandbox-key"
-              aria-label={`${generationSandboxLabels[value.sandbox]} Credential`}
-              value={value.sandboxCredentialId ?? ""}
-              onChange={(event) =>
-                onChange({ ...value, sandboxCredentialId: event.target.value || undefined })
-              }
-            >
-              <option value="">Choose a Credential</option>
-              {value.sandboxCredentialId &&
-                !options?.credentials.some(
-                  (item) =>
-                    item.id === value.sandboxCredentialId &&
-                    item.kind === generationExecutionBackend(value.sandbox),
-                ) && <option value={value.sandboxCredentialId}>Unavailable Credential</option>}
-              {options?.credentials
-                .filter(
-                  (item) =>
-                    item.kind === generationExecutionBackend(value.sandbox) &&
-                    item.auth === "api-key",
-                )
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </Select>
-          </label>
-        )}
-      </div>
-      {value.sandbox === "vercel" && (
-        <label className={`${fieldStyles} content-start`} htmlFor="generation-image">
-          <span className="flex items-center gap-1.5">
-            Vercel Runtime Image
-            <InfoTooltip label="Use the digest-pinned image published from Dockerfile.sandbox." />
-          </span>
-          <Input
-            id="generation-image"
-            required
-            value={value.sandboxImage ?? ""}
-            onChange={(event) => onChange({ ...value, sandboxImage: event.target.value })}
-            placeholder="registry/image@sha256:…"
-          />
-        </label>
-      )}
-      {hosted && (
-        <div className={pairRow}>
-          <label htmlFor="generation-harbor" className={`${fieldStyles} content-start`}>
-            <span className="flex items-center gap-1.5">
-              Harbor Verification
-              <InfoTooltip
-                label={`Generation runs in ${generationSandboxLabels[value.sandbox]}; Harbor verification runs in your ${HOSTED_HARBOR_ENVIRONMENTS.map((environment) => harborEnvironmentLabels[environment]).join(", ")} account.`}
-              />
-            </span>
-            <Select
-              id="generation-harbor"
-              aria-label="Harbor Verification"
-              value={value.harborEnvironment ?? ""}
-              onChange={(event) =>
-                onChange({
-                  ...value,
-                  harborEnvironment: event.target.value as HostedHarborEnvironment,
-                  harborCredentialId: undefined,
-                })
-              }
-            >
-              <option value="">Choose an Environment</option>
-              {HOSTED_HARBOR_ENVIRONMENTS.map((environment) => (
-                <option key={environment} value={environment}>
-                  {harborEnvironmentLabels[environment]}
-                </option>
-              ))}
-            </Select>
-          </label>
-          {value.harborEnvironment && (
-            <label htmlFor="generation-harbor-key" className={`${fieldStyles} content-start`}>
-              Harbor {harborEnvironmentLabels[value.harborEnvironment]} Credential
-              <Select
-                id="generation-harbor-key"
-                aria-label={`Harbor ${harborEnvironmentLabels[value.harborEnvironment]} Credential`}
-                value={value.harborCredentialId ?? ""}
-                onChange={(event) =>
-                  onChange({ ...value, harborCredentialId: event.target.value || undefined })
-                }
-              >
-                <option value="">Choose a Credential</option>
-                {value.harborCredentialId &&
-                  !options?.credentials.some(
-                    (item) =>
-                      item.id === value.harborCredentialId && item.kind === value.harborEnvironment,
-                  ) && <option value={value.harborCredentialId}>Unavailable Credential</option>}
-                {options?.credentials
-                  .filter(
-                    (item) => item.kind === value.harborEnvironment && item.auth === "api-key",
-                  )
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-              </Select>
-            </label>
-          )}
-        </div>
-      )}
-      <div className="text-sm leading-6 text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <Link
-            className="font-medium text-foreground underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground"
-            to="/settings/credentials"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Manage Credentials
-          </Link>
-          <InfoTooltip label={hints.charges} />
-        </span>
-      </div>
+      <SandboxFields {...{ value, onChange, options, managed }} />
     </div>
   );
 }

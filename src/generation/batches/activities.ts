@@ -5,11 +5,13 @@ import type {
   DiscoveryResult,
 } from "../../contracts/index.js";
 import type { BatchStore } from "../../db/batches.js";
+import type { LocalGenerationStore } from "../../db/local-generation.js";
 import type { RunStore } from "../../db/runs.js";
 import type { TaskStore } from "../../db/tasks.js";
 import type { UsageLedger } from "../../db/usage.js";
 import type { Vault } from "../../db/vault.js";
 import { githubToken } from "../../third_party/github/token.js";
+import { requireLocalRun } from "../local/jobs.js";
 import { readGenerationGitHubToken } from "../settings/credentials.js";
 import { exportBatch as buildBatchExport } from "./export.js";
 import { prepareGenerationBatch } from "./prepare.js";
@@ -59,6 +61,7 @@ export function createBatchActivities(options: {
   githubApiUrl?: string;
   vault?: Vault;
   usage?: UsageLedger;
+  local?: LocalGenerationStore;
 }): BatchActivities {
   const { store, tasks, runs, artifacts, vault, usage } = options;
   const read = async (runId: string) => {
@@ -71,9 +74,11 @@ export function createBatchActivities(options: {
       let batch = await read(runId);
       if (batch.phase === "preparing") {
         // The submitter's token, which the API saved; a local worker may use its own login.
+        const local = batch.run.generation?.settings.modelAccess === "local";
+        if (local) await requireLocalRun(options.local, batch.run);
         const token =
           (vault && (await readGenerationGitHubToken(vault.records, runId))) ||
-          (await githubToken());
+          (local ? undefined : await githubToken());
         if (!token) throw new Error("No GitHub token is available to read merged PRs.");
         const shards = await prepareGenerationBatch({
           run: batch.run,
@@ -121,6 +126,8 @@ export function createBatchActivities(options: {
     async exportBatch(runId) {
       const batch = await store.update(runId, beginExport);
       if (batch.phase !== "exporting") return;
+      if (batch.run.generation?.settings.modelAccess === "local")
+        await requireLocalRun(options.local, batch.run);
       const reference = await buildBatchExport(batch, artifacts, vault, usage);
       await store.update(runId, (state) => completeExport(state, reference));
     },

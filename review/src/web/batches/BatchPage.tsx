@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import React from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { GenerationCost } from "../generation/GenerationCost";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
@@ -7,7 +8,7 @@ import { useDocumentTitle } from "../session";
 import { BatchProgress } from "./BatchProgress";
 import { useBatches } from "./BatchProvider";
 import { BatchTasks } from "./BatchTasks";
-import { batchIsTerminal } from "./batch-api";
+import { type BatchRepoId, batchIsTerminal } from "./batch-api";
 import { CancelBatch } from "./CancelBatch";
 import { Discovery } from "./Discovery";
 import { BatchState, batchDate, batchName, batchPath } from "./presentation";
@@ -50,7 +51,7 @@ export function BatchPage() {
         {status && (
           <div className="flex items-center gap-3">
             <GenerationCost cost={status.cost} />
-            {!batchIsTerminal(status.phase) && (
+            {!batchIsTerminal(status.phase) && status.local?.owner !== false && (
               <CancelBatch key={batchId} repoId={repoId} runId={batchId} onCancelled={refresh} />
             )}
           </div>
@@ -85,11 +86,39 @@ export function BatchPage() {
       )}
       {run && status && (
         <>
+          {status.local?.owner && !batchIsTerminal(status.phase) && (
+            <LocalBatchCommand repoId={repoId} runId={batchId} />
+          )}
           <BatchProgress status={status} />
           <Discovery repoId={repoId} status={status} />
           <BatchTasks key={batchId} status={status} fullName={repoId.fullName} />
         </>
       )}
     </PageContent>
+  );
+}
+
+function LocalBatchCommand({ repoId, runId }: { repoId: BatchRepoId; runId: string }) {
+  const [copied, setCopied] = React.useState(false);
+  const command = `sbench repo batch local '${runId}' --org '${repoId.org}' --repo '${repoId.fullName}'`;
+  return (
+    <Notice tone="info" className="mb-4 flex-col items-start gap-2" aria-label="Run on My Mac">
+      <strong>Run on My Mac</strong>
+      <span className="text-sm">
+        Waiting for local approval at each model step. Run this in Terminal on your Mac and keep it
+        open.
+      </span>
+      <code className="w-full break-all text-xs">{command}</code>
+      <Button
+        onClick={() => {
+          void navigator.clipboard.writeText(command).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          );
+        }}
+      >
+        {copied ? "Copied" : "Copy Command"}
+      </Button>
+    </Notice>
   );
 }

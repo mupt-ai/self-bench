@@ -95,7 +95,7 @@ const rejectedRoundSchema = z.object({
 });
 
 /** How an authoring turn ended: the agent asked for a verify, submitted, or delivered nothing. */
-const authoringTurnResultSchema = z.discriminatedUnion("kind", [
+export const authoringTurnResultSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.enum(["verify", "submitted"]),
     task: authoredTaskDraftSchema,

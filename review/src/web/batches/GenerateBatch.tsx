@@ -1,19 +1,18 @@
 import { Layers } from "lucide-react";
 import React from "react";
 import { Link } from "react-router";
-import {
-  MAX_CANDIDATES_PER_RUN,
-  MAX_FOCUS_LENGTH,
-} from "../../../../src/contracts/config/execution-limits";
-import { FEATURE_TIER_PRS } from "../../../../src/contracts/feature-tiers";
+import { MAX_FOCUS_LENGTH } from "../../../../src/contracts/config/execution-limits";
+import { localModels } from "../../../../src/contracts/local-generation";
 import { GenerationFields } from "../generation/GenerationFields";
+import { generationSelectionProblem } from "../generation/generation-defaults";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { cn } from "../primitives/cn";
 import { Dialog, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
-import { Button, controlStyles, fieldStyles, Input } from "../primitives/ui";
+import { Button, controlStyles, fieldStyles } from "../primitives/ui";
 import { covered, setupCoverage } from "../setup/readiness";
 import { SetupCallout } from "../setup/SetupCallout";
+import { BatchCounts } from "./BatchCounts";
 import { BatchUnitPicker } from "./BatchUnitPicker";
 import {
   type BatchRepoId,
@@ -23,6 +22,12 @@ import {
   startBatch,
   validCandidateCounts,
 } from "./batch-api";
+import {
+  BatchExecution,
+  LocalBatchFields,
+  localBatchSettings,
+  withBatchSandbox,
+} from "./LocalBatchFields";
 import { batchPath } from "./presentation";
 
 function storedFocus(key: string): string {
@@ -48,9 +53,6 @@ export interface GenerateBatchProps {
   onStarted?: (runId: string, warning?: string) => void;
 }
 
-const TOTAL = `1–${MAX_CANDIDATES_PER_RUN} candidates total.`;
-const FEATURE_TIERS = `A feature's tier is how many PRs built it: easy ${FEATURE_TIER_PRS.easy}, medium ${FEATURE_TIER_PRS.medium}, hard ${FEATURE_TIER_PRS.hard}.`;
-
 /** One dialog: candidate counts and generation settings, submitted together. */
 export function GenerateBatch({
   repoId,
@@ -70,14 +72,21 @@ export function GenerateBatch({
   const [focus, setFocus] = React.useState(() => storedFocus(focusKey));
   const [unit, setUnit] = React.useState<BatchUnit>("feature");
   const features = unit === "feature";
+  const [local, setLocal] = React.useState(false);
+  const [model, setModel] = React.useState<(typeof localModels)[number]>(localModels[0]);
   const {
     settings,
     setSettings,
     options,
     error: optionsError,
-    valid,
+    valid: sharedValid,
     reload,
   } = useGenerationSettings(org, fullName, open);
+  const localSettings = localBatchSettings(settings, model);
+  const updateSandbox = (value: typeof settings) => setSettings(withBatchSandbox(settings, value));
+  const valid = local
+    ? !features && !!options?.localGeneration && !generationSelectionProblem(localSettings, options)
+    : sharedValid;
   // Without a model or sandbox it can run on, the settings would be empty selects.
   const coverage = options?.available
     ? setupCoverage(options.credentials, {
@@ -92,7 +101,13 @@ export function GenerateBatch({
     setError(undefined);
     try {
       rememberFocus(focusKey, focus);
-      const result = await startBatch({ org, fullName }, counts, settings, focus, unit);
+      const result = await startBatch(
+        { org, fullName },
+        counts,
+        local ? localSettings : settings,
+        focus,
+        unit,
+      );
       setOpen(false);
       onStarted?.(result.runId);
     } catch (cause) {
@@ -122,6 +137,7 @@ export function GenerateBatch({
         onClick={() => {
           setError(undefined);
           setUnconfirmed(false);
+          setLocal(false);
           setOpen(true);
         }}
       >
@@ -152,43 +168,13 @@ export function GenerateBatch({
             }}
           >
             <div className="px-4 pt-6 pb-6 sm:px-6">
-              <BatchUnitPicker unit={unit} disabled={busy} onChange={setUnit} />
-              <fieldset className="m-0 min-w-0 border-0 p-0" aria-label="Candidates">
-                <legend className="mb-4 flex items-center gap-1.5 text-sm font-medium">
-                  Candidates
-                  <InfoTooltip label={features ? `${TOTAL} ${FEATURE_TIERS}` : TOTAL} />
-                </legend>
-                <div className="grid grid-cols-3 gap-3">
-                  {(
-                    [
-                      { tier: "easy", label: "Easy" },
-                      { tier: "medium", label: "Medium" },
-                      { tier: "hard", label: "Hard" },
-                    ] as const
-                  ).map(({ tier, label }) => (
-                    <label key={tier} htmlFor={`batch-${tier}`} className={fieldStyles}>
-                      {label}
-                      <Input
-                        id={`batch-${tier}`}
-                        aria-label={`${label} Candidates`}
-                        type="number"
-                        min="0"
-                        max={MAX_CANDIDATES_PER_RUN}
-                        step="1"
-                        required
-                        value={Number.isNaN(counts[tier]) ? "" : counts[tier]}
-                        disabled={busy}
-                        onChange={(event) =>
-                          setCounts((current) => ({
-                            ...current,
-                            [tier]: event.target.valueAsNumber,
-                          }))
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <BatchUnitPicker unit={unit} disabled={busy || local} onChange={setUnit} />
+              <BatchCounts
+                features={features}
+                counts={counts}
+                disabled={busy}
+                onChange={setCounts}
+              />
               <label htmlFor="batch-focus" className={cn(fieldStyles, "mt-8")}>
                 <span className="flex items-center gap-1.5">
                   {features ? "Feature" : "Focus"}
@@ -217,6 +203,16 @@ export function GenerateBatch({
                 />
               </label>
               <div className="mt-8">
+                {options?.localGeneration && (
+                  <BatchExecution
+                    local={local}
+                    disabled={busy}
+                    onChange={(useLocal) => {
+                      setLocal(useLocal);
+                      if (useLocal) setUnit("pull_request");
+                    }}
+                  />
+                )}
                 {optionsError ? (
                   <div role="alert" className="space-y-3 text-sm text-destructive">
                     <p>{optionsError}</p>
@@ -228,11 +224,20 @@ export function GenerateBatch({
                   <p role="status" className="text-sm text-muted-foreground">
                     Loading generation settings…
                   </p>
+                ) : local ? (
+                  <LocalBatchFields
+                    disabled={busy}
+                    options={options}
+                    model={model}
+                    onModel={setModel}
+                    value={localSettings}
+                    onChange={updateSandbox}
+                  />
                 ) : coverage && !covered(coverage) ? (
                   <SetupCallout
                     coverage={coverage}
                     action="generate tasks"
-                    hint="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."
+                    hint="Add a shared model API key to generate tasks. Saved subscriptions are for evaluations."
                     onOpen={() => setOpen(false)}
                   />
                 ) : (

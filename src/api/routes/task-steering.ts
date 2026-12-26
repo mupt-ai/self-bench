@@ -44,6 +44,23 @@ export async function taskSteeringRoute(
     sendJson(response, 200, { notes: await listSteeringNotes(options.artifacts, where) });
     return true;
   }
+  const localOwner = await options.local?.owner(runId, connected.repo.id);
+  if (
+    localOwner !== undefined &&
+    (localOwner !== user.id ||
+      user.apiKey ||
+      !(await options.local?.active({
+        runId,
+        orgId: connected.tenant.id,
+        repoId: connected.repo.id,
+        owner: localOwner,
+      })))
+  ) {
+    sendJson(response, 403, {
+      error: "Only the owner can steer an active local batch in the browser.",
+    });
+    return true;
+  }
   let body: z.infer<typeof bodySchema>;
   try {
     body = bodySchema.parse(JSON.parse((await readBody(request, 64 * 1024)).toString("utf8")));

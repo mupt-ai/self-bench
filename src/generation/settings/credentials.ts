@@ -107,8 +107,12 @@ export async function checkGenerationCredentials(
   settings: GenerationSettings,
   offer: ManagedOffer,
   env: NodeJS.ProcessEnv = process.env,
+  local = false,
 ) {
-  if (settings.modelAccess === "managed") {
+  if (settings.modelAccess === "local") {
+    if (!local)
+      throw new BadRequestError("Run on My Mac is only available for pull request batches.");
+  } else if (settings.modelAccess === "managed") {
     if (!offer.models)
       throw new BadRequestError("Managed models are not available on this deployment.");
   } else {
@@ -143,6 +147,8 @@ export async function generationRoutes(
   orgId: number,
   settings: GenerationSettings,
 ): Promise<NonNullable<GenerationReference["routes"]>> {
+  if (settings.modelAccess === "local")
+    throw new Error("Local generation does not use server model routes.");
   const credential =
     settings.modelAccess === "managed"
       ? undefined
@@ -218,6 +224,7 @@ export async function generationEnvironment(
     reference.settings,
     managedOffer(base),
     base,
+    reference.localOwner !== undefined,
   );
   const settings = reference.settings;
   const env: NodeJS.ProcessEnv = { ...base };
@@ -229,11 +236,13 @@ export async function generationEnvironment(
   // its sandbox name below, and credential runs must resolve their own subscription auth.
   delete env.SELFBENCH_MANAGED_OPENROUTER_API_KEY;
   const github = await readGenerationGitHubToken(records, runId);
+  if (!github && settings.modelAccess === "local")
+    throw new Error("Local batch GitHub access unavailable.");
   if (github) env.GH_TOKEN = github;
   // Model credential: managed platform access, or one stored credential per stage.
   if (settings.modelAccess === "managed") {
     env.OPENROUTER_API_KEY = managedModelKey(base);
-  } else {
+  } else if (settings.modelAccess === "credential") {
     const credential = await credentials.find(orgId, settings.modelCredentialId ?? "");
     if (!credential) throw new Error("Model credential is unavailable.");
     if (credential.auth === "api-key") {

@@ -71,6 +71,13 @@
       "when": 1796000000000,
       "tag": "0054_task_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796100000000,
+      "tag": "0055_local_generation",
+      "breakpoints": true
     }
   ]
 }

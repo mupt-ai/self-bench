@@ -121,7 +121,7 @@ test("a Claude plan connected with Dari alone asks for a model, with the reason 
     expect(button("Generate").disabled).toBe(true);
     expect(
       container.querySelector(
-        '[aria-label="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."]',
+        '[aria-label="Add a shared model API key to generate tasks. Saved subscriptions are for evaluations."]',
       ),
     ).not.toBeNull();
   } finally {

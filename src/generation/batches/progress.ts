@@ -15,5 +15,6 @@ export interface TaskActivityDetail {
 }
 export type BatchStatus = Pick<RunStatus, "runId" | "phase"> &
   Partial<Omit<RunStatus, "runId" | "phase">> & {
+    local?: { owner: boolean };
     activity?: Record<string, TaskActivityDetail>;
   };

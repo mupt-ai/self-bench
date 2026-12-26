@@ -2,6 +2,7 @@ import { requestJson } from "./api-client.js";
 import { flag, parse, positional, repositoryPath, type Values } from "./args.js";
 import { readConfig } from "./config.js";
 import { GENERATION, generation } from "./generation.js";
+import { runLocalGeneration } from "./local-generation.js";
 import { print, table } from "./output.js";
 
 /** The workspace: `--org`, SELFBENCH_ORG, or else the key owner's personal workspace. */
@@ -155,8 +156,9 @@ export async function batchCommand(args: string[]): Promise<void> {
   }
   const path = `${base}/${encodeURIComponent(positional(positionals, 0, "BATCH"))}`;
   if (action === "show") return print(values, await requestJson(path));
+  if (action === "local") return await runLocalGeneration(`${path}/local`);
   if (action === "cancel") return print(values, await requestJson(`${path}/cancel`, "POST"));
   throw new Error(
-    "usage: sbench repo batch create|list --repo R | repo batch show|cancel BATCH --repo R",
+    "usage: sbench repo batch create|list --repo R | repo batch show|cancel|local BATCH --repo R",
   );
 }

@@ -143,6 +143,11 @@ export const BENCHMARKS: Group = {
             { name: "list", args: R, summary: "List batches" },
             { name: "show", args: `BATCH ${R}`, summary: "Show a batch's progress" },
             { name: "cancel", args: `BATCH ${R}`, summary: "Stop a batch" },
+            {
+              name: "local",
+              args: `BATCH ${R}`,
+              summary: "Approve each Claude Code attempt on your Mac",
+            },
           ],
         },
         {

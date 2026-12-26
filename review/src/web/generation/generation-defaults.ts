@@ -23,7 +23,7 @@ export function readGenerationSettings(key: string): GenerationSettings | undefi
     const parsed = generationSettingsSchema.safeParse(
       JSON.parse(window.localStorage.getItem(key) ?? "null"),
     );
-    if (!parsed.success) return undefined;
+    if (!parsed.success || parsed.data.modelAccess === "local") return undefined;
     // The hosted E2B UI now manages templates automatically. Old saved overrides
     // are no longer editable and must not silently override the managed template.
     return parsed.data.sandbox === "e2b"
@@ -143,13 +143,14 @@ export function generationSelectionProblem(
   if (!options.available) return "Generation is not available.";
   if (!generationSettingsSchema.safeParse(value).success) return "Settings are incomplete.";
   const models = chosenModels(value, options.models);
-  if (!models[0]) return "Choose an author model.";
-  if (!models[1]) return "Choose a verifier model.";
+  if (value.modelAccess !== "local" && !models[0]) return "Choose an author model.";
+  if (value.modelAccess !== "local" && !models[1]) return "Choose a verifier model.";
   if (value.modelAccess === "managed") {
     if (options.managed?.models !== true) return "Choose a model credential.";
     if (!models.every((model) => model && managedRuns(model)))
       return "Choose models that managed access offers.";
   } else if (
+    value.modelAccess === "credential" &&
     !options.credentials.some(
       (item) => item.id === value.modelCredentialId && modelCredentialMatches(item, models),
     )

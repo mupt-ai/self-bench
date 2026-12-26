@@ -8,6 +8,7 @@ import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import { managedOffer } from "../../contracts/config/managed.js";
 import type { GenerationReference } from "../../contracts/generation.js";
 import type { BillingStore } from "../../db/billing.js";
+import type { LocalGenerationStore } from "../../db/local-generation.js";
 import type { RepoStore } from "../../db/repos.js";
 import type { RunStore } from "../../db/runs.js";
 import type { User, UserStore } from "../../db/users.js";
@@ -32,9 +33,10 @@ import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
 import { readBody, sendJson } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
+import { localGenerationRoute } from "./local-generation.js";
 
 const route =
-  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/batches(?:\/(batch-[a-z0-9-]+)(?:\/(cancel))?)?$/;
+  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/batches(?:\/(batch-[a-z0-9-]+)(?:\/(cancel|local))?)?$/;
 export interface BatchRoutesOptions {
   config: SelfBenchConfig;
   auth: Pick<AuthConfig, "githubApiUrl"> & Partial<Pick<AuthConfig, "githubUrl">>;
@@ -48,6 +50,8 @@ export interface BatchRoutesOptions {
   fetchImpl?: typeof fetch;
   vault?: Vault;
   billing?: BillingStore;
+  local?: LocalGenerationStore;
+  allowLocal?: boolean;
 }
 export interface BatchRoutes {
   handle(
@@ -74,6 +78,19 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
       if (!connected) return true;
       const { tenant, repo } = connected;
       const runId = match[4];
+      const localScope = runId
+        ? { runId, orgId: tenant.id, repoId: repo.id, owner: user.id }
+        : undefined;
+      if (localScope && match[5] === "local") {
+        await localGenerationRoute(
+          options.allowLocal ? options.local : undefined,
+          localScope,
+          request,
+          response,
+          user,
+        );
+        return true;
+      }
       if (!runId && request.method === "POST" && repo.kind === "eval") {
         sendJson(response, 409, { error: "An eval has no pull requests to batch." });
         return true;
@@ -113,6 +130,18 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
               settings: parsed.data.generation,
             }
           : undefined;
+        const local = generation?.settings.modelAccess === "local";
+        if (
+          local &&
+          (!options.local || !options.allowLocal || user.apiKey || parsed.data.unit === "feature")
+        ) {
+          sendJson(response, 400, {
+            error:
+              "Run on My Mac is only available in the browser for pull request batches on enabled deployments.",
+          });
+          return true;
+        }
+        if (local && generation) generation.localOwner = user.id;
         if (!generation && options.vault) {
           sendJson(response, 400, { error: GENERATION_REQUIRED });
           return true;
@@ -128,12 +157,15 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
               tenant.id,
               generation.settings,
               managedOffer(),
+              process.env,
+              local,
             );
-            generation.routes = await generationRoutes(
-              options.vault.credentials,
-              tenant.id,
-              generation.settings,
-            );
+            if (!local)
+              generation.routes = await generationRoutes(
+                options.vault.credentials,
+                tenant.id,
+                generation.settings,
+              );
           } catch (error) {
             if (error instanceof HttpError) {
               sendJson(response, error.status, { error: error.message });
@@ -171,6 +203,13 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
         else if (options.vault)
           await saveGenerationGitHubToken(options.vault.records, input.runId, token);
         const run = await runs.attachRun(repo.id, input.runId, user.id);
+        if (local)
+          await options.local?.register({
+            runId: input.runId,
+            repoId: repo.id,
+            orgId: tenant.id,
+            owner: user.id,
+          });
         try {
           await options.start(input);
         } catch {
@@ -207,12 +246,27 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
         return true;
       }
       if (match[5] === "cancel" && request.method === "POST") {
+        const owner = await options.local?.owner(runId, repo.id);
+        if (owner !== undefined) {
+          if (owner !== user.id || user.apiKey || !localScope) {
+            sendJson(response, 403, {
+              error: "Only the batch owner can revoke this local batch in the browser.",
+            });
+            return true;
+          }
+          await options.local?.revoke(localScope);
+        }
         await options.cancel(runId);
         sendJson(response, 202, { runId, cancellationRequested: true });
         return true;
       }
       if (!match[5] && request.method === "GET") {
-        sendJson(response, 200, await options.status(runId));
+        const status = await options.status(runId);
+        const owner = await options.local?.owner(runId, repo.id);
+        sendJson(response, 200, {
+          ...status,
+          ...(owner === undefined ? {} : { local: { owner: owner === user.id && !user.apiKey } }),
+        });
         return true;
       }
       return false;

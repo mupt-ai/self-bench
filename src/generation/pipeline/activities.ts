@@ -7,6 +7,7 @@ import type {
   TaskImages,
   VerifyOutcome,
 } from "../../contracts/index.js";
+import type { LocalGenerationStore } from "../../db/local-generation.js";
 import type { UsageLedger } from "../../db/usage.js";
 import type { Vault } from "../../db/vault.js";
 import type { DariLinkGrants } from "../../gateway/dari-link/link.js";
@@ -15,6 +16,9 @@ import { createSandboxExecutor } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
 import { taskImageBuilder } from "../images/builder.js";
 import { discardCandidateImages } from "../images/registry.js";
+import { localAuthoring, localReview } from "../local/authoring.js";
+import { localDiscovery } from "../local/discovery.js";
+import { requireLocalRun } from "../local/jobs.js";
 import { type Compaction, compactCandidate, keptBundles } from "../runs/compact.js";
 import {
   type AuthoringTurnInput,
@@ -74,17 +78,27 @@ export interface SelfBenchActivities {
 }
 
 /** The activities the worker registers. */
+type AgentOutcome<T> = SandboxJobOutcome | { local: T };
+
 export interface WorkerActivities {
-  startDiscoveryShard(input: DiscoveryShardInput): Promise<SandboxJobOutcome>;
-  finishDiscoveryShard(input: FinishDiscoveryShardInput): Promise<DiscoveryResult>;
-  startAuthoringTurn(input: AuthoringTurnInput): Promise<SandboxJobOutcome>;
-  finishAuthoringTurn(input: FinishAuthoringTurnInput): Promise<AuthoringTurnResult>;
+  startDiscoveryShard(input: DiscoveryShardInput): Promise<AgentOutcome<DiscoveryResult>>;
+  finishDiscoveryShard(
+    input: Omit<FinishDiscoveryShardInput, "outcome"> & { outcome: AgentOutcome<DiscoveryResult> },
+  ): Promise<DiscoveryResult>;
+  startAuthoringTurn(input: AuthoringTurnInput): Promise<AgentOutcome<AuthoringTurnResult>>;
+  finishAuthoringTurn(
+    input: Omit<FinishAuthoringTurnInput, "outcome"> & {
+      outcome: AgentOutcome<AuthoringTurnResult>;
+    },
+  ): Promise<AuthoringTurnResult>;
   compileTask(input: CompileAndVerifyInput): Promise<SandboxJobOutcome>;
   finishCompile(input: VerifyCompiledInput): Promise<SandboxJobOutcome>;
   verifyCompiled(input: VerifyCompiledInput): Promise<VerifyOutcome>;
   bakeTaskImages(input: BakeTaskImagesInput): Promise<TaskImages | undefined>;
-  startReviewRound(input: ReviewRoundInput): Promise<SandboxJobOutcome>;
-  finishReviewRound(input: FinishReviewRoundInput): Promise<ReviewRoundResult>;
+  startReviewRound(input: ReviewRoundInput): Promise<AgentOutcome<ReviewRoundResult>>;
+  finishReviewRound(
+    input: Omit<FinishReviewRoundInput, "outcome"> & { outcome: AgentOutcome<ReviewRoundResult> },
+  ): Promise<ReviewRoundResult>;
   compactCandidateBundles(input: CompactCandidateInput): Promise<Compaction>;
   /** Deletes the images a finished candidate built, except its accepted pair; returns how many. */
   discardCandidateImages(input: DiscardImagesInput): Promise<number>;
@@ -96,6 +110,7 @@ export function createActivities(
   vault?: Vault,
   usage?: UsageLedger,
   dariLink?: DariLinkGrants,
+  localQueue?: LocalGenerationStore,
 ): WorkerActivities {
   const store = createArtifactStore(config.artifact);
   const fallback = createSandboxExecutor(config.execution);
@@ -112,49 +127,79 @@ export function createActivities(
     action: Parameters<typeof withGenerationRuntime<T>>[5],
     work?: Parameters<typeof withGenerationRuntime<T>>[7],
   ) => withGenerationRuntime(config, vault, run, stage, fallback, action, usage, work, dariLink);
+  const local = (run: AuthoringTurnInput["run"]) =>
+    run.generation?.settings.modelAccess === "local";
+  const queue = (run: AuthoringTurnInput["run"]) => requireLocalRun(localQueue, run);
+  const finishLocal = async <T>(run: AuthoringTurnInput["run"], result: T) => {
+    await queue(run);
+    return result;
+  };
+  const requiredVault = () => {
+    if (!vault) throw new Error("Local batch storage is not configured.");
+    return vault;
+  };
   return {
-    startDiscoveryShard: (input) =>
-      runtime(input.run, "author", (sandbox, _harbor, run) =>
-        startDiscoveryShard(store, sandbox, callback, { ...input, run }),
-      ),
-    finishDiscoveryShard: (input) =>
-      runtime(input.run, "author", (sandbox, _harbor, run) =>
-        finishDiscoveryShard(store, sandbox, { ...input, run }),
-      ),
-    startAuthoringTurn: (input) =>
-      runtime(input.run, "author", (sandbox, _harbor, run) =>
-        startAuthoringTurn(store, sandbox, callback, { ...input, run }),
-      ),
-    finishAuthoringTurn: (input) =>
-      runtime(input.run, "author", (sandbox, _harbor, run) =>
-        finishAuthoringTurn(store, sandbox, { ...input, run }),
-      ),
-    compileTask: (input) =>
-      runtime(
+    startDiscoveryShard: async (input) =>
+      local(input.run)
+        ? { local: await localDiscovery(store, await queue(input.run), requiredVault(), input) }
+        : runtime(input.run, "author", (sandbox, _harbor, run) =>
+            startDiscoveryShard(store, sandbox, callback, { ...input, run }),
+          ),
+    finishDiscoveryShard: async ({ outcome, ...input }) =>
+      "local" in outcome
+        ? finishLocal(input.run, outcome.local)
+        : runtime(input.run, "author", (sandbox, _harbor, run) =>
+            finishDiscoveryShard(store, sandbox, { ...input, run, outcome }),
+          ),
+    startAuthoringTurn: async (input) =>
+      local(input.run)
+        ? { local: await localAuthoring(store, await queue(input.run), requiredVault(), input) }
+        : runtime(input.run, "author", (sandbox, _harbor, run) =>
+            startAuthoringTurn(store, sandbox, callback, { ...input, run }),
+          ),
+    finishAuthoringTurn: async ({ outcome, ...input }) =>
+      "local" in outcome
+        ? finishLocal(input.run, outcome.local)
+        : runtime(input.run, "author", (sandbox, _harbor, run) =>
+            finishAuthoringTurn(store, sandbox, { ...input, run, outcome }),
+          ),
+    compileTask: async (input) => {
+      if (local(input.run)) await queue(input.run);
+      return runtime(
         input.run,
         "author",
         (sandbox, _harbor, run) => compileTask(store, sandbox, { ...input, run }, callback),
         "compile",
-      ),
+      );
+    },
     finishCompile: (input) =>
-      runtime(input.run, "author", (sandbox) => finishCompile(sandbox, input)),
-    verifyCompiled: (input) =>
-      runtime(
+      runtime(input.run, "author", (sandbox) => finishCompile(sandbox, input), "compile"),
+    verifyCompiled: async (input) => {
+      if (local(input.run)) await queue(input.run);
+      return runtime(
         input.run,
         "author",
         (_sandbox, harbor, run) =>
           verifyCompiled(store, harbor, { ...input, run }, callback, builder),
         "harbor",
-      ),
-    bakeTaskImages: (input) => bakeTaskImages(store, input, builder),
-    startReviewRound: (input) =>
-      runtime(input.run, "verifier", (sandbox, _harbor, run) =>
-        startReviewRound(store, sandbox, callback, { ...input, run }),
-      ),
-    finishReviewRound: (input) =>
-      runtime(input.run, "verifier", (sandbox, _harbor, run) =>
-        finishReviewRound(store, sandbox, { ...input, run }),
-      ),
+      );
+    },
+    bakeTaskImages: async (input) => {
+      if (local(input.run)) await queue(input.run);
+      return bakeTaskImages(store, input, builder);
+    },
+    startReviewRound: async (input) =>
+      local(input.run)
+        ? { local: await localReview(store, await queue(input.run), input) }
+        : runtime(input.run, "verifier", (sandbox, _harbor, run) =>
+            startReviewRound(store, sandbox, callback, { ...input, run }),
+          ),
+    finishReviewRound: async ({ outcome, ...input }) =>
+      "local" in outcome
+        ? finishLocal(input.run, outcome.local)
+        : runtime(input.run, "verifier", (sandbox, _harbor, run) =>
+            finishReviewRound(store, sandbox, { ...input, run, outcome }),
+          ),
     compactCandidateBundles: (input) =>
       withHeartbeats(`compacting ${input.candidateId}'s bundles`, () =>
         compactCandidate(store, input.runId, input.candidateId, {

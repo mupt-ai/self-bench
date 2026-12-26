@@ -4,6 +4,7 @@ import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import { managedOffer } from "../../contracts/config/managed.js";
 import { HOSTED_EXECUTION_BACKENDS } from "../../contracts/config/providers.js";
 import type { BillingStore } from "../../db/billing.js";
+import type { LocalGenerationStore } from "../../db/local-generation.js";
 import type { RepoStore } from "../../db/repos.js";
 import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
@@ -68,6 +69,8 @@ export interface PullRequestRoutesOptions {
   readonly publicUrl?: string;
   /** Cancels a variant's check; without it, cancelling one answers that it is unavailable. */
   readonly workflows?: TaskWorkflows;
+  readonly local?: LocalGenerationStore;
+  readonly allowLocal?: boolean;
 }
 
 export interface PullRequestRoutes {
@@ -150,6 +153,9 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
           sandboxes: offeredSandboxes(HOSTED_EXECUTION_BACKENDS),
           credentials,
           available: !!options.vault,
+          ...(options.allowLocal && options.vault && repo.kind === "github" && !user.apiKey
+            ? { localGeneration: true }
+            : {}),
           managed: managedOffer(),
           billing: { ...billing, canManage: tenant.role === "admin" },
         });

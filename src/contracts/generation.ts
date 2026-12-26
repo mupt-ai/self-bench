@@ -11,6 +11,7 @@ import {
   type HostedHarborEnvironment,
   harborEnvironmentLabels,
 } from "./config/providers.js";
+import { localModelSchema } from "./local-generation.js";
 import { modelIdPattern } from "./models.js";
 
 /**
@@ -65,7 +66,7 @@ export const generationSettingsSchema = z
      * "managed" routes model calls through OpenRouter behind a platform key the server
      * holds; "credential" runs the models on the organization's own stored credential.
      */
-    modelAccess: z.enum(["managed", "credential"]),
+    modelAccess: z.enum(["managed", "credential", "local"]),
     modelCredentialId: z.uuid().optional(),
     sandbox: z.enum(generationSandboxes),
     sandboxCredentialId: z.uuid().optional(),
@@ -75,7 +76,20 @@ export const generationSettingsSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    if (value.modelAccess === "managed") {
+    if (value.modelAccess === "local") {
+      if (
+        value.modelCredentialId ||
+        value.reasoning !== "high" ||
+        value.authorModel !== value.verifierModel ||
+        !localModelSchema.safeParse(value.authorModel).success ||
+        !localModelSchema.safeParse(value.verifierModel).success
+      )
+        context.addIssue({
+          code: "custom",
+          path: ["modelAccess"],
+          message: "Choose a native Claude Code model without a model key.",
+        });
+    } else if (value.modelAccess === "managed") {
       if (value.modelCredentialId)
         context.addIssue({
           code: "custom",
@@ -159,6 +173,8 @@ export const generationReferenceSchema = z
     orgId: z.number().int().positive().optional(),
     repoId: z.number().int().positive(),
     settings: generationSettingsSchema,
+    /** The member who owns this batch’s local approval flow. */
+    localOwner: z.number().int().positive().optional(),
     /** Absent on runs submitted before routes were resolved at submission. */
     routes: z
       .object({ author: generationRouteSchema, verifier: generationRouteSchema })

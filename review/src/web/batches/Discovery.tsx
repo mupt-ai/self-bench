@@ -47,7 +47,9 @@ export function Discovery({ repoId, status }: { repoId: BatchRepoId; status: Bat
           {preparing
             ? "Reading this repository's merged pull requests to plan discovery."
             : active
-              ? "The discovery sandbox is starting. Agent output will appear here."
+              ? status.local
+                ? "The batch owner approves discovery in Terminal on their Mac."
+                : "The discovery sandbox is starting. Agent output will appear here."
               : "This batch has no discovery traces."}
         </EmptyState>
       )}
@@ -84,7 +86,13 @@ function Shard({
           </span>
         </span>
       </summary>
-      <DiscoveryFeed repoId={repoId} runId={status.runId} shard={shard} active={running} />
+      {status.local ? (
+        <p className="p-4 text-sm">
+          {shard.error ?? "Local discovery does not share a transcript."}
+        </p>
+      ) : (
+        <DiscoveryFeed repoId={repoId} runId={status.runId} shard={shard} active={running} />
+      )}
     </details>
   );
 }

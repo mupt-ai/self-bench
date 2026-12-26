@@ -73,7 +73,7 @@ export async function candidateFromPullRequest(
   token: string,
   fullName: string,
   number: number,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<PullRequestCandidate> {
   const get = async (path: string): Promise<Record<string, unknown>> => {
     const response = await fetchImpl(`${config.githubApiUrl}${path}`, {

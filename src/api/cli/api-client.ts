@@ -56,10 +56,12 @@ export async function requestJson(
   path: string,
   method: Method = "GET",
   json?: unknown,
+  network?: Pick<RequestInit, "redirect" | "signal">,
 ): Promise<Record<string, unknown>> {
   const headers = authHeaders(path);
   if (json !== undefined) headers.set("content-type", "application/json");
   const response = await fetch(apiUrl(path), {
+    ...network,
     method,
     headers,
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),

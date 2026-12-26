@@ -9,6 +9,7 @@ import { createBillingStore } from "../db/billing.js";
 import { type OpenDatabase, openDatabase } from "../db/client.js";
 import { withEvaluationStore } from "../db/evaluations.js";
 import { createGroupStore } from "../db/groups.js";
+import { localGenerationOptions } from "../db/local-generation.js";
 import { createRegistryGrantStore } from "../db/registry-grants.js";
 import { createReleaseStore } from "../db/releases.js";
 import { createRepoStore } from "../db/repos.js";
@@ -113,7 +114,7 @@ export async function openSite(
   const publicUrl = auth.publicUrl;
   const repos = createRepoStore(database.db);
   const tasks = createTaskStore(database.db);
-  const taskStores = { users, repos, tasks, artifacts };
+  const taskStores = { users, repos, tasks, artifacts, ...localGenerationOptions(database.db) };
   const runs = createRunStore(database.db);
   const usage = createUsageStore(database.db);
   const releases = createReleaseStore(database.db);
@@ -234,10 +235,8 @@ export async function openSite(
       config,
       ...(generationVault ? { vault: generationVault } : {}),
       auth,
-      users,
-      repos,
+      ...taskStores,
       runs,
-      artifacts,
       start: (input) => batches.start(input),
       status: (runId) => batches.status(runId),
       cancel: (runId) => batches.cancel(runId),
