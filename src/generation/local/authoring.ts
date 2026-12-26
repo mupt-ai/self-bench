@@ -5,7 +5,7 @@ import {
   verifyReportSchema,
 } from "../../contracts/index.js";
 import { localOutputs } from "../../contracts/local-generation.js";
-import { authoringTurnResultSchema } from "../../contracts/verify.js";
+import { authoringTurnResultSchema, reviewRoundResultSchema } from "../../contracts/verify.js";
 import type { LocalGenerationStore } from "../../db/local-generation.js";
 import type { Vault } from "../../db/vault.js";
 import { redactSecrets } from "../../lib/redact.js";
@@ -15,7 +15,7 @@ import {
   authoringRoundResultKey,
 } from "../pipeline/authoring.js";
 import { activityAttempt } from "../pipeline/helpers.js";
-import type { ReviewRoundInput } from "../pipeline/review.js";
+import { type ReviewRoundInput, reviewRoundPrefix } from "../pipeline/review.js";
 import { withSteeringNotes } from "../pipeline/steering.js";
 import { renderVerifyReport } from "../pipeline/verify-report.js";
 import { draftFiles, packDraft, pullPatch } from "./context.js";
@@ -87,7 +87,11 @@ export async function localReview(
   queue: LocalGenerationStore,
   input: ReviewRoundInput,
 ): Promise<ReviewRoundResult> {
-  const { run, candidate, task, round } = input;
+  const { run, candidate, task } = input;
+  const prefix = reviewRoundPrefix(input);
+  const key = `${prefix}/result.json`;
+  const saved = await store.getByKey(key);
+  if (saved) return reviewRoundResultSchema.parse(JSON.parse(Buffer.from(saved).toString()));
   const report = verifyReportSchema.parse(
     JSON.parse(Buffer.from(await store.get(input.report)).toString()),
   );
@@ -107,18 +111,15 @@ export async function localReview(
     localOutputs.review,
   );
   await requireLocalRun(queue, run);
-  if (result.kind === "rejected")
-    return { ...result, reason: redactSecrets(result.reason), candidateId: candidate.candidateId };
-  const prefix = `runs/${run.runId}/review/${candidate.candidateId}/round-${round}/attempt-${activityAttempt()}`;
-  const session = await receipt(store, `${prefix}/local.json`);
-  return result.kind === "accepted"
-    ? { kind: result.kind, reason: redactSecrets(result.reason), session }
-    : {
-        kind: result.kind,
-        summary: redactSecrets(result.summary),
-        suggestions: redactSecrets(result.suggestions),
-        session,
-      };
+  const verdict: ReviewRoundResult =
+    result.kind === "rejected"
+      ? { ...result, candidateId: candidate.candidateId }
+      : {
+          ...result,
+          session: await receipt(store, `${prefix}/attempt-${activityAttempt()}/local.json`),
+        };
+  await store.put(key, Buffer.from(JSON.stringify(verdict)), "application/json");
+  return verdict;
 }
 
 function receipt(store: ArtifactStore, key: string) {

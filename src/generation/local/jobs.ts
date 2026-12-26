@@ -72,7 +72,14 @@ export async function localJob<T extends z.ZodType>(
       throw unavailable("The local attempt was cancelled.");
     } catch (error) {
       if (signal.aborted || error instanceof ApplicationFailure) throw error;
-      throw unavailable("Could not reach the local approval queue.");
+      // Never copy a driver error (possibly including SQL parameters) into workflow history.
+      // If cleanup also failed, let the stale worker lease expire before retrying with a new ID.
+      throw ApplicationFailure.create({
+        message: "Could not reach the local approval queue.",
+        type: "LocalQueueFailure",
+        nonRetryable: false,
+        nextRetryDelay: "35 seconds",
+      });
     } finally {
       await store.discard(id).catch(() => undefined);
     }

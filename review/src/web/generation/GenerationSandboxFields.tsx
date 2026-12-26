@@ -16,9 +16,10 @@ import { InfoTooltip } from "../primitives/tooltip";
 import { fieldStyles, Input, Select } from "../primitives/ui";
 import type { GenerationOptions } from "./GenerationFields";
 
+import { generationHints } from "./generation-defaults";
+
 const pairRow = "grid min-w-0 gap-6 sm:grid-cols-2";
 
-import { generationHints } from "./generation-defaults";
 /** Sandbox and Harbor settings are independent from how the models authenticate. */
 export function SandboxFields({
   value,
@@ -121,7 +122,7 @@ export function SandboxFields({
             <span className="flex items-center gap-1.5">
               Harbor Verification
               <InfoTooltip
-                label={`Compilation runs in ${generationSandboxLabels[value.sandbox]}; Harbor verification runs in your ${HOSTED_HARBOR_ENVIRONMENTS.map((environment) => harborEnvironmentLabels[environment]).join(", ")} account.`}
+                label={`${value.modelAccess === "local" ? "Compilation" : "Generation"} runs in ${generationSandboxLabels[value.sandbox]}; Harbor verification runs in your ${HOSTED_HARBOR_ENVIRONMENTS.map((environment) => harborEnvironmentLabels[environment]).join(", ")} account.`}
               />
             </span>
             <Select

@@ -10,6 +10,7 @@ import { LocalArtifactStore } from "../../src/artifacts/index.js";
 import { loadConfig } from "../../src/contracts/config/index.js";
 import type { RunRequest } from "../../src/contracts/index.js";
 import { createApiKeyStore } from "../../src/db/api-keys.js";
+import { createBatchStore } from "../../src/db/batches.js";
 import { createBillingStore } from "../../src/db/billing.js";
 import { localGenerationStore } from "../../src/db/local-generation.js";
 import { createRepoStore } from "../../src/db/repos.js";
@@ -105,6 +106,14 @@ export async function fixture(
           input.generation,
         );
       if (options.failStart) throw new Error("ambiguous transport failure");
+      if (options.local)
+        await createBatchStore(database.db).create({
+          run: input,
+          phase: "discovering",
+          taskQueue: "test",
+          shards: [],
+          candidates: [],
+        });
       started.push(input);
     },
     status: async (runId) =>

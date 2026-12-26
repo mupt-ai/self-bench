@@ -6,6 +6,7 @@ import { asyncLocalStorage, type Context } from "@temporalio/activity";
 import { and, eq } from "drizzle-orm";
 import { loadWorkerConfig } from "../../src/contracts/config/index.js";
 import { localAttemptSchema } from "../../src/contracts/local-generation.js";
+import { createBatchStore } from "../../src/db/batches.js";
 import { orgMembers } from "../../src/db/schema.js";
 import { createActivities } from "../../src/generation/pipeline/activities.js";
 import { fixture, ROOT } from "../support/batch-fixture.js";
@@ -36,7 +37,8 @@ function useDocker() {
   const before = process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX;
   process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX = "true";
   return () => {
-    process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX = before;
+    if (before === undefined) delete process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX;
+    else process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX = before;
   };
 }
 
@@ -47,6 +49,16 @@ test("local attempts are bound to the batch owner, workspace, API key and one li
     const f = await fixture({ local: true, now: () => new Date(time) });
     expect((await submit(f, { unit: "feature" })).status).toBe(400);
     expect((await submit(f, {}, { ...settings, authorModel: "gpt-6.3-astra" })).status).toBe(400);
+    const cancelled = await (await submit(f)).json();
+    await createBatchStore(f.db).cancel(cancelled.runId);
+    expect(
+      await f.local.active({
+        runId: cancelled.runId,
+        owner: f.user.id,
+        orgId: f.tenant.id,
+        repoId: f.repo.id,
+      }),
+    ).toBe(false);
     const started = await submit(f);
     expect(started.status).toBe(202);
     const { runId } = await started.json();
@@ -83,7 +95,15 @@ test("local attempts are bound to the batch owner, workspace, API key and one li
         headers: auth(secret),
         body: JSON.stringify({ id, lease, action, result }),
       });
+    // Approve just before the waiting deadline; the live execution gets its own budget.
+    for (let i = 0; i < 45; i++) {
+      await f.local.outcome(scope, job.id);
+      time += 19_900;
+    }
     expect((await act("claim")).status).toBe(200);
+    time += 10_000;
+    expect(await f.local.outcome(scope, job.id)).toEqual({ kind: "waiting" });
+    expect((await act("heartbeat")).status).toBe(200);
     expect((await act("claim")).status).toBe(409);
     expect((await act("heartbeat", second.secret)).status).toBe(409);
     expect((await act("complete", key.secret, { token: "not-a-result" })).status).toBe(409);
@@ -255,11 +275,18 @@ test("worker uses only approved local results for discovery, authoring and revie
       kind: "accepted",
       reason: "Synthetic accepted task.",
     });
+    expect(
+      await f.artifacts.stat(
+        `runs/${run.runId}/review/${candidate.candidateId}/round-1/result.json`,
+      ),
+    ).toBeDefined();
+    expect(await worker.startReviewRound(review)).toEqual(reviewed);
     expect((await worker.finishReviewRound({ ...review, outcome: reviewed })).kind).toBe(
       "accepted",
     );
   } finally {
-    process.env.GITHUB_API_URL = previous;
+    if (previous === undefined) delete process.env.GITHUB_API_URL;
+    else process.env.GITHUB_API_URL = previous;
     restore();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

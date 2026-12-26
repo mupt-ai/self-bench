@@ -9,10 +9,30 @@ test.skipIf(process.platform !== "darwin")(
   "Mac terminal requires approval before invoking an isolated native client",
   async () => {
     const f = await fixture({ local: true });
-    const runId = "batch-cli";
+    const allowed = process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX;
+    process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX = "true";
+    try {
+      const started = await f.request(ROOT, {
+        method: "POST",
+        body: JSON.stringify({
+          candidateCounts: { easy: 1, medium: 0, hard: 0 },
+          generation: {
+            sandbox: "docker",
+            modelAccess: "local",
+            authorModel: "fable",
+            verifierModel: "fable",
+            reasoning: "high",
+          },
+        }),
+      });
+      expect(started.status).toBe(202);
+    } finally {
+      if (allowed === undefined) delete process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX;
+      else process.env.SELFBENCH_ALLOW_DOCKER_SANDBOX = allowed;
+    }
+    const runId = f.started[0]?.runId;
+    if (!runId) throw new Error("Expected a local batch");
     const scope = { runId, repoId: f.repo.id, orgId: f.tenant.id, owner: f.user.id };
-    await f.runs.attachRun(f.repo.id, runId, f.user.id);
-    await f.local.register(scope);
     const job = {
       id: randomUUID(),
       stage: "discovery",

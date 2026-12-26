@@ -42,7 +42,7 @@ export interface FinishReviewRoundInput extends ReviewRoundInput {
   readonly outcome: SandboxJobOutcome;
 }
 
-function roundPrefix({ run, candidate, round }: ReviewRoundInput): string {
+export function reviewRoundPrefix({ run, candidate, round }: ReviewRoundInput): string {
   return `runs/${run.runId}/review/${candidate.candidateId}/round-${round}`;
 }
 
@@ -84,7 +84,7 @@ export async function startReviewRound(
     callback,
     run,
     label: `verify-${candidate.candidateId}-r${round}`,
-    prefix: `${roundPrefix(input)}/attempt-${attempt}`,
+    prefix: `${reviewRoundPrefix(input)}/attempt-${attempt}`,
     record: { stage: "review", round, attempt },
     workspace: { kind: "task" },
     extension: "/work/reviewer.js",
@@ -139,7 +139,7 @@ export async function finishReviewRound(
     };
   }
   await store.put(
-    `${roundPrefix(input)}/result.json`,
+    `${reviewRoundPrefix(input)}/result.json`,
     Buffer.from(`${JSON.stringify(outcome, null, 2)}\n`),
     "application/json",
   );

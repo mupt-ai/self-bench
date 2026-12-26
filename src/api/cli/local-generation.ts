@@ -122,6 +122,7 @@ function parseJson(text: string): unknown {
 async function completeAttempt(
   path: string,
   job: LocalAttempt,
+  terminal: AbortSignal,
   execute: (signal: AbortSignal) => Promise<Record<string, unknown>>,
 ) {
   const lease = randomUUID();
@@ -130,19 +131,21 @@ async function completeAttempt(
       path,
       "POST",
       { id: job.id, lease, action, ...(result && { result }) },
-      { redirect: "error", signal: AbortSignal.timeout(5_000) },
+      { redirect: "error", signal: AbortSignal.any([terminal, AbortSignal.timeout(5_000)]) },
     );
   await send("claim");
   const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, terminal]);
   const heartbeat = (async () => {
-    while (!controller.signal.aborted) {
-      await setTimeout(3_000, undefined, { signal: controller.signal });
+    while (!signal.aborted) {
+      await setTimeout(3_000, undefined, { signal });
       await send("heartbeat");
     }
   })().catch(() => controller.abort());
   try {
-    const result = await execute(controller.signal);
-    controller.signal.throwIfAborted();
+    signal.throwIfAborted();
+    const result = await execute(signal);
+    signal.throwIfAborted();
     await send("complete", result);
   } finally {
     controller.abort();
@@ -156,6 +159,9 @@ export async function runLocalGeneration(path: string) {
       "Run on My Mac requires an interactive Mac terminal. Each attempt needs explicit approval.",
     );
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  const session = new AbortController();
+  terminal.once("close", () => session.abort());
+  terminal.once("SIGINT", () => session.abort());
   const cwd = await mkdtemp(join(tmpdir(), "selfbench-claude-"));
   try {
     await mkdir(profile(), { recursive: true, mode: 0o700 });
@@ -164,19 +170,20 @@ export async function runLocalGeneration(path: string) {
     for (;;) {
       const { job } = await requestJson(path, "GET", undefined, {
         redirect: "error",
-        signal: AbortSignal.timeout(5_000),
+        signal: AbortSignal.any([session.signal, AbortSignal.timeout(5_000)]),
       });
       if (job === null) {
-        await setTimeout(2_000);
+        await setTimeout(2_000, undefined, { signal: session.signal });
         continue;
       }
       const attempt = localAttemptSchema.parse(job);
       const answer = await terminal.question(
         `\n${attempt.stage} with Claude Code (${attempt.model}). Send this attempt’s repository context to Anthropic under your Claude plan? Paid usage credits may apply. Type yes to approve: `,
+        { signal: session.signal },
       );
       if (answer.trim() !== "yes") throw new Error("Not approved. No model was called.");
       await checkClaude(cwd);
-      await completeAttempt(path, attempt, async (signal) => {
+      await completeAttempt(path, attempt, session.signal, async (signal) => {
         const stdout = await claude(
           [
             "-p",
@@ -207,6 +214,8 @@ export async function runLocalGeneration(path: string) {
         "Result submitted. Waiting for the next attempt; press Ctrl-C when the batch is finished.",
       );
     }
+  } catch (error) {
+    if (!session.signal.aborted) throw error;
   } finally {
     terminal.close();
     await rm(cwd, { recursive: true, force: true });

@@ -172,8 +172,15 @@ export function createActivities(
         "compile",
       );
     },
-    finishCompile: (input) =>
-      runtime(input.run, "author", (sandbox) => finishCompile(sandbox, input), "compile"),
+    finishCompile: async (input) => {
+      if (local(input.run)) await queue(input.run);
+      return runtime(
+        input.run,
+        "author",
+        (sandbox) => finishCompile(sandbox, input),
+        local(input.run) ? "compile" : "agent",
+      );
+    },
     verifyCompiled: async (input) => {
       if (local(input.run)) await queue(input.run);
       return runtime(

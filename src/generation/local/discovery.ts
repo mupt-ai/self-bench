@@ -14,6 +14,7 @@ import {
 import type { DiscoveryShardInput } from "../pipeline/discovery.js";
 import { activityAttempt, parseProvenance } from "../pipeline/helpers.js";
 import { readGenerationGitHubToken } from "../settings/records.js";
+import { localGitHubApi } from "./context.js";
 import { localJob, requireLocalRun } from "./jobs.js";
 
 export async function localDiscovery(
@@ -55,7 +56,7 @@ export async function localDiscovery(
     const token = await readGenerationGitHubToken(vault.records, run.runId);
     if (!token) throw new Error("The local batch has no GitHub access.");
     const githubUrl = new URL(run.repository.url).origin;
-    const githubApiUrl = process.env.GITHUB_API_URL?.trim() || "https://api.github.com";
+    const githubApiUrl = localGitHubApi(run.repository.url);
     const remaining = { ...targetCounts };
     for (const number of new Set(pullRequests)) {
       if (!sources.some((source) => source.sourcePr === number)) continue;

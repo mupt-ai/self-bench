@@ -5,6 +5,7 @@ import type { Database } from "./client.js";
 import {
   apiKeys,
   localGenerationAttempts as attempts,
+  generationBatches,
   orgMembers,
   repoRuns,
   localGenerationRuns as runs,
@@ -12,6 +13,7 @@ import {
 
 const WAIT = 15 * 60_000;
 const LEASE = 20_000;
+const EXECUTION = 11 * 60_000; // Ten-minute client timeout plus upload margin, from approval.
 
 type Scope = { runId: string; orgId: number; repoId: number; owner: number };
 type Claim = { id: string; lease: string; key: number };
@@ -35,6 +37,18 @@ export function localGenerationStore(db: Database, now = () => new Date()) {
         ),
       ),
   );
+  // Operator cancellations and terminal workflow transitions must stop the device, too.
+  const running = exists(
+    db
+      .select({ one: sql`1` })
+      .from(generationBatches)
+      .where(
+        and(
+          eq(generationBatches.runId, runs.runId),
+          sql`${generationBatches.state}->>'phase' in ('preparing', 'discovering', 'authoring', 'exporting')`,
+        ),
+      ),
+  );
   const active = (scope: Scope) =>
     and(
       eq(runs.runId, scope.runId),
@@ -44,6 +58,7 @@ export function localGenerationStore(db: Database, now = () => new Date()) {
       isNull(runs.revokedAt),
       member,
       attached,
+      running,
     );
   const authorized = (scope: Scope) =>
     exists(db.select({ one: sql`1` }).from(runs).where(active(scope)));
@@ -123,7 +138,12 @@ export function localGenerationStore(db: Database, now = () => new Date()) {
       const instant = now();
       const [claimed] = await db
         .update(attempts)
-        .set({ lease, keyId: key, leaseUntil: new Date(+instant + LEASE) })
+        .set({
+          lease,
+          keyId: key,
+          leaseUntil: new Date(+instant + LEASE),
+          deadline: new Date(+instant + EXECUTION),
+        })
         .where(
           and(
             live(scope, instant),

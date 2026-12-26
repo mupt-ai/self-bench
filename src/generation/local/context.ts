@@ -9,7 +9,7 @@ import type { Vault } from "../../db/vault.js";
 import { extractRegularArchive } from "../../lib/archive.js";
 import { redactSecrets } from "../../lib/redact.js";
 import { apiHeaders } from "../../third_party/github/oauth.js";
-import { githubRepository } from "../../third_party/github/repository.js";
+import { defaultGitHubApiUrl, githubRepository } from "../../third_party/github/repository.js";
 import { readGenerationGitHubToken } from "../settings/records.js";
 import { readSubmission, SUBMISSION_FILES, type Submission } from "../task/submission.js";
 
@@ -38,10 +38,15 @@ export async function packDraft(files: Submission) {
   return gzipSync(Buffer.concat(chunks));
 }
 
+/** Use the same Enterprise host as batch preparation; never send a GHES token to GitHub.com. */
+export function localGitHubApi(repositoryUrl: string, explicit = process.env.GITHUB_API_URL) {
+  return explicit?.trim().replace(/\/+$/, "") || defaultGitHubApiUrl(new URL(repositoryUrl).origin);
+}
+
 export async function pullPatch(vault: Vault, run: RunRequest, candidate: PullRequestCandidate) {
   const token = await readGenerationGitHubToken(vault.records, run.runId);
   if (!token) throw new Error("The local batch has no GitHub access.");
-  const api = process.env.GITHUB_API_URL?.trim() || "https://api.github.com";
+  const api = localGitHubApi(run.repository.url);
   const repo = githubRepository(run.repository.url);
   const response = await fetch(
     `${api}/repos/${repo}/compare/${candidate.baseCommit}...${candidate.completedCommit}`,
