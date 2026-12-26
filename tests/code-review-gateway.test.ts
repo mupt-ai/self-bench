@@ -148,7 +148,6 @@ test("dataset inference meters the run cap and stops before sending code after a
   const { batchModels, generationReviewers } = await import("../src/generation/review/models.js");
   const usage: GatewayUsage[] = [];
   let hasAccess = true;
-  let capReached = false;
   const deps = {
     secret: SECRET,
     endpoint: () => {
@@ -162,9 +161,11 @@ test("dataset inference meters the run cap and stops before sending code after a
       secret: async () => ({ value: "fixture-provider-key" }),
     },
     checkSpendCap: async (grant: import("../src/gateway/trial-key.js").TrialKey) => {
-      expect(grant.spendCap?.runUsd).toBe(0.3);
+      expect(grant.spendCap?.runUsd).toBe(0.01);
       expect(grant.tags.run).toBe("batch");
-      return capReached ? "Spend cap reached" : undefined;
+      return usage.reduce((total, entry) => total + (entry.costUsd ?? 0), 0) >= 0.01
+        ? "Spend cap reached"
+        : undefined;
     },
     recordUsage: (entry: GatewayUsage) => {
       usage.push(entry);
@@ -185,7 +186,7 @@ test("dataset inference meters the run cap and stops before sending code after a
       repository: "fixture/data",
       githubId: 12,
       scanLimit: 1,
-      maxCostUsd: 0.3,
+      maxCostUsd: 0.01,
       reviewers: [{ credentialId: CREDENTIAL, model: "openai/gpt-6.2-sol" }],
     };
     const key = { orgId: 7, userId: 1, repoId: 2, id: "batch" };
@@ -205,12 +206,11 @@ test("dataset inference meters the run cap and stops before sending code after a
     expect(usage).toMatchObject([
       { tags: { run: "batch", trial: "batch/7", role: "review-dataset-causality" } },
     ]);
-    capReached = true;
+    expect(usage[0]?.costUsd).toBeGreaterThan(scope.maxCostUsd);
     await expect(reviewer.complete("review", "must not be sent", "discovery")).rejects.toThrow(
       "spend cap",
     );
     hasAccess = false;
-    capReached = false;
     await expect(reviewer.complete("review", "must not be sent", "discovery")).rejects.toThrow(
       "access",
     );

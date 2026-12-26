@@ -13,7 +13,10 @@ export const datasetHelp: Noun = {
       flags: [
         ["--reviewer MODEL@CREDENTIAL", "choose three model vendors with saved API keys (repeat)"],
         ["--limit N", "scan up to 20 follow-up PRs (default 10)"],
-        ["--max-cost-usd USD", "stop before the next call when metered spend reaches this cap"],
+        [
+          "--max-cost-usd USD",
+          "stop before the next call at this budget; in-flight calls can exceed it",
+        ],
         ["--confirm-model-access", "allow selected model providers to receive repository code"],
       ],
     },
