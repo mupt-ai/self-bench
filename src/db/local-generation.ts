@@ -120,7 +120,9 @@ export function localGenerationStore(db: Database, now = () => new Date()) {
       if (revoked) await db.delete(attempts).where(eq(attempts.runId, revoked.id));
     },
     async enqueue(scope: Scope, job: LocalAttempt) {
-      await db.delete(attempts).where(lte(attempts.deadline, now()));
+      // A completed result belongs to its polling worker even after the submission
+      // deadline. Only reclaim abandoned rows; active workers discard their own.
+      await db.delete(attempts).where(lte(attempts.workerUntil, now()));
       await db.insert(attempts).values({
         id: job.id,
         runId: scope.runId,
@@ -186,12 +188,16 @@ export function localGenerationStore(db: Database, now = () => new Date()) {
         )
           return false;
       }
+      // A delayed heartbeat cannot shorten the lease granted for an upload.
+      const until = new Date(+instant + LEASE + (uploading ? localTransferTimeout : 0));
       const [row] = await db
         .update(attempts)
         .set(
           result
             ? { result, job: null }
-            : { leaseUntil: new Date(+instant + LEASE + (uploading ? localTransferTimeout : 0)) },
+            : {
+                leaseUntil: sql`greatest(${attempts.leaseUntil}, ${until.toISOString()}::timestamptz)`,
+              },
         )
         .where(leaseMatch)
         .returning({ id: attempts.id });
