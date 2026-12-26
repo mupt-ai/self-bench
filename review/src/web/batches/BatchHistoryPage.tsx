@@ -1,34 +1,31 @@
-import { useNavigate } from "react-router";
+import { ArrowLeft } from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { repoPagePath } from "../paths";
 import { GhostBatches } from "../primitives/ghosts";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import { Button, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { BatchHistory, BatchRow } from "./BatchHistory";
 import { useBatches } from "./BatchProvider";
-import { GenerateBatch } from "./GenerateBatch";
 import { BatchState, batchPath } from "./presentation";
 
-export function BatchesPage() {
+export function BatchHistoryPage() {
   const { repoId, runs, statuses, errors, error, refreshing, refresh } = useBatches();
-  const navigate = useNavigate();
-  useDocumentTitle(`Batch Generation · ${repoId.fullName} · SelfBench`);
+  const { search } = useLocation();
+  useDocumentTitle(`Batch History · ${repoId.fullName} · SelfBench`);
   return (
     <PageContent>
-      <PageHeader
-        title="Batch Generation"
-        description="Track task generation and revisit past batches."
+      <Link
+        to={{ pathname: repoPagePath(repoId.fullName), search }}
+        className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
       >
-        <GenerateBatch
-          variant="primary"
-          repoId={repoId}
-          onStarted={(runId, warning) => {
-            refresh();
-            void navigate(batchPath(repoId.fullName, runId), {
-              state: { batchStartWarning: warning },
-            });
-          }}
-        />
-      </PageHeader>
+        <ArrowLeft className="size-3.5" aria-hidden="true" />
+        Back to Dataset
+      </Link>
+      <PageHeader
+        title="Batch History"
+        description="Track task generation and revisit past batches."
+      />
       {error && (
         <Notice className="mb-4">
           {error}
@@ -37,7 +34,7 @@ export function BatchesPage() {
           </Button>
         </Notice>
       )}
-      {!runs && !error && <ListSkeleton label="Loading Batch Generation" />}
+      {!runs && !error && <ListSkeleton label="Loading Batch History" />}
       {runs?.length === 0 && (
         <EmptyState title="No Batches Yet" visual={<GhostBatches />}>
           Generate a batch to create tasks from repository changes.
@@ -51,7 +48,7 @@ export function BatchesPage() {
               <BatchRow
                 key={run.runId}
                 id={run.runId}
-                to={batchPath(repoId.fullName, run.runId)}
+                to={`${batchPath(repoId.fullName, run.runId)}${search}`}
                 date={run.attachedAt}
                 detail={run.attachedBy}
                 status={

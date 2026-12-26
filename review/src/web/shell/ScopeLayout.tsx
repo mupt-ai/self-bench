@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { ChartPreview } from "../evaluation/ChartPreview";
 import { RepoRunsProvider } from "../evaluation/RepoRuns";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
@@ -20,14 +20,17 @@ export interface ScopeTab {
  */
 export function ScopeLayout({
   runsEnabled = true,
+  datasetSubpage = false,
   afterDataset = [],
   afterResults = [],
 }: {
   runsEnabled?: boolean;
+  datasetSubpage?: boolean;
   afterDataset?: readonly ScopeTab[];
   afterResults?: readonly ScopeTab[];
 }) {
   const context = useOrg();
+  const { search } = useLocation();
   const { url, pages, label, parent, repo, kind } = useEvaluationScope();
   const tabs = [
     ...afterDataset,
@@ -65,7 +68,10 @@ export function ScopeLayout({
                     : "Benchmark Sections"
               }
             >
-              <NavLink to={pages} end>
+              <NavLink
+                to={{ pathname: pages, search: datasetSubpage ? search : "" }}
+                end={!datasetSubpage}
+              >
                 Dataset
               </NavLink>
               {tabs.map((tab) => (

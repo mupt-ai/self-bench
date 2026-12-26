@@ -1,25 +1,22 @@
-import { isEvalName } from "../../../../src/contracts/evals";
+import { useMatch } from "react-router";
 import { BatchProvider } from "../batches/BatchProvider";
-import { useRepoParams } from "../paths";
+import { repoPagePath, useRepoParams } from "../paths";
 import { ScopeLayout } from "./ScopeLayout";
 import { useOrg } from "./SiteLayout";
 
 /**
- * A repository's pages: a benchmark's, plus the tabs that generate, publish, and tune its tasks,
- * and its environments. An eval has no pull requests to batch.
+ * Repository pages share generation state across the Dataset, batch history and batch details.
  */
 export function RepoLayout() {
   const { owner, name } = useRepoParams();
   const { org } = useOrg();
   const repo = `${owner}/${name}`;
-  const evalScope = isEvalName(repo);
+  const showingBatches = !!useMatch(`${repoPagePath(repo)}/batches/*`);
   return (
     <BatchProvider key={`${org.login}/${repo}`} repoId={{ org: org.login, fullName: repo }}>
       <ScopeLayout
-        afterDataset={[
-          ...(evalScope ? [] : [{ path: "/batches", label: "Batch Generation" }]),
-          { path: "/environments", label: "Repo Variants" },
-        ]}
+        datasetSubpage={showingBatches}
+        afterDataset={[{ path: "/environments", label: "Repo Variants" }]}
       />
     </BatchProvider>
   );
