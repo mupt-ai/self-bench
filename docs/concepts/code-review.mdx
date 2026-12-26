@@ -18,7 +18,7 @@ A pull request that could not be checked is not the same as one that did not qua
 
 Choose **Open Run** after approval, or go to the **Run** tab. Pick an approved task and the model you want to evaluate. Choose one Claude model and one OpenAI GPT or Codex model to judge the comments, and confirm provider access and charges before choosing **Run Review**.
 
-The reviewer sees the proposed code and its diff, not the known bugs, later fixes, or pull request discussion. The first judge matches comments to known bugs. Both judges independently assess any unmatched comments against the code without being told who wrote them. No repository code runs. Review and judging can make up to 13 model requests; workspace spend limits are checked before each request.
+The reviewer sees the proposed code and its diff, not the known bugs, later fixes, or pull request discussion. The first judge matches comments to known bugs. Both judges independently assess any unmatched comments against the code without being told who wrote them. No repository code runs. Review and judging can make up to 13 model requests. Set a model budget and confirm the charges before starting. SelfBench checks the budget before each request; an in-flight request may take the total over budget. If its cost is unknown, later requests stop. Workspace spend limits also apply.
 
 ## Read the Results
 
@@ -43,7 +43,7 @@ sbench review dataset status --repo OWNER/NAME
 sbench review dataset decide RUN --repo OWNER/NAME --accept CASE_A --reject CASE_B
 sbench review run CASE_A --repo OWNER/NAME --model REVIEWER --credential KEY_ID_A \
   --judge CLAUDE_MODEL --judge-credential KEY_ID_B \
-  --second-judge OPENAI_MODEL --second-judge-credential KEY_ID_C --confirm-spend
+  --second-judge OPENAI_MODEL --second-judge-credential KEY_ID_C --max-cost-usd 5 --confirm-spend
 sbench review results --repo OWNER/NAME
 ```
 
