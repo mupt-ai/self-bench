@@ -122,6 +122,18 @@ export async function checkGenerationCredentials(
         "Choose a model credential that can run both the author and verifier models.",
       );
   }
+  await checkSandboxCredentials(credentials, orgId, settings, offer, env);
+  return model;
+}
+
+/** Validate only the resources used for compiling and checking a frozen draft. */
+export async function checkSandboxCredentials(
+  credentials: CredentialStore,
+  orgId: number,
+  settings: AccessSettings,
+  offer: ManagedOffer,
+  env: NodeJS.ProcessEnv = process.env,
+) {
   if (settings.sandbox === "managed" && !offer.sandbox)
     throw new BadRequestError("Managed sandboxes are not available on this deployment.");
   if (settings.sandbox === "docker" && !dockerSandboxAllowed(env))
@@ -131,7 +143,6 @@ export async function checkGenerationCredentials(
     if (sandbox?.kind !== kind || sandbox.auth !== "api-key")
       throw new BadRequestError(`Choose a ${credentialLabels[kind]} credential from your account.`);
   }
-  return model;
 }
 
 /**
@@ -212,13 +223,16 @@ export async function generationEnvironment(
   if (!saved || !isDeepStrictEqual(saved.value, reference))
     throw new Error("Generation does not match its saved configuration.");
   const orgId = credentialOrg(reference);
-  await checkGenerationCredentials(
-    credentials,
-    orgId,
-    reference.settings,
-    managedOffer(base),
-    base,
-  );
+  if (reference.verificationOnly)
+    await checkSandboxCredentials(credentials, orgId, reference.settings, managedOffer(base), base);
+  else
+    await checkGenerationCredentials(
+      credentials,
+      orgId,
+      reference.settings,
+      managedOffer(base),
+      base,
+    );
   const settings = reference.settings;
   const env: NodeJS.ProcessEnv = { ...base };
   delete env.OPENAI_API_KEY;
@@ -231,7 +245,9 @@ export async function generationEnvironment(
   const github = await readGenerationGitHubToken(records, runId);
   if (github) env.GH_TOKEN = github;
   // Model credential: managed platform access, or one stored credential per stage.
-  if (settings.modelAccess === "managed") {
+  if (reference.verificationOnly) {
+    // Environment checks do not receive any model credential.
+  } else if (settings.modelAccess === "managed") {
     env.OPENROUTER_API_KEY = managedModelKey(base);
   } else {
     const credential = await credentials.find(orgId, settings.modelCredentialId ?? "");

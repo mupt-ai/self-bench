@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { approvedTasks, type Plan } from "../../../../src/api/docs-checks";
+import { harborEnvironmentLabels } from "../../../../src/contracts/config/providers";
 import { docsPaths } from "../../../../src/contracts/docs-checks";
+import type { RunBatchDraft } from "../../../../src/evaluation/batches/create";
 import { useRepoRuns } from "../evaluation/RepoRuns";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
-import { AdvancedFields } from "../generation/GenerationAdvancedFields";
-import { generationSelectionProblem } from "../generation/generation-defaults";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
@@ -16,8 +16,10 @@ import {
   Input,
   PageContent,
   PageHeader,
+  Select,
 } from "../primitives/ui";
 import { nextModelSelection, savedCustomModels, savedSelection } from "../run/model-selection";
+import { sandboxCredentialFor } from "../run/run-draft";
 import { runCredentials } from "../run/run-readiness";
 import { useOrg } from "../shell/SiteLayout";
 import { Actions } from "./Actions";
@@ -25,6 +27,7 @@ import { AddDocsTask } from "./AddDocsTask";
 import { loadDocs, runCheck } from "./check";
 import { useDocsData } from "./DocsLayout";
 import { DocsPicker, useDocsPicker } from "./DocsPicker";
+import { docsSandboxReady } from "./sandbox-ready";
 import { Tasks } from "./Tasks";
 
 function preference(key: string, fallback: string) {
@@ -63,7 +66,24 @@ export function DocsRunPage() {
   const request = useRef<AbortController | null>(null);
   const navigate = useNavigate();
   const generation = useGenerationSettings(org, repo);
-  const { settings, options, valid } = generation;
+  const { options } = generation;
+  const [sandbox, setSandbox] = useState<RunBatchDraft["sandbox"]>("managed");
+  const [sandboxCredentialId, setSandboxCredentialId] = useState("managed-sandbox");
+  const [sandboxInitialized, setSandboxInitialized] = useState(false);
+  useEffect(() => {
+    if (!options || sandboxInitialized) return;
+    const initial = options.managed?.sandbox
+      ? "managed"
+      : options.sandboxes.includes("docker")
+        ? "docker"
+        : options.sandboxes[0];
+    if (initial && ["managed", "docker", "modal", "vercel", "e2b", "daytona"].includes(initial)) {
+      const choice = initial as RunBatchDraft["sandbox"];
+      setSandbox(choice);
+      setSandboxCredentialId(sandboxCredentialFor(choice));
+    }
+    setSandboxInitialized(true);
+  }, [options, sandboxInitialized]);
   const data = useDocsData();
   const { refresh } = useRepoRuns();
   useEffect(() => () => request.current?.abort(), []);
@@ -82,9 +102,24 @@ export function DocsRunPage() {
   );
   const model = models.find((item) => item.id === modelId)?.selection;
   const tasks = approvedTasks(data.tasks);
-  const scope = { org, repo, dataset, paths, generation: settings };
+  const scope = {
+    org,
+    repo,
+    dataset,
+    paths,
+    sandbox,
+    sandboxCredentialId,
+    ...(sandbox === "vercel" && options?.vercelImage ? { sandboxImage: options.vercelImage } : {}),
+  };
+  const sandboxReady = docsSandboxReady(options, sandbox, sandboxCredentialId);
+  const billingProblem =
+    options?.billing?.configured &&
+    !options.billing.eligible &&
+    (sandbox === "managed" || model?.credentialId === "managed-model")
+      ? "Set up billing to use managed models or sandboxes."
+      : undefined;
   const plan =
-    model && tasks.length && valid && paths.trim() && !data.error
+    model && tasks.length && sandboxReady && !billingProblem && paths.trim() && !data.error
       ? { ...scope, model, tasks }
       : undefined;
   const busy = !!status;
@@ -119,26 +154,59 @@ export function DocsRunPage() {
       setStatus("");
     }
   };
-  const problem = options && generationSelectionProblem(settings, options);
   const fields = (
     <>
       <DocsPicker picker={picker} disabled={busy} />
-      <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
-        <details className="min-w-0 open:w-full">
-          <summary className="cursor-pointer">Generation Settings</summary>
-          <fieldset disabled={busy} className="mt-4 min-w-0">
-            <AdvancedFields
-              value={settings}
-              onChange={generation.setSettings}
-              options={options}
-              managed={options?.managed ?? { models: false, sandbox: false }}
-            />
-          </fieldset>
-        </details>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className={fieldStyles} htmlFor="docs-sandbox">
+          Sandbox
+          <Select
+            id="docs-sandbox"
+            aria-label="Sandbox"
+            disabled={busy || !options}
+            value={sandbox}
+            onChange={(event) => {
+              const choice = event.target.value as RunBatchDraft["sandbox"];
+              setSandbox(choice);
+              setSandboxCredentialId(sandboxCredentialFor(choice));
+            }}
+          >
+            {options?.managed?.sandbox && <option value="managed">Managed</option>}
+            {options?.sandboxes
+              .filter((item) => item !== "vercel" || !!options.vercelImage)
+              .filter((item) => item in harborEnvironmentLabels)
+              .map((item) => (
+                <option value={item} key={item}>
+                  {harborEnvironmentLabels[item as keyof typeof harborEnvironmentLabels]}
+                </option>
+              ))}
+          </Select>
+        </label>
+        {sandbox !== "managed" && sandbox !== "docker" && (
+          <label className={fieldStyles} htmlFor="docs-sandbox-credential">
+            Sandbox Credential
+            <Select
+              id="docs-sandbox-credential"
+              aria-label="Sandbox Credential"
+              disabled={busy}
+              value={sandboxCredentialId}
+              onChange={(event) => setSandboxCredentialId(event.target.value)}
+            >
+              <option value="">Select Credential</option>
+              {options?.credentials
+                .filter((item) => item.kind === sandbox && item.auth === "api-key")
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+            </Select>
+          </label>
+        )}
       </div>
-      {(error || generation.error || problem) && (
+      {(error || generation.error || billingProblem) && (
         <p role="alert" className="text-destructive">
-          {error || generation.error || problem}
+          {error || generation.error || billingProblem}
         </p>
       )}
       {status && <p role="status">{status}</p>}

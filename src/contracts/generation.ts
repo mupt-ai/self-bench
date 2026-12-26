@@ -166,6 +166,8 @@ export type GenerationRoute = z.infer<typeof generationRouteSchema>;
 
 export const generationReferenceSchema = z
   .object({
+    /** Internal, sandbox-only environment checks must never launch a model agent. */
+    verificationOnly: z.literal(true).optional(),
     ownerId: z.number().int().positive(),
     orgId: z.number().int().positive().optional(),
     repoId: z.number().int().positive(),

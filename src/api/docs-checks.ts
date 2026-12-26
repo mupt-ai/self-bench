@@ -12,7 +12,12 @@ export interface Scope {
   paths: string;
   generation: GenerationSettings;
 }
-export type Plan = Scope & {
+export type Plan = Omit<Scope, "generation"> & {
+  sandbox: RunBatchDraft["sandbox"];
+  sandboxCredentialId: string;
+  sandboxImage?: string;
+  /** Explicit legacy CLI settings remain usable for existing workflows. */
+  legacyGeneration?: GenerationSettings;
   tasks: { runId: string; taskId: string }[];
   model: RunBatchDraft["models"][number];
 };
@@ -46,7 +51,7 @@ export function consumerScenario(
 }
 
 export function settings(plan: Plan) {
-  const { sandbox, sandboxCredentialId } = plan.generation;
+  const { sandbox, sandboxCredentialId } = plan;
   if (!plan.tasks.length) throw new Error("Approve a docs task first.");
   return {
     models: [plan.model],
@@ -61,6 +66,17 @@ export function settings(plan: Plan) {
   };
 }
 
+export function environmentGeneration(plan: Plan) {
+  return (
+    plan.legacyGeneration ?? {
+      verificationOnly: true,
+      sandbox: plan.sandbox,
+      sandboxCredentialId: plan.sandboxCredentialId,
+      ...(plan.sandboxImage ? { sandboxImage: plan.sandboxImage } : {}),
+    }
+  );
+}
+
 /** Check each selected parent, not just the environment's aggregate build counts. */
 export async function prepare(
   plan: Plan,
@@ -68,7 +84,7 @@ export async function prepare(
   signal: AbortSignal,
   request: <T>(suffix: string, body?: unknown) => Promise<T>,
 ) {
-  const { generation } = plan;
+  const generation = environmentGeneration(plan);
   const legacyScript = legacyDocsScript(snapshot.archive);
   const existing = (
     await request<{ environments: EnvironmentItem[] }>("/environments")

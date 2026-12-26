@@ -12,7 +12,11 @@ import { createEval } from "../evals-api";
 import { evaluationRequestId, evaluationUrl } from "../evaluation/api";
 import { addScenario, type ScenarioInput } from "../generation/task-start-api";
 import { submitRunBatch } from "../run/run-batch-submission";
-export async function loadDocs({ org, repo, paths }: Scope, pr?: number, signal?: AbortSignal) {
+export async function loadDocs(
+  { org, repo, paths }: Pick<Scope, "org" | "repo" | "paths">,
+  pr?: number,
+  signal?: AbortSignal,
+) {
   docsPaths(paths);
   const { snapshots, repo: canonical } = await requestJson<{
     snapshots: DocsSnapshot[];

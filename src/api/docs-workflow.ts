@@ -1,5 +1,5 @@
 import { docsPaths } from "../contracts/docs-checks.js";
-import { type Plan, settings } from "./docs-checks.js";
+import { environmentGeneration, type Plan, settings } from "./docs-checks.js";
 
 // Pin the runner revision that separates the source repository from the scenario dataset.
 const runner = "a49ebd1350d379d773640237583aed5032175e51";
@@ -11,7 +11,7 @@ export function workflow(plan: Plan, apiUrl: string) {
     benchmark: plan.dataset.slice("evals/".length),
     docs: docsPaths(plan.paths),
     tasks: plan.tasks.map((task) => `${task.runId}/${task.taskId}`),
-    generation: plan.generation,
+    generation: environmentGeneration(plan),
     ...settings(plan),
   };
   // Keep all user-controlled data out of YAML, Actions expressions and the shell.

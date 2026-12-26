@@ -13,7 +13,7 @@ import {
 import { defaultGenerationModels } from "../../generation/settings/defaults.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 
-type Requested =
+export type Requested =
   | { readonly generation?: GenerationReference }
   | { readonly status: number; readonly body: Record<string, unknown> };
 

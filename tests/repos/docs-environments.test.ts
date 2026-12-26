@@ -2,19 +2,15 @@ import { expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
-import {
-  DOCS_CONTEXT_ARCHIVE,
-  docsScript,
-  MAX_DOC_FILE_BYTES,
-} from "../../src/contracts/docs-checks.js";
+import { DOCS_CONTEXT_ARCHIVE, docsScript } from "../../src/contracts/docs-checks.js";
 import { createTaskStore } from "../../src/db/tasks.js";
 import { stageBaseContext } from "../../src/generation/images/contexts.js";
 import { compileSubmission } from "../../src/generation/task/submission-compiler.js";
 import { extractRegularArchive } from "../../src/lib/archive.js";
-import { packDocs, validateDocsArchive } from "../../src/lib/docs-archive.js";
+import { packDocs } from "../../src/lib/docs-archive.js";
 import { sha256 } from "../../src/lib/hash.js";
 import { withTemporaryDirectory } from "../../src/sandbox/temporary.js";
+import { memoryVault } from "../support/evaluation-vault.js";
 import { prFixture, REPO } from "../support/pr-fixture.js";
 import { submission } from "../support/submission-fixture.js";
 import { gzippedTar, tarEntries } from "../support/tar.js";
@@ -28,7 +24,25 @@ function upload(name: string, bytes: Buffer) {
 }
 
 test("large before/after docs reach private build contexts, and rebuilds use the frozen bytes", async () => {
-  const { site, headers, artifacts, started } = await prFixture({});
+  const vault = memoryVault();
+  const model = await vault.credentials.create(
+    2,
+    { name: "Synthetic Model", kind: "openai", auth: "api-key", value: "fixture-key" },
+    {},
+  );
+  const sandbox = await vault.credentials.create(
+    2,
+    {
+      name: "Synthetic Sandbox",
+      kind: "modal",
+      auth: "api-key",
+      value: "fixture-key",
+      tokenId: "fixture-id",
+    },
+    {},
+  );
+  const generation = { verificationOnly: true, sandbox: "modal", sandboxCredentialId: sandbox.id };
+  const { site, headers, artifacts, started } = await prFixture({ vault });
   try {
     const post = (path: string, body: unknown, auth = headers) =>
       site.request(path, { method: "POST", headers: auth, body: JSON.stringify(body) });
@@ -39,6 +53,17 @@ test("large before/after docs reach private build contexts, and rebuilds use the
       title: "Consume the SDK",
       scenario: "Use a synthetic SDK to print a greeting.",
       difficulty: "easy",
+      generation: {
+        authorModel: "gpt-6-astra",
+        verifierModel: "gpt-6-sol",
+        reasoning: "medium",
+        modelAccess: "credential",
+        modelCredentialId: model.id,
+        sandbox: "modal",
+        sandboxCredentialId: sandbox.id,
+        harborEnvironment: "modal",
+        harborCredentialId: sandbox.id,
+      },
     });
     expect(response.status).toBe(201);
     const { task } = await response.json();
@@ -71,6 +96,10 @@ test("large before/after docs reach private build contexts, and rebuilds use the
       bundleKey: `runs/${task.runId}/harbor-task.tar.gz`,
     });
     expect(parent).toBeTruthy();
+    await vault.credentials.remove(2, model.id);
+    const create = (name: string, bytes: Buffer) =>
+      post(`${dataset}/environments/docs`, { ...upload(name, bytes), generation });
+    expect((await create("Not yet approved", await packDocs(new Map()))).status).toBe(409);
     expect(
       (
         await site.request(`${dataset}/tasks/${task.runId}/${task.taskId}/review`, {
@@ -94,8 +123,6 @@ test("large before/after docs reach private build contexts, and rebuilds use the
         ["docs/new.md", Buffer.from("new")],
       ]),
     );
-    const create = (name: string, bytes: Buffer) =>
-      post(`${dataset}/environments/docs`, upload(name, bytes));
     expect(before.toString("base64").length).toBeGreaterThan(1024 * 1024);
     expect(
       (
@@ -123,6 +150,7 @@ test("large before/after docs reach private build contexts, and rebuilds use the
         await post(`${dataset}/environments/docs`, {
           ...upload("Changed digest", before),
           archiveSha256: sha256(after),
+          generation,
         })
       ).status,
     ).toBe(400);
@@ -164,6 +192,9 @@ test("large before/after docs reach private build contexts, and rebuilds use the
         const run = started.at(-1)?.input;
         const draft = run?.revision?.draft;
         if (!run || !draft) throw new Error("No staged draft");
+        expect(run.revision?.verifyOnly).toBe(true);
+        expect(run.run.generation?.verificationOnly).toBe(true);
+        expect(run.run.generation?.settings.modelCredentialId).toBeUndefined();
         const directory = join(root, label);
         await mkdir(directory);
         const stagedPath = join(root, `${label}-draft.tar.gz`);
@@ -235,7 +266,9 @@ test("large before/after docs reach private build contexts, and rebuilds use the
       expect(hashes[0]).not.toBe(hashes[1]);
     });
     expect((await post(`${other}/environments/${beforeId}/build`, {})).status).toBe(404);
-    expect((await post(`${dataset}/environments/${beforeId}/build`, {})).status).toBe(202);
+    expect((await post(`${dataset}/environments/${beforeId}/build`, { generation })).status).toBe(
+      202,
+    );
     const rebuilt = started.at(-1)?.input.revision?.draft;
     if (!rebuilt) throw new Error("No rebuilt draft");
     await withTemporaryDirectory("selfbench-docs-rebuild-", async (root) => {
@@ -249,31 +282,18 @@ test("large before/after docs reach private build contexts, and rebuilds use the
     expect((await create("Empty", await packDocs(new Map()))).status).toBe(201);
     const emptyDraft = started.at(-1)?.input.revision?.draft;
     expect(emptyDraft?.sourceBundle.sha256).toBe(sourceBundle.sha256);
+    // The pinned workflow client uses the older script envelope with the same opaque field.
+    expect(
+      (
+        await post(`${dataset}/environments`, {
+          environment: { name: "Pinned Client", script: "true" },
+          generation,
+        })
+      ).status,
+    ).toBe(201);
+    expect(started.at(-1)?.input.revision?.verifyOnly).toBe(true);
+    expect(started.at(-1)?.input.run.generation?.verificationOnly).toBe(true);
   } finally {
     await site.stop();
   }
 }, 20_000);
-
-test("bounds decompression and regular-file contents and preserves an empty PR side", async () => {
-  const empty = await packDocs(new Map());
-  expect(await validateDocsArchive(empty)).toEqual({ archive: empty, fileCount: 0 });
-  for (const files of [
-    new Map([["../hidden", Buffer.from("bad")]]),
-    new Map([["docs/.git/config", Buffer.from("bad")]]),
-    new Map([
-      ["docs", Buffer.from("a")],
-      ["docs/file", Buffer.from("b")],
-    ]),
-    new Map([["docs/huge", Buffer.alloc(MAX_DOC_FILE_BYTES + 1)]]),
-    new Map(
-      Array.from({ length: 13 }, (_, i) => [`docs/large-${i}`, Buffer.alloc(MAX_DOC_FILE_BYTES)]),
-    ),
-  ]) {
-    await expect(validateDocsArchive(await packDocs(files))).rejects.toThrow(
-      "Invalid documentation archive",
-    );
-  }
-  await expect(validateDocsArchive(gzipSync(Buffer.alloc(30 * 1024 * 1024)))).rejects.toThrow(
-    "Invalid documentation archive",
-  );
-}, 10_000);

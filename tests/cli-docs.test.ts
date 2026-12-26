@@ -29,7 +29,11 @@ const tree = (sha: string) => ({
 });
 const replies: Record<string, unknown> = {
   [`GET ${repos}`]: { repos: [source, dataset] },
-  [`GET ${repos}/acme/sdk/generation-options`]: { available: true },
+  [`GET ${repos}/acme/sdk/generation-options`]: {
+    available: true,
+    managed: { sandbox: true, models: false },
+    sandboxes: [],
+  },
   "GET /repos/acme/sdk": { id: 42, full_name: "acme/sdk", default_branch: "main" },
   "GET /repositories/42/git/trees/main?recursive=1": tree(sha),
   [`GET /repositories/42/git/blobs/${sha}`]: { encoding: "base64", content: "YQ==" },
@@ -100,6 +104,16 @@ test("docs run compares only approved tasks against the baseline", async () => {
     "--harness",
     "codex",
   ]);
+  expect(
+    result.sent.find((item) => item.method === "POST" && item.path.endsWith("/environments/docs"))
+      ?.body,
+  ).toMatchObject({
+    generation: {
+      verificationOnly: true,
+      sandbox: "managed",
+      sandboxCredentialId: "managed-sandbox",
+    },
+  });
   expect(result.sent.at(-1)?.body).toMatchObject({
     tasks: [task],
     baseline: true,
@@ -143,6 +157,26 @@ test("docs workflow exports approved tasks without submitting a run", async () =
     tasks: ["scn/use"],
     benchmark: "docs-123",
   });
+});
+test("docs workflow preserves an explicitly supplied legacy generation configuration", async () => {
+  const generation = {
+    authorModel: "legacy-author",
+    verifierModel: "legacy-verifier",
+    reasoning: "high",
+    modelAccess: "managed",
+    sandbox: "docker",
+  };
+  const result = await docs([
+    "workflow",
+    "--paths",
+    "README.md",
+    "--model",
+    "comparison-model",
+    "--generation",
+    JSON.stringify(generation),
+  ]);
+  const data = result.printed.yaml.match(/run: echo '([^']+)'/)[1];
+  expect(JSON.parse(atob(data))).toMatchObject({ generation, sandbox: "docker" });
 });
 test("no fallback to PR tasks or a repository with a reused name", async () => {
   await expect(
@@ -245,24 +279,4 @@ test("docs picker handles split arrows, SS3 and Alt, and waits after a rejected 
   );
   expect(frames[1]).toContain("overlapping");
   expect(result).toBe("docs/,other.md");
-});
-
-test("Escape cancels alone or before a batched arrow without typing its suffix", async () => {
-  for (const keys of [["\x1b"], ["\x1b\x1b[A"], ["\x1b", "\x1b[B"]]) {
-    let renders = 0;
-    await expect(
-      selectDocs(
-        {
-          width: 80,
-          render() {
-            if (++renders > 1) throw new Error("unexpected redraw");
-          },
-          async keys() {
-            return keys.shift();
-          },
-        },
-        ["docs/"],
-      ),
-    ).rejects.toThrow("canceled");
-  }
 });

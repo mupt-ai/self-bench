@@ -19,6 +19,7 @@ import { connectedRepo } from "./connected-repo.js";
 import { environmentItem, environmentTasks } from "./environment-items.js";
 import { requestedGeneration } from "./generation-request.js";
 import { type RevisionRouteOptions, startRevision } from "./task-feedback.js";
+import { requestedVerification } from "./verification-request.js";
 
 const route =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/environments(?:\/(?:(\d{1,15})(?:\/(build))?|(docs)))?$/;
@@ -149,7 +150,9 @@ export async function environmentsRoute(
     sendJson(response, 409, { error: "This environment recorded no script to build again." });
     return true;
   }
-  const requested = await requestedGeneration(
+  const verification =
+    raw.generation && typeof raw.generation === "object" && "verificationOnly" in raw.generation;
+  const requested = await (verification ? requestedVerification : requestedGeneration)(
     options,
     { orgId: tenant.id, repoId: repo.id },
     raw.generation,

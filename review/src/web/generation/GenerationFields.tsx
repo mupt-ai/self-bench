@@ -10,6 +10,7 @@ export interface GenerationOptions {
   /** The run page's catalog: curated models and every model the gateways list. */
   models: CatalogModel[];
   sandboxes: string[];
+  vercelImage?: string;
   credentials: CredentialInfo[];
   available: boolean;
   /** Which managed capabilities this deployment offers; they are independent keys. */
