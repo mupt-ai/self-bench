@@ -91,7 +91,7 @@ async function withRegistry<T>(
   });
   if (!saved.ok)
     throw new Error(
-      `Daytona would not save the task image's registry (${saved.status}). Its API key needs permission to manage registries.`,
+      `Daytona would not save the task image's registry (${saved.status}). Its API key needs the write:registries and delete:registries permissions.`,
     );
   const { id } = (await saved.json()) as { id: string };
   try {
@@ -140,15 +140,26 @@ export function createDaytonaTaskEnvDriver(
       const login = source.registryLogin ?? registryLoginFromEnv(env, source.dockerImage);
       const defaults = await imageDefaults(source, login);
       const label = source.taskName.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 32);
-      const create = async (): Promise<Sandbox> => {
+      // Daytona remembers a Dockerfile's failed build and answers with it from then on, even once
+      // what failed is fixed. A label makes it another Dockerfile; naming the hour, it shares a good
+      // build among trials without ever being stuck on a bad one.
+      const imageOf = (rebuild: boolean) => {
+        const image = source.dockerImage
+          ? Image.base(source.dockerImage)
+          : Image.fromDockerfile(join(source.contextDir, "Dockerfile"));
+        return rebuild
+          ? image.dockerfileCommands([
+              `LABEL selfbench.rebuild="${new Date().toISOString().slice(0, 13)}"`,
+            ])
+          : image;
+      };
+      const create = async (rebuild: boolean): Promise<Sandbox> => {
         const name = `sb-${label}-${crypto.randomUUID().slice(0, 8)}`;
         onLog?.(`Creating Daytona sandbox ${name}`);
         let built = "";
         const creating = client.create(
           {
-            image: source.dockerImage
-              ? Image.base(source.dockerImage)
-              : Image.fromDockerfile(join(source.contextDir, "Dockerfile")),
+            image: imageOf(rebuild),
             name,
             // Commands start as root and switch to the user they name.
             user: "root",
@@ -177,17 +188,33 @@ export function createDaytonaTaskEnvDriver(
             creating.then((late) => late.delete(DELETE_TIMEOUT_SEC)).catch(() => undefined);
             throw error;
           }
+          if (!(error instanceof Error)) throw error;
+          // Daytona keeps a sandbox whose build failed, with the reason, until it is deleted.
+          const failed = await client.get(name).catch(() => undefined);
+          await failed?.delete(DELETE_TIMEOUT_SEC).catch(() => undefined);
+          const reason = failed?.errorReason;
           const log = built.trim();
-          if (!log || !(error instanceof Error)) throw error;
-          throw new Error(`${error.message}\nThe build's last output:\n${log}`, { cause: error });
+          const details = [
+            ...(reason && !error.message.includes(reason) ? [reason] : []),
+            ...(log ? [`The build's last output:\n${log}`] : []),
+          ];
+          if (details.length === 0) throw error;
+          throw new Error([error.message, ...details].join("\n"), { cause: error });
         }
       };
       const start = async (): Promise<Sandbox> => {
-        for (let attempt = 0; ; attempt += 1) {
+        let rebuild = false;
+        for (let attempt = 0; ; ) {
           try {
-            return await create();
+            return await create(rebuild);
           } catch (error) {
+            if (!rebuild && /build_failed/.test(String(error)) && !signal?.aborted) {
+              rebuild = true;
+              onLog?.("Daytona could not build the image; building it again");
+              continue;
+            }
             const wait = waits[attempt];
+            attempt += 1;
             if (wait === undefined || !outOfRoom(error)) throw error;
             onLog?.(`Daytona has no room for another sandbox; trying again in ${wait / 1000}s`);
             await (signal ? raceAbort(sleep(wait), signal) : sleep(wait));
