@@ -13,13 +13,8 @@ const plan: Plan = {
   paths: "README.md",
   tasks: [{ runId: "scenario", taskId: "send" }],
   model: { catalogId: "model", credentialId: "managed-model", harnesses: ["codex"] },
-  generation: {
-    authorModel: "model",
-    verifierModel: "model",
-    reasoning: "high",
-    modelAccess: "managed",
-    sandbox: "managed",
-  },
+  sandbox: "managed",
+  sandboxCredentialId: "managed-sandbox",
 };
 function api(pr = false, conflict = false) {
   const calls: { url: string; body: unknown }[] = [];
@@ -54,7 +49,21 @@ function api(pr = false, conflict = false) {
 test("create a consumer scenario with docs as author reference, not a task from a PR", async () => {
   const { calls, restore } = api();
   try {
-    await addDocsTask(plan, false, "Send a message", new AbortController().signal);
+    await addDocsTask(
+      {
+        ...plan,
+        generation: {
+          authorModel: "model",
+          verifierModel: "model",
+          reasoning: "high",
+          modelAccess: "managed",
+          sandbox: "managed",
+        },
+      },
+      false,
+      "Send a message",
+      new AbortController().signal,
+    );
     expect(calls.map((c) => c.url)).toEqual([
       "/api/orgs/org/repos/example/sdk/docs-snapshots",
       "/api/orgs/org/evals",
@@ -71,7 +80,21 @@ test("create a consumer scenario with docs as author reference, not a task from 
 test("a concurrent creator can win the dataset race after a source rename", async () => {
   const { calls, restore } = api(false, true);
   try {
-    await addDocsTask(plan, false, "Send", new AbortController().signal);
+    await addDocsTask(
+      {
+        ...plan,
+        generation: {
+          authorModel: "model",
+          verifierModel: "model",
+          reasoning: "high",
+          modelAccess: "managed",
+          sandbox: "managed",
+        },
+      },
+      false,
+      "Send",
+      new AbortController().signal,
+    );
     expect(calls.at(-1)?.url).toEndWith("/evals/docs-123/tasks/from-scenario");
     expect(calls.at(-1)?.body).toMatchObject({
       scenario: expect.stringContaining("example/renamed"),
@@ -90,7 +113,11 @@ for (const pr of [undefined, 17])
           name,
           archive: "YQ==",
           archiveSha256: "a".repeat(64),
-          generation: plan.generation,
+          generation: {
+            verificationOnly: true,
+            sandbox: plan.sandbox,
+            sandboxCredentialId: plan.sandboxCredentialId,
+          },
         })),
       );
       expect(calls.at(-1)?.url).toBe("/api/orgs/org/repos/evals/docs-123/evaluations/batches");
@@ -107,7 +134,21 @@ test("closing during docs load prevents generation and submission", async () => 
   const { calls, restore } = api();
   try {
     const controller = new AbortController();
-    const pending = addDocsTask(plan, false, "Send", controller.signal);
+    const pending = addDocsTask(
+      {
+        ...plan,
+        generation: {
+          authorModel: "model",
+          verifierModel: "model",
+          reasoning: "high",
+          modelAccess: "managed",
+          sandbox: "managed",
+        },
+      },
+      false,
+      "Send",
+      controller.signal,
+    );
     controller.abort();
     await expect(pending).rejects.toThrow();
     expect(calls).toHaveLength(1);
@@ -122,6 +163,11 @@ test("only the optional workflow uses the runner and pins explicit scenario task
   const encoded = yaml.match(/run: echo '([^']+)'/)?.[1] ?? "";
   expect(JSON.parse(atob(encoded))).toMatchObject({
     repo: plan.repo,
+    generation: {
+      verificationOnly: true,
+      sandbox: "managed",
+      sandboxCredentialId: "managed-sandbox",
+    },
     benchmark: "docs-123",
     tasks: ["scenario/send"],
     docs: ["README.md"],

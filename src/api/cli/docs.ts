@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { docsPaths } from "../../contracts/docs-checks.js";
-import { generationSettingsSchema } from "../../contracts/generation.js";
 import { approvedTasks, consumerScenario, type Plan, prepare, settings } from "../docs-checks.js";
 import { workflow } from "../docs-workflow.js";
 import { apiOrigin, requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath, type Values } from "./args.js";
 import { readDocs } from "./docs-github.js";
 import { reviewIdeas, startSuggestions } from "./docs-ideas.js";
+import { docsGeneration, docsSandbox } from "./docs-run-settings.js";
 import { resultsCommand } from "./evaluations.js";
-import { GENERATION, generation } from "./generation.js";
+import { GENERATION } from "./generation.js";
 import { print, table } from "./output.js";
 import { taskCommand } from "./tasks.js";
 import { interactive } from "./tui.js";
@@ -175,11 +175,8 @@ export async function docsCommand(args: string[]) {
   if (rawPr !== undefined && !/^[1-9]\d{0,9}$/.test(rawPr))
     throw new Error("Enter a positive PR number.");
   const pr = rawPr ? Number(rawPr) : undefined;
-  const author = writing ? values.model : values["author-model"];
-  const selected = await generation({ ...values, model: author }, source);
-  if (!selected.generation) throw new Error("This workspace does not offer generation settings.");
-  const writer = generationSettingsSchema.parse(selected.generation);
-  if (writing) {
+  const writer = await docsGeneration(values, source, writing);
+  if (writing && writer) {
     const { repo, paths, snapshots } = await readDocs(
       connected.docsGithubApiUrl,
       fullName,
@@ -227,7 +224,18 @@ export async function docsCommand(args: string[]) {
     requested,
     pr,
   );
-  const plan: Plan = { org: workspace, repo, dataset, paths, generation: writer, tasks, model };
+  const { sandbox, sandboxCredentialId } = await docsSandbox(values, source, writer);
+  const plan: Plan = {
+    org: workspace,
+    repo,
+    dataset,
+    paths,
+    sandbox,
+    sandboxCredentialId,
+    tasks,
+    model,
+    ...(writer ? { legacyGeneration: writer } : {}),
+  };
   if (action === "workflow") {
     const yaml = workflow(plan, apiOrigin());
     if (values.json) return print(values, { yaml });

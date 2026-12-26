@@ -137,7 +137,7 @@ export function createActivities(
         "compile",
       ),
     finishCompile: (input) =>
-      runtime(input.run, "author", (sandbox) => finishCompile(sandbox, input)),
+      runtime(input.run, "author", (sandbox) => finishCompile(sandbox, input), "compile"),
     verifyCompiled: (input) =>
       runtime(
         input.run,

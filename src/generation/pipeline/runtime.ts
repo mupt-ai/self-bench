@@ -45,6 +45,11 @@ export async function withGenerationRuntime<T>(
   dariLink?: DariLinkGrants,
 ) {
   if (!run.generation) return action(legacySandbox, config.harborEnvironment, run);
+  if (run.generation.verificationOnly && work === "agent")
+    throw ApplicationFailure.nonRetryable(
+      "Verification-only runs cannot start model agents.",
+      "GenerationConfiguration",
+    );
   let env: NodeJS.ProcessEnv;
   try {
     if (!vault) throw new Error("Generation credentials are not configured on this worker.");
@@ -62,9 +67,11 @@ export async function withGenerationRuntime<T>(
     );
   }
   const settings = run.generation.settings;
-  let authoring: Awaited<ReturnType<typeof stageAuthoring>>;
+  let authoring: Awaited<ReturnType<typeof stageAuthoring>> | undefined;
   try {
-    authoring = await stageAuthoring(vault.credentials, run.generation, stage);
+    authoring = run.generation.verificationOnly
+      ? undefined
+      : await stageAuthoring(vault.credentials, run.generation, stage);
   } catch (error) {
     throw ApplicationFailure.nonRetryable(
       error instanceof Error ? error.message : "Generation credentials unavailable",
@@ -74,7 +81,7 @@ export async function withGenerationRuntime<T>(
   // A Dari connection's stage calls the gateway on a child token minted for its model now, which
   // Pi takes from the environment (PI_DARI_LINK_KEY) and its models.json (generation/settings).
   let dari: Awaited<ReturnType<typeof generationDariLink>> | undefined;
-  if (authoring.provider === "dari-link") {
+  if (authoring?.provider === "dari-link") {
     if (!dariLink)
       throw ApplicationFailure.nonRetryable(
         "Dari Link is not configured on this worker.",
@@ -147,17 +154,19 @@ export async function withGenerationRuntime<T>(
           ),
         }
       : selected.execution;
-  const piModels = dari?.piModels ?? authoring.piModels;
-  const configuredRun = {
-    ...run,
-    authoring: {
-      ...run.authoring,
-      provider: authoring.provider as RunRequest["authoring"]["provider"],
-      model: authoring.model,
-      reasoningEffort: authoring.reasoningEffort as RunRequest["authoring"]["reasoningEffort"],
-      ...(piModels ? { piModels } : {}),
-    },
-  };
+  const piModels = dari?.piModels ?? authoring?.piModels;
+  const configuredRun = authoring
+    ? {
+        ...run,
+        authoring: {
+          ...run.authoring,
+          provider: authoring.provider as RunRequest["authoring"]["provider"],
+          model: authoring.model,
+          reasoningEffort: authoring.reasoningEffort as RunRequest["authoring"]["reasoningEffort"],
+          ...(piModels ? { piModels } : {}),
+        },
+      }
+    : run;
   const orgId = generation.orgId ?? generation.ownerId;
   // Agent sandboxes also hold a slot of the model credential they call; stopping any sandbox
   // releases both, which is a no-op for one that never took the model's.
@@ -171,12 +180,16 @@ export async function withGenerationRuntime<T>(
   const metered = meteredSandboxExecutor(
     capacity ? capacityLimitedSandbox(sandbox, capacity) : sandbox,
     {
-      managedModel: settings.modelAccess === "managed",
+      managedModel: !generation.verificationOnly && settings.modelAccess === "managed",
       managedSandbox: settings.sandbox === "managed",
-      model: stage === "verifier" ? settings.verifierModel : settings.authorModel,
-      ...(authoring.rates ? { rates: authoring.rates } : {}),
+      ...(authoring
+        ? {
+            model: stage === "verifier" ? settings.verifierModel : settings.authorModel,
+            provider: authoring.provider,
+            ...(authoring.rates ? { rates: authoring.rates } : {}),
+          }
+        : {}),
       sandboxProvider: selected.execution.kind,
-      provider: authoring.provider,
     },
   );
   return withExecutionEnvironment(env, async () =>

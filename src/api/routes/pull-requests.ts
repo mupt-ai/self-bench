@@ -143,11 +143,16 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
           ? await options.billing.status(tenant.id)
           : { configured: false, eligible: true, status: "disabled", cancelAtPeriodEnd: false };
         const credentials = options.vault ? await options.vault.credentials.list(tenant.id) : [];
+        const vercelImage =
+          options.config.execution.kind === "vercel"
+            ? options.config.execution.image
+            : process.env.SELFBENCH_VERCEL_IMAGE?.trim();
         // A Dari connection's models are its own, as its grant lists them (linkedCatalogModels).
         const catalog = evaluationCatalog();
         sendJson(response, 200, {
           models: [...catalog, ...linkedCatalogModels(catalog, credentials)],
           sandboxes: offeredSandboxes(HOSTED_EXECUTION_BACKENDS),
+          ...(vercelImage ? { vercelImage } : {}),
           credentials,
           available: !!options.vault,
           managed: managedOffer(),
