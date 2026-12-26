@@ -67,6 +67,7 @@ function fakeDaytona(
       await over.create?.(options);
       return sandbox;
     },
+    get: async () => ({ ...sandbox, errorReason: "401 Unauthorized" }),
   } as unknown as Daytona;
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
     if (!String(url).includes("/docker-registry")) return new Response("", { status: 404 });
@@ -114,8 +115,11 @@ test("the task's image is pulled with a login that lasts only for the build", as
       throw new Error("Sandbox failed to start with status: build_failed");
     },
   });
-  await expect(failing.start()).rejects.toThrow(/build_failed[\s\S]*unauthorized: login required/);
-  expect(failing.calls.at(-1)).toBe("DELETE registry");
+  await expect(failing.start()).rejects.toThrow(
+    /build_failed\n401 Unauthorized\n[\s\S]*unauthorized: login required/,
+  );
+  // Daytona would keep the failed sandbox.
+  expect(failing.calls.slice(-2)).toEqual(["delete sandbox", "DELETE registry"]);
 });
 
 test("every network policy is enforced, at the start and on a running sandbox", async () => {

@@ -91,7 +91,7 @@ async function withRegistry<T>(
   });
   if (!saved.ok)
     throw new Error(
-      `Daytona would not save the task image's registry (${saved.status}). Its API key needs permission to manage registries.`,
+      `Daytona would not save the task image's registry (${saved.status}). Its API key needs the write:registries and delete:registries permissions.`,
     );
   const { id } = (await saved.json()) as { id: string };
   try {
@@ -177,9 +177,18 @@ export function createDaytonaTaskEnvDriver(
             creating.then((late) => late.delete(DELETE_TIMEOUT_SEC)).catch(() => undefined);
             throw error;
           }
+          if (!(error instanceof Error)) throw error;
+          // Daytona keeps a sandbox whose build failed, with the reason, until it is deleted.
+          const failed = await client.get(name).catch(() => undefined);
+          await failed?.delete(DELETE_TIMEOUT_SEC).catch(() => undefined);
+          const reason = failed?.errorReason;
           const log = built.trim();
-          if (!log || !(error instanceof Error)) throw error;
-          throw new Error(`${error.message}\nThe build's last output:\n${log}`, { cause: error });
+          const details = [
+            ...(reason && !error.message.includes(reason) ? [reason] : []),
+            ...(log ? [`The build's last output:\n${log}`] : []),
+          ];
+          if (details.length === 0) throw error;
+          throw new Error([error.message, ...details].join("\n"), { cause: error });
         }
       };
       const start = async (): Promise<Sandbox> => {
