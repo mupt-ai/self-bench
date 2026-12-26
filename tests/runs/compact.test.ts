@@ -201,3 +201,23 @@ test("a Modal trial of a compacted task fetches the shared snapshot", async () =
     sha256: digest,
   });
 });
+
+test("a trial elsewhere gets the shared snapshot back in both contexts", async () => {
+  const { store, snapshot } = await fixture();
+  const bundleKey = `${first}/harbor-task.tar.gz`;
+  await compactCandidate(store, "run-1", "cand-a", { kept: new Set(), apply: true });
+  expect(await store.stat(bundleKey)).toBeUndefined();
+  const root = await mkdtemp(join(tmpdir(), "selfbench-trial-"));
+  roots.push(root);
+  const directory = await unpackTrialTask(
+    store,
+    { sandbox: "e2b" },
+    { runId: "run-1", taskId: "task-a", bundleKey },
+    root,
+    { snapshotLink: { url: "https://app.example", secret: "secret" } },
+  );
+  for (const context of ["environment", "tests"]) {
+    expect(await readFile(join(directory, context, "repo.tar.gz"))).toEqual(snapshot);
+    expect(await readFile(join(directory, context, "Dockerfile"), "utf8")).toContain("COPY repo");
+  }
+});
