@@ -11,7 +11,7 @@ icon: "hammer"
 | --- | --- | --- |
 | `GET`, `POST` | `/api/orgs/{org}/repos` | List repositories and custom benchmarks (`kind`: `github` or `eval`; a repository's `prBenchmark`, `docsCheck` and `codeReview` say which lists hold it), or connect a repository to one list |
 | `GET`, `DELETE` | `{repo}` | Read or disconnect. `DELETE {repo}?list=docs-checks` takes a repository off Documentation Review, and `?list=code-review` off Code Review (default `pr-benchmarks`); its tasks go once no list holds it |
-| `POST` | `/api/orgs/{org}/evals` | Create a custom benchmark, `{repo}` at `evals/{slug}` |
+| `GET`, `POST` | `/api/orgs/{org}/evals` | List authored custom benchmarks (`{ repos }`), or create one at `evals/{slug}` |
 | `GET` | `{repo}/pull-requests?page=N` | Merged pull requests |
 | `GET` | `{repo}/generation-options` | Models, sandboxes, and credentials for generation |
 | `GET`, `POST` | `{repo}/batches` | List or start batches |
@@ -19,6 +19,8 @@ icon: "hammer"
 | `POST` | `{repo}/batches/{runId}/cancel` | Stop a batch |
 | `POST` | `{repo}/tasks/from-pr` | A task from one merged PR |
 | `POST` | `{repo}/tasks/from-scenario` | A task written from a description (custom benchmarks only) |
+
+The workspace-wide `/repos` list also includes the internal evals that hold Documentation Review tasks. The `evalPurpose` field distinguishes `custom` from `documentation-review`; `/evals` lists only the former. Private Harbor imports are listed separately by [`/benchmarks`](/api/evaluate).
 
 ## Request Bodies
 

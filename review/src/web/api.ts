@@ -1,3 +1,4 @@
+import type { EvalPurpose } from "../../../src/contracts/evals";
 import type { GenerationCost } from "../../../src/contracts/index";
 import type { RepoList, RepoListFlags } from "../../../src/contracts/repo-lists";
 import { checkSessionExpired } from "../session-expired";
@@ -26,6 +27,7 @@ export interface RepoDetail {
  */
 export interface ConnectedRepo extends RepoListFlags {
   kind: "github" | "eval";
+  evalPurpose?: EvalPurpose;
   fullName: string;
   defaultBranch: string;
   private: boolean;

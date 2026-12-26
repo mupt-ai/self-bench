@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { DocsIdea } from "../../contracts/docs-suggestions.js";
-import type { GitHubRepo } from "../../db/repos.js";
+import { EVAL_OWNER } from "../../contracts/evals.js";
+import { docsDatasetName, type GitHubRepo } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
 import {
   generationRecordPath,
@@ -24,7 +25,6 @@ import { HttpError } from "../../lib/http-error.js";
 import { consumerScenario } from "../docs-checks.js";
 import { requestedGeneration } from "./generation-request.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
-import { docsDataset } from "./repos.js";
 
 // The encrypted record's version serializes reviews across tabs and CLI processes.
 // Freeze each accepted draft before the first side effect. After a lost response
@@ -64,11 +64,16 @@ export async function reviewDrafts(
     await save();
     return present(job, version);
   }
-  const name = docsDataset(repo);
+  const name = docsDatasetName(repo.orgId, repo.githubId);
   const { orgId } = key;
   const dataset =
     (await repos.find(orgId, name)) ??
-    (await repos.createEval({ orgId, slug: name.slice(6), createdBy: user.id })) ??
+    (await repos.createEval({
+      orgId,
+      slug: name.slice(EVAL_OWNER.length + 1),
+      createdBy: user.id,
+      docsEval: true,
+    })) ??
     (await repos.find(orgId, name));
   if (dataset?.kind !== "eval") throw new HttpError(409, "Cannot open the docs dataset.");
   const requested = await requestedGeneration(

@@ -115,6 +115,8 @@ export const repos = pgTable(
     docsCheck: boolean("docs_check").notNull().default(false),
     /** Listed under Code Review, apart from both (contracts/repo-lists.ts). */
     codeReview: boolean("code_review").notNull().default(false),
+    /** An eval backing Documentation Review, even while its source repo is disconnected. */
+    docsEval: boolean("docs_eval").notNull().default(false),
     connectedBy: bigint("connected_by", { mode: "number" })
       .notNull()
       .references(() => users.id),

@@ -7,6 +7,28 @@ export const EVAL_OWNER = "evals";
 
 export const MAX_EVAL_NAME_LENGTH = 80;
 
+export type EvalPurpose = "custom" | "documentation-review";
+
+interface EvalListingRow {
+  kind: "github" | "eval";
+  fullName: string;
+  evalPurpose?: EvalPurpose;
+  docsDataset?: string;
+}
+
+/** Docs Review reuses eval storage, but its datasets are not authored Custom Benchmarks. */
+export function customEvals<T extends EvalListingRow>(repos: readonly T[]): T[] {
+  // Older servers do not return evalPurpose, but still link their connected docs datasets.
+  const legacyDocs = new Set(repos.flatMap((repo) => (repo.docsDataset ? [repo.docsDataset] : [])));
+  return repos.filter(
+    (repo) =>
+      repo.kind === "eval" &&
+      (repo.evalPurpose === undefined
+        ? !legacyDocs.has(repo.fullName)
+        : repo.evalPurpose === "custom"),
+  );
+}
+
 /** Whether `fullName` names an eval rather than a GitHub repository. */
 export function isEvalName(fullName: string): boolean {
   return fullName.toLowerCase().startsWith(`${EVAL_OWNER}/`);

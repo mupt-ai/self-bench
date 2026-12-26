@@ -1,3 +1,4 @@
+import { customEvals, type EvalPurpose } from "../../contracts/evals.js";
 import { requestJson } from "./api-client.js";
 import { flag, parse, positional, repositoryPath, type Values } from "./args.js";
 import { readConfig } from "./config.js";
@@ -35,6 +36,8 @@ export async function whoamiCommand(args: string[]): Promise<void> {
 
 export interface Repo {
   kind: "github" | "eval";
+  evalPurpose?: EvalPurpose;
+  docsDataset?: string;
   fullName: string;
   private: boolean;
   /** False for a repository only on Documentation Review or Code Review; absent from older servers. */
@@ -48,9 +51,10 @@ export interface Repo {
  */
 export async function listRepos(values: Values, kind: Repo["kind"]): Promise<Repo[]> {
   const reply = await requestJson(`${await orgPath(values)}/repos`);
-  return (reply.repos as Repo[]).filter(
-    (repo) => repo.kind === kind && (kind === "eval" || repo.prBenchmark !== false),
-  );
+  const repos = reply.repos as Repo[];
+  return kind === "eval"
+    ? customEvals(repos)
+    : repos.filter((repo) => repo.kind === "github" && repo.prBenchmark !== false);
 }
 
 /** `review list`: only repositories explicitly connected to Code Review. */

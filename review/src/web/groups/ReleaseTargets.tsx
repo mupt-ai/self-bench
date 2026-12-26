@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router";
-import { EVAL_OWNER } from "../../../../src/contracts/evals";
+import { customEvals, EVAL_OWNER } from "../../../../src/contracts/evals";
 import { PRIVATE_IMPORT_REF } from "../../../../src/contracts/harbor-registry";
 import { type ConnectedRepo, fetchConnectedRepos } from "../api";
 import { type Benchmark, fetchBenchmarks } from "../benchmarks/api";
@@ -40,8 +40,7 @@ function releasables(repos: ConnectedRepo[], benchmarks: Benchmark[]): Targets {
       .filter((benchmark) => benchmark.ref !== PRIVATE_IMPORT_REF && benchmark.status === "ready")
       .map((benchmark) => ({ name: benchmark.name, to: `/releases/public/${benchmark.name}` }))
       .sort(byName),
-    custom: repos
-      .filter((repo) => repo.kind === "eval")
+    custom: customEvals(repos)
       .map((repo) => {
         const slug = repo.fullName.slice(EVAL_OWNER.length + 1);
         return { name: slug, to: `/releases/custom/${slug}` };
