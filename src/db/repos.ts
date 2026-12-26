@@ -182,7 +182,7 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
       const flag = LIST_FLAGS[list];
       return db.transaction(async (tx) => {
         const [row] = await tx
-          .select({ id: repos.id, kind: repos.kind, on: repos[flag] })
+          .select({ id: repos.id, kind: repos.kind, githubId: repos.githubId, on: repos[flag] })
           .from(repos)
           .where(byName(orgId, fullName))
           .for("update");
@@ -192,6 +192,10 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
           return true;
         }
         if (!row.on) return false;
+        // A legacy eval can be used by the web or CLI without going through createEval.
+        // Remember that link before disconnecting removes the evidence of its purpose.
+        if (list === "docs-checks" && row.githubId !== null)
+          await markDocsEval(tx, orgId, docsDatasetName(orgId, row.githubId));
         const [left] = await tx
           .update(repos)
           .set({ [flag]: false })

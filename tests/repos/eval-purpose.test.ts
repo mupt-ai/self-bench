@@ -101,37 +101,46 @@ test("a reconnected Documentation Review source recovers its legacy dataset in p
   ]);
 });
 
-test("opening an existing docs eval marks it even if its source is already connected", async () => {
-  const database = await testDatabase();
-  cleanup = database.close;
-  const users = createUserStore(database.db, { secret: testAuthConfig.sessionSecret });
-  const user = await users.upsert({
-    githubId: 4,
-    login: "reuse-docs",
-    token: "t",
-    scopes: "",
-    orgs: [],
-  });
-  const [org] = await users.orgsFor(user.id);
-  if (!org) throw new Error("workspace missing");
-  const store = createRepoStore(database.db);
-  const githubId = 500;
-  await store.connect({
-    orgId: org.id,
-    githubId,
-    fullName: "legacy/reused-docs",
-    defaultBranch: "main",
-    private: false,
-    connectedBy: user.id,
-    list: "docs-checks",
-  });
-  const name = docsDatasetName(org.id, githubId);
-  const input = { orgId: org.id, slug: name.slice("evals/".length), createdBy: user.id };
-  const original = await store.createEval(input);
-  expect(original?.evalPurpose).toBe("custom");
-  expect(await store.createEval({ ...input, docsEval: true })).toBeUndefined();
-  expect(await store.find(org.id, name)).toMatchObject({
-    id: original?.id,
-    evalPurpose: "documentation-review",
-  });
-});
+test.each(["reuse", "disconnect"] as const)(
+  "%s preserves the identity of an unmarked dataset linked to an already connected source",
+  async (operation) => {
+    const database = await testDatabase();
+    cleanup = database.close;
+    const users = createUserStore(database.db, { secret: testAuthConfig.sessionSecret });
+    const user = await users.upsert({
+      githubId: 4,
+      login: "legacy-docs",
+      token: "t",
+      scopes: "",
+      orgs: [],
+    });
+    const [org] = await users.orgsFor(user.id);
+    if (!org) throw new Error("workspace missing");
+    const store = createRepoStore(database.db);
+    const githubId = 500;
+    const source = "legacy/already-connected";
+    await store.connect({
+      orgId: org.id,
+      githubId,
+      fullName: source,
+      defaultBranch: "main",
+      private: false,
+      connectedBy: user.id,
+      list: "docs-checks",
+    });
+    const name = docsDatasetName(org.id, githubId);
+    const input = { orgId: org.id, slug: name.slice("evals/".length), createdBy: user.id };
+    const original = await store.createEval(input);
+    expect(original?.evalPurpose).toBe("custom");
+    if (operation === "reuse") {
+      expect(await store.createEval({ ...input, docsEval: true })).toBeUndefined();
+    } else {
+      expect(await store.disconnect(org.id, source, "docs-checks")).toBe(true);
+      expect(await store.find(org.id, source)).toBeUndefined();
+    }
+    expect(await store.find(org.id, name)).toMatchObject({
+      id: original?.id,
+      evalPurpose: "documentation-review",
+    });
+  },
+);
