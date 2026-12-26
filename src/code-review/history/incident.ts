@@ -3,37 +3,6 @@ import { type Commit, excluded, type GitHub, type Pull, requireEvidence } from "
 import type { Candidate } from "./index.js";
 import { added, edits, file, meaningful, replacement, source } from "./patch.js";
 
-export async function incidentCandidates(
-  api: GitHub,
-  repository: string,
-  page: number,
-  remaining: number,
-) {
-  async function search(filter: string) {
-    const query = encodeURIComponent(`repo:${repository} is:pr is:merged ${filter}`);
-    const result = await api.get<{
-      items: Pick<Pull, "number" | "title" | "body">[];
-      total_count: number;
-      incomplete_results: boolean;
-    }>(`/search/issues?q=${query}&sort=updated&order=desc&per_page=100&page=${page}`);
-    if (result.incomplete_results) throw new Error("GitHub returned incomplete search results");
-    return {
-      rows: result.items.filter((item) => !excluded(`${item.title} ${item.body}`)),
-      more: page * 100 < result.total_count,
-    };
-  }
-  const linked = await search('"introduced" in:body');
-  const explicit = linked.rows.filter((item) =>
-    /(?:regression|introduced|regressed).{0,50}(?:#|\/pull\/)\d+/i.test(item.body ?? ""),
-  );
-  const fixes =
-    explicit.length < remaining ? await search("fix in:title") : { rows: [], more: false };
-  return {
-    numbers: [...explicit, ...fixes.rows, ...linked.rows].map((item) => item.number),
-    more: linked.more || fixes.more,
-  };
-}
-
 function attribution(text: string, repository: string) {
   const refs = new Set<number>();
   for (const line of text.split("\n")) {

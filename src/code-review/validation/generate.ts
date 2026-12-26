@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { redactSecrets } from "../../lib/redact.js";
+import { validateValidationBenchRubric } from "../grading/validationbench.js";
 import type { FollowupLead } from "../history/followups.js";
 import { excluded, requireEvidence } from "../history/github.js";
 import type { ReviewCase } from "../history/index.js";
@@ -262,7 +263,7 @@ export async function generateValidationCase(
     bugs.some((bug) => bug.severity === "P0" || bug.severity === "P1"),
     "No verified P0 or P1 regression",
   );
-  return {
+  const result: ReviewCase = {
     id: sha256(canonicalJson(snapshot.point)).slice(0, 24),
     ...snapshot.point,
     protocol: "validationbench-v1",
@@ -273,4 +274,6 @@ export async function generateValidationCase(
     bugs,
     validation: evidence,
   };
+  validateValidationBenchRubric(result);
+  return result;
 }

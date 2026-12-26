@@ -75,47 +75,6 @@ Evidence ledger `scripts/review-validation/results.jsonl` in table order: reposi
 | Cargo 16436 → 16486 | M | H | Version requirement checked against parent rather than dependency causes panic. A notes mismatch but misses wrong variable. P identifies it despite dubious rename aside. |
 | pytest 14758 → 15342 | FF | – | CPython 3.10.0 uninitialized slotted `_str_cache` crashes startup. Missing location would fail attribute access before assert; equal hashes don't imply equality (no `__eq__`). |
 
-## Reproduction
+## Archive
 
-Use a clean disposable tunnel worktree containing these scripts. Revisions below are source commits in this PR, not release tags. Restore only the named components there; do not overwrite ongoing work. Bun, Git, GitHub CLI public read access and the already installed local model are required. First recover the archived adapter from Git history. From worktree root:
-
-```sh
-root=$PWD
-out=$(mktemp -d)
-git restore --source=28bdc76945be -- scripts/review-validation/run.ts
-git restore --source=8c39e96d -- src/code-review/runner.ts src/code-review/tools.ts
-git restore --source=1a5ac7a1 -- src/code-review/snapshot
-git restore --source=366e22e6 -- src/code-review/grading
-git restore --source=e7465667 -- src/code-review/history
-for i in 1 2; do bun scripts/review-validation/prepare.ts "$i" > "$out/w$i" || exit 1; done
-git restore --source=42d5187b -- src/code-review/history
-bun scripts/review-validation/prepare.ts 3 > "$out/w3" || exit 1
-```
-
-All three reconstructed seed arrays matched the frozen arrays in this check. Future PR edits or unavailable objects may break reconstruction; fail closed rather than substitute cases. Start `OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11579 ollama serve` separately on the mini. No model pull or provider fallback. The adapter checks the installed digest for `qwen4:35b-a3b-q4_K_M` (M4 Pro, 48 GiB); JSON, thinking off, temperature 0, seed 42, 32,768 context, 1,024 generation cap. Then:
-
-```sh
-(cd "$out" && for i in 1 2 3; do bun "$root/scripts/review-validation/run.ts" "$out/w$i" || exit 1; done)
-git restore --source=4dff7154 -- src/code-review/grading
-(cd "$out" && for i in 1 2 3; do bun "$root/scripts/review-validation/run.ts" "$out/w$i" --regrade || exit 1; done)
-```
-
-The host fetches public Git objects via `materializeReviewSnapshot` before inference. No checkout, build or execution of repository code. `runReview` gives both agents the diff and literal read/list/search over only head snapshot bytes; no shell, network tool, Git history, proof, future patch or grader transcript. A allows three requests, P eight plus caller/contract/test tracing instructions. The adapter checks for the diff and preceding tool result in reviewer prompts. Only loopback model requests, fresh conversations for judging. Regrade calls `gradeReview` with the stored final reviewer text after checking seed and diff identity. Keep output private: traces include grader evidence. The ledger records hashes rather than distributing raw responses or third-party trees. Fresh model outputs and timings may vary.
-
-## Separate Regression Replay Smoke Test · December 20, 2026
-
-Not part of the 21 paired reviewer tasks. A local Temporal dev server ran generation and Harbor-queue workers with real GitHub REST/GraphQL reads, signed API callbacks, local artifact storage and four fresh Docker containers. Account, repository connection and member vault stores were in-memory test doubles. No reviewer, judge or paid inference. Python 3.13 slim, pytest 8.4.2, pretend 1.0.9 and tomli-w 1.2.0.
-
-- Automatic `pallets/click` discovery without PR numbers: **1 candidate / 20 scanned**, 19 rejected, 0 infrastructure failures. A separate nominated run on #2940 and #3504 produced the same candidate and rejected #2940. Do not add these overlapping samples.
-- [Fix #3504](https://github.com/pallets/click/pull/3504) → [introducing PR #3126](https://github.com/pallets/click/pull/3126), fish completion formatting. Blame commit `19fd4d6e18bc9fce451f92f422696b11169faa57`. Seven selected tests from `tests/test_shell_completion.py`. The same three `test_full_complete` fish parameters failed on both buggy revisions. One candidate, not three.
-
-| Point | Git revision | Passed | Failed |
-| --- | --- | ---: | ---: |
-| Merge base | `c69643b60cf971cd5d8e5d3902632807ceab9b8f` | 7 | 0 |
-| Reviewed head | `8e1c9170168fcdb67f867df88d16e498673e26f3` | 4 | 3 |
-| Fix parent | `bc36cd1a2b3bc18f401a98476154dbc5a2d212c9` | 4 | 3 |
-| Fixed | `c3535905c77a29afc84861b29d3ad366ce5451bd` | 7 | 0 |
-
-Exploratory `pypa/packaging` replays showed why the base control matters: #1555 had failures even before the blamed change. Other historical modules failed to import older APIs. These probes are not an unbiased estimate of mining yield.
-
-To reproduce the line tracing and four isolated replays independently of Temporal, configure the Docker flag and pinned image described in `docs/concepts/code-review.mdx`, supply `GITHUB_TOKEN` for GitHub GraphQL and run `node --import tsx scripts/review-validation/regression.ts`. The script checks the reviewed and fixed SHAs before replay and does not save a case.
+These are historical results from the retired Code Review implementation, not Validation Bench scores. Its scripts were removed when the generation and evaluation protocols changed. The evidence ledger remains available as historical data.

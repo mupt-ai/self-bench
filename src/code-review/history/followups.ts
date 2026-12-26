@@ -48,6 +48,10 @@ function linkedOriginal(context: string, repository: string) {
       "Cross-repository attribution",
     );
     refs.add(Number(match[2]));
+    const rest = context.slice(match.index + match[0].length);
+    // “Introduced by #7 or #8” is ambiguous, not a nomination of the first result.
+    if (/^[ \t]*(?:or|and|,|\/)\s*(?:PR\s*)?#\d+\b/i.test(rest))
+      throw new Reject("Conflicting introducing PRs");
   }
   requireEvidence(refs.size <= 1, "Conflicting introducing PRs");
   return [...refs][0];

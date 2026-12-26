@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { z } from "zod";
 import { validationEvidenceFiles } from "../../code-review/snapshot/evidence-files.js";
 import { reviewTaskFiles } from "../../code-review/snapshot/harbor.js";
 import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
@@ -119,6 +120,12 @@ export async function codeReviewRoute(
       if (!files)
         sendJson(response, 429, { error: "Too many tasks are loading. Try again shortly." });
       else sendJson(response, 200, { taskId: seed.id, files: await files });
+      return true;
+    }
+    if (seed.protocol !== "validationbench-v1") {
+      sendJson(response, 409, {
+        error: "This archived case has no valid ValidationBench answer key.",
+      });
       return true;
     }
     if ((await store.states()).get(seed.id)?.state !== "accepted") {
