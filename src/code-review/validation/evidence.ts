@@ -1,15 +1,15 @@
 import type { FollowupLead } from "../history/followups.js";
 
-export interface Claim {
+interface Claim {
   path: string;
   line: number;
   mechanism: string;
   impact: string;
 }
 
-export type Severity = "P0" | "P1" | "P2";
+type Severity = "P0" | "P1" | "P2";
 
-export interface CausalVote {
+interface CausalVote {
   regression: boolean;
   severity: Severity | null;
   trigger: string;

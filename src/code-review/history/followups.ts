@@ -1,4 +1,4 @@
-import { redactSecrets } from "../../lib/redact.js";
+import { hasPossibleReviewSecret, isReviewablePath } from "../snapshot/privacy.js";
 import { excluded, type GitHub, type Pull, Reject, requireEvidence } from "./github.js";
 import { fixContext, incident } from "./incident.js";
 import type { Evidence } from "./index.js";
@@ -68,10 +68,22 @@ export async function mineFollowup(
   requireEvidence(followup.test(context) && !excluded(context), "Out of scope");
   const parent = await api.landing(fix);
   const delta = await api.delta(parent, fix.merge_commit_sha);
-  requireEvidence(delta.length > 0 && delta.every((f) => f.patch), "Follow-up patch unavailable");
+  requireEvidence(
+    delta.length > 0 &&
+      delta.every(
+        (f) =>
+          f.patch &&
+          isReviewablePath(f.filename) &&
+          (!f.previous_filename || isReviewablePath(f.previous_filename)),
+      ),
+    "Follow-up patch unavailable",
+  );
   const patch = delta.map((f) => `${f.status}: ${f.filename}\n${f.patch}`).join("\n\n");
   requireEvidence(
-    patch.length <= 24000 && !excluded(patch),
+    patch.length <= 24000 &&
+      !excluded(patch) &&
+      !hasPossibleReviewSecret(patch) &&
+      !hasPossibleReviewSecret(context),
     "Follow-up patch too large or out of scope",
   );
   const reverted = revert.exec(context)?.[1]?.toLowerCase();
@@ -127,7 +139,7 @@ export async function mineFollowup(
       fixPullNumber: number,
       fixSha: fix.merge_commit_sha,
     },
-    context: redactSecrets(context).slice(0, 3000),
-    patch: redactSecrets(patch),
+    context: context.slice(0, 3000),
+    patch,
   };
 }

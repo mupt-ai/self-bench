@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
+import { reviewAttempt } from "../src/code-review/attempt.js";
 import type { FollowupLead } from "../src/code-review/history/followups.js";
 import type { ReviewSnapshot } from "../src/code-review/snapshot/index.js";
 import { reviewStore } from "../src/code-review/store.js";
@@ -240,6 +241,38 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
     });
     expect((await store.states()).get(first.id)?.state).toBe("accepted");
     expect((await store.readCase(first.id))?.validation).toEqual(candidate.validation);
+    const saved = await store.readCase(first.id);
+    const bug = saved?.bugs[0];
+    if (!saved || !bug) throw new Error("No approved rubric");
+    const run = await reviewAttempt(
+      { id: "attempt", reviewer: "fixture", novelJudges: ["reviewer-a", "reviewer-b"] },
+      saved,
+      snapshot,
+      async (prompt) => {
+        expect(prompt).not.toContain("Reverts #7");
+        return {
+          costUsd: 0,
+          text: JSON.stringify({ findings: [{ ...issue, evidence: "return subtotal - fee" }] }),
+        };
+      },
+      [
+        async () => ({
+          costUsd: 0,
+          text: JSON.stringify({
+            decisions: [{ finding: 0, bugIds: [bug.id], reason: "Same incorrect total" }],
+          }),
+        }),
+        async () => {
+          throw new Error("Known bug should not reach the second judge");
+        },
+      ],
+    );
+    await store.saveRun(run);
+    expect((await store.results()).runs[0]?.score).toMatchObject({
+      recall: 1,
+      precision: 1,
+      f1: 1,
+    });
     await store.decide(first.id, "reject", 2);
     expect((await a.publishCases(key, [7], decision)).refused).toBe(1);
     await job.haltInference();

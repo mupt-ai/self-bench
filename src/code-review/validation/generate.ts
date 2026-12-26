@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
-import { redactSecrets } from "../../lib/redact.js";
 import { validateValidationBenchRubric } from "../grading/validationbench.js";
 import type { FollowupLead } from "../history/followups.js";
 import { excluded, requireEvidence } from "../history/github.js";
 import type { ReviewCase } from "../history/index.js";
 import type { ReviewSnapshot } from "../snapshot/index.js";
+import {
+  hasPossibleReviewSecret,
+  hasSensitiveReviewDiff,
+  isReviewablePath,
+} from "../snapshot/privacy.js";
 import { changedLines } from "./changed-lines.js";
 import type { ValidationEvidence } from "./evidence.js";
 
@@ -58,24 +62,16 @@ function reviewContext(snapshot: ReviewSnapshot) {
     snapshot.diff.length <= 42000 && !excluded(snapshot.diff),
     "Review diff too large or out of scope",
   );
-  requireEvidence(
-    redactSecrets(snapshot.diff) === snapshot.diff,
-    "Review diff contains possible secrets",
-  );
+  requireEvidence(!hasSensitiveReviewDiff(snapshot.diff), "Review diff contains possible secrets");
   const files: Record<string, string> = Object.create(null);
   let remaining = 28000;
   for (const match of snapshot.diff.matchAll(/^\+\+\+ b\/(.+)$/gm)) {
     const path = match[1];
-    if (
-      !path ||
-      files[path] ||
-      /(^|\/)(?:\.env(?:\.|$)|\.npmrc$|auth\.json$)|\.(?:pem|p12|key)$/i.test(path)
-    )
-      continue;
+    if (!path || files[path] || !isReviewablePath(path)) continue;
     const data = snapshot.files.get(path);
     if (!data || data.length > Math.min(10000, remaining) || data.includes(0)) continue;
     const contents = new TextDecoder("utf-8", { fatal: true }).decode(data);
-    if (redactSecrets(contents) !== contents) continue;
+    if (hasPossibleReviewSecret(contents)) continue;
     files[path] = contents;
     remaining -= data.length;
   }
@@ -84,7 +80,7 @@ function reviewContext(snapshot: ReviewSnapshot) {
 
 function safeClaim(c: z.infer<typeof claim>, snapshot: ReviewSnapshot) {
   const text = `${c.path}\n${c.mechanism}\n${c.impact}`;
-  if (excluded(text) || redactSecrets(text) !== text) return false;
+  if (!isReviewablePath(c.path) || excluded(text) || hasPossibleReviewSecret(text)) return false;
   const bytes = snapshot.files.get(c.path);
   if (!bytes?.length || bytes.length > 1024 * 1024 || bytes.includes(0)) return false;
   return c.line <= bytes.toString().replace(/\n$/, "").split("\n").length;
@@ -190,7 +186,7 @@ export async function generateValidationCase(
       )
         throw new Error("Invalid benchmark causal verdict");
       seen.add(bug);
-      const unsafe = excluded(explanation) || redactSecrets(explanation) !== explanation;
+      const unsafe = excluded(explanation) || hasPossibleReviewSecret(explanation);
       const unsupported = answer.anchor && !groundsVote(answer.anchor);
       values.push(
         unsafe || unsupported

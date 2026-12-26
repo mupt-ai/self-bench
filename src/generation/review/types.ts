@@ -6,7 +6,7 @@ import type { Member } from "../../db/member-records.js";
 export type DatasetKey = Member & { repoId: number; id: string };
 export const DATASET_GRANT = "review-dataset-validationbench-v1";
 
-export type ModelSelection = { credentialId: string; model: string };
+type ModelSelection = { credentialId: string; model: string };
 export interface DatasetScope {
   protocol: "validationbench-v1";
   repository: string;

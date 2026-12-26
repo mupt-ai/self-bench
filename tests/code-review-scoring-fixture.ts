@@ -32,7 +32,7 @@ export const seed = {
     { ...claim, id: "known-minor", severity: "P2" },
   ],
 } satisfies ReviewCase;
-export const diff = `diff --git a/fee.ts b/fee.ts
+const diff = `diff --git a/fee.ts b/fee.ts
 --- a/fee.ts
 +++ b/fee.ts
 @@ -1,4 +1,4 @@
