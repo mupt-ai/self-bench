@@ -140,37 +140,6 @@ test("four-way replay matches individual test IDs, never aggregate exit codes", 
   }
 });
 
-test("only a scoped, unexpired worker callback can even look up a review job", async () => {
-  const { reviewSource } = await import("../src/api/routes/review-source.js");
-  const { signToken } = await import("../src/lib/signed-token.js");
-  const key = {
-    id: crypto.randomUUID(),
-    orgId: 1,
-    userId: 2,
-    repoId: 3,
-    expires: Date.now() + 10000,
-  };
-  for (const token of [
-    signToken(key, "secret", "docs-source"),
-    signToken({ ...key, expires: 0 }, "secret", "review-source"),
-    signToken(key, "wrong", "review-source"),
-  ]) {
-    let status = 0;
-    await reviewSource(
-      `Bearer ${token}`,
-      "secret",
-      {
-        writeHead: (n: number) => {
-          status = n;
-        },
-        end() {},
-      } as unknown as Parameters<typeof reviewSource>[2],
-      {} as Parameters<typeof reviewSource>[3],
-    );
-    expect(status).toBe(403);
-  }
-});
-
 test("a multi-commit landing must include the whole PR before blaming the fix", async () => {
   const multi = { ...fix, commits: 2 };
   const extra = { ...fixed, filename: "src/other.py" };
@@ -190,33 +159,4 @@ test("a multi-commit landing must include the whole PR before blaming the fix", 
   );
   const plan = await trace({ "pulls/30": multi, "pulls/30/files": [testFile, shifted] });
   expect(plan.candidate.pullNumber).toBe(7);
-});
-
-test("the vault lifetime exceeds the full serial replay budget and workflow deadline", async () => {
-  const { regressionClient } = await import("../src/generation/regressions/client.js");
-  type Deps = Parameters<typeof regressionClient>;
-  let expires = 0,
-    timeout = 0;
-  const vault = {
-    memberRecords: async (_: unknown, use: (store: unknown) => Promise<void>) =>
-      use({
-        write: async (_: string, job: { expires: number }) => {
-          expires = job.expires;
-        },
-      }),
-  } as unknown as Deps[2];
-  const client = {
-    workflow: {
-      start: async (_: unknown, options: { workflowExecutionTimeout: number }) => {
-        timeout = options.workflowExecutionTimeout;
-      },
-    },
-  } as unknown as Deps[0];
-  const api = regressionClient(client, "test", vault);
-  await api.start(
-    { orgId: 1, userId: 2, repoId: 3 },
-    { repository: "org/project", githubId: 1, userGithubId: 2 },
-  );
-  expect(timeout).toBeGreaterThan(20 * (2 * 5 + 24) * 60_000);
-  expect(expires).toBeGreaterThan(Date.now() + timeout);
 });

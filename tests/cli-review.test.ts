@@ -41,13 +41,6 @@ test("review commands use the selected workspace, case and separate model keys",
   expect(await cli(["review", "disconnect", "team/repo"])).toEqual([
     "DELETE /api/orgs/team/repos/team/repo?list=code-review",
   ]);
-  expect(await command("generate", "--pr", "32", "--pr", "44")).toEqual([
-    `POST ${base}/generate {"source":"both","pullNumbers":[32,44]}`,
-  ]);
-  expect(await command("generate", "--source", "regression", "--pr", "3504")).toEqual([
-    `POST ${base}/generate {"source":"regression","pullNumbers":[3504]}`,
-  ]);
-  expect(await command("status")).toEqual([`GET ${base}/regression`]);
   for (const verb of ["approve", "reject"])
     expect(await command(verb, id)).toEqual([`POST ${base}/${verb} {"caseId":"${id}"}`]);
   expect(await command("approve", id, "--revision", id)).toEqual([
@@ -77,8 +70,19 @@ test("review dataset lifecycle targets the selected repository and exact run", a
   const command = (...args: string[]) =>
     cli(["review", "dataset", ...args, "--org", "bench", "--repo", "team/repo"]);
   const base = "/api/orgs/bench/repos/team/repo/code-review/dataset";
-  expect(await command("start", "--pr", "33", "--verify")).toEqual([
-    `POST ${base} {"sources":["frozen"],"pullNumbers":[33],"scanLimit":20,"concurrency":2,"verify":true}`,
+  const selections = [
+    "--reviewer",
+    "openai/first@a",
+    "--reviewer",
+    "anthropic/second@b",
+    "--reviewer",
+    "google/third@c",
+    "--max-cost-usd",
+    "3",
+  ];
+  await expect(command("start", ...selections)).rejects.toThrow("--confirm-model-access");
+  expect(await command("start", ...selections, "--confirm-model-access")).toEqual([
+    `POST ${base} {"reviewers":[{"model":"openai/first","credentialId":"a"},{"model":"anthropic/second","credentialId":"b"},{"model":"google/third","credentialId":"c"}],"maxCostUsd":3,"scanLimit":10,"confirmModelAccess":true}`,
   ]);
   expect(await command("status")).toEqual([`GET ${base}`]);
   expect(await command("decide", "run", "--accept", "a", "--reject", "b")).toEqual([

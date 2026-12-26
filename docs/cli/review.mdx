@@ -94,3 +94,17 @@ Review a finished task. `--note` is kept with the review. `task unreview` clears
 ```bash
 sbench task approve 6f1c2e9a/fix-invoice-rounding --repo acme/app --note "Clear and fair."
 ```
+
+## Code Review Dataset
+
+`review dataset` is the generation path for Code Review. Connect a repository with `review connect OWNER/NAME`, then start a batch with three models from different vendors and saved workspace API keys:
+
+```bash
+sbench review dataset start --repo acme/app \
+  --reviewer "$MODEL_A@$CREDENTIAL_A" --reviewer "$MODEL_B@$CREDENTIAL_B" \
+  --reviewer "$MODEL_C@$CREDENTIAL_C" --limit 10 --max-cost-usd 5 --confirm-model-access
+sbench review dataset status --repo acme/app --json
+sbench review dataset decide "$RUN_ID" --repo acme/app --accept "$CASE_ID" --reject "$OTHER_CASE_ID"
+```
+
+The limit counts follow-up fixes and reverts scanned, not the number of cases produced. Confirming model access sends repository code to the selected model providers. The spend cap is checked before each call; an in-flight call can exceed it. Decide every candidate version exactly once with `--accept` or `--reject`, or use `review dataset cancel RUN_ID` to discard the pending candidates. `review results --repo acme/app` lists saved evidence and runs, including archived results.

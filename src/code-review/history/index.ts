@@ -1,13 +1,21 @@
 import { sha256 } from "../../lib/hash.js";
 import type { ReviewBug } from "../grading/index.js";
+import type { ValidationEvidence } from "../validation/evidence.js";
 import { comments, feedbackCandidates } from "./comments.js";
 import { excluded, GitHub, Reject, requireEvidence } from "./github.js";
 import { incident, incidentCandidates } from "./incident.js";
 
-interface Evidence {
+export interface Evidence {
   fixPullNumber: number;
   fixSha: string;
-  method: "explicit" | "line-history" | "suggestion" | "replacement" | "szz-pytest";
+  method:
+    | "explicit"
+    | "line-history"
+    | "suggestion"
+    | "replacement"
+    | "szz-pytest"
+    | "revert"
+    | "follow-up-fix";
   regression?: {
     blamedSha: string;
     parentSha: string;
@@ -23,6 +31,8 @@ interface Evidence {
 /** Private dataset record. Only project repository and SHA pair to the snapshot builder. */
 export interface ReviewCase {
   id: string;
+  protocol?: "validationbench-v1";
+  validation?: ValidationEvidence;
   repository: string;
   baseSha: string;
   headSha: string;

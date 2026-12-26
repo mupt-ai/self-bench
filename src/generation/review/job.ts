@@ -21,8 +21,39 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
       if (!row || row.value.expires < Date.now()) throw new Error("Expired review dataset");
       return row;
     },
-    async writeJob(job: DatasetJob, version: number) {
-      await use(key, (r) => r.write(root, job, version));
+    async rememberDiscovery(numbers: number[]) {
+      return use(key, async (r) => {
+        const row = await r.read<DatasetJob>(root);
+        if (!row || row.value.expires < Date.now()) throw new Error("Expired review dataset");
+        if (row.value.discovered) return row.value.discovered;
+        await r.write(root, { ...row.value, discovered: numbers }, row.version);
+        return numbers;
+      });
+    },
+    async claimInference(pull: number) {
+      return use(key, async (r) => {
+        const row = await r.read<DatasetJob>(root);
+        if (
+          !row ||
+          row.value.expires < Date.now() ||
+          row.value.halted ||
+          row.value.startedPulls?.includes(pull)
+        )
+          return false;
+        await r.write(
+          root,
+          { ...row.value, startedPulls: [...(row.value.startedPulls ?? []), pull] },
+          row.version,
+        );
+        return true;
+      });
+    },
+    async haltInference() {
+      await use(key, async (r) => {
+        const row = await r.read<DatasetJob>(root);
+        if (row && !row.value.halted)
+          await r.write(root, { ...row.value, halted: true }, row.version);
+      });
     },
     /** Applies `change` to one PR's record and saves it; sequential per PR by construction. */
     async updatePull(pull: number, change: (record: PullRecord) => PullRecord) {

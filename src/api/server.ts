@@ -30,7 +30,6 @@ import { stageBrowserDocs } from "./routes/docs-source.js";
 import { taskImageRegistry } from "./routes/registry.js";
 import { handleRegistryGrantRoute } from "./routes/registry-grants.js";
 import { reviewDataset } from "./routes/review-dataset.js";
-import { reviewSource } from "./routes/review-source.js";
 import { handleRunArtifactRoute } from "./routes/run-artifacts.js";
 import { handleRunRoute } from "./routes/runs.js";
 import { handleSandboxRoute } from "./routes/sandbox.js";
@@ -132,25 +131,13 @@ export async function startApi(
         site?.vault &&
         options.auth?.githubApiUrl === "https://api.github.com" &&
         request.method === "POST" &&
-        url.pathname === "/api/review-source"
-      ) {
-        await reviewSource(request.headers.authorization, secret, response, {
-          repos: createRepoStore(site.database.db),
-          users: site.users,
-          vault: site.vault,
-        });
-        return;
-      }
-      if (
-        site?.vault &&
-        options.auth?.githubApiUrl === "https://api.github.com" &&
-        request.method === "POST" &&
         url.pathname === "/api/review-dataset"
       ) {
-        await reviewDataset(request.headers.authorization, secret, response, {
+        await reviewDataset(request, secret, response, {
           repos: createRepoStore(site.database.db),
           users: site.users,
           vault: site.vault,
+          ...(site.gateway && { gateway: site.gateway }),
         });
         return;
       }

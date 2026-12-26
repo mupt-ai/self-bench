@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { pullSources } from "../../code-review/history/discovery.js";
+import { VALIDATION_BATCH_LIMIT } from "../../code-review/validation/contracts.js";
 import { isCodeReview } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
-import { regressionImage } from "../../generation/regressions/replay.js";
+import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
+import { spendCapUsdSchema } from "../../gateway/spend-cap.js";
+import { batchModels } from "../../generation/review/models.js";
 import { scopeProblem } from "../../generation/review/scope.js";
 import type { DatasetScope } from "../../generation/review/types.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
@@ -13,14 +15,14 @@ import { reviewAccess } from "./review-source.js";
 
 const caseId = z.string().regex(/^[a-f0-9]{64}$/);
 const start = z.strictObject({
-  sources: z
-    .array(z.enum([...pullSources, "frozen"]))
-    .min(1)
-    .max(4),
-  pullNumbers: z.array(z.int().positive()).max(50).optional(),
-  scanLimit: z.int().min(1).max(200),
-  concurrency: z.int().min(1).max(8),
-  verify: z.boolean(),
+  scanLimit: z.int().min(1).max(VALIDATION_BATCH_LIMIT),
+  reviewers: z.tuple([
+    explanationSelectionSchema,
+    explanationSelectionSchema,
+    explanationSelectionSchema,
+  ]),
+  maxCostUsd: spendCapUsdSchema,
+  confirmModelAccess: z.literal(true),
 });
 const decision = z.strictObject({
   id: z.uuid(),
@@ -34,7 +36,7 @@ const address =
 
 /**
  * The repository's dataset run: GET …/code-review/dataset shows it; POST starts one (a body of
- * sources, PR numbers for the frozen source, scan limit, concurrency and verify); POST …/decide
+ * scan limit, three model selections, spend cap and access confirmation); POST …/decide
  * names the awaiting cases to publish; POST …/cancel ends the run without publishing. Only the
  * owner who started a run can read its candidates or decide on them.
  */
@@ -90,23 +92,26 @@ export async function reviewDatasetRoute(
     if (!action) {
       const body = start.parse(JSON.parse((await readBody(request, 8192)).toString()));
       const scope: DatasetScope = {
+        protocol: "validationbench-v1",
         repository: access.current.fullName,
         githubId: access.current.githubId,
-        sources: body.sources,
-        pullNumbers: body.pullNumbers ?? [],
         scanLimit: body.scanLimit,
-        concurrency: body.concurrency,
-        verify: body.verify,
+        reviewers: body.reviewers,
+        maxCostUsd: body.maxCostUsd,
       };
       const problem = scopeProblem(scope);
       if (problem) {
         sendJson(response, 400, { error: problem });
         return true;
       }
-      if (scope.verify) {
-        stage = "Regression tests require a configured test environment.";
-        regressionImage();
+      if (!options.reviewGateway?.checkSpendCap) {
+        sendJson(response, 409, {
+          error: "This deployment needs metered workspace model credentials.",
+        });
+        return true;
       }
+      stage = "Choose three supported non-search models and hosted workspace model API keys.";
+      await batchModels(options.reviewGateway, owner, scope);
       stage = "Could not start the dataset run.";
       const started = await datasets.start(owner, scope, user.githubId);
       if (started) sendJson(response, 202, started);

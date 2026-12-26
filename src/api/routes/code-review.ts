@@ -2,15 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { reviewAttempt } from "../../code-review/attempt.js";
-import { generateReviewCases } from "../../code-review/history/index.js";
 import { reviewModel } from "../../code-review/model.js";
+import { validationEvidenceFiles } from "../../code-review/snapshot/evidence-files.js";
 import { reviewTaskFiles } from "../../code-review/snapshot/harbor.js";
 import { buildReviewDataset, withReviewSnapshot } from "../../code-review/snapshot/index.js";
 import { reviewStore } from "../../code-review/store.js";
 import { isCodeReview } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
 import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
-import { regressionImage } from "../../generation/regressions/replay.js";
 import { sha256 } from "../../lib/hash.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
@@ -18,10 +17,6 @@ import type { PullRequestRoutesOptions } from "./pull-requests.js";
 import { queueReviewPreview } from "./review-previews.js";
 import { reviewAccess } from "./review-source.js";
 
-const generate = z.strictObject({
-  source: z.enum(["incident", "comment", "both", "regression"]),
-  pullNumbers: z.array(z.int().positive()).min(1).max(10).optional(),
-});
 const run = z.strictObject({
   caseId: z.string().regex(/^[a-f0-9]{64}$/),
   context: z.enum(["files", "diff", "agent", "agent-plus"]),
@@ -44,13 +39,13 @@ export async function codeReviewRoute(
   user: User,
 ) {
   const match =
-    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(regression|generate|approve|reject|run|[a-f0-9]{64}(?:\.tar\.gz|\/files)))?$/.exec(
+    /^\/api\/orgs\/([\w.-]+)\/repos\/([\w.-]+\/[\w.-]+)\/code-review(?:\/(approve|reject|run|[a-f0-9]{64}(?:\.tar\.gz|\/files)))?$/.exec(
       url.pathname,
     );
   if (!match?.[1] || !match[2]) return false;
   const action = match[3];
   const deciding = action === "approve" || action === "reject";
-  const post = deciding || action === "generate" || action === "run";
+  const post = deciding || action === "run";
   if (request.method !== (post ? "POST" : "GET")) return false;
   response.setHeader("cache-control", "private, no-store");
   if (post && options.publicUrl && !trustedMutation(request, options.publicUrl, user)) {
@@ -83,14 +78,6 @@ export async function codeReviewRoute(
     sendJson(response, 200, await store.results());
     return true;
   }
-  if (action === "regression") {
-    sendJson(
-      response,
-      200,
-      (await options.regressions?.status(tenant.id, repo.id)) ?? { status: "DISABLED" },
-    );
-    return true;
-  }
   const preview = action.endsWith("/files");
   const exclusive = !deciding && !preview;
   if (exclusive && active.has(tenant.id)) {
@@ -103,43 +90,6 @@ export async function codeReviewRoute(
   let stage = "Invalid code review request.";
   try {
     const body = post ? JSON.parse((await readBody(request, 8192)).toString()) : undefined;
-    if (action === "generate") {
-      const { source, pullNumbers } = generate.parse(body);
-      if (source === "regression") {
-        stage = "Regression tests require a configured test environment.";
-        regressionImage();
-        if (!options.regressions) throw new Error(stage);
-        stage = "Could not queue regression generation.";
-        const started = await options.regressions.start(
-          { orgId: tenant.id, repoId: repo.id, userId: user.id },
-          {
-            repository: current.fullName,
-            githubId: repo.githubId,
-            userGithubId: user.githubId,
-            ...(pullNumbers ? { pullNumbers: [...new Set(pullNumbers)] } : {}),
-          },
-        );
-        if (started) sendJson(response, 202, { status: "RUNNING" });
-        else
-          sendJson(response, 409, {
-            error: "Regression generation already running for this repository.",
-          });
-        return true;
-      }
-      stage = "Could not read GitHub history. Check repository access, PR numbers and rate limits.";
-      const mined = await generateReviewCases({
-        repository: current.fullName,
-        token,
-        fetchImpl,
-        source,
-        ...(pullNumbers ? { pullNumbers } : {}),
-        scanLimit: 10,
-        limit: 10,
-      });
-      const cases = await Promise.all(mined.cases.map(store.saveCase));
-      sendJson(response, 200, { cases, rejected: mined.rejected });
-      return true;
-    }
     const selection = action === "run" ? run.parse(body) : undefined;
     const decision = deciding ? decisionSchema.parse(body) : undefined;
     const seed = await store.readCase(selection?.caseId ?? decision?.caseId ?? action.slice(0, 64));
@@ -148,6 +98,10 @@ export async function codeReviewRoute(
       return true;
     }
     if (deciding) {
+      if (seed.protocol !== "validationbench-v1") {
+        sendJson(response, 409, { error: "Archived review cases are read-only." });
+        return true;
+      }
       if (!(await store.decide(seed.id, action, user.id, decision?.revision))) {
         sendJson(response, 409, {
           error: "This case has been excluded. Review the latest revision before approving.",
@@ -160,7 +114,11 @@ export async function codeReviewRoute(
     if (preview) {
       stage = "Could not load the task files. Check GitHub access and snapshot limits.";
       const files = queueReviewPreview(tenant.id, `${user.id}/${repo.id}/${seed.id}`, () =>
-        withReviewSnapshot(seed, { token }, (snapshot) => reviewTaskFiles(seed, snapshot)),
+        withReviewSnapshot(seed, { token }, async (snapshot) =>
+          seed.protocol === "validationbench-v1"
+            ? validationEvidenceFiles(seed, snapshot)
+            : reviewTaskFiles(seed, snapshot),
+        ),
       );
       if (!files)
         sendJson(response, 429, { error: "Too many tasks are loading. Try again shortly." });
