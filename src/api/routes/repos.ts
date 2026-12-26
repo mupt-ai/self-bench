@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   customEvals,
   EVAL_OWNER,
+  type EvalPurpose,
   evalSlug,
   isEvalName,
   MAX_EVAL_NAME_LENGTH,
@@ -236,7 +237,7 @@ function repoResponse(
   githubApiUrl: string,
 ): RepoListFlags & {
   kind: ConnectedRepo["kind"];
-  evalPurpose?: ConnectedRepo["evalPurpose"];
+  evalPurpose?: EvalPurpose;
   fullName: string;
   defaultBranch: string;
   private: boolean;
