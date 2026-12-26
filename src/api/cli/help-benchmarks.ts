@@ -1,5 +1,6 @@
 /** Help for the Benchmarks commands. */
 
+import { reviewHelp } from "./code-review.js";
 import { type Flag, type Group, R, WRITER_FLAGS } from "./help-spec.js";
 
 const paths: Flag = [
@@ -8,17 +9,19 @@ const paths: Flag = [
 ];
 const docsRun: Flag[] = [
   paths,
-  ["--credential ID", "evaluation credential (default managed)"],
+  ["--credential ID", "evaluation model credential (default managed)"],
   ["--harness NAME", "agent harness (default pi)"],
-  ["--author-model ID", "model for environment generation"],
-  ...WRITER_FLAGS.slice(1),
+  ["--sandbox KIND", "where to prepare the variants and run the comparison"],
+  ["--sandbox-credential ID", "sandbox credential for preparation and comparison"],
+  ["--author-model ID", "opt into legacy generation settings for preparation"],
+  ...WRITER_FLAGS.slice(1).filter(([flag]) => !flag.startsWith("--sandbox")),
 ];
 export const BENCHMARKS: Group = {
   title: "Benchmarks",
   nouns: [
     {
       name: "docs",
-      summary: "Check whether docs help agents use a tool in another project",
+      summary: "Documentation Review: compare agent outcomes with and without docs",
       verbs: [
         { name: "list", summary: "List Documentation Review repositories" },
         {
@@ -104,7 +107,7 @@ export const BENCHMARKS: Group = {
     },
     {
       name: "repo",
-      summary: "Repo Benchmarks: tasks from a connected repository's merged PRs",
+      summary: "Code Generation: turn merged PRs and features into benchmark tasks",
       verbs: [
         { name: "list", summary: "List connected repositories" },
         { name: "connect", args: "OWNER/NAME", summary: "Connect a repository" },
@@ -146,9 +149,9 @@ export const BENCHMARKS: Group = {
           ],
         },
         {
-          name: "environment",
-          summary: "Repo variants: run a Bash script in every approved task's image",
-          long: "A Bash script run in every approved task's image. Run one with\n`run create --environment ID`.",
+          name: "variant",
+          summary: "Repo Variants: run a Bash script in every approved task's image",
+          long: "A Bash script run in every approved task's image. Run one with\n`run create --environment ID`. `repo environment` still works.",
           verbs: [
             { name: "list", args: R, summary: "List environments and how many tasks are ready" },
             {
@@ -170,21 +173,32 @@ export const BENCHMARKS: Group = {
       ],
     },
     {
-      name: "custom",
-      summary: "Custom Benchmarks: tasks written from your descriptions",
-      long: "Custom Benchmarks hold tasks written from your descriptions, with no repository behind\nthem. Add tasks with `task create --custom NAME --title TEXT --description TEXT`.",
+      ...reviewHelp,
+      summary: "Code Review: evaluate reviewers on private review cases",
       verbs: [
-        { name: "list", summary: "List custom benchmarks" },
+        { name: "list", summary: "List repositories connected to Code Review" },
+        ...(reviewHelp.verbs ?? []),
+      ],
+    },
+    {
+      name: "custom",
+      summary: "Custom Benchmarks: author tasks or import private Harbor datasets",
+      long: "Use --custom NAME for tasks you author and --import ORG/NAME for private Harbor datasets.",
+      verbs: [
+        { name: "list", summary: "List benchmarks with tasks you author" },
+        { name: "imports", summary: "List private Harbor datasets" },
+        { name: "import", args: "FILE.tar.gz", summary: "Import a private Harbor dataset" },
         { name: "create", args: "NAME", summary: "Create one; then pass --custom NAME" },
-        { name: "show", args: "NAME", summary: "Show one" },
-        { name: "delete", args: "NAME", summary: "Delete one" },
+        { name: "show", args: "NAME | --import ORG/NAME", summary: "Show one" },
+        { name: "delete", args: "NAME | --import ORG/NAME", summary: "Delete one" },
       ],
     },
     {
       name: "public",
       summary: "Public Benchmarks: Harbor registry datasets such as Terminal-Bench",
       verbs: [
-        { name: "list", summary: "List datasets added to this workspace" },
+        { name: "list", summary: "List registry datasets added to this workspace" },
+        { name: "registry", summary: "Browse the Harbor registry catalog" },
         {
           name: "add",
           args: "ORG/NAME[@REF]",

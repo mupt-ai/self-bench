@@ -1,6 +1,6 @@
 import type { ReleaseView } from "../../public/release-views.js";
 import { requestJson } from "./api-client.js";
-import { list, parse, scopePath, type Values } from "./args.js";
+import { flag, list, parse, scopePath, type Values } from "./args.js";
 import { print, table } from "./output.js";
 
 type Preview = ReleaseView["preview"];
@@ -29,6 +29,7 @@ export async function releaseCommand(args: string[]): Promise<void> {
     "no-publish-summaries": { type: "boolean" },
     "update-summaries": { type: "boolean" },
   });
+  if (flag(values, "import") !== undefined) throw new Error("Private imports cannot be released");
   const base = `${scopePath(values)}/releases`;
   if (action === "unpublish") {
     const reply = await requestJson(`${base}/unpublish`, "POST", {});

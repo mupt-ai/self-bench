@@ -5,22 +5,24 @@ description: "Change every approved task's files once, then run the tasks as bui
 icon: "box"
 ---
 
+`repo variant` is the app’s Repo Variants workflow. The original `repo environment` commands remain aliases.
+
 A repo variant (called an environment in the CLI) runs one script in every approved task's image and builds each task with the change. Run it with `run create --environment ID`, alone or with each [saved harness](/cli/harnesses) picked by `--saved-harness ID` ([Evaluate](/cli/evaluate)). `R` is `--repo OWNER/NAME`.
 
 | Command | Does |
 | --- | --- |
-| `repo environment list R` | Each environment and how many of its tasks are ready |
-| `repo environment create R --name N (--script TEXT \| --script-file F)` | Run the script in every approved task's image and build each |
-| `repo environment show ID R` | Each task's build and check |
-| `repo environment build ID R` | Build the tasks approved since, or that failed |
-| `repo environment delete ID R` | Delete it |
+| `repo variant list R` | Each environment and how many of its tasks are ready |
+| `repo variant create R --name N (--script TEXT \| --script-file F)` | Run the script in every approved task's image and build each |
+| `repo variant show ID R` | Each task's build and check |
+| `repo variant build ID R` | Build the tasks approved since, or that failed |
+| `repo variant delete ID R` | Delete it |
 
 The script is Bash, run in `/app` as the image is built, before the agent starts. It stops at the first command that fails, and that task's build fails with it.
 
 It takes the [generation options](/cli/build#generation-options) for the checks.
 
 ```bash
-sbench repo environment create --repo acme/app --name "No AGENTS.md, Next.js 15.5" \
+sbench repo variant create --repo acme/app --name "No AGENTS.md, Next.js 15.5" \
   --script 'rm -f AGENTS.md CLAUDE.md
 pnpm add next@15.5.0'
 sbench run create --repo acme/app --model gpt-6.1-sol --environment 4

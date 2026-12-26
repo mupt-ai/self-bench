@@ -15,6 +15,7 @@ const COMMON = {
   repo: { type: "string" },
   custom: { type: "string" },
   public: { type: "string" },
+  import: { type: "string" },
   group: { type: "string" },
   org: { type: "string" },
   json: { type: "boolean", default: false },
@@ -76,6 +77,7 @@ function customName(name: string): string {
  * Benchmark from `--custom NAME` (stored as the repository `evals/NAME`, which `--repo` also takes).
  */
 export function repositoryPath(values: Values): string {
+  if (flag(values, "import") !== undefined) throw new Error("this command does not take --import");
   const repo = flag(values, "repo");
   const custom = flag(values, "custom");
   if (repo && custom) throw new Error("name one of --repo or --custom");
@@ -89,19 +91,28 @@ export function repositoryPath(values: Values): string {
 /** The benchmark or group whose evaluations a command reads or starts. */
 export function scopePath(values: Values): string {
   const benchmark = flag(values, "public");
+  const imported = flag(values, "import");
   const group = flag(values, "group");
-  const named = [flag(values, "repo"), flag(values, "custom"), benchmark, group].filter(
-    Boolean,
+  const named = [flag(values, "repo"), flag(values, "custom"), benchmark, imported, group].filter(
+    (value) => value !== undefined,
   ).length;
-  if (named > 1) throw new Error("name one of --repo, --custom, --public, or --group");
-  if (benchmark)
-    return `/api/orgs/${encode(org(values))}/benchmarks/${encode(...pair(benchmark, "--public"))}`;
-  if (group) return `/api/orgs/${encode(org(values))}/groups/${encode(group)}`;
+  if (named > 1) throw new Error("name one of --repo, --custom, --public, --import, or --group");
+  if (imported !== undefined) return harborPath(values, imported, "import");
+  if (benchmark !== undefined) return harborPath(values, benchmark, "public");
+  if (group !== undefined) return `/api/orgs/${encode(org(values))}/groups/${encode(group)}`;
   if (named === 0)
     throw new Error(
-      "--repo OWNER/NAME, --custom NAME, --public ORG/NAME, or --group SLUG is required",
+      "--repo OWNER/NAME, --custom NAME, --public ORG/NAME, --import ORG/NAME, or --group SLUG is required",
     );
   return repositoryPath(values);
+}
+
+export function harborPath(values: Values, name: string, kind: "public" | "import"): string {
+  const parts = pair(name, `--${kind}`);
+  if (!parts.every((part) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,98}$/.test(part)))
+    throw new Error(`invalid dataset name: ${name}`);
+  const collection = kind === "import" ? "benchmark-imports" : "benchmarks";
+  return `/api/orgs/${encode(org(values))}/${collection}/${encode(...parts)}`;
 }
 
 /** `--NAME TEXT`, or `--NAME-file PATH` read as UTF-8. */

@@ -23,6 +23,10 @@ import { openOrgScope, type Reply, unfinishedRuns } from "./org-scope.js";
 const NAME = "[A-Za-z0-9][A-Za-z0-9._-]{0,98}";
 /** `/api/orgs/<org>/benchmarks`, or one benchmark (`<org>/<name>`) and what follows it. */
 const route = new RegExp(`^/api/orgs/([A-Za-z0-9_.-]+)/benchmarks(?:/(${NAME}/${NAME})(/.*)?)?$`);
+/** Private-only alias for CLI workflows; a public dataset with the same name never matches. */
+const importsRoute = new RegExp(
+  `^/api/orgs/([A-Za-z0-9_.-]+)/benchmark-imports(?:/(${NAME}/${NAME})(/.*)?)?$`,
+);
 /** `/api/orgs/<org>/benchmarks/registry`: Harbor registry's public datasets, for the add box. */
 const registryRoute = /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/benchmarks\/registry$/;
 
@@ -56,7 +60,8 @@ export async function benchmarkRoutes(
 ): Promise<boolean> {
   const listing = registryRoute.exec(url.pathname);
   const importing = IMPORT_ROUTE.exec(url.pathname);
-  const match = importing ?? listing ?? route.exec(url.pathname);
+  const imports = importsRoute.exec(url.pathname);
+  const match = importing ?? listing ?? imports ?? route.exec(url.pathname);
   if (!match?.[1]) return false;
   const [, login, name, rest = ""] = match;
   // A benchmark's releases are answered by benchmark-releases.ts.
@@ -88,10 +93,18 @@ export async function benchmarkRoutes(
     }
   }
   if (listing) return send(await registryListing(context));
-  if (!name) return send(await collection(context));
+  if (!name) {
+    if (!imports) return send(await collection(context));
+    if (request.method !== "GET") return send(METHOD_NOT_ALLOWED);
+    const benchmarks = (await store.list(tenant.id)).filter(
+      ({ ref }) => ref === PRIVATE_IMPORT_REF,
+    );
+    return send([200, { benchmarks }]);
+  }
 
   const benchmark = await store.find(tenant.id, name);
-  if (!benchmark) return send([404, { error: "Benchmark not found" }]);
+  if (!benchmark || (imports && benchmark.ref !== PRIVATE_IMPORT_REF))
+    return send([404, { error: "Benchmark not found" }]);
   const video = url.searchParams.get("video");
   if (rest === "/task-files" && request.method === "GET" && video !== null) {
     const wanted = url.searchParams.get("task");

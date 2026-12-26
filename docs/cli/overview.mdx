@@ -19,12 +19,13 @@ Every command is `sbench NOUN VERB [ARGS] [FLAGS]`: `repo connect`, `task create
 
 ## Benchmarks
 
-SelfBench has three kinds of benchmark, plus repo groups. A command that reads or runs tasks names one with a flag. The command tables write it as `S` (any of them), `B` (a repo or custom benchmark, the two that hold tasks you build), or `R` (a repo benchmark only).
+Code Generation, Code Review, and Documentation Review have separate repository lists (`repo list`, `review list`, and `docs list`). Use `review` and `docs` for their own workflows. Generic evaluation commands use one of the scopes below (`S`); `B` is a Code Generation or authored Custom Benchmark, and `R` names a GitHub repository.
 
 | Kind | Flag | Holds |
 | --- | --- | --- |
-| Repo Benchmark | `--repo OWNER/NAME` | Tasks mined from a connected GitHub repository's merged pull requests |
+| Code Generation (Repo Benchmark) | `--repo OWNER/NAME` | Tasks mined from a connected GitHub repository's merged pull requests |
 | Custom Benchmark | `--custom NAME` | Custom tasks you describe, with no repository behind them. `NAME` is its name or slug: `--custom "Data Import Bugs"` is `--custom data-import-bugs` |
+| Private Harbor Import | `--import ORG/NAME` | A private archive under Custom Benchmarks; its results cannot be released |
 | Public Benchmark | `--public ORG/NAME` | A Harbor registry dataset such as `terminal-bench/terminal-bench`, added to the workspace |
 | Repo Group | `--group SLUG` | Repo benchmarks evaluated and released together |
 
@@ -32,7 +33,7 @@ SelfBench has three kinds of benchmark, plus repo groups. A command that reads o
 
 - **Workspace.** Commands act in the workspace `login` chose. `org use` changes it; `--org NAME` overrides it once.
 - **Tasks** are named `RUN_ID/TASK_ID`, the `TASK` column `task list` prints. `RUN_ID TASK_ID`, as two arguments, works too. [`feedback`](/cli/review#feedback) also takes a task's page URL from the app.
-- **Configurations** (a model, harness, and thinking level, with any saved harness or environment) are named by the `KEY` that `results` prints.
+- **Configurations** (a model, harness, and thinking level, with any saved harness or Repo Variant) are named by the `KEY` that `results` prints.
 - **Output.** Tables on a terminal, JSON when piped or with `--json`, so `sbench results --repo acme/app | jq` works.
 - **Background work.** Explanations, audits, and summaries return at once. Add `--wait` to wait and print the answer.
 - **Text flags.** A flag that takes text, such as `--description` or `--feedback`, has a `-file` twin that reads it from a file: `--description-file bug.md`.
@@ -44,12 +45,12 @@ SelfBench has three kinds of benchmark, plus repo groups. A command that reads o
 | [Account and Credentials](/cli/account) | `login`, `logout`, `whoami`, `org`, `workspace`, `workspace member`, `workspace credential` |
 | [Build Tasks](/cli/build) | `repo`, `custom`, `repo pr list`, `repo batch`, `task create` |
 | [Documentation Review](/cli/build#documentation-review) | `docs connect`, `docs suggest`, `docs suggestions`, `docs add`, `docs tasks`, `docs approve`, `docs run`, `docs results`, `docs workflow` |
-| [Code Review](/concepts/code-review) | `review connect`, `review generate`, `review approve`, `review run`, `review results`, `review export`, `review dataset` |
+| [Code Review](/concepts/code-review) | `review list`, `review connect`, `review generate`, `review approve`, `review run`, `review results`, `review export`, `review dataset` |
 | [Review Tasks](/cli/review) | **`task feedback`**, `task list\|show\|pull\|revise\|steer\|approve\|reject` |
-| [Repo Variants](/cli/environments) | `repo environment` |
+| [Repo Variants](/cli/environments) | `repo variant` (also `repo environment`) |
 | [Harnesses](/cli/harnesses) | `harness` |
 | [Evaluate](/cli/evaluate) | `run`, `run models`, `run batch` |
 | [Inspect Results](/cli/inspect) | `results`, `task results\|explain\|audit`, `results summary` |
 | [Publish](/cli/publish) | `release` |
-| [Public Benchmarks and Groups](/cli/benchmarks-and-groups) | `public`, `group` |
+| [Harbor Benchmarks and Groups](/cli/benchmarks-and-groups) | `public`, `custom import`, `custom imports`, `group` |
 | [Operator](/cli/operator) | `operator run`, `operator grant` |

@@ -94,10 +94,11 @@ export function helpText(words: string[]): string {
   let noun: Noun = top;
   const at = [noun.name];
   for (const word of path.slice(1)) {
-    const sub: Noun | undefined = noun.nouns?.find((candidate) => candidate.name === word);
+    const alias = noun.name === "repo" && word === "environment" ? "variant" : word;
+    const sub: Noun | undefined = noun.nouns?.find((candidate) => candidate.name === alias);
     if (sub) {
       noun = sub;
-      at.push(word);
+      at.push(sub.name);
       continue;
     }
     const verb = noun.verbs?.find((candidate) => candidate.name === word);

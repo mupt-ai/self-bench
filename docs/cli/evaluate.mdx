@@ -5,14 +5,14 @@ description: "Run models and harnesses on a benchmark's tasks, and follow runs."
 icon: "play"
 ---
 
-`S` is any [benchmark](/cli/overview#benchmarks): `--repo OWNER/NAME`, `--custom NAME`, `--public ORG/NAME`, or `--group SLUG`.
+`S` is any [benchmark](/cli/overview#benchmarks): `--repo OWNER/NAME`, `--custom NAME`, `--public ORG/NAME`, `--import ORG/NAME`, or `--group SLUG`.
 
 | Command | Does |
 | --- | --- |
 | `run models S` | Models an evaluation can use |
 | `run models S --harness AGENT` | Options a [saved harness](/cli/harnesses) can set on `AGENT` |
 | `run create S --model ID [--model ID ...]` | Start one run per model on every approved task |
-| `run list S` · `run show\|cancel\|delete ID S` | A run, with every trial |
+| `run list S` · `run show\|resume\|cancel\|delete ID S` | A run, with every trial |
 | `run regrade ID S [--trial N ...] [--current-task] [--sandbox-credential ID] [--judge-credential ID]` | Grade a run's trials again, without running the model |
 | `run fill-costs ID S` | Fill in the list-price costs a finished subscription run lacks, from its Codex logs |
 | `run import-output ID S --trial N --file PATH=LOCAL ... --source LABEL` | Give a finished trial that saved no agent files the text of local files |
@@ -54,7 +54,7 @@ A harness with a subagent model runs each model as the orchestrator and the suba
 `run regrade ID` runs the verifier again on the files each trial's agent left; add `--trial N` (repeatable, a position in the run's trials) for some. By default trials grade against the task as the run started. `--current-task` grades them against the task's current version, after you replace its ground truth or judge, and moves them to that version. `--sandbox-credential` and `--judge-credential` grade with those credentials when the run's own were deleted; see [Grade Again](/api/evaluate#grade-again) for which tasks can be graded again.
 
 ```bash
-sbench run regrade EVALUATION_ID --public golf-bench/reviewed-77-coverage --current-task
+sbench run regrade EVALUATION_ID --import golf-bench/reviewed-77-coverage --current-task
 ```
 
 ## `run import-output`
@@ -62,13 +62,13 @@ sbench run regrade EVALUATION_ID --public golf-bench/reviewed-77-coverage --curr
 `run import-output ID --trial N --file app/feedback.md=./feedback.md --source "rebuilt from transcript"` saves each local file under its `PATH` as trial `N`'s agent output, so `run regrade` can grade a trial that never saved any. `--file` repeats; organization admins only. See [Import Output](/api/evaluate#import-output) for the limits and refusals.
 
 ```bash
-sbench run import-output EVALUATION_ID --public golf-bench/reviewed-77-coverage --trial 3 \
+sbench run import-output EVALUATION_ID --import golf-bench/reviewed-77-coverage --trial 3 \
   --file app/feedback.md=./feedback-3.md --source "rebuilt from transcript"
 ```
 
 ## Following a Batch
 
-`run batch show ID` prints each evaluation's progress. If the reply names a submission error, `run batch resume ID` starts what didn't start, with the same evaluation IDs. `run batch cancel ID` stops every evaluation in it; `run cancel ID` stops one.
+`run batch show ID` prints each evaluation's progress. If the reply names a submission error, `run batch resume ID` starts what didn't start, with the same evaluation IDs. `run batch cancel ID` stops every evaluation in it; `run cancel ID` stops one. `run resume ID` resumes a blocked run after its issue clears without starting a new run.
 
 ```bash
 sbench run batch list --repo acme/app

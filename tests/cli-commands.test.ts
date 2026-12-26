@@ -15,6 +15,13 @@ const replies = {
   [`GET ${org}/repos`]: {
     repos: [
       { kind: "github", fullName: "acme/app", private: true, agentMinutes: 30 },
+      {
+        kind: "github",
+        fullName: "acme/reviewer",
+        private: true,
+        prBenchmark: false,
+        codeReview: true,
+      },
       { kind: "eval", fullName: "evals/data-import-bugs", private: true, agentMinutes: 30 },
     ],
   },
@@ -27,6 +34,7 @@ test("repo list (and repos) shows repositories and custom list shows custom benc
     );
   expect(await names(["repo", "list"])).toEqual(["acme/app"]);
   expect(await names(["repos"])).toEqual(["acme/app"]);
+  expect(await names(["review", "list"])).toEqual(["acme/reviewer"]);
   expect(await names(["custom", "list"])).toEqual(["evals/data-import-bugs"]);
 });
 

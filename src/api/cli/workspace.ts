@@ -5,7 +5,7 @@ import { GENERATION, generation } from "./generation.js";
 import { print, table } from "./output.js";
 
 /** The workspace: `--org`, SELFBENCH_ORG, or else the key owner's personal workspace. */
-async function workspace(values: Values): Promise<string> {
+export async function workspace(values: Values): Promise<string> {
   const named = flag(values, "org") ?? process.env.SELFBENCH_ORG ?? readConfig().org;
   if (named) return named;
   const me = await requestJson("/api/me");
@@ -39,6 +39,7 @@ export interface Repo {
   private: boolean;
   /** False for a repository only on Documentation Review or Code Review; absent from older servers. */
   prBenchmark?: boolean;
+  codeReview?: boolean;
 }
 
 /**
@@ -50,6 +51,14 @@ export async function listRepos(values: Values, kind: Repo["kind"]): Promise<Rep
   return (reply.repos as Repo[]).filter(
     (repo) => repo.kind === kind && (kind === "eval" || repo.prBenchmark !== false),
   );
+}
+
+/** `review list`: only repositories explicitly connected to Code Review. */
+export async function reviewList(args: string[]): Promise<void> {
+  const { values } = parse(args);
+  const reply = await requestJson(`${await orgPath(values)}/repos`);
+  const repos = (reply.repos as Repo[]).filter((repo) => repo.kind === "github" && repo.codeReview);
+  print(values, { repos }, () => table(repos, [["REPOSITORY", (repo) => repo.fullName]]));
 }
 
 /** `repo show|disconnect` on `path`, which a repository or custom benchmark names. */

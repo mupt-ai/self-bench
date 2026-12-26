@@ -1,7 +1,6 @@
-import { reviewHelp } from "./code-review.js";
 /** Help for the Tasks and Evaluate commands. */
 
-import { B, type Group, S, WAIT, WRITER_FLAGS } from "./help-spec.js";
+import { B, DATASET_SCOPE, type Group, RELEASE_SCOPE, S, WAIT, WRITER_FLAGS } from "./help-spec.js";
 
 export const TASKS: Group = {
   title: "Tasks",
@@ -13,7 +12,7 @@ export const TASKS: Group = {
       verbs: [
         {
           name: "list",
-          args: B,
+          args: `${B} | ${DATASET_SCOPE}`,
           summary: "List tasks",
           flags: [["--state STATE", "needs_review, accepted, rejected, in_progress, or failed"]],
         },
@@ -44,8 +43,19 @@ export const TASKS: Group = {
         },
         {
           name: "show",
-          args: `TASK ${B}`,
-          summary: "Show the task, its review, cost, and revisions",
+          args: `TASK ${B} | TASK_ID ${DATASET_SCOPE}`,
+          summary: "Show a generated task or a Harbor task's frozen files",
+        },
+        {
+          name: "replace",
+          args: `TASK FILE (${B}) | TASK_ID FILE --import ORG/NAME`,
+          summary: "Replace a task from a Harbor .tar.gz",
+          flags: [
+            [
+              "--drop-results",
+              "allow removing a replaced task's scores from current results; releases stay unchanged",
+            ],
+          ],
         },
         { name: "pull", args: `TASK [DIR] ${B}`, summary: "Download its files" },
         {
@@ -122,7 +132,6 @@ export const TASKS: Group = {
 export const EVALUATE: Group = {
   title: "Evaluate",
   nouns: [
-    reviewHelp,
     {
       name: "run",
       summary: "Run models on a benchmark's approved tasks; one run per model",
@@ -141,7 +150,7 @@ export const EVALUATE: Group = {
             ["--skip-completed", "skip configurations already run"],
             ["--judge-credential ID", "the credential that explains failures"],
             ["--saved-harness ID", "a saved harness (repeatable)"],
-            ["--environment ID", "a repo environment (repeatable)"],
+            ["--environment ID", "a Repo Variant (repeatable)"],
             ["--no-baseline", "skip the plain harness when saved ones are given"],
             ["--selection JSON|@FILE", "the whole selection as one object"],
           ],
@@ -149,6 +158,24 @@ export const EVALUATE: Group = {
         { name: "list", args: S, summary: "List runs" },
         { name: "show", args: `ID ${S}`, summary: "Show a run and its trials" },
         { name: "cancel", args: `ID ${S}`, summary: "Cancel a run" },
+        { name: "resume", args: `ID ${S}`, summary: "Resume a blocked run after its issue clears" },
+        {
+          name: "regrade",
+          args: `ID ${S}`,
+          summary: "Grade saved trial output without rerunning the agent",
+          flags: [
+            ["--trial N", "only this trial index (repeatable)"],
+            ["--current-task", "grade against the current task version"],
+            ["--sandbox-credential ID", "use a different sandbox credential"],
+            ["--judge-credential ID", "use a different judge credential"],
+          ],
+        },
+        {
+          name: "import-output",
+          args: `ID ${S} --trial N --file PATH=LOCAL --source LABEL`,
+          summary: "Supply missing trial output to regrade (workspace admin only)",
+          flags: [["--file PATH=LOCAL", "save a local text file as PATH (repeatable)"]],
+        },
         {
           name: "fill-costs",
           args: `ID ${S}`,
@@ -235,10 +262,14 @@ export const EVALUATE: Group = {
       name: "release",
       summary: "Publish results to selfbench.dev",
       verbs: [
-        { name: "preview", args: S, summary: "Show what is public and what results give now" },
+        {
+          name: "preview",
+          args: RELEASE_SCOPE,
+          summary: "Show what is public and what results give now",
+        },
         {
           name: "publish",
-          args: S,
+          args: RELEASE_SCOPE,
           summary: "Make the public page match",
           long: "Publishes what is public now, changed only as the flags say, on the preview it just read.",
           flags: [
@@ -255,7 +286,7 @@ export const EVALUATE: Group = {
             ["--update-summaries", "replace the public summaries with the latest"],
           ],
         },
-        { name: "unpublish", args: S, summary: "Take the page down" },
+        { name: "unpublish", args: RELEASE_SCOPE, summary: "Take the page down" },
       ],
     },
   ],

@@ -1,14 +1,15 @@
 ---
 title: "CLI: Public Benchmarks and Groups"
 sidebarTitle: "Public Benchmarks and Groups"
-description: "Add Harbor registry datasets as public benchmarks, and pool repositories into groups."
+description: "Add public or private Harbor datasets, and pool repositories into groups."
 icon: "layer-group"
 ---
 
-Evaluate, inspect, and release commands take `--public ORG/NAME` or `--group SLUG` in place of `--repo`.
+Evaluate and inspect commands take `--public ORG/NAME`, `--import ORG/NAME`, or `--group SLUG` in place of `--repo`. Private imports cannot be released.
 
 | Command | Does |
 | --- | --- |
+| `public registry` | Browse Harbor registry datasets available to add |
 | `public list` | Public benchmarks added to the workspace, with their tasks and status |
 | `public add ORG/NAME[@REF]` | Add a Harbor registry dataset; its tasks are frozen at `REF` (`latest` without one) |
 | `public show\|tasks\|remove ORG/NAME` | Read one, list its tasks, or remove it |
@@ -24,6 +25,21 @@ sbench public add terminal-bench/terminal-bench@2.0
 # Added terminal-bench/terminal-bench (adding); pass it as --public terminal-bench/terminal-bench.
 sbench run create --public terminal-bench/terminal-bench --model gpt-6.1-sol --harness codex
 ```
+
+## Private Harbor Imports
+
+`custom list` lists authored benchmarks. `custom imports` lists the private Harbor datasets shown alongside them in the app. Import a `.tar.gz` with `dataset.toml` and Harbor task directories. The command sends it in chunks and prints the dataset name from its manifest. The workspace keeps the dataset private; it does not upload it to the public Harbor registry.
+
+```bash
+sbench custom import ./synthetic.tar.gz --org acme
+sbench custom imports --org acme
+sbench task list --import local/synthetic --org acme
+sbench task show local/hello --import local/synthetic --org acme --json
+sbench run batch list --import local/synthetic --org acme
+sbench results --import local/synthetic --org acme
+```
+
+Use `custom show` or `custom delete` with `--import ORG/NAME` to inspect or remove the import. `task show` for Harbor datasets takes the package-style task ID from the list, not an evaluation's `RUN_ID/TASK_ID` pair. `task replace TASK_ID ./task.tar.gz --import ORG/NAME` replaces its archive. For an approved authored task, use `task replace RUN_ID/TASK_ID ./task.tar.gz --custom NAME` or supply `--repo OWNER/NAME`. If the old task has scores, replacement requires `--drop-results`; existing releases are unchanged. Public registry tasks cannot be replaced.
 
 ## Groups
 
