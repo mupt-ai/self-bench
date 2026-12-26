@@ -15,7 +15,7 @@ import { repeatedFailure } from "./task-activity";
 
 export function BatchPage() {
   const { batchId = "" } = useParams();
-  const { state } = useLocation();
+  const { search, state } = useLocation();
   const { repoId, runs, statuses, errors, error, refreshing, refresh } = useBatches();
   const run = runs?.find((item) => item.runId === batchId);
   const status = statuses[batchId];
@@ -25,11 +25,11 @@ export function BatchPage() {
   return (
     <PageContent>
       <Link
-        to={batchPath(repoId.fullName)}
+        to={{ pathname: batchPath(repoId.fullName), search }}
         className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" aria-hidden="true" />
-        Back to Batches
+        Back to Batch History
       </Link>
       <PageHeader
         title={

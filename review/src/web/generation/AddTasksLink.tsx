@@ -5,18 +5,20 @@ export function AddTasksLink({
   pages,
   custom,
   label,
+  variant = "primary",
   disabled = false,
   search = "",
 }: {
   pages: string;
   custom: boolean;
   label?: string;
+  variant?: "primary" | "secondary";
   disabled?: boolean;
   search?: string;
 }) {
   return (
     <Link
-      className={buttonStyles.primary}
+      className={buttonStyles[variant]}
       to={`${pages}/${custom ? "add-task" : "add-prs"}${search}`}
       onClick={(event) => {
         if (disabled) event.preventDefault();

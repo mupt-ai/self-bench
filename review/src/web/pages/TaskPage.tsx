@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, parsePath, useLocation, useNavigate } from "react-router";
 import { fetchTask, type TaskItem } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { useRepoParams } from "../paths";
@@ -90,6 +90,8 @@ function TaskPageContent() {
   const technicalDetails = task ? taskTechnicalDetails(task.reason, task.reasonSummary) : undefined;
 
   const queue = readQueue(useLocation().state);
+  const datasetSearch = queue ? (parsePath(queue.back).search ?? "") : "";
+  const datasetLink = pages + datasetSearch;
   const position = queue ? queuePosition(queue, { runId, taskId }) : undefined;
   const navigate = useNavigate();
   // Replacing keeps the browser's Back button one step from the list, however many tasks were seen.
@@ -118,12 +120,12 @@ function TaskPageContent() {
     );
   }
   if (task === undefined)
-    return <TaskSkeleton fullName={label} pages={pages} parent={parent} taskId={taskId} />;
+    return <TaskSkeleton fullName={label} pages={datasetLink} parent={parent} taskId={taskId} />;
   if (task === null || !source) {
     return (
       <PageFrame>
         <Notice>
-          Task not found. <Link to={pages}>Back to {label}</Link>
+          Task not found. <Link to={datasetLink}>Back to {label}</Link>
         </Notice>
       </PageFrame>
     );
@@ -139,12 +141,15 @@ function TaskPageContent() {
               parent,
               {
                 label,
-                to: queue?.backLabel === "Dataset" ? queue.back : pages,
+                to: datasetLink,
                 mono: true,
               },
               pages.startsWith("/docs-checks/")
                 ? { label: "Task" }
-                : { label: "Batch", to: `${pages}/batches/${encodeURIComponent(task.runId)}` },
+                : {
+                    label: "Batch",
+                    to: `${pages}/batches/${encodeURIComponent(task.runId)}${datasetSearch}`,
+                  },
             ]}
           />
           <h1

@@ -1,12 +1,22 @@
-import { GitBranch, LockKeyhole } from "lucide-react";
+import { GitBranch, History, LockKeyhole } from "lucide-react";
 import React from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isEvalName } from "../../../../src/contracts/evals";
 import { type ConnectedRepo, fetchConnectedRepos, fetchTasks, type TaskItem } from "../api";
+import { ActiveBatches } from "../batches/ActiveBatches";
 import { useBatches } from "../batches/BatchProvider";
+import { GenerateBatch } from "../batches/GenerateBatch";
+import { batchPath } from "../batches/presentation";
 import { AddTasksLink } from "../generation/AddTasksLink";
 import { repoPagePath, useRepoParams } from "../paths";
-import { Button, EmptyState, Notice, PageContent, PageHeader } from "../primitives/ui";
+import {
+  Button,
+  buttonStyles,
+  EmptyState,
+  Notice,
+  PageContent,
+  PageHeader,
+} from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { ReviewTaskList } from "../task/ReviewTaskList";
@@ -33,6 +43,7 @@ function RepoTasksPage() {
   const [error, setError] = React.useState<string | null>(null);
   // Filters live in the URL, so returning from a task (or a reload) keeps the list as it was.
   const location = useLocation();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const requested = params.get("state") as Filter | null;
   const filter: Filter = requested && FILTERS.includes(requested) ? requested : "accepted";
@@ -174,8 +185,38 @@ function RepoTasksPage() {
           )
         }
       >
-        <AddTasksLink pages={repoPagePath(fullName)} custom={evalScope} disabled={deleting} />
+        <AddTasksLink
+          pages={repoPagePath(fullName)}
+          custom={evalScope}
+          variant={evalScope ? "primary" : "secondary"}
+          disabled={deleting}
+        />
+        {!evalScope && (
+          <>
+            <Link
+              className={buttonStyles.ghost}
+              to={{ pathname: batchPath(fullName), search: location.search }}
+            >
+              <History aria-hidden="true" />
+              Batch History
+            </Link>
+            <GenerateBatch
+              repoId={batches.repoId}
+              disabled={deleting}
+              onStarted={(runId, warning) => {
+                batches.refresh();
+                if (warning !== undefined) {
+                  void navigate(
+                    { pathname: batchPath(fullName, runId), search: location.search },
+                    { state: { batchStartWarning: warning } },
+                  );
+                }
+              }}
+            />
+          </>
+        )}
       </PageHeader>
+      {!evalScope && <ActiveBatches />}
       {error && tasks !== null && <Notice className="mb-4">{error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">
         <TaskFilters

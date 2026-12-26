@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 import React from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   MAX_CANDIDATES_PER_RUN,
   MAX_FOCUS_LENGTH,
@@ -43,21 +43,16 @@ function rememberFocus(key: string, focus: string) {
 export interface GenerateBatchProps {
   repoId: BatchRepoId;
   disabled?: boolean;
-  variant?: "primary" | "secondary";
-  /** Open the submitted batch, including starts whose confirmation was interrupted. */
+  /** A warning identifies a batch whose start could not be confirmed. */
   onStarted?: (runId: string, warning?: string) => void;
 }
 
 const TOTAL = `1–${MAX_CANDIDATES_PER_RUN} candidates total.`;
 const FEATURE_TIERS = `A feature's tier is how many PRs built it: easy ${FEATURE_TIER_PRS.easy}, medium ${FEATURE_TIER_PRS.medium}, hard ${FEATURE_TIER_PRS.hard}.`;
 
-/** One dialog: candidate counts and generation settings, submitted together. */
-export function GenerateBatch({
-  repoId,
-  onStarted,
-  disabled,
-  variant = "secondary",
-}: GenerateBatchProps) {
+/** Candidate counts and generation settings, submitted together in one panel. */
+export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProps) {
+  const { search } = useLocation();
   const [open, setOpen] = React.useState(false);
   const [counts, setCounts] = React.useState<CandidateCounts>({ easy: 1, medium: 1, hard: 1 });
   const [error, setError] = React.useState<string>();
@@ -120,7 +115,8 @@ export function GenerateBatch({
     <>
       <Button
         type="button"
-        variant={variant}
+        variant="primary"
+        aria-haspopup="dialog"
         disabled={disabled}
         onClick={() => {
           setError(undefined);
@@ -135,26 +131,29 @@ export function GenerateBatch({
         <Dialog
           aria-labelledby="generate-batch-title"
           size="large"
+          placement="right"
+          closedby="closerequest"
+          className="overflow-hidden max-sm:max-w-none max-sm:border-l-0"
           initialFocus={closeButton}
           busy={busy}
           onDismiss={() => setOpen(false)}
         >
-          <DialogHeader
-            title="Generate Batch"
-            titleId="generate-batch-title"
-            description={<span className="font-mono">{fullName}</span>}
-            onClose={() => setOpen(false)}
-            closeRef={closeButton}
-            busy={busy}
-          />
           <form
-            className="min-w-0"
+            className="flex h-full min-w-0 flex-col [&>header]:shrink-0"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
             }}
           >
-            <div className="px-4 pt-6 pb-6 sm:px-6">
+            <DialogHeader
+              title="Generate Batch"
+              titleId="generate-batch-title"
+              description={<span className="font-mono">{fullName}</span>}
+              onClose={() => setOpen(false)}
+              closeRef={closeButton}
+              busy={busy}
+            />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
               <BatchUnitPicker unit={unit} disabled={busy} onChange={setUnit} />
               <fieldset className="m-0 min-w-0 border-0 p-0" aria-label="Candidates">
                 <legend className="mb-4 flex items-center gap-1.5 text-sm font-medium">
@@ -249,7 +248,20 @@ export function GenerateBatch({
                 )}
               </div>
             </div>
-            <DialogFooter className="sticky bottom-0 justify-between bg-card">
+            <DialogFooter className="shrink-0 justify-between bg-card">
+              {error && (
+                <p className="w-full text-sm text-destructive" role="alert">
+                  {error}
+                  {unconfirmed && (
+                    <Link
+                      to={{ pathname: batchPath(fullName), search }}
+                      className="mt-2 block text-foreground underline"
+                    >
+                      View Batch History
+                    </Link>
+                  )}
+                </p>
+              )}
               <span className="text-sm text-muted-foreground">
                 {validCandidateCounts(counts)
                   ? `${counts.easy + counts.medium + counts.hard} Candidates`
@@ -264,16 +276,6 @@ export function GenerateBatch({
               </Button>
             </DialogFooter>
           </form>
-          {error && (
-            <p className="border-t border-border p-4 text-sm text-destructive sm:px-6" role="alert">
-              {error}
-              {unconfirmed && (
-                <Link to={batchPath(fullName)} className="mt-2 block text-foreground underline">
-                  View Batch Generation
-                </Link>
-              )}
-            </p>
-          )}
         </Dialog>
       )}
     </>

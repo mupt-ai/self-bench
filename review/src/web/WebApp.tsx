@@ -2,7 +2,7 @@ import React from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { SESSION_EXPIRED } from "../session-expired";
 import { forgetPerson, identifyPerson } from "../telemetry";
-import { BatchesPage } from "./batches/BatchesPage";
+import { BatchHistoryPage } from "./batches/BatchHistoryPage";
 import { BatchPage } from "./batches/BatchPage";
 import { BenchmarkDatasetPage } from "./benchmarks/BenchmarkDatasetPage";
 import { BenchmarkLayout } from "./benchmarks/BenchmarkLayout";
@@ -240,7 +240,7 @@ function repoRoutes() {
   return (
     <>
       <Route index element={<RepoPage />} />
-      <Route path="batches" element={<BatchesPage />} />
+      <Route path="batches" element={<BatchHistoryPage />} />
       <Route path="batches/:batchId" element={<BatchPage />} />
       <Route path="add-prs" element={<AddPrPage />} />
       <Route path="evaluations" element={<EvaluationPage />} />

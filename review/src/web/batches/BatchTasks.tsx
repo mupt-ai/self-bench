@@ -46,14 +46,14 @@ export function BatchTasks({ status, fullName }: { status: BatchStatus; fullName
   const location = useLocation();
   const linkState = queueState(
     visible.map((task) => ({ runId: status.runId, taskId: task.taskId })),
-    location.pathname,
+    location.pathname + location.search,
     "Batch",
   );
   return (
     <section className="mt-6">
       <SectionHeader title="Tasks">
         <Link
-          to={repoPagePath(fullName)}
+          to={{ pathname: repoPagePath(fullName), search: location.search }}
           className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
           View Dataset <ArrowRight className="size-3.5" aria-hidden="true" />

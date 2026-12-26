@@ -172,6 +172,9 @@ for (const rootPath of ["repos", "docs-checks"])
       if (docs) {
         expect(container.textContent).toContain("Documentation Review");
         expect(container.innerHTML).not.toContain("/custom/docs-123");
+      } else {
+        const batch = container.querySelector('nav[aria-label="Breadcrumb"] a[href*="/batches/"]');
+        expect(batch?.getAttribute("href")).toBe(`${base}/batches/run-one?state=needs_review`);
       }
 
       await act(async () => button("Approve")?.click());
