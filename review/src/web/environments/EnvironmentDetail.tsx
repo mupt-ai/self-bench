@@ -112,7 +112,7 @@ export function EnvironmentDetail({
       )}
       {notice && <Notice>{notice}</Notice>}
       <div className="flex flex-wrap gap-2">
-        {environment.script !== undefined && (
+        {(environment.script !== undefined || environment.docsArchiveSha256) && (
           <Button disabled={busy !== null} onClick={() => void act("build")}>
             {busy === "build" ? "Starting…" : "Build Missing Tasks"}
           </Button>

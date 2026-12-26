@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { TaskImageBuilderConfig } from "../../contracts/config/task-images.js";
@@ -131,7 +131,9 @@ export function cloudBuild(
       const baseDir = join(task.root, "base-context");
       await stageBaseContext(task.directory, baseDir, config.mirror);
       const archive = join(task.root, "base-contexts.tar.gz");
-      await runCommand("tar", ["-czf", archive, "-C", baseDir, "Dockerfile"], { signal });
+      await runCommand("tar", ["-czf", archive, "-C", baseDir, ...(await readdir(baseDir))], {
+        signal,
+      });
       const contexts = await uploadContexts(store, build.prefix, archive, "base-context");
       const baseName = candidateBaseImageName(build.runId, build.candidateId);
       const seconds = await buildSeconds(task.directory);

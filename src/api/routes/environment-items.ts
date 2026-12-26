@@ -51,6 +51,7 @@ export function environmentItem(
     id: environment.id,
     name: environment.name,
     ...(environment.script !== undefined ? { script: environment.script } : {}),
+    ...(environment.docsSnapshot ? { docsArchiveSha256: environment.docsSnapshot.sha256 } : {}),
     ...(environment.createdBy ? { createdBy: environment.createdBy } : {}),
     createdAt: environment.createdAt,
     tasks: coverageOf(latestByTask(environment, variants).values()),

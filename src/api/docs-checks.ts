@@ -1,9 +1,8 @@
 import { difficultySchema } from "../contracts/common.js";
 import { LOCAL_DOCKER_SANDBOX } from "../contracts/config/providers.js";
-import { type DocsSnapshot, docsPaths, docsScript } from "../contracts/docs-checks.js";
+import { type DocsSnapshot, docsPaths, legacyDocsScript } from "../contracts/docs-checks.js";
 import type { GenerationSettings } from "../contracts/generation.js";
 import type { EnvironmentItem, EnvironmentTaskItem } from "../contracts/variants.js";
-import { MAX_ENVIRONMENT_SCRIPT_BYTES } from "../contracts/variants.js";
 import type { RunBatchDraft } from "../evaluation/batches/create.js";
 
 export interface Scope {
@@ -28,7 +27,7 @@ export function consumerScenario(
   repo: string,
   paths: string,
   description: string,
-  docs: DocsSnapshot,
+  docs: Omit<DocsSnapshot, "archiveSha256">,
   details: { title?: string | undefined; difficulty?: string | undefined } = {},
 ) {
   if (!description.trim() || description.length > 14000)
@@ -70,20 +69,24 @@ export async function prepare(
   request: <T>(suffix: string, body?: unknown) => Promise<T>,
 ) {
   const { generation } = plan;
-  const script = docsScript(snapshot.archive);
-  if (script.length > MAX_ENVIRONMENT_SCRIPT_BYTES)
-    throw new Error(
-      "This selection exceeds the 64 KB encoded environment limit for runs. Choose fewer docs to run a comparison.",
-    );
+  const legacyScript = legacyDocsScript(snapshot.archive);
   const existing = (
     await request<{ environments: EnvironmentItem[] }>("/environments")
-  ).environments.find((item) => item.name === snapshot.name && item.script === script);
+  ).environments.find(
+    (item) =>
+      item.name === snapshot.name &&
+      ((item.docsArchiveSha256 !== undefined &&
+        item.docsArchiveSha256 === snapshot.archiveSha256) ||
+        (legacyScript !== undefined && item.script === legacyScript)),
+  );
   signal.throwIfAborted();
   const id =
     existing?.id ??
     (
-      await request<{ environment: EnvironmentItem }>("/environments", {
-        environment: { name: snapshot.name, script },
+      await request<{ environment: EnvironmentItem }>("/environments/docs", {
+        name: snapshot.name,
+        archive: snapshot.archive,
+        archiveSha256: snapshot.archiveSha256,
         generation,
       })
     ).environment.id;

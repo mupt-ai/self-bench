@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { type Plan, settings } from "../../../../src/api/docs-checks";
+import { type Plan, prepare, settings } from "../../../../src/api/docs-checks";
 import { workflow } from "../../../../src/api/docs-workflow";
+import { docsScript } from "../../../../src/contracts/docs-checks";
+
 import { installGlobals } from "../../test-globals";
 import { addDocsTask, runCheck } from "./check";
 
@@ -35,10 +37,12 @@ function api(pr = false, conflict = false) {
           snapshots: (pr ? ["Before", "After"] : ["With Docs"]).map((name) => ({
             name,
             archive: "YQ==",
+            archiveSha256: "a".repeat(64),
           })),
         });
-      if (url.endsWith("/environments"))
-        return Response.json(body ? { environment: { id: calls.length } } : { environments: [] });
+      if (url.endsWith("/environments")) return Response.json({ environments: [] });
+      if (url.endsWith("/environments/docs"))
+        return Response.json({ environment: { id: calls.length } });
       if (url.includes("/environments/"))
         return Response.json({ tasks: [{ task: plan.tasks[0], state: "accepted" }] });
       return Response.json({ id: body.id, task: plan.tasks[0] });
@@ -81,6 +85,14 @@ for (const pr of [undefined, 17])
     const { calls, restore } = api(!!pr);
     try {
       await runCheck(plan, pr, new AbortController().signal, () => {});
+      expect(calls.filter((c) => c.url.endsWith("/environments/docs")).map((c) => c.body)).toEqual(
+        (pr ? ["Before", "After"] : ["With Docs"]).map((name) => ({
+          name,
+          archive: "YQ==",
+          archiveSha256: "a".repeat(64),
+          generation: plan.generation,
+        })),
+      );
       expect(calls.at(-1)?.url).toBe("/api/orgs/org/repos/evals/docs-123/evaluations/batches");
       expect(calls.at(-1)?.body).toMatchObject({
         baseline: !pr,
@@ -114,4 +126,25 @@ test("only the optional workflow uses the runner and pins explicit scenario task
     tasks: ["scenario/send"],
     docs: ["README.md"],
   });
+});
+
+test("small Docs runs reuse matching legacy script-backed environments", async () => {
+  const signal = new AbortController().signal;
+  const snapshot = {
+    name: "With Docs",
+    archive: "YQ==",
+    archiveSha256: "a".repeat(64),
+    fileCount: 1,
+  };
+  const calls: string[] = [];
+  const id = await prepare(plan, snapshot, signal, async <T>(suffix: string) => {
+    calls.push(suffix);
+    if (suffix === "/environments")
+      return {
+        environments: [{ id: 1, name: snapshot.name, script: docsScript(snapshot.archive) }],
+      } as T;
+    return { tasks: [{ task: plan.tasks[0], state: "accepted" }] } as T;
+  });
+  expect(id).toBe(1);
+  expect(calls).toEqual(["/environments", "/environments/1"]);
 });

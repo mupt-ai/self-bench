@@ -162,9 +162,13 @@ function EnvironmentRow({
         <td>
           <span className="block font-medium">{environment.name}</span>
           <span className="mt-1 block text-xs">
-            <ScriptSummary
-              {...(environment.script !== undefined ? { script: environment.script } : {})}
-            />
+            {environment.docsArchiveSha256 ? (
+              <span className="text-muted-foreground">Documentation Snapshot</span>
+            ) : (
+              <ScriptSummary
+                {...(environment.script !== undefined ? { script: environment.script } : {})}
+              />
+            )}
           </span>
         </td>
         <td className="whitespace-nowrap tabular-nums">{coverage(environment)}</td>

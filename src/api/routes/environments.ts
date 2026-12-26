@@ -1,14 +1,18 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { z } from "zod";
+import { MAX_DOC_ARCHIVE_BASE64 } from "../../contracts/docs-checks.js";
+import { MAX_VARIANT_LABEL_LENGTH } from "../../contracts/variants.js";
 import { runnable } from "../../db/task-record.js";
 import type { TaskVariantRecord } from "../../db/task-variants.js";
 import type { User } from "../../db/users.js";
-import { submittedDraft } from "../../generation/tasks/revision.js";
+import { stageRevisionDraft, submittedDraft } from "../../generation/tasks/revision.js";
 import {
-  type EnvironmentSpec,
   environmentRequestSchema,
   stageVariantDraft,
   stopVariantChecks,
 } from "../../generation/tasks/variant.js";
+import { validateDocsArchive } from "../../lib/docs-archive.js";
+import { sha256 } from "../../lib/hash.js";
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
@@ -17,17 +21,26 @@ import { requestedGeneration } from "./generation-request.js";
 import { type RevisionRouteOptions, startRevision } from "./task-feedback.js";
 
 const route =
-  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/environments(?:\/(\d{1,15})(?:\/(build))?)?$/;
+  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/environments(?:\/(?:(\d{1,15})(?:\/(build))?|(docs)))?$/;
+
+const JSON_LIMIT = 1024 * 1024;
+const docsEnvironment = z.strictObject({
+  name: z.string().trim().min(1).max(MAX_VARIANT_LABEL_LENGTH),
+  archive: z.base64().min(1).max(MAX_DOC_ARCHIVE_BASE64),
+  archiveSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  generation: z.unknown().optional(),
+});
 
 /** At most this many variant checks start at once while an environment builds. */
 const STARTING = 4;
 
 /**
- * A repository's environments (task-variant-schema.ts): a script that changes every approved
- * task's files, each task built and checked once as a variant, so a run condition can run them all.
+ * A repository's environments change each approved task's files. Each task is built and checked
+ * as a variant, so a run condition can run them all.
  *
  * - `GET {repo}/environments`: each environment and how many of its tasks are ready.
  * - `POST {repo}/environments {environment, generation}`: saves one and builds every approved task.
+ * - `POST {repo}/environments/docs`: builds variants with one frozen Docs snapshot.
  * - `GET {repo}/environments/{id}`: one, with each task's check.
  * - `POST {repo}/environments/{id}/build {generation}`: builds the approved tasks it has none ready
  *   or checking for: tasks approved since, and ones whose check failed.
@@ -42,13 +55,15 @@ export async function environmentsRoute(
 ): Promise<boolean> {
   const match = route.exec(url.pathname);
   if (!match) return false;
-  const [, org = "", owner, name, id, action] = match;
+  const [, org = "", owner, name, id, action, docs] = match;
   const method = request.method ?? "GET";
-  const allowed = id
-    ? action
-      ? method === "POST"
-      : method === "GET" || method === "DELETE"
-    : method === "GET" || method === "POST";
+  const allowed = docs
+    ? method === "POST"
+    : id
+      ? action
+        ? method === "POST"
+        : method === "GET" || method === "DELETE"
+      : method === "GET" || method === "POST";
   if (!allowed) return false;
   if (method !== "GET" && options.publicUrl && !trustedMutation(request, options.publicUrl, user)) {
     sendJson(response, 403, { error: "Same-origin JSON request required" });
@@ -58,6 +73,10 @@ export async function environmentsRoute(
   const connected = await connectedRepo({ users, repos }, user, org, `${owner}/${name}`, response);
   if (!connected) return true;
   const { tenant, repo } = connected;
+  if (docs && repo.kind !== "eval") {
+    sendJson(response, 409, { error: "Documentation comparisons require an eval dataset." });
+    return true;
+  }
   const store = tasks.variants;
   if (!id && method === "GET") {
     const [environments, variants] = await Promise.all([
@@ -105,31 +124,30 @@ export async function environmentsRoute(
   // Creating one, or building one's missing tasks: both start checks with generation settings.
   let raw: Record<string, unknown>;
   try {
-    const text = (await readBody(request, 1024 * 1024)).toString("utf8");
-    raw = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    const text = (
+      await readBody(request, JSON_LIMIT + (docs ? MAX_DOC_ARCHIVE_BASE64 : 0))
+    ).toString("utf8");
+    raw = text ? JSON.parse(text) : {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error();
   } catch {
     sendJson(response, 400, { error: "Send the environment as JSON." });
     return true;
   }
-  let spec: EnvironmentSpec;
-  if (environment) {
-    if (environment.script === undefined) {
-      sendJson(response, 409, { error: "This environment recorded no script to build again." });
-      return true;
-    }
-    spec = { name: environment.name, script: environment.script };
-  } else {
-    const parsed = environmentRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      sendJson(response, 400, {
-        error: issue
-          ? `${issue.path.join(".") || "environment"}: ${issue.message}`
-          : "Invalid environment",
-      });
-      return true;
-    }
-    spec = parsed.data.environment;
+  const scriptInput = !environment && !docs ? environmentRequestSchema.safeParse(raw) : undefined;
+  const docsInput = docs ? docsEnvironment.safeParse(raw) : undefined;
+  const invalid = [scriptInput, docsInput].find((parsed) => parsed?.success === false);
+  if (invalid?.success === false) {
+    const issue = invalid.error.issues[0];
+    sendJson(response, 400, {
+      error: issue
+        ? `${issue.path.join(".") || "environment"}: ${issue.message}`
+        : "Invalid environment",
+    });
+    return true;
+  }
+  if (environment && environment.script === undefined && !environment.docsSnapshot) {
+    sendJson(response, 409, { error: "This environment recorded no script to build again." });
+    return true;
   }
   const requested = await requestedGeneration(
     options,
@@ -166,15 +184,51 @@ export async function environmentsRoute(
     });
     return true;
   }
-  const saved =
-    environment ??
-    (await store.createEnvironment({
+  let saved = environment;
+  let archive: Uint8Array | undefined;
+  if (docsInput?.success) {
+    const { name, archiveSha256 } = docsInput.data;
+    let fileCount: number;
+    try {
+      const bytes = Buffer.from(docsInput.data.archive, "base64");
+      if (sha256(bytes) !== archiveSha256)
+        throw new Error("Documentation archive integrity check failed.");
+      ({ archive, fileCount } = await validateDocsArchive(bytes));
+    } catch (error) {
+      sendJson(response, 400, {
+        error: error instanceof Error ? error.message : "Invalid documentation archive.",
+      });
+      return true;
+    }
+    // Only the server chooses the key. Build Missing Tasks uses this exact, integrity-checked
+    // artifact from the dataset's row, never a client reference or the current GitHub contents.
+    const ref = await options.artifacts.put(
+      `docs-environments/${repo.id}/${sha256(archive)}.tar.gz`,
+      archive,
+      "application/gzip",
+    );
+    saved = await store.createEnvironment({
       repoId: repo.id,
-      name: spec.name,
-      script: spec.script,
+      name,
+      docsSnapshot: { sha256: archiveSha256, archive: ref, fileCount },
       createdBy: user.id,
-    }));
-  const changes = { name: saved.name, script: spec.script };
+    });
+  } else if (scriptInput?.success) {
+    saved = await store.createEnvironment({
+      repoId: repo.id,
+      ...scriptInput.data.environment,
+      createdBy: user.id,
+    });
+  } else if (environment?.docsSnapshot?.fileCount) {
+    archive = await options.artifacts.get(environment.docsSnapshot.archive);
+  }
+  if (!saved) throw new Error("Missing environment.");
+  const { id: environmentId, name: environmentName, script } = saved;
+  // Docker treats a tar with no entries as a regular file. An empty PR side changes nothing.
+  const emptyDocs = saved.docsSnapshot?.fileCount === 0;
+  const changes = archive
+    ? { docsArchive: archive }
+    : { name: environmentName, script: script ?? "" };
   const failures: string[] = [];
   for (let at = 0; at < pending.length; at += STARTING) {
     await Promise.all(
@@ -186,16 +240,18 @@ export async function environmentsRoute(
           repo,
           task,
           user,
-          feedback: `Environment: ${saved.name}`,
+          feedback: `Environment: ${environmentName}`,
           verifyOnly: true,
           // Its Dockerfile is the task's plus the environment's steps: reuse the task's layers.
           cacheFrom: task.runId,
           // The variant's own run holds its changed draft, so it never depends on the task's.
           stage: (variantRunId) =>
-            stageVariantDraft(options.artifacts, variantRunId, draft, changes),
+            emptyDocs
+              ? stageRevisionDraft(options.artifacts, variantRunId, draft)
+              : stageVariantDraft(options.artifacts, variantRunId, draft, changes),
           reserve: async (row) => {
             reserved = await store.reserve({
-              environmentId: saved.id,
+              environmentId,
               parentId: task.id,
               repoId: repo.id,
               runId: row.runId,

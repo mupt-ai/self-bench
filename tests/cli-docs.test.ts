@@ -40,7 +40,7 @@ const replies: Record<string, unknown> = {
     ],
   },
   [`GET ${target}/environments`]: { environments: [] },
-  [`POST ${target}/environments`]: { environment: { id: 1 } },
+  [`POST ${target}/environments/docs`]: { environment: { id: 1 } },
   [`GET ${target}/environments/1`]: { tasks: [{ task, state: "accepted" }] },
   [`POST ${target}/evaluations/batches`]: { id: "batch" },
 };
@@ -120,11 +120,17 @@ test("docs run with a PR requests both snapshots and omits the no-docs baseline"
   );
   expect(
     result.sent
-      .filter((s) => s.method === "POST" && s.path.endsWith("/environments"))
+      .filter((s) => s.method === "POST" && s.path.endsWith("/environments/docs"))
       .map((s) => s.body),
   ).toMatchObject([
-    { environment: { name: expect.stringContaining("Before") } },
-    { environment: { name: expect.stringContaining("After") } },
+    {
+      name: expect.stringContaining("Before"),
+      archiveSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    },
+    {
+      name: expect.stringContaining("After"),
+      archiveSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    },
   ]);
   expect(result.sent.at(-1)?.body).toMatchObject({ baseline: false, tasks: [task] });
 });

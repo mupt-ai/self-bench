@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../../src/artifacts/local.js";
+import { DOCS_CONTEXT_ARCHIVE } from "../../src/contracts/docs-checks.js";
 import { taskImageBuilder } from "../../src/generation/images/builder.js";
 import { buildSteps, stepLog } from "../../src/generation/images/cloud-build.js";
 import { mirrorDockerHub } from "../../src/generation/images/contexts.js";
@@ -27,7 +28,7 @@ afterEach(async () => {
 });
 
 /** A store that signs read links, holding one attempt's gate task and snapshot. */
-async function attempt() {
+async function attempt(docs = false) {
   const root = await mkdtemp(join(tmpdir(), "selfbench-cloud-build-"));
   roots.push(root);
   const local = new LocalArtifactStore(root);
@@ -44,6 +45,12 @@ async function attempt() {
       "harbor-task/environment/Dockerfile": `FROM ${NODE}\nCOPY repo.tar.gz /tmp/repo.tar.gz\n`,
       "harbor-task/tests/Dockerfile": `FROM ghcr.io/org/base@sha256:${"2".repeat(64)}\n`,
       "harbor-task/tests/test.sh": "hidden tests",
+      ...(docs
+        ? {
+            "harbor-task/environment/Dockerfile.base": `FROM ${NODE}\nADD ${DOCS_CONTEXT_ARCHIVE} /app/\n`,
+            [`harbor-task/environment/${DOCS_CONTEXT_ARCHIVE}`]: "frozen snapshot",
+          }
+        : {}),
     }),
     "application/gzip",
   );
@@ -227,4 +234,27 @@ test("a variant's build reads its task's layer cache too, and writes only its ow
     );
   expect(agent).toContain(`--cache-to type=registry,ref=${config.cache}/run-1/cand/agent:cache`);
   expect(agent).not.toContain("--cache-to type=registry,ref=" + `${config.cache}/task-run`);
+});
+
+test("Cloud Build uploads the Docs archive beside the shared base Dockerfile", async () => {
+  const { store, build: input } = await attempt(true);
+  const { api } = cloud({
+    status: "SUCCESS",
+    results: { buildStepOutputs: ["", "", output(digest("a"))] },
+  });
+  const builder = taskImageBuilder(
+    { repository: REPOSITORY, auth: { kind: "gcp" }, builder: config },
+    { cloud: api },
+  );
+  if (!builder?.buildBase) throw new Error("Missing base builder");
+  await builder.buildBase(store, input, new AbortController().signal);
+  const [contexts] = (await store.list(input.prefix)).filter((entry) =>
+    entry.key.includes("base-context-"),
+  );
+  if (!contexts) throw new Error("Missing uploaded base context");
+  const entries = await tarEntries(Buffer.from((await store.getByKey(contexts.key)) ?? []));
+  expect(entries).toMatchObject([
+    { path: "Dockerfile", text: expect.stringContaining(`ADD ${DOCS_CONTEXT_ARCHIVE} /app/`) },
+    { path: DOCS_CONTEXT_ARCHIVE, text: "frozen snapshot" },
+  ]);
 });
