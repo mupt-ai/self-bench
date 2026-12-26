@@ -5,9 +5,8 @@ import type { DatasetJob, DatasetKey, PullRecord } from "./types.js";
 export const DATASET_TTL_MS = 15 * 24 * 3600 * 1000;
 
 /**
- * A run's private records in the owner's member vault: one job record (scope and freeze state) and
- * one record per PR. Each PR's child is the only writer of its record, so parallel PRs never
- * contend for a version.
+ * One private job record (frozen scope and inference claims), with one member-vault record
+ * for each follow-up lead and original PR candidate.
  */
 export function datasetJob(vault: Vault, key: DatasetKey) {
   const use = vault.memberRecords;
@@ -55,9 +54,11 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
           await r.write(root, { ...row.value, halted: true }, row.version);
       });
     },
-    /** Applies `change` to one PR's record and saves it; sequential per PR by construction. */
+    /** Refuse orphan writes after workflow cleanup, even if an API callback outlived its activity. */
     async updatePull(pull: number, change: (record: PullRecord) => PullRecord) {
       await use(key, async (r) => {
+        const active = await r.read<DatasetJob>(root);
+        if (!active || active.value.expires < Date.now()) throw new Error("Expired review dataset");
         const row = await r.read<PullRecord>(pullPath(pull));
         await r.write(pullPath(pull), change(row?.value ?? {}), row?.version ?? 0);
       });
