@@ -123,8 +123,9 @@ test("the task's image is pulled with a login that lasts only for the build", as
   const dockerfiles = failing.created.map(
     ({ image }) => (image as { dockerfile: string }).dockerfile,
   );
-  expect(new Set(dockerfiles).size).toBe(3);
+  expect(new Set(dockerfiles).size).toBe(2);
   expect(dockerfiles[0]).not.toContain("LABEL");
+  expect(dockerfiles[1]).toContain(new Date().toISOString().slice(0, 10));
 });
 
 test("every network policy is enforced, at the start and on a running sandbox", async () => {

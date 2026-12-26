@@ -26,8 +26,6 @@ const DELETE_TIMEOUT_SEC = 60;
 const API_TIMEOUT_MS = 60_000;
 /** Waits between attempts while Daytona is out of room for this account. */
 const CAPACITY_WAITS_MS = [15_000, 30_000, 60_000, 120_000, 240_000];
-/** How many times an image is built again after a failure, which Daytona would only repeat. */
-const REBUILDS = 2;
 /** How much of a failed build's log its error carries. */
 const BUILD_LOG_CHARS = 1500;
 
@@ -143,16 +141,19 @@ export function createDaytonaTaskEnvDriver(
       const defaults = await imageDefaults(source, login);
       const label = source.taskName.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 32);
       // Daytona remembers a Dockerfile's failed build and answers with it from then on, even once
-      // what failed is fixed. A label makes it another Dockerfile, and a good build still reused.
-      const imageOf = (rebuild: number) => {
+      // what failed is fixed. A label makes it another Dockerfile; naming the hour, it shares a good
+      // build among trials without ever being stuck on a bad one.
+      const imageOf = (rebuild: boolean) => {
         const image = source.dockerImage
           ? Image.base(source.dockerImage)
           : Image.fromDockerfile(join(source.contextDir, "Dockerfile"));
-        return rebuild > 0
-          ? image.dockerfileCommands([`LABEL selfbench.rebuild="${rebuild}"`])
+        return rebuild
+          ? image.dockerfileCommands([
+              `LABEL selfbench.rebuild="${new Date().toISOString().slice(0, 13)}"`,
+            ])
           : image;
       };
-      const create = async (rebuild: number): Promise<Sandbox> => {
+      const create = async (rebuild: boolean): Promise<Sandbox> => {
         const name = `sb-${label}-${crypto.randomUUID().slice(0, 8)}`;
         onLog?.(`Creating Daytona sandbox ${name}`);
         let built = "";
@@ -202,14 +203,14 @@ export function createDaytonaTaskEnvDriver(
         }
       };
       const start = async (): Promise<Sandbox> => {
-        let rebuild = 0;
+        let rebuild = false;
         for (let attempt = 0; ; ) {
           try {
             return await create(rebuild);
           } catch (error) {
-            if (rebuild < REBUILDS && /build_failed/.test(String(error)) && !signal?.aborted) {
-              rebuild += 1;
-              onLog?.(`Daytona could not build the image; building it again (${rebuild})`);
+            if (!rebuild && /build_failed/.test(String(error)) && !signal?.aborted) {
+              rebuild = true;
+              onLog?.("Daytona could not build the image; building it again");
               continue;
             }
             const wait = waits[attempt];
