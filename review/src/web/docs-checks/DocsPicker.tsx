@@ -62,7 +62,7 @@ export function DocsPicker({ picker, disabled = false }: { picker: Picker; disab
       <legend className="mb-1.5 flex items-center gap-1.5">
         Documentation{" "}
         <InfoTooltip
-          label={`Folders include all contents. Only share files intended for task authors and agents. ${DOC_LIMITS} Runs require a 64 KB encoded environment.`}
+          label={`Folders include all contents. Only share files intended for task authors and agents. ${DOC_LIMITS}`}
         />
       </legend>
       {!choices ? (

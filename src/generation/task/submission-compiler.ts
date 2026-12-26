@@ -1,5 +1,6 @@
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { cp, lstat, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { DOCS_CONTEXT_ARCHIVE } from "../../contracts/docs-checks.js";
 import type {
   FeatureCandidate,
   PullRequestCandidate,
@@ -97,6 +98,11 @@ export async function compileSubmission(
     candidate.kind === "scenario" || candidate.kind === "feature" ? candidate.kind : "pull_request",
   );
   const workspace = join(input.directory, WORKSPACE_DIRECTORY);
+  const docs = join(input.directory, DOCS_CONTEXT_ARCHIVE);
+  const docsStat = await lstat(docs).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  const docsArchive = docsStat?.isFile() ? docs : undefined;
   const errors = [
     ...check.errors,
     ...(workspaceScenario ? await workspaceProblems(workspace) : []),
@@ -123,7 +129,7 @@ export async function compileSubmission(
     const taskDir = join(root, "harbor-task");
     // Render the small gate task first (without repo.tar.gz), pack it directly, then copy the
     // snapshot into both contexts for the full Harbor bundle: zero redundant decompressions.
-    await compileHarborTask(compiled, task, undefined, taskDir);
+    await compileHarborTask(compiled, task, undefined, taskDir, docsArchive);
     if (input.outputs) {
       await runCommand("tar", ["-czf", input.outputs.gate, "-C", root, "harbor-task"], signal);
       if (input.outputs.snapshot && input.outputs.snapshot !== snapshot)
@@ -135,7 +141,11 @@ export async function compileSubmission(
     ]);
     const archive = input.outputs?.bundle ?? join(root, "harbor-task.tar.gz");
     await runCommand("tar", ["-czf", archive, "-C", root, "harbor-task"], signal);
-    const fingerprints = verificationFingerprints(compiled, snapshotDigest);
+    const fingerprints = verificationFingerprints(
+      compiled,
+      snapshotDigest,
+      docsArchive && (await sha256File(docsArchive)),
+    );
     return {
       ...(input.outputs ? {} : { bundle: await readFile(archive) }),
       fingerprints,

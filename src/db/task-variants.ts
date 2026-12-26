@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { candidateWorkflowId, type TaskImages } from "../contracts/index.js";
+import { type ArtifactRef, candidateWorkflowId, type TaskImages } from "../contracts/index.js";
 import type { Database } from "./client.js";
 import { taskEnvironments, tasks, taskVariants, users } from "./schema.js";
 import type { TaskProgressPatch, TaskVerdict } from "./task-lifecycle.js";
@@ -11,6 +11,11 @@ export interface TaskEnvironmentRecord {
   readonly name: string;
   /** Run in /app as each task's image is built (generation/tasks/variant.ts). */
   readonly script?: string;
+  readonly docsSnapshot?: {
+    readonly sha256: string;
+    readonly archive: ArtifactRef;
+    readonly fileCount: number;
+  };
   readonly createdBy?: string;
   readonly createdAt: string;
 }
@@ -47,12 +52,13 @@ interface VariantStart {
 }
 
 export interface TaskVariantStore {
-  createEnvironment(row: {
-    repoId: number;
-    name: string;
-    script: string;
-    createdBy: number;
-  }): Promise<TaskEnvironmentRecord>;
+  createEnvironment(
+    row: {
+      repoId: number;
+      name: string;
+      createdBy: number;
+    } & ({ script: string } | { docsSnapshot: NonNullable<TaskEnvironmentRecord["docsSnapshot"]> }),
+  ): Promise<TaskEnvironmentRecord>;
   /** A repository's visible environments, oldest first. */
   listEnvironments(repoId: number): Promise<TaskEnvironmentRecord[]>;
   findEnvironment(repoId: number, id: number): Promise<TaskEnvironmentRecord | undefined>;
@@ -107,7 +113,7 @@ export function createTaskVariantStore(db: Database, now: () => Date): TaskVaria
         .values({
           repoId: row.repoId,
           name: row.name,
-          changes: { script: row.script },
+          changes: "script" in row ? { script: row.script } : { docsSnapshot: row.docsSnapshot },
           createdBy: row.createdBy,
           createdAt: now(),
         })
@@ -259,6 +265,9 @@ function environmentFrom(row: {
     repoId: environment.repoId,
     name: environment.name,
     ...(environment.changes?.script !== undefined ? { script: environment.changes.script } : {}),
+    ...(environment.changes?.docsSnapshot
+      ? { docsSnapshot: environment.changes.docsSnapshot }
+      : {}),
     ...(row.createdBy ? { createdBy: row.createdBy } : {}),
     createdAt: environment.createdAt.toISOString(),
   };

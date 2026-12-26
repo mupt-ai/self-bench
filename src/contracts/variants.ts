@@ -27,6 +27,8 @@ export interface EnvironmentItem {
    * the agent starts. Absent for environments saved before they were scripts.
    */
   readonly script?: string;
+  /** Content identity of a frozen docs snapshot, not an artifact locator. */
+  readonly docsArchiveSha256?: string;
   readonly createdBy?: string;
   readonly createdAt: string;
   readonly tasks: EnvironmentCoverage;

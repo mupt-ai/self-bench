@@ -1,5 +1,6 @@
 import { chmod, cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { DOCS_CONTEXT_ARCHIVE } from "../../contracts/docs-checks.js";
 import type { VerificationFingerprints } from "../../contracts/verify.js";
 import { sha256 } from "../../lib/hash.js";
 import { COMPILER_REVISION, HARBOR_SCHEMA_VERSION } from "./constants.js";
@@ -23,8 +24,11 @@ import { solutionScript, testScript } from "./verifier.js";
 export function verificationFingerprints(
   submission: Submission,
   snapshotSha256: string,
+  docsSha256?: string,
 ): VerificationFingerprints {
-  const base = sha256(JSON.stringify([baseDockerfile(submission.Dockerfile), snapshotSha256]));
+  const inputs = [baseDockerfile(submission.Dockerfile), snapshotSha256];
+  if (docsSha256) inputs.push(docsSha256);
+  const base = sha256(JSON.stringify(inputs));
   const nop = sha256(
     JSON.stringify([
       base,
@@ -48,6 +52,7 @@ export async function compileHarborTask(
   task: TaskIdentity,
   snapshot: string | undefined,
   outputDirectory: string,
+  docsArchive?: string,
 ): Promise<void> {
   await rm(outputDirectory, { recursive: true, force: true });
   const environment = join(outputDirectory, "environment");
@@ -62,6 +67,12 @@ export async function compileHarborTask(
   await Promise.all([
     ...(snapshot
       ? [cp(snapshot, join(environment, "repo.tar.gz")), cp(snapshot, join(tests, "repo.tar.gz"))]
+      : []),
+    ...(docsArchive
+      ? [
+          cp(docsArchive, join(environment, DOCS_CONTEXT_ARCHIVE)),
+          cp(docsArchive, join(tests, DOCS_CONTEXT_ARCHIVE)),
+        ]
       : []),
     writeFile(join(outputDirectory, "instruction.md"), `${submission["instruction.md"].trim()}\n`),
     writeFile(join(outputDirectory, "task.toml"), taskToml(task)),

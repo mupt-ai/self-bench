@@ -1,6 +1,14 @@
+import { MAX_ENVIRONMENT_SCRIPT_BYTES } from "./variants.js";
+
+/** A reserved data-only file in variant submissions and their private build contexts. */
+export const DOCS_CONTEXT_ARCHIVE = "selfbench-docs.tar.gz";
+
 export const MAX_DOC_FILES = 4096;
 export const MAX_DOC_BYTES = 12 * 1024 * 1024;
 export const MAX_DOC_FILE_BYTES = 1024 * 1024;
+// Allow for tar headers and gzip overhead within the API's bounded upload.
+export const MAX_DOC_ARCHIVE_BYTES = 20 * 1024 * 1024;
+export const MAX_DOC_ARCHIVE_BASE64 = 4 * Math.ceil(MAX_DOC_ARCHIVE_BYTES / 3);
 export const MAX_DOC_PATHS = MAX_DOC_FILES * 242;
 export const DOC_LIMITS = "Up to 4,096 files, 1 MB per file and 12 MB total.";
 export function selectionLabel(paths: string) {
@@ -40,12 +48,20 @@ export function safeDocsPath(path: string) {
 export interface DocsSnapshot {
   name: string;
   archive: string;
+  archiveSha256: string;
   fileCount: number;
 }
 
 export function docsScript(archive: string) {
   if (!/^[A-Za-z0-9+/]+=*$/.test(archive)) throw new Error("Invalid documentation archive.");
   return `set -eo pipefail\ncd /app\nprintf '%s' '${archive}' | base64 -d | tar -xzf -\n`;
+}
+
+/** For reusing existing small, script-backed environments only. */
+export function legacyDocsScript(archive: string) {
+  if (archive.length > MAX_ENVIRONMENT_SCRIPT_BYTES) return undefined;
+  const script = docsScript(archive);
+  return script.length <= MAX_ENVIRONMENT_SCRIPT_BYTES ? script : undefined;
 }
 
 /** Rank documentation at any package depth, without selecting anything for the user. */

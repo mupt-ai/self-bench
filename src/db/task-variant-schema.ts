@@ -8,7 +8,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { TaskImages } from "../contracts/index.js";
+import type { ArtifactRef, TaskImages } from "../contracts/index.js";
 import { repos, tasks, users } from "./core-schema.js";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -26,11 +26,15 @@ export const taskEnvironments = pgTable(
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    /**
-     * Its script. Environments from per-task variants recorded only their name, and ones saved as
-     * lists of packages and files, before environments were scripts, hold no script either.
-     */
-    changes: jsonb("changes").$type<{ readonly script?: string }>(),
+    // Old rows may have neither: they stored only a name or lists of packages and files.
+    changes: jsonb("changes").$type<{
+      readonly script?: string;
+      readonly docsSnapshot?: {
+        readonly sha256: string;
+        readonly archive: ArtifactRef;
+        readonly fileCount: number;
+      };
+    }>(),
     createdBy: bigint("created_by", { mode: "number" }).references(() => users.id),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     deletedAt: timestamptz("deleted_at"),

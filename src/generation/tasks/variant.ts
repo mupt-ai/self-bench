@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { DOCS_CONTEXT_ARCHIVE } from "../../contracts/docs-checks.js";
 import type { AuthoredTaskDraft } from "../../contracts/index.js";
 import {
   MAX_ENVIRONMENT_SCRIPT_BYTES,
@@ -37,7 +38,7 @@ const environmentSchema = z
   })
   .strict();
 
-export type EnvironmentSpec = z.infer<typeof environmentSchema>;
+type EnvironmentSpec = z.infer<typeof environmentSchema>;
 
 /** POST {repo}/environments: the script, and the generation settings each task's check uses. */
 export const environmentRequestSchema = z
@@ -75,7 +76,7 @@ export async function stageVariantDraft(
   store: ArtifactStore,
   runId: string,
   draft: AuthoredTaskDraft,
-  environment: EnvironmentSpec,
+  environment: EnvironmentSpec | { docsArchive: Uint8Array },
 ): Promise<AuthoredTaskDraft> {
   const bytes = await withTemporaryDirectory("selfbench-variant-", async (root) => {
     const archive = join(root, SOURCE_BUNDLE);
@@ -85,7 +86,15 @@ export async function stageVariantDraft(
     await extractRegularArchive(archive, unpacked);
     const dockerfile = join(unpacked, "Dockerfile");
     const authored = await readFile(dockerfile, "utf8");
-    await writeFile(dockerfile, `${authored.trimEnd()}\n\n${variantDockerfileSteps(environment)}`);
+    let steps: string;
+    if ("docsArchive" in environment) {
+      await writeFile(join(unpacked, DOCS_CONTEXT_ARCHIVE), environment.docsArchive, {
+        flag: "wx",
+      });
+      // Docker extracts the validated local tar into /app without adding the archive itself to an image layer.
+      steps = `ADD ${DOCS_CONTEXT_ARCHIVE} /app/\n`;
+    } else steps = variantDockerfileSteps(environment);
+    await writeFile(dockerfile, `${authored.trimEnd()}\n\n${steps}`);
     const repacked = join(root, "variant.tar.gz");
     await runCommand("tar", ["-czf", repacked, "-C", unpacked, ...(await readdir(unpacked))]);
     return await readFile(repacked);

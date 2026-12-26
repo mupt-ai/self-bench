@@ -1,6 +1,7 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "smol-toml";
+import { DOCS_CONTEXT_ARCHIVE } from "../../contracts/docs-checks.js";
 import { IMAGE_CONTEXTS } from "../../contracts/task.js";
 import { runCommand } from "../../lib/process.js";
 import { isRecord } from "../../lib/util.js";
@@ -72,12 +73,19 @@ export async function stageBaseContext(
   destination: string,
   mirror: string | undefined,
 ): Promise<void> {
-  const source = await readFile(join(taskDirectory, "environment", BASE_DOCKERFILE), "utf8");
+  const environment = join(taskDirectory, "environment");
+  const source = await readFile(join(environment, BASE_DOCKERFILE), "utf8");
   await mkdir(destination, { recursive: true });
   await writeFile(
     join(destination, "Dockerfile"),
     mirror ? mirrorDockerHub(source, mirror) : source,
   );
+  await copyFile(
+    join(environment, DOCS_CONTEXT_ARCHIVE),
+    join(destination, DOCS_CONTEXT_ARCHIVE),
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
 }
 
 /**

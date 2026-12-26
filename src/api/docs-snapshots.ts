@@ -1,14 +1,13 @@
-import { gzipSync } from "fflate";
-import { pack } from "tar-stream";
 import { z } from "zod";
 import {
   DOC_LIMITS,
-  docsScript,
+  legacyDocsScript,
   MAX_DOC_BYTES,
   MAX_DOC_FILE_BYTES,
   MAX_DOC_FILES,
   safeDocsPath,
 } from "../contracts/docs-checks.js";
+import { packDocs } from "../lib/docs-archive.js";
 import { sha256 } from "../lib/hash.js";
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
@@ -19,20 +18,17 @@ const tree = z.object({
 
 /** A deterministic, data-only archive. Neither file names nor file contents become shell code. */
 async function snapshot(label: string, files: Map<string, Buffer>) {
-  const archive = pack();
-  const chunks: Buffer[] = [];
-  archive.on("data", (chunk: Buffer) => chunks.push(chunk));
-  const done = new Promise<void>((resolve, reject) =>
-    archive.on("end", resolve).on("error", reject),
-  );
-  for (const [name, data] of files) archive.entry({ name, mtime: new Date(0), mode: 0o644 }, data);
-  archive.finalize();
-  await done;
-  // Environment reuse compares the script byte for byte. Native gzip differs between
-  // the Bun API and Node CLI, so use one encoder with a fixed timestamp.
-  const data = Buffer.from(gzipSync(Buffer.concat(chunks), { mtime: 0 })).toString("base64");
-  const script = docsScript(data);
-  return { name: `${label} ${sha256(script).slice(0, 10)}`, archive: data, fileCount: files.size };
+  const bytes = await packDocs(files);
+  const archive = bytes.toString("base64");
+  // Keep the existing display names so a small snapshot can reuse a legacy script environment.
+  const legacy = legacyDocsScript(archive);
+  const archiveSha256 = sha256(bytes);
+  return {
+    name: `${label} ${(legacy ? sha256(legacy) : archiveSha256).slice(0, 10)}`,
+    archive,
+    archiveSha256,
+    fileCount: files.size,
+  };
 }
 
 type Read = (path: string) => Promise<unknown>;
