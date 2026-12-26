@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
 import { Daytona, DaytonaRateLimitError, Image, type Sandbox } from "@daytonaio/sdk";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
+import { hideLinks } from "../registry-grant.js";
 import { execInDaytona } from "./daytona-exec.js";
 import { parseTaskDockerfile } from "./dockerfile.js";
 import { dockerfileEnv, fetchImageConfig } from "./registry-config.js";
@@ -198,8 +199,11 @@ export function createDaytonaTaskEnvDriver(
             ...(reason && !error.message.includes(reason) ? [reason] : []),
             ...(log ? [`The build's last output:\n${log}`] : []),
           ];
-          if (details.length === 0) throw error;
-          throw new Error([error.message, ...details].join("\n"), { cause: error });
+          const message = [error.message, ...details].join("\n");
+          const hidden = hideLinks(message);
+          if (hidden === message && details.length === 0) throw error;
+          // A cause would carry an image link's grant along with the error.
+          throw new Error(hidden, hidden === message ? { cause: error } : {});
         }
       };
       const start = async (): Promise<Sandbox> => {

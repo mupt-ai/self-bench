@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { parse } from "smol-toml";
 import type { TaskImages } from "../../src/contracts/index.js";
 import { startFromTaskImages } from "../../src/harnesses/harbor/registry-pull.js";
-import { readRegistryGrant } from "../../src/sandbox/registry-grant.js";
+import {
+  LINK_PASSWORD,
+  readImageLink,
+  readRegistryGrant,
+} from "../../src/sandbox/registry-grant.js";
 
 const REPOSITORY = "us-central1-docker.pkg.dev/selfbench-test/selfbench-tasks";
 const SECRET = "s".repeat(32);
@@ -38,7 +42,7 @@ type Config = {
 };
 
 test("every hosted provider pulls a task's images by digest through the API", async () => {
-  for (const environment of ["e2b", "modal", "daytona", "vercel"] as const) {
+  for (const environment of ["e2b", "modal", "vercel"] as const) {
     const root = await task('schema_version = "1.4"\n[verifier.environment]\ncpus = 2\n');
     const env = await startFromTaskImages(root, images, environment, serving);
     const config = parse(await readFile(join(root, "task.toml"), "utf8")) as Config;
@@ -54,6 +58,21 @@ test("every hosted provider pulls a task's images by digest through the API", as
       VERIFIER,
     ]);
   }
+});
+
+test("Daytona pulls by addresses that carry their grant, with one login for every task", async () => {
+  const root = await task('schema_version = "1.4"\n');
+  const env = await startFromTaskImages(root, images, "daytona", serving);
+  const config = parse(await readFile(join(root, "task.toml"), "utf8")) as Config;
+  for (const [image, address] of [
+    [AGENT, config.environment.docker_image],
+    [VERIFIER, config.verifier.environment.docker_image],
+  ] as const) {
+    const [repository = "", digest] = address.replace("app.selfbench.test/", "").split("@");
+    expect(readImageLink(repository, SECRET)?.grant.images).toEqual([image]);
+    expect(digest).toBe(image.split("@")[1]);
+  }
+  expect(env.SELFBENCH_REGISTRY_PASSWORD).toBe(LINK_PASSWORD);
 });
 
 test("Docker pulls straight from the repository with the host's own login", async () => {
@@ -78,7 +97,7 @@ test("service contexts build FROM the proxied image the compose login covers", a
     join(root, "tests", "docker-compose.yaml"),
     '{"services":{"main":{"build":"."}}}',
   );
-  await startFromTaskImages(root, images, "daytona", serving);
+  await startFromTaskImages(root, images, "e2b", serving);
   expect(await readFile(join(root, "tests", "Dockerfile"), "utf8")).toBe(
     `FROM app.selfbench.test/${VERIFIER}\n`,
   );

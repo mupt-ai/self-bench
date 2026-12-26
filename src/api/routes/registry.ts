@@ -4,7 +4,12 @@ import { pipeline } from "node:stream/promises";
 import { isCustomerGrantPassword } from "../../db/registry-grants.js";
 import type { OciRegistryClient } from "../../registry/types.js";
 import { OCI_MANIFEST_ACCEPT } from "../../registry/v2-http.js";
-import { type RegistryGrant, readRegistryGrant } from "../../sandbox/registry-grant.js";
+import {
+  LINK_PASSWORD,
+  type RegistryGrant,
+  readImageLink,
+  readRegistryGrant,
+} from "../../sandbox/registry-grant.js";
 
 // The OCI distribution grammar for repository names; never `..` or an empty segment.
 const COMPONENT = "[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*";
@@ -28,7 +33,8 @@ export interface TaskImageUpstream {
  * only the manifests and blobs of the images it names, by digest. Upstream blob redirects (e.g.
  * Artifact Registry download URLs or AWS ECR presigned S3 URLs) are forwarded as 307s so layers
  * never stream through the API; registries that serve blobs directly (e.g. `registry:2` or
- * local-storage Harbor) stream through with 200.
+ * local-storage Harbor) stream through with 200. A link (registry-grant.ts) carries its grant in
+ * the repository name and needs no login.
  */
 export function taskImageRegistry(upstream: TaskImageUpstream) {
   const { client } = upstream;
@@ -104,23 +110,27 @@ export function taskImageRegistry(upstream: TaskImageUpstream) {
       registryError(response, 405, "UNSUPPORTED", "read-only registry", headers);
       return true;
     }
-    const grant = await presentedGrant(request, secret, upstream.customerGrant);
-    if (!grant) {
+    const match = ROUTE.exec(url.pathname);
+    const [, repository, kind, digest] = match ?? [];
+    const link = repository ? readImageLink(repository, secret) : undefined;
+    const ping = url.pathname === "/v2" || url.pathname === "/v2/";
+    const password = presentedPassword(request);
+    const grant = link?.grant ?? (await passwordGrant(password, secret, upstream.customerGrant));
+    if (!grant && !(ping && password === LINK_PASSWORD)) {
       registryError(response, 401, "UNAUTHORIZED", "authentication required", {
         ...headers,
         "www-authenticate": 'Basic realm="SelfBench"',
       });
       return true;
     }
-    if (url.pathname === "/v2" || url.pathname === "/v2/") {
+    if (ping) {
       response.writeHead(200, { ...headers, "content-type": "application/json" }).end("{}");
       return true;
     }
-    const match = ROUTE.exec(url.pathname);
-    const [, name, kind, digest] = match ?? [];
+    const name = link?.name ?? repository;
     let permitted = false;
     try {
-      permitted = !!name && !!kind && !!digest && (await permits(grant, name, digest));
+      permitted = !!grant && !!name && !!kind && !!digest && (await permits(grant, name, digest));
     } catch (error) {
       // The granted image's manifests are unreadable upstream; a pull may retry this.
       registryError(response, 502, "UNAVAILABLE", String(error), headers);
@@ -183,15 +193,19 @@ export function taskImageRegistry(upstream: TaskImageUpstream) {
   };
 }
 
-async function presentedGrant(
-  request: IncomingMessage,
-  secret: string,
-  customerGrant: TaskImageUpstream["customerGrant"],
-): Promise<RegistryGrant | undefined> {
+function presentedPassword(request: IncomingMessage): string | undefined {
   const header = request.headers.authorization;
   if (!header?.startsWith("Basic ")) return undefined;
   const decoded = Buffer.from(header.slice("Basic ".length), "base64").toString();
-  const password = decoded.slice(decoded.indexOf(":") + 1);
+  return decoded.slice(decoded.indexOf(":") + 1);
+}
+
+async function passwordGrant(
+  password: string | undefined,
+  secret: string,
+  customerGrant: TaskImageUpstream["customerGrant"],
+): Promise<RegistryGrant | undefined> {
+  if (password === undefined) return undefined;
   if (isCustomerGrantPassword(password)) return await customerGrant?.(password);
   return readRegistryGrant(password, secret);
 }

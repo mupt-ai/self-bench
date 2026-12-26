@@ -7,6 +7,8 @@ import type { TaskImages } from "../../contracts/index.js";
 import { isRecord } from "../../lib/util.js";
 import { withLiveApt } from "../../registry/live-apt.js";
 import {
+  LINK_PASSWORD,
+  linkedImage,
   proxiedImage,
   REGISTRY_GRANT_TTL_MS,
   REGISTRY_USERNAME,
@@ -27,18 +29,27 @@ interface TaskImagePull {
  */
 function taskImagePull(
   images: TaskImages,
-  options: { readonly repository: string; readonly origin: string; readonly secret: string },
+  options: {
+    readonly repository: string;
+    readonly origin: string;
+    readonly secret: string;
+    /** Addresses that carry their own grant, and one public login for every task (LINK_PASSWORD). */
+    readonly linked: boolean;
+  },
   now = Date.now(),
 ): TaskImagePull {
   const named = [images.agent, images.verifier].map((image) =>
     repositoryImage(options.repository, image),
   );
-  const password = signRegistryGrant(
-    { images: named, expiresAt: now + REGISTRY_GRANT_TTL_MS },
-    options.secret,
-  );
+  const password = options.linked
+    ? LINK_PASSWORD
+    : signRegistryGrant({ images: named, expiresAt: now + REGISTRY_GRANT_TTL_MS }, options.secret);
   const host = new URL(options.origin).host;
-  const [agent, verifier] = named.map((image) => proxiedImage(options.origin, image));
+  const [agent, verifier] = named.map((image) =>
+    options.linked
+      ? linkedImage(options.origin, image, options.secret, now)
+      : proxiedImage(options.origin, image),
+  );
   if (!agent || !verifier) throw new Error("a task image pull needs both images");
   return {
     images: { agent, verifier },
@@ -138,6 +149,8 @@ export async function startFromTaskImages(
     repository,
     origin: callback.url,
     secret: callback.secret,
+    // Daytona keeps one login per registry host, so tasks' own passwords would clash there.
+    linked: environment === "daytona",
   });
   await applyTaskImages(taskDirectory, pull.images, serving.sharedBase);
   return pull.env;
