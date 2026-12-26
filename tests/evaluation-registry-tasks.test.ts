@@ -79,7 +79,7 @@ test("registry tasks freeze once each, unchanged, into bundles a trial runs exac
   // A trial unpacks the bundle and passes the same check with a worker's environment, and
   // Harbor reads every file byte for byte as published: its image, network, and limits included.
   const trialRoot = await temporary();
-  const taskPath = await unpackTrialTask(store, { sandbox: "docker" }, task, trialRoot, {});
+  const taskPath = await unpackTrialTask(store, {}, task, trialRoot, {});
   expect(taskPath).toBe(join(trialRoot, "task", "harbor-task"));
   const worker = { PATH: "/usr/bin", MODAL_TOKEN_SECRET: "as-secret" };
   await prepareHarborRun(taskPath, trialRoot, worker, undefined, { published: true });

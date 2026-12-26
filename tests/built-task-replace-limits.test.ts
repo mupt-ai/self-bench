@@ -60,7 +60,7 @@ test("an upload runs with the times its task.toml states", async () => {
     if (!selected) throw new Error("Replacement is not runnable");
     // Trials are bounded in whole minutes, never under what the task may take.
     expect(runMinutes([selected])).toEqual({ agentMinutes: 42, testMinutes: 2 });
-    const directory = await unpackTrialTask(f.artifacts, { sandbox: "docker" }, selected, root, {});
+    const directory = await unpackTrialTask(f.artifacts, {}, selected, root, {});
     expect(parse(await readFile(join(directory, "task.toml"), "utf8"))).toMatchObject({
       agent: { timeout_sec: 2461 },
       verifier: { timeout_sec: 91 },

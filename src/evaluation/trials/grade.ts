@@ -230,7 +230,6 @@ async function setUpGrading(
   ];
   await mkdir(join(jobs, "solver"), { recursive: true });
   const taskPath = await unpackTrialTask(store, input, task, trialRoot, {
-    ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
   const taskConfig = await readTaskConfig(taskPath).catch(refuseWithoutRetry);
@@ -270,7 +269,7 @@ async function setUpGrading(
   if ("refusal" in judged) throw refuseTrial(judged.refusal);
   const pull = await startFromTaskImages(taskPath, task.images, run.sandbox, {
     env: options.env,
-    ...(options.snapshotLink ? { callback: options.snapshotLink } : {}),
+    ...(options.callback ? { callback: options.callback } : {}),
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
   if (pull.SELFBENCH_REGISTRY_PASSWORD) secrets.push(pull.SELFBENCH_REGISTRY_PASSWORD);

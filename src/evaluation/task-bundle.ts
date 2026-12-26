@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stringify } from "smol-toml";
 import type { ArtifactStore } from "../artifacts/index.js";
@@ -9,10 +9,8 @@ import type { TaskLimitEdits } from "../contracts/task-limits.js";
 import { withLimits } from "../harnesses/harbor/task-limits.js";
 import { readTaskConfig, refuseWithoutRetry } from "../harnesses/harbor/task-safety.js";
 import { extractRegularArchive } from "../lib/archive.js";
-import type { SandboxCallback } from "../sandbox/contracts.js";
-import { GATE_TASK_FILE } from "../sandbox/gate-bundle.js";
-import { fetchSnapshotInBuild, unpackTask } from "../sandbox/remote-gate.js";
-import { snapshotLinkUrl } from "../sandbox/snapshot-link.js";
+import { GATE_TASK_FILE, restoreSnapshot } from "../sandbox/gate-bundle.js";
+import { unpackTask } from "../sandbox/remote-gate.js";
 import { refuseTrial } from "./trials/refusal.js";
 import type { EvaluationInput } from "./types.js";
 
@@ -46,15 +44,16 @@ export function frozenLimits(
 /**
  * Unpacks the Harbor task one trial runs under `trialRoot` and returns its directory. The
  * task.toml of a task SelfBench built has its limits written out; a registry task's is untouched.
+ * Every sandbox provider gets the same files.
  */
 export async function unpackTrialTask(
   store: ArtifactStore,
-  input: Pick<EvaluationInput, "sandbox" | "agentMinutes" | "gradingHosts">,
+  input: Pick<EvaluationInput, "agentMinutes" | "gradingHosts">,
   task: EvaluationInput["tasks"][number],
   trialRoot: string,
-  options: { snapshotLink?: SandboxCallback; signal?: AbortSignal },
+  options: { signal?: AbortSignal },
 ): Promise<string> {
-  const directory = await unpack(store, task, input.sandbox, trialRoot, options);
+  const directory = await unpack(store, task.bundleKey, trialRoot, options.signal);
   if (!task.registry) {
     const config = await readTaskConfig(directory).catch(refuseWithoutRetry);
     const limited = withLimits(config, frozenLimits(input, task));
@@ -64,53 +63,32 @@ export async function unpackTrialTask(
 }
 
 /**
- * On Modal, a task without images whose compile also wrote the snapshot-free gate task is read
- * from that, and its image builds fetch the snapshot through a signed link, so the worker never
- * holds the two repository snapshots. A task with services builds its verifier through Compose
- * inside the sandbox, so it, and every other trial, unpacks the full bundle.
+ * A bundle whose compile also wrote the gate task is rebuilt from it and the snapshot, which is
+ * streamed to disk and stored once, so the repository's size does not limit the task. Any other
+ * bundle is unpacked whole.
  */
 async function unpack(
   store: ArtifactStore,
-  task: EvaluationInput["tasks"][number],
-  sandbox: EvaluationInput["sandbox"],
+  bundleKey: string,
   trialRoot: string,
-  options: { snapshotLink?: SandboxCallback; signal?: AbortSignal },
+  signal = new AbortController().signal,
 ): Promise<string> {
-  const bundleKey = task.bundleKey;
-  const link = sandbox === "modal" ? options.snapshotLink : undefined;
   // Any trouble finding the split files only means reading the full bundle.
-  const split = link ? await splitBundle(store, bundleKey).catch(() => undefined) : undefined;
-  if (link && split) {
-    const root = join(trialRoot, "task");
-    await mkdir(root);
-    const directory = await unpackTask(
-      store,
-      split.gate,
-      root,
-      options.signal ?? new AbortController().signal,
-    );
-    const composed = await access(join(directory, "tests", "docker-compose.yaml")).then(
-      () => true,
-      () => false,
-    );
-    if (!composed) {
-      await fetchSnapshotInBuild(directory, {
-        bundle: split.gate,
-        snapshotUrl: snapshotLinkUrl(link.url, split.snapshot, link.secret),
-        snapshotSha256: split.snapshot.sha256,
-      });
-      return directory;
-    }
-    await rm(root, { recursive: true, force: true });
+  const split = await splitBundle(store, bundleKey).catch(() => undefined);
+  const extracted = join(trialRoot, "task");
+  if (split) {
+    await mkdir(extracted);
+    const directory = await unpackTask(store, split.gate, extracted, signal);
+    await restoreSnapshot(store, split.snapshot, directory, signal);
+    return directory;
   }
   const bundle = await store.getByKey(bundleKey);
   if (!bundle) throw refuseTrial("Task bundle is missing");
   assertEvaluationBundleSize(bundle.byteLength);
   const archive = join(trialRoot, "task.tar.gz");
   await writeFile(archive, bundle, { mode: 0o600 });
-  const extracted = join(trialRoot, "task");
   await mkdir(extracted);
-  await extractRegularArchive(archive, extracted, options.signal ? { signal: options.signal } : {});
+  await extractRegularArchive(archive, extracted, { signal });
   return await readFile(join(extracted, "harbor-task", "task.toml")).then(
     () => join(extracted, "harbor-task"),
     () => extracted,
@@ -121,17 +99,19 @@ async function unpack(
 async function splitBundle(
   store: ArtifactStore,
   bundleKey: string,
-): Promise<{ gate: ArtifactRef; snapshot: { key: string; sha256: string } } | undefined> {
+): Promise<{ gate: ArtifactRef; snapshot: ArtifactRef } | undefined> {
   if (!bundleKey.endsWith(COMPILED_BUNDLE)) return undefined;
   const directory = bundleKey.slice(0, -COMPILED_BUNDLE.length);
-  const [gate, snapshot] = await Promise.all([
+  const [gate, pointer] = await Promise.all([
     store.stat(`${directory}/${GATE_TASK_FILE}`),
     attemptSnapshot(store, directory),
   ]);
+  const snapshot = pointer && (await store.stat(pointer.key));
   if (!gate || !snapshot) return undefined;
   assertEvaluationBundleSize(gate.sizeBytes);
+  const contentType = "application/gzip";
   return {
-    gate: { ...gate, contentType: "application/gzip" },
-    snapshot: { key: snapshot.key, sha256: snapshot.sha256 },
+    gate: { ...gate, contentType },
+    snapshot: { ...snapshot, sha256: pointer.sha256, contentType },
   };
 }

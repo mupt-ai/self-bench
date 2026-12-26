@@ -9,7 +9,6 @@ import { LocalArtifactStore } from "../../src/artifacts/local.js";
 import { runCommand } from "../../src/lib/process.js";
 import { signSandboxGrant } from "../../src/sandbox/callback-grant.js";
 import { GATE_TASK_FILE, SNAPSHOT_FILE, splitGateBundle } from "../../src/sandbox/gate-bundle.js";
-import { fetchSnapshotInBuild } from "../../src/sandbox/remote-gate.js";
 import { readSnapshotLink, snapshotLinkUrl } from "../../src/sandbox/snapshot-link.js";
 
 const secret = "s".repeat(32);
@@ -109,36 +108,3 @@ test("the compiler splits the task from its repository snapshot", async () => {
     [GATE_TASK_FILE, "gate", SNAPSHOT_FILE, "snapshot"].sort(),
   );
 });
-
-test("both gate images fetch the snapshot by digest instead of copying it", async () => {
-  const task = await temporary();
-  const dockerfile =
-    "FROM base\nCOPY repo.tar.gz /tmp/repo.tar.gz\nRUN tar -xzf x\nCOPY repo.tar.gz /tmp/selfbench-repo.tar.gz\n";
-  for (const context of ["environment", "tests"]) {
-    await mkdir(join(task, context));
-    await writeFile(join(task, context, "Dockerfile"), dockerfile);
-  }
-  const remote = {
-    bundle: ref("gate"),
-    snapshotUrl: "https://api/s/abc.def",
-    snapshotSha256: "f0",
-  };
-
-  await fetchSnapshotInBuild(task, remote);
-
-  for (const context of ["environment", "tests"]) {
-    expect(await readFile(join(task, context, "Dockerfile"), "utf8")).toBe(
-      "FROM base\nADD --checksum=sha256:f0 https://api/s/abc.def /tmp/repo.tar.gz\nRUN tar -xzf x\nADD --checksum=sha256:f0 https://api/s/abc.def /tmp/selfbench-repo.tar.gz\n",
-    );
-  }
-  await expect(fetchSnapshotInBuild(task, remote)).rejects.toThrow("snapshot");
-});
-
-function ref(name: string) {
-  return {
-    uri: `gs://b/${name}`,
-    sha256: `${name}-sha`,
-    sizeBytes: 1,
-    contentType: "application/gzip",
-  };
-}

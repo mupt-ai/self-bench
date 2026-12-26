@@ -45,7 +45,6 @@ export async function prepareTaskImages(
     );
     const child = execution.child;
     const taskPath = await unpackTrialTask(store, input, task, root, {
-      ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
     if (task.registry) await assertHostSafePublishedTask(taskPath, child);
@@ -62,7 +61,7 @@ export async function prepareTaskImages(
     }
     const pull = await startFromTaskImages(taskPath, task.images, input.sandbox, {
       env: options.env ?? process.env,
-      ...(options.snapshotLink ? { callback: options.snapshotLink } : {}),
+      ...(options.callback ? { callback: options.callback } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
     const signal = options.signal

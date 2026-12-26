@@ -13,7 +13,6 @@ import {
 import { unpackTrialTask } from "../../src/evaluation/task-bundle.js";
 import { compactCandidate, keptBundles } from "../../src/generation/runs/compact.js";
 import { runCommand } from "../../src/lib/process.js";
-import { readSnapshotLink } from "../../src/sandbox/snapshot-link.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -179,25 +178,24 @@ test("the local store copies without overwriting and deletes idempotently", asyn
   );
 });
 
-test("a Modal trial of a compacted task fetches the shared snapshot", async () => {
-  const { store, digest } = await fixture();
-  const kept = new Set([`${second}/harbor-task.tar.gz`]);
-  await compactCandidate(store, "run-1", "cand-a", { kept, apply: true });
+test("a trial of a compacted task gets the shared snapshot back in both contexts", async () => {
+  const { store, snapshot } = await fixture();
+  const bundleKey = `${first}/harbor-task.tar.gz`;
+  await compactCandidate(store, "run-1", "cand-a", { kept: new Set(), apply: true });
+  expect(await store.stat(bundleKey)).toBeUndefined();
   const root = await mkdtemp(join(tmpdir(), "selfbench-trial-"));
   roots.push(root);
   const directory = await unpackTrialTask(
     store,
-    { sandbox: "modal" },
-    { runId: "run-1", taskId: "task-a", bundleKey: `${second}/harbor-task.tar.gz` },
+    {},
+    { runId: "run-1", taskId: "task-a", bundleKey },
     root,
-    { snapshotLink: { url: "https://app.example", secret: "secret" } },
+    {},
   );
-  const dockerfile = await readFile(join(directory, "environment/Dockerfile"), "utf8");
-  const line = dockerfile.split("\n").find((text) => text.startsWith("ADD "));
-  expect(line).toContain(`--checksum=sha256:${digest}`);
-  const url = new URL(line?.split(" ")[2] ?? "");
-  expect(readSnapshotLink(url.pathname, "secret")).toEqual({
-    key: sharedSnapshotKey(digest),
-    sha256: digest,
-  });
+  for (const context of ["environment", "tests"]) {
+    expect(await readFile(join(directory, context, "repo.tar.gz"))).toEqual(snapshot);
+    expect(await readFile(join(directory, context, "Dockerfile"), "utf8")).toBe(
+      "FROM scratch\nCOPY repo.tar.gz /tmp/repo.tar.gz\n",
+    );
+  }
 });
