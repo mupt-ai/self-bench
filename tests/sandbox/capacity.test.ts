@@ -8,6 +8,7 @@ import {
   credentialsCapacity,
   holdingBuildSlot,
   holdingCapacity,
+  registryLoginLease,
 } from "../../src/sandbox/capacity.js";
 import {
   SandboxCapacityError,
@@ -244,4 +245,24 @@ test("held leases use a short TTL instead of 72h and renew extends live leases w
   await capacity.renew("live-job", 300_000, true);
   await expect(capacity.acquire(10_000)).rejects.toBeInstanceOf(SandboxCapacityError);
   await capacity.release("live-job");
+});
+
+// Daytona picks a saved login by host, so a second image on that host must wait for the first.
+test("registry logins admit one image per host at a time, and its trials together", async () => {
+  const records = new MemoryRecords();
+  const events: string[] = [];
+  const gate = Promise.withResolvers<void>();
+  const pull = (image: string, credential = "daytona") =>
+    registryLoginLease(records, 1, credential, { pollMs: 5 })(image, async () => {
+      events.push(image);
+      await gate.promise;
+    });
+  const first = pull("host.dev/a:1");
+  await Bun.sleep(20);
+  const others = [pull("host.dev/a:1"), pull("host.dev/b:1"), pull("other.dev/c:1")];
+  await Bun.sleep(30);
+  expect([...events].sort()).toEqual(["host.dev/a:1", "host.dev/a:1", "other.dev/c:1"]);
+  gate.resolve();
+  await Promise.all([first, ...others]);
+  expect(events).toContain("host.dev/b:1");
 });

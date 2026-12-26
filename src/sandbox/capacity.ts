@@ -31,7 +31,9 @@ export function credentialCapacity(
   records: EncryptedRecordStore,
   credentialId: string,
   limit: number,
-  counting: "sandbox" | "build" | "template" = "sandbox",
+  counting: "sandbox" | "build" | "template" | "login" = "sandbox",
+  /** Whether a lease already held allows another beside it. */
+  shares: (held: string) => boolean = () => true,
 ) {
   const path = `${counting}-capacity/${credentialId}`;
   const update = async (change: (leases: Reservation[]) => Reservation[] | undefined) => {
@@ -51,7 +53,7 @@ export function credentialCapacity(
   return {
     async acquire(timeoutMs: number, id: string = randomUUID()): Promise<string> {
       await update((leases) => {
-        if (leases.length >= limit)
+        if (leases.length >= limit || !leases.every((lease) => shares(lease.id)))
           throw new SandboxCapacityError(`Credential ${counting} limit (${limit}) reached`);
         return [...leases, { id, expiresAt: Date.now() + timeoutMs }];
       });
@@ -286,6 +288,55 @@ export function templateLease(records: EncryptedRecordStore, orgId: number, cred
       return await run(deadline);
     } finally {
       await capacity.release(lease);
+    }
+  };
+}
+
+/**
+ * Across worker pods, only one image at a time may have a registry login saved on a Daytona account.
+ * Daytona picks a login by registry host alone, so two images from one host would pull with each
+ * other's grant and be told their image isn't there. Trials of the same image run together.
+ */
+export function registryLoginLease(
+  records: EncryptedRecordStore,
+  orgId: number,
+  credentialId: string,
+  { pollMs = 2000, ttlMs = HELD_LEASE_TTL_MS, renewMs = HELD_LEASE_RENEW_MS } = {},
+) {
+  return async <T>(image: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
+    const host = image.split("/")[0];
+    const key = createHash("sha256")
+      .update(JSON.stringify([credentialId, host]))
+      .digest("hex");
+    const id = `${image}#${randomUUID()}`;
+    const capacity = credentialCapacity(
+      orgRecords(records, orgId),
+      key,
+      Number.POSITIVE_INFINITY,
+      "login",
+      (held) => held.startsWith(`${image}#`),
+    );
+    for (;;) {
+      signal?.throwIfAborted();
+      try {
+        await capacity.acquire(ttlMs, id);
+        break;
+      } catch (error) {
+        if (!(error instanceof SandboxCapacityError)) throw error;
+        await delay(pollMs, undefined, signal ? { signal } : {});
+      }
+    }
+    const timer = setInterval(() => {
+      capacity
+        .renew(id, ttlMs, true)
+        .catch((error) => reportError(error, { tags: { area: "sandbox-capacity" } }));
+    }, renewMs);
+    timer.unref();
+    try {
+      return await run();
+    } finally {
+      clearInterval(timer);
+      await capacity.release(id);
     }
   };
 }
