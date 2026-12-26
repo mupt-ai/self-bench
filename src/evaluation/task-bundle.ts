@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stringify } from "smol-toml";
 import type { ArtifactStore } from "../artifacts/index.js";
@@ -10,7 +10,7 @@ import { withLimits } from "../harnesses/harbor/task-limits.js";
 import { readTaskConfig, refuseWithoutRetry } from "../harnesses/harbor/task-safety.js";
 import { extractRegularArchive } from "../lib/archive.js";
 import type { SandboxCallback } from "../sandbox/contracts.js";
-import { GATE_TASK_FILE } from "../sandbox/gate-bundle.js";
+import { GATE_TASK_FILE, restoreSnapshot } from "../sandbox/gate-bundle.js";
 import { fetchSnapshotInBuild, unpackTask } from "../sandbox/remote-gate.js";
 import { snapshotLinkUrl } from "../sandbox/snapshot-link.js";
 import { refuseTrial } from "./trials/refusal.js";
@@ -64,10 +64,10 @@ export async function unpackTrialTask(
 }
 
 /**
- * On Modal, a task without images whose compile also wrote the snapshot-free gate task is read
- * from that, and its image builds fetch the snapshot through a signed link, so the worker never
- * holds the two repository snapshots. A task with services builds its verifier through Compose
- * inside the sandbox, so it, and every other trial, unpacks the full bundle.
+ * A bundle whose compile also wrote the gate task is rebuilt from it and the snapshot, on every
+ * provider, so the repository's size does not limit the task; any other is unpacked whole. The one
+ * difference is how Modal's image builds get the snapshot: they have no local build context for a
+ * file that large, so they fetch it through a signed link instead of the worker streaming it in.
  */
 async function unpack(
   store: ArtifactStore,
@@ -77,31 +77,28 @@ async function unpack(
   options: { snapshotLink?: SandboxCallback; signal?: AbortSignal },
 ): Promise<string> {
   const bundleKey = task.bundleKey;
-  const link = sandbox === "modal" ? options.snapshotLink : undefined;
-  // Any trouble finding the split files only means reading the full bundle.
-  const split = link ? await splitBundle(store, bundleKey).catch(() => undefined) : undefined;
-  if (link && split) {
+  const signal = options.signal ?? new AbortController().signal;
+  const split = await splitBundle(store, bundleKey);
+  if (split) {
     const root = join(trialRoot, "task");
     await mkdir(root);
-    const directory = await unpackTask(
-      store,
-      split.gate,
-      root,
-      options.signal ?? new AbortController().signal,
-    );
+    const directory = await unpackTask(store, split.gate, root, signal);
+    const link = sandbox === "modal" ? options.snapshotLink : undefined;
+    // A task with services builds through Compose inside the sandbox, from the files themselves.
     const composed = await access(join(directory, "tests", "docker-compose.yaml")).then(
       () => true,
       () => false,
     );
-    if (!composed) {
+    if (link && !composed) {
       await fetchSnapshotInBuild(directory, {
         bundle: split.gate,
         snapshotUrl: snapshotLinkUrl(link.url, split.snapshot, link.secret),
         snapshotSha256: split.snapshot.sha256,
       });
-      return directory;
+    } else {
+      await restoreSnapshot(store, split.snapshot, directory, signal);
     }
-    await rm(root, { recursive: true, force: true });
+    return directory;
   }
   const bundle = await store.getByKey(bundleKey);
   if (!bundle) throw refuseTrial("Task bundle is missing");
@@ -110,7 +107,7 @@ async function unpack(
   await writeFile(archive, bundle, { mode: 0o600 });
   const extracted = join(trialRoot, "task");
   await mkdir(extracted);
-  await extractRegularArchive(archive, extracted, options.signal ? { signal: options.signal } : {});
+  await extractRegularArchive(archive, extracted, { signal });
   return await readFile(join(extracted, "harbor-task", "task.toml")).then(
     () => join(extracted, "harbor-task"),
     () => extracted,
@@ -121,17 +118,19 @@ async function unpack(
 async function splitBundle(
   store: ArtifactStore,
   bundleKey: string,
-): Promise<{ gate: ArtifactRef; snapshot: { key: string; sha256: string } } | undefined> {
+): Promise<{ gate: ArtifactRef; snapshot: ArtifactRef & { key: string } } | undefined> {
   if (!bundleKey.endsWith(COMPILED_BUNDLE)) return undefined;
   const directory = bundleKey.slice(0, -COMPILED_BUNDLE.length);
-  const [gate, snapshot] = await Promise.all([
+  const [gate, pointer] = await Promise.all([
     store.stat(`${directory}/${GATE_TASK_FILE}`),
     attemptSnapshot(store, directory),
   ]);
+  const snapshot = pointer && (await store.stat(pointer.key));
   if (!gate || !snapshot) return undefined;
   assertEvaluationBundleSize(gate.sizeBytes);
+  const contentType = "application/gzip";
   return {
-    gate: { ...gate, contentType: "application/gzip" },
-    snapshot: { key: snapshot.key, sha256: snapshot.sha256 },
+    gate: { ...gate, contentType },
+    snapshot: { ...snapshot, key: pointer.key, sha256: pointer.sha256, contentType },
   };
 }
