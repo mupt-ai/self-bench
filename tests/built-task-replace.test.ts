@@ -130,7 +130,13 @@ for (const origin of ["custom benchmark", "repository benchmark"])
     expect(selected.images).toBeUndefined();
     const root = await mkdtemp(join(tmpdir(), "replaced-"));
     try {
-      const directory = await unpackTrialTask(f.artifacts, {}, selected, root, {});
+      const directory = await unpackTrialTask(
+        f.artifacts,
+        { sandbox: "docker" },
+        selected,
+        root,
+        {},
+      );
       expect(await readFile(join(directory, "instruction.md"), "utf8")).toBe("Keep every row.\n");
     } finally {
       await rm(root, { recursive: true, force: true });

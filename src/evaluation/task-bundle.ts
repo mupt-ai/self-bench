@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stringify } from "smol-toml";
 import type { ArtifactStore } from "../artifacts/index.js";
@@ -9,8 +9,10 @@ import type { TaskLimitEdits } from "../contracts/task-limits.js";
 import { withLimits } from "../harnesses/harbor/task-limits.js";
 import { readTaskConfig, refuseWithoutRetry } from "../harnesses/harbor/task-safety.js";
 import { extractRegularArchive } from "../lib/archive.js";
+import type { SandboxCallback } from "../sandbox/contracts.js";
 import { GATE_TASK_FILE, restoreSnapshot } from "../sandbox/gate-bundle.js";
-import { unpackTask } from "../sandbox/remote-gate.js";
+import { fetchSnapshotInBuild, unpackTask } from "../sandbox/remote-gate.js";
+import { snapshotLinkUrl } from "../sandbox/snapshot-link.js";
 import { refuseTrial } from "./trials/refusal.js";
 import type { EvaluationInput } from "./types.js";
 
@@ -44,16 +46,15 @@ export function frozenLimits(
 /**
  * Unpacks the Harbor task one trial runs under `trialRoot` and returns its directory. The
  * task.toml of a task SelfBench built has its limits written out; a registry task's is untouched.
- * Every sandbox provider gets the same files.
  */
 export async function unpackTrialTask(
   store: ArtifactStore,
-  input: Pick<EvaluationInput, "agentMinutes" | "gradingHosts">,
+  input: Pick<EvaluationInput, "sandbox" | "agentMinutes" | "gradingHosts">,
   task: EvaluationInput["tasks"][number],
   trialRoot: string,
-  options: { signal?: AbortSignal },
+  options: { snapshotLink?: SandboxCallback; signal?: AbortSignal },
 ): Promise<string> {
-  const directory = await unpack(store, task.bundleKey, trialRoot, options.signal);
+  const directory = await unpack(store, task, input.sandbox, trialRoot, options);
   if (!task.registry) {
     const config = await readTaskConfig(directory).catch(refuseWithoutRetry);
     const limited = withLimits(config, frozenLimits(input, task));
@@ -63,23 +64,40 @@ export async function unpackTrialTask(
 }
 
 /**
- * A bundle whose compile also wrote the gate task is rebuilt from it and the snapshot, which is
- * streamed to disk and stored once, so the repository's size does not limit the task. Any other
- * bundle is unpacked whole.
+ * A bundle whose compile also wrote the gate task is rebuilt from it and the snapshot, on every
+ * provider, so the repository's size does not limit the task; any other is unpacked whole. The one
+ * difference is how Modal's image builds get the snapshot: they have no local build context for a
+ * file that large, so they fetch it through a signed link instead of the worker streaming it in.
  */
 async function unpack(
   store: ArtifactStore,
-  bundleKey: string,
+  task: EvaluationInput["tasks"][number],
+  sandbox: EvaluationInput["sandbox"],
   trialRoot: string,
-  signal = new AbortController().signal,
+  options: { snapshotLink?: SandboxCallback; signal?: AbortSignal },
 ): Promise<string> {
-  // Any trouble finding the split files only means reading the full bundle.
-  const split = await splitBundle(store, bundleKey).catch(() => undefined);
-  const extracted = join(trialRoot, "task");
+  const bundleKey = task.bundleKey;
+  const signal = options.signal ?? new AbortController().signal;
+  const split = await splitBundle(store, bundleKey);
   if (split) {
-    await mkdir(extracted);
-    const directory = await unpackTask(store, split.gate, extracted, signal);
-    await restoreSnapshot(store, split.snapshot, directory, signal);
+    const root = join(trialRoot, "task");
+    await mkdir(root);
+    const directory = await unpackTask(store, split.gate, root, signal);
+    const link = sandbox === "modal" ? options.snapshotLink : undefined;
+    // A task with services builds through Compose inside the sandbox, from the files themselves.
+    const composed = await access(join(directory, "tests", "docker-compose.yaml")).then(
+      () => true,
+      () => false,
+    );
+    if (link && !composed) {
+      await fetchSnapshotInBuild(directory, {
+        bundle: split.gate,
+        snapshotUrl: snapshotLinkUrl(link.url, split.snapshot, link.secret),
+        snapshotSha256: split.snapshot.sha256,
+      });
+    } else {
+      await restoreSnapshot(store, split.snapshot, directory, signal);
+    }
     return directory;
   }
   const bundle = await store.getByKey(bundleKey);
@@ -87,6 +105,7 @@ async function unpack(
   assertEvaluationBundleSize(bundle.byteLength);
   const archive = join(trialRoot, "task.tar.gz");
   await writeFile(archive, bundle, { mode: 0o600 });
+  const extracted = join(trialRoot, "task");
   await mkdir(extracted);
   await extractRegularArchive(archive, extracted, { signal });
   return await readFile(join(extracted, "harbor-task", "task.toml")).then(
@@ -99,7 +118,7 @@ async function unpack(
 async function splitBundle(
   store: ArtifactStore,
   bundleKey: string,
-): Promise<{ gate: ArtifactRef; snapshot: ArtifactRef } | undefined> {
+): Promise<{ gate: ArtifactRef; snapshot: ArtifactRef & { key: string } } | undefined> {
   if (!bundleKey.endsWith(COMPILED_BUNDLE)) return undefined;
   const directory = bundleKey.slice(0, -COMPILED_BUNDLE.length);
   const [gate, pointer] = await Promise.all([
@@ -112,6 +131,6 @@ async function splitBundle(
   const contentType = "application/gzip";
   return {
     gate: { ...gate, contentType },
-    snapshot: { ...snapshot, sha256: pointer.sha256, contentType },
+    snapshot: { ...snapshot, key: pointer.key, sha256: pointer.sha256, contentType },
   };
 }

@@ -75,6 +75,7 @@ export async function setUpTrial(
   const trialRoot = join(root, "trial");
   await mkdir(trialRoot);
   const taskPath = await unpackTrialTask(store, input, task, trialRoot, {
+    ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
   // A task asking for more than one of the account's sandboxes may use fails here, before any
@@ -200,7 +201,7 @@ export async function setUpTrial(
   // Every provider starts from the images the task's checks ran on, when it has them.
   const pull = await startFromTaskImages(taskPath, task.images, run.sandbox, {
     env: options.env,
-    ...(options.callback ? { callback: options.callback } : {}),
+    ...(options.snapshotLink ? { callback: options.snapshotLink } : {}),
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
   if (pull.SELFBENCH_REGISTRY_PASSWORD) secrets.push(pull.SELFBENCH_REGISTRY_PASSWORD);

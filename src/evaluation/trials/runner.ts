@@ -53,8 +53,8 @@ export interface RunnerOptions {
   /** The least time between saves of a running trial's live output; scales with trial count. */
   progressMs?: number;
   vault?: Pick<Vault, "credentials" | "batches" | "memberRecords" | "scopeOrg">;
-  /** The API address and secret behind a trial's registry pull grants. */
-  callback?: SandboxCallback;
+  /** Signs the snapshot links Modal image builds fetch; see unpackTrialTask. */
+  snapshotLink?: SandboxCallback;
   gateway?: TrialGateway;
   /** Requeues setup failures before the solver starts when another Temporal attempt follows. */
   retry?: boolean;

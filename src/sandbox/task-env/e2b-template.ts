@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile as readLocalFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { type E2B, RateLimitError, SandboxError } from "e2b";
 import { TASK_LIMITS } from "../../contracts/task.js";
@@ -35,7 +36,9 @@ export async function e2bTemplateName(source: TaskImageSource): Promise<string> 
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     hash.update(entry.name);
-    hash.update(await readLocalFile(join(source.contextDir, entry.name)));
+    // Streamed: a repository snapshot here runs to hundreds of MB.
+    for await (const chunk of createReadStream(join(source.contextDir, entry.name)))
+      hash.update(chunk);
   }
   return `${safeName}__${hash.digest("hex").slice(0, 12)}${suffix}`;
 }

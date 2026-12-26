@@ -55,7 +55,7 @@ const orgOf = (input: EvaluationInput) => input.credentialOrgId ?? input.credent
 export function createEvaluationActivities(
   store: ArtifactStore,
   vault?: Vault,
-  callback?: SandboxCallback,
+  snapshotLink?: SandboxCallback,
   stopping?: AbortSignal,
   /** The model gateway API keys' trials call; without it, those trials are refused. */
   gateway?: TrialGateway,
@@ -76,7 +76,7 @@ export function createEvaluationActivities(
       return await run({
         ...(vault ? { vault } : {}),
         ...(lease ? { taskEnvFactory: () => createE2BTaskEnvDriver({ lease }) } : {}),
-        ...(callback ? { callback } : {}),
+        ...(snapshotLink ? { snapshotLink } : {}),
         ...(stopping ? { stopping } : {}),
         ...(gateway ? { gateway } : {}),
         signal: context.cancellationSignal,

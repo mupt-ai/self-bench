@@ -102,7 +102,7 @@ test("accepted tasks deliver native Harbor files, while build inputs remain immu
   await mkdir(trial);
   const directory = await unpackTrialTask(
     store,
-    {},
+    { sandbox: "modal" },
     {
       runId: "run-native",
       taskId: "task",
@@ -146,6 +146,20 @@ test("accepted tasks deliver native Harbor files, while build inputs remain immu
   await writeFile(join(root, "download.tar.gz"), download.bytes);
   const downloaded = await runCommand("tar", ["-tzf", join(root, "download.tar.gz")]);
   expect(downloaded.stdout.trim().split("\n").sort()).toEqual(delivered.map((f) => `task/${f}`));
+  for (const sandbox of ["daytona"] as const) {
+    const fallbackRoot = join(root, sandbox);
+    await mkdir(fallbackRoot);
+    const fallback = await unpackTrialTask(
+      store,
+      { sandbox },
+      { runId: "run-native", taskId: "task", bundleKey },
+      fallbackRoot,
+      {},
+    );
+    expect(await readFile(join(fallback, "environment/Dockerfile"), "utf8")).toBe(
+      `FROM ${task.images.agent}\n`,
+    );
+  }
   const retried = await publishExecutionBundle(store, task, gate, signal);
   expect(retried).toEqual(result);
   const published = { ...task, bundle: result };
