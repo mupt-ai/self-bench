@@ -6,6 +6,13 @@ import { routeFor } from "../gateway/routing.js";
 import { signTrialKey } from "../gateway/trial-key.js";
 import type { Completion } from "./runner.js";
 
+export const REVIEW_MODEL_CALL_TIMEOUT_MS = 180_000;
+
+export function reviewModelCallSignal(runDeadline?: AbortSignal): AbortSignal {
+  const callTimeout = AbortSignal.timeout(REVIEW_MODEL_CALL_TIMEOUT_MS);
+  return runDeadline ? AbortSignal.any([runDeadline, callTimeout]) : callTimeout;
+}
+
 // Use the same grants, endpoint policy, metering and caps as coding trials. The
 // caller selects a workspace credential, never a transport URL or provider tools.
 export async function reviewModel(
@@ -52,7 +59,7 @@ export async function reviewModel(
     const response = await gateway.fetch(
       new Request("https://gateway.invalid/v1/chat/completions", {
         method: "POST",
-        signal: deadline ?? AbortSignal.timeout(180000),
+        signal: reviewModelCallSignal(deadline),
         headers: {
           authorization: `Bearer ${signTrialKey(grant, deps.secret)}`,
           "content-type": "application/json",
@@ -71,6 +78,8 @@ export async function reviewModel(
         choices: z.array(z.object({ message: z.object({ content: z.string() }) })).nonempty(),
       })
       .parse(await response.json());
+    if (costUsd === null || !Number.isFinite(costUsd) || costUsd < 0)
+      throw new Error("Model cost could not be confirmed.");
     return { text: answer.choices[0]?.message.content ?? "", costUsd };
   };
 }

@@ -9,7 +9,7 @@ import type { ValidationBenchRun } from "./store.js";
 
 // Preserve failed attempts and any measured spend, without retaining raw output, errors or prompts.
 export async function reviewAttempt(
-  metadata: Pick<ValidationBenchRun, "id" | "reviewer" | "novelJudges">,
+  metadata: Pick<ValidationBenchRun, "id" | "reviewer" | "novelJudges"> & { budgetUsd: number },
   seed: ReviewCase,
   snapshot: ReviewSnapshot,
   reviewer: Completion,
@@ -25,6 +25,9 @@ export async function reviewAttempt(
     caseId: seed.id,
     createdAt: new Date(start).toISOString(),
   } as const;
+  let totalCostUsd: number | null = 0;
+  // The budget check and provider request form one serial queue, including tool-follow-up prompts.
+  let queue = Promise.resolve();
   let latencyMs = 0;
   let failure: "review" | "invalid_response" | "grading" = "review";
   const reviewCost = { value: 0 as number | null };
@@ -42,10 +45,40 @@ export async function reviewAttempt(
         throw error;
       }
     };
+  const budgeted =
+    (completion: Completion): Completion =>
+    (prompt) =>
+      queued(async () => {
+        if (totalCostUsd === null) throw new Error("Model cost is unknown; stopping the run.");
+        if (totalCostUsd >= metadata.budgetUsd)
+          throw new Error("Soft run budget reached; stopping before the next request.");
+        let answer: Awaited<ReturnType<Completion>>;
+        try {
+          answer = await completion(prompt);
+        } catch (error) {
+          // A failed request may have been billed without returning usage. Fail closed.
+          totalCostUsd = null;
+          throw error;
+        }
+        if (answer.costUsd === null || !Number.isFinite(answer.costUsd) || answer.costUsd < 0) {
+          totalCostUsd = null;
+          throw new Error("Model cost could not be confirmed; stopping the run.");
+        }
+        totalCostUsd += answer.costUsd;
+        return answer;
+      });
+  function queued<T>(work: () => Promise<T>): Promise<T> {
+    const result = queue.then(work, work);
+    queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
   const completion = (judge: Completion) => (prompt: string) =>
-    inspectAndAnswer(snapshot, prompt, tracked(judge, gradingCost), 2);
+    inspectAndAnswer(snapshot, prompt, budgeted(tracked(judge, gradingCost)), 2);
   try {
-    const raw = await runReview(snapshot, tracked(reviewer, reviewCost));
+    const raw = await runReview(snapshot, budgeted(tracked(reviewer, reviewCost)));
     latencyMs = Date.now() - start;
     failure = "invalid_response";
     if (hasPossibleReviewSecret(raw))
@@ -70,7 +103,13 @@ export async function reviewAttempt(
       costUsd: reviewCost.value,
       latencyMs,
     });
-    return { ...common, score, gradingCostUsd: gradingCost.value, durationMs: Date.now() - start };
+    return {
+      ...common,
+      score,
+      gradingCostUsd: gradingCost.value,
+      totalCostUsd,
+      durationMs: Date.now() - start,
+    };
   } catch {
     return {
       ...common,
@@ -79,6 +118,7 @@ export async function reviewAttempt(
       latencyMs: failure === "review" ? Date.now() - start : latencyMs,
       reviewCostUsd: reviewCost.value,
       gradingCostUsd: gradingCost.value,
+      totalCostUsd,
       durationMs: Date.now() - start,
     };
   }

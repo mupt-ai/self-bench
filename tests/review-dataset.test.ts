@@ -245,7 +245,12 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
     const bug = saved?.bugs[0];
     if (!saved || !bug) throw new Error("No approved rubric");
     const run = await reviewAttempt(
-      { id: "attempt", reviewer: "fixture", novelJudges: ["reviewer-a", "reviewer-b"] },
+      {
+        id: "attempt",
+        reviewer: "fixture",
+        novelJudges: ["reviewer-a", "reviewer-b"],
+        budgetUsd: 1,
+      },
       saved,
       snapshot,
       async (prompt) => {

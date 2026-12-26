@@ -29,6 +29,9 @@ type RunOutcome<Score, Failure> =
 export type ValidationBenchRun = RunIdentity & {
   protocol: typeof VALIDATIONBENCH_PROTOCOL;
   novelJudges: [string, string];
+  /** Optional only for archived V1 runs created before per-run budgets were added. */
+  budgetUsd?: number;
+  totalCostUsd?: number | null;
 } & RunOutcome<ValidationBenchScore, "grading" | "review" | "invalid_response">;
 type LegacyReviewRun = RunIdentity & { protocol?: never } & RunOutcome<
     LegacyReviewScore,

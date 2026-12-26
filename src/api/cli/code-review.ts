@@ -24,7 +24,7 @@ export const reviewHelp: Noun = {
     { name: "reject", args: `CASE ${R}`, summary: "Exclude a case from new runs" },
     {
       name: "run",
-      args: `CASE ${R} --model ID --credential UUID --judge ID --second-judge ID --confirm-spend`,
+      args: `CASE ${R} --model ID --credential UUID --judge ID --second-judge ID --max-cost-usd USD --confirm-spend`,
       summary: "Review an approved case and grade it with independent Anthropic and OpenAI judges",
       flags: [
         ["--judge-credential UUID", "saved API key for the first judge (defaults to reviewer key)"],
@@ -32,6 +32,7 @@ export const reviewHelp: Noun = {
           "--second-judge-credential UUID",
           "saved API key for the second judge (defaults to reviewer key)",
         ],
+        ["--max-cost-usd USD", "soft per-run budget; one in-flight request may exceed it"],
         ["--confirm-spend", "confirm that the reviewer and judges may incur API charges"],
       ],
     },
@@ -52,6 +53,7 @@ export async function reviewCommand([verb, ...args]: string[]) {
           "judge-credential": str,
           "second-judge": str,
           "second-judge-credential": str,
+          "max-cost-usd": str,
           "confirm-spend": { type: "boolean" },
         }
       : verb === "approve"
@@ -77,10 +79,23 @@ export async function reviewCommand([verb, ...args]: string[]) {
   const model = flag(values, "model");
   const judge = flag(values, "judge");
   const secondJudge = flag(values, "second-judge");
-  if (!credentialId || !model || !judge || !secondJudge || !values["confirm-spend"])
-    throw new Error("Specify --credential, --model, --judge, --second-judge and --confirm-spend.");
+  const maxCostUsd = Number(flag(values, "max-cost-usd"));
+  if (
+    !credentialId ||
+    !model ||
+    !judge ||
+    !secondJudge ||
+    !values["confirm-spend"] ||
+    !Number.isFinite(maxCostUsd) ||
+    maxCostUsd <= 0 ||
+    maxCostUsd > 1_000_000
+  )
+    throw new Error(
+      "Specify --credential, --model, --judge, --second-judge, a positive --max-cost-usd (at most 1000000), and --confirm-spend.",
+    );
   return passthrough("POST", `${base}/run`, {
     caseId,
+    maxCostUsd,
     confirmSpend: true,
     reviewer: { credentialId, model },
     novelJudges: [

@@ -53,7 +53,8 @@ export const metadata = {
   id: "attempt",
   reviewer: "private reviewer model",
   novelJudges: ["Anthropic", "OpenAI"],
-} satisfies Pick<ValidationBenchRun, "id" | "reviewer" | "novelJudges">;
+  budgetUsd: 1,
+} satisfies Pick<ValidationBenchRun, "id" | "reviewer" | "novelJudges" | "budgetUsd">;
 export const known = (finding: number, ...bugIds: string[]) => ({
   finding,
   bugIds,

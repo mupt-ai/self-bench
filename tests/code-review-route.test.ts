@@ -145,10 +145,12 @@ test("review cases are versioned and require both workspace membership and live 
       caseId: current.id,
       reviewer,
       novelJudges: [judge, reviewer],
+      maxCostUsd: 1,
       confirmSpend: true,
     };
     expect((await call("/run", run)).status).toBe(409); // approval required
     await call("/approve", { caseId: current.id });
+    expect((await call("/run", { ...run, maxCostUsd: 0 })).status).toBe(400);
     expect((await call("/run", { ...run, confirmSpend: false })).status).toBe(400);
     expect((await call("/run", { ...run, context: "diff" })).status).toBe(400);
     expect((await call("/run", { ...run, novelJudges: [judge, judge] })).data.error).toContain(

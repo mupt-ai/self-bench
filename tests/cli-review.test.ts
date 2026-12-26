@@ -63,14 +63,33 @@ test("review commands use the selected workspace, case and separate model keys",
       "other",
       "--second-judge-credential",
       "c",
+      "--max-cost-usd",
+      "2.5",
       "--confirm-spend",
     ),
   ).toEqual([
-    `POST ${base}/run {"caseId":"${id}","confirmSpend":true,"reviewer":{"credentialId":"a","model":"reviewer"},"novelJudges":[{"credentialId":"b","model":"judge"},{"credentialId":"c","model":"other"}]}`,
+    `POST ${base}/run {"caseId":"${id}","maxCostUsd":2.5,"confirmSpend":true,"reviewer":{"credentialId":"a","model":"reviewer"},"novelJudges":[{"credentialId":"b","model":"judge"},{"credentialId":"c","model":"other"}]}`,
   ]);
   await expect(
     command("run", id, "--model", "m", "--credential", "a", "--judge", "b", "--second-judge", "c"),
   ).rejects.toThrow("--confirm-spend");
+  await expect(
+    command(
+      "run",
+      id,
+      "--model",
+      "m",
+      "--credential",
+      "a",
+      "--judge",
+      "b",
+      "--second-judge",
+      "c",
+      "--max-cost-usd",
+      "0",
+      "--confirm-spend",
+    ),
+  ).rejects.toThrow("positive --max-cost-usd");
   await expect(command("run", "bad")).rejects.toThrow("Expected a case ID");
 });
 

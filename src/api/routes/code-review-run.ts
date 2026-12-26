@@ -10,12 +10,14 @@ import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
 import type { reviewStore } from "../../code-review/store.js";
 import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
+import { spendCapUsdSchema } from "../../gateway/spend-cap.js";
 import { sendJson } from "../http.js";
 
 export const reviewRunSelection = z.strictObject({
   caseId: z.string().regex(/^[a-f0-9]{64}$/),
   reviewer: explanationSelectionSchema,
   novelJudges: z.tuple([explanationSelectionSchema, explanationSelectionSchema]),
+  maxCostUsd: spendCapUsdSchema,
   confirmSpend: z.literal(true),
 });
 
@@ -61,7 +63,9 @@ export async function executeCodeReview({
     return;
   }
   const id = randomUUID();
-  const deadline = AbortSignal.timeout(300_000);
+  // The UI's maximum call count is 13; 45 minutes covers thirteen bounded 180-second
+  // requests plus snapshot, judging and persistence overhead.
+  const deadline = AbortSignal.timeout(45 * 60_000);
   let stage = "Choose supported hosted text models and saved workspace API keys.";
   try {
     // Resolve all three credentials before sending code or incurring any model spend.
@@ -73,7 +77,12 @@ export async function executeCodeReview({
     stage = "Could not reconstruct the review snapshot. Check GitHub access and snapshot limits.";
     const result = await withReviewSnapshot(seed, { token }, (snapshot) =>
       reviewAttempt(
-        { id, reviewer: selection.reviewer.model, novelJudges: [first.model, second.model] },
+        {
+          id,
+          reviewer: selection.reviewer.model,
+          novelJudges: [first.model, second.model],
+          budgetUsd: selection.maxCostUsd,
+        },
         seed,
         snapshot,
         reviewer,

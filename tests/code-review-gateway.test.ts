@@ -59,6 +59,7 @@ test("review checks spend before each hosted call; gateway attributes usage to t
     return completion(body.model);
   }) as typeof fetch);
   try {
+    const runDeadline = new AbortController();
     const call = await reviewModel(
       {
         secret: SECRET,
@@ -89,6 +90,7 @@ test("review checks spend before each hosted call; gateway attributes usage to t
       { credentialId: CREDENTIAL, model: "openai/gpt-6.2-sol" },
       "trial-1",
       "reviewer",
+      runDeadline.signal,
     );
     const answer = await call("proposed diff");
     expect(answer.text).toBe("served by openai/gpt-6.2-sol");
@@ -107,9 +109,23 @@ test("review checks spend before each hosted call; gateway attributes usage to t
     await expect(call("tool transcript would be private")).rejects.toThrow("Spend cap reached");
     expect(capChecks).toBe(2);
     expect(upstream).toHaveBeenCalledTimes(1);
+    runDeadline.abort();
   } finally {
     upstream.mockRestore();
   }
+});
+
+test("review model requests have an independent 180-second timeout bounded by the run deadline", async () => {
+  const { REVIEW_MODEL_CALL_TIMEOUT_MS, reviewModelCallSignal } = await import(
+    "../src/code-review/model.js"
+  );
+  const run = new AbortController();
+  const signal = reviewModelCallSignal(run.signal);
+  expect(REVIEW_MODEL_CALL_TIMEOUT_MS).toBe(180_000);
+  expect(signal).not.toBe(run.signal);
+  expect(signal.aborted).toBe(false);
+  run.abort();
+  expect(signal.aborted).toBe(true);
 });
 
 test("foreign, custom, subscription and overridden credentials fail before reading secrets", async () => {
