@@ -26,6 +26,8 @@ const DELETE_TIMEOUT_SEC = 60;
 const API_TIMEOUT_MS = 60_000;
 /** Waits between attempts while Daytona is out of room for this account. */
 const CAPACITY_WAITS_MS = [15_000, 30_000, 60_000, 120_000, 240_000];
+/** How many times an image is built again after a failure, which Daytona would only repeat. */
+const REBUILDS = 2;
 /** How much of a failed build's log its error carries. */
 const BUILD_LOG_CHARS = 1500;
 
@@ -140,15 +142,23 @@ export function createDaytonaTaskEnvDriver(
       const login = source.registryLogin ?? registryLoginFromEnv(env, source.dockerImage);
       const defaults = await imageDefaults(source, login);
       const label = source.taskName.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 32);
-      const create = async (): Promise<Sandbox> => {
+      // Daytona remembers a Dockerfile's failed build and answers with it from then on, even once
+      // what failed is fixed. A label makes it another Dockerfile, and a good build still reused.
+      const imageOf = (rebuild: number) => {
+        const image = source.dockerImage
+          ? Image.base(source.dockerImage)
+          : Image.fromDockerfile(join(source.contextDir, "Dockerfile"));
+        return rebuild > 0
+          ? image.dockerfileCommands([`LABEL selfbench.rebuild="${rebuild}"`])
+          : image;
+      };
+      const create = async (rebuild: number): Promise<Sandbox> => {
         const name = `sb-${label}-${crypto.randomUUID().slice(0, 8)}`;
         onLog?.(`Creating Daytona sandbox ${name}`);
         let built = "";
         const creating = client.create(
           {
-            image: source.dockerImage
-              ? Image.base(source.dockerImage)
-              : Image.fromDockerfile(join(source.contextDir, "Dockerfile")),
+            image: imageOf(rebuild),
             name,
             // Commands start as root and switch to the user they name.
             user: "root",
@@ -192,11 +202,18 @@ export function createDaytonaTaskEnvDriver(
         }
       };
       const start = async (): Promise<Sandbox> => {
-        for (let attempt = 0; ; attempt += 1) {
+        let rebuild = 0;
+        for (let attempt = 0; ; ) {
           try {
-            return await create();
+            return await create(rebuild);
           } catch (error) {
+            if (rebuild < REBUILDS && /build_failed/.test(String(error)) && !signal?.aborted) {
+              rebuild += 1;
+              onLog?.(`Daytona could not build the image; building it again (${rebuild})`);
+              continue;
+            }
             const wait = waits[attempt];
+            attempt += 1;
             if (wait === undefined || !outOfRoom(error)) throw error;
             onLog?.(`Daytona has no room for another sandbox; trying again in ${wait / 1000}s`);
             await (signal ? raceAbort(sleep(wait), signal) : sleep(wait));

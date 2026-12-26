@@ -118,8 +118,13 @@ test("the task's image is pulled with a login that lasts only for the build", as
   await expect(failing.start()).rejects.toThrow(
     /build_failed\n401 Unauthorized\n[\s\S]*unauthorized: login required/,
   );
-  // Daytona would keep the failed sandbox.
+  // Daytona would keep each failed sandbox, and answer the same Dockerfile with the same failure.
   expect(failing.calls.slice(-2)).toEqual(["delete sandbox", "DELETE registry"]);
+  const dockerfiles = failing.created.map(
+    ({ image }) => (image as { dockerfile: string }).dockerfile,
+  );
+  expect(new Set(dockerfiles).size).toBe(3);
+  expect(dockerfiles[0]).not.toContain("LABEL");
 });
 
 test("every network policy is enforced, at the start and on a running sandbox", async () => {
