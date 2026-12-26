@@ -31,6 +31,7 @@ export function CodeReviewRunPage() {
     error: statusError,
     starting,
     startError,
+    rejection,
     start,
     retry,
   } = useReviewRunJobs(base, reload);
@@ -86,6 +87,7 @@ export function CodeReviewRunPage() {
         description="Review an approved pull request as it stood just before merge. The reviewer sees the code and diff, not the known bugs or later fixes."
       />
       {problem && <Notice>{problem}</Notice>}
+      {rejection && <Notice>Review was not started: {rejection}</Notice>}
       {statusError && (
         <Notice>
           Could not check review status: {statusError}. Retrying; the review may still be running.

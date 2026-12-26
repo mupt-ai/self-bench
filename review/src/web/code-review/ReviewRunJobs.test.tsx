@@ -121,3 +121,53 @@ test("an uncertain start is retried with the same request ID", async () => {
     browser.close();
   }
 });
+
+test("a definitive rejection of the first start lets the user correct the request", async () => {
+  const browser = new Window({ url: "https://selfbench.test" });
+  const uninstall = installGlobals({
+    window: browser,
+    document: browser.document,
+    HTMLElement: browser.HTMLElement,
+    Event: browser.Event,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const root = createRoot(document.createElement("div"));
+  const bodies: Array<{ requestId: string }> = [];
+  const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
+    if (input === `${base}/run` && init?.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      bodies.push(body);
+      if (bodies.length === 1)
+        return Response.json({ error: "Choose another model." }, { status: 400 });
+      return Response.json({ run: { ...job, id: body.requestId } });
+    }
+    if (input === `${base}/run`) return Response.json({ runs: [] });
+    throw new Error(`Unexpected request: ${input}`);
+  }) as typeof globalThis.fetch);
+  const reload = async () => {};
+  let api!: ReturnType<typeof useReviewRunJobs>;
+  function Probe() {
+    api = useReviewRunJobs(base, reload);
+    return <div>{api.rejection}</div>;
+  }
+  try {
+    await act(async () => {
+      root.render(<Probe />);
+    });
+    await act(async () => {
+      await api.start({ caseId: "case" });
+    });
+    expect(api.rejection).toBe("Choose another model.");
+    expect(api.startError).toBe("");
+    await act(async () => {
+      await api.start({ caseId: "corrected" });
+    });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1].requestId).not.toBe(bodies[0].requestId);
+  } finally {
+    await act(async () => root.unmount());
+    fetch.mockRestore();
+    uninstall();
+    browser.close();
+  }
+});

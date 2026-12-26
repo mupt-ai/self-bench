@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { checkSessionExpired } from "../../session-expired";
 import { requestJson } from "../api";
 
 export type RunJob = {
@@ -30,6 +31,27 @@ function savePending(key: string, value: Record<string, unknown> | null) {
   }
 }
 
+class RejectedStart extends Error {}
+
+async function postRun(url: string, body: Record<string, unknown>) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  checkSessionExpired(response);
+  if (response.ok) return response.json() as Promise<{ run: RunJob }>;
+  let message = "";
+  try {
+    const result = (await response.json()) as { error?: unknown };
+    if (typeof result.error === "string") message = result.error;
+  } catch {
+    // An unstructured response is not proof that a start was rejected.
+  }
+  if (message && [400, 403, 404, 409].includes(response.status)) throw new RejectedStart(message);
+  throw new Error(message || `Could not confirm the review start (${response.status}).`);
+}
+
 export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
   const [jobs, setJobs] = useState<RunJob[]>();
   const [error, setError] = useState("");
@@ -39,6 +61,7 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
   const [startError, setStartError] = useState(
     initialPending ? "The previous start was not confirmed." : "",
   );
+  const [rejection, setRejection] = useState("");
   const pending = useRef<Record<string, unknown> | null>(initialPending);
   const posting = useRef(false);
   const completed = useRef(new Set<string>());
@@ -92,6 +115,7 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
     async (body?: Record<string, unknown>) => {
       if (posting.current) return;
       if (body) {
+        if (pending.current) return;
         pending.current = { ...body, requestId: crypto.randomUUID() };
       }
       if (!pending.current) return;
@@ -102,17 +126,20 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
       posting.current = true;
       setStarting(true);
       setStartError("");
+      setRejection("");
       try {
-        const { run } = await requestJson<{ run: RunJob }>(url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(pending.current),
-        });
+        const { run } = await postRun(url, pending.current);
         pending.current = null;
         savePending(key, null);
         setJobs((current) => [run, ...(current ?? []).filter((job) => job.id !== run.id)]);
       } catch (cause) {
-        setStartError(cause instanceof Error ? cause.message : "Could not start the review.");
+        if (body && cause instanceof RejectedStart) {
+          pending.current = null;
+          savePending(key, null);
+          setRejection(cause.message);
+        } else {
+          setStartError(cause instanceof Error ? cause.message : "Could not start the review.");
+        }
       } finally {
         posting.current = false;
         setStarting(false);
@@ -120,5 +147,5 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
     },
     [url, key],
   );
-  return { jobs, error, starting, startError, start: send, retry: () => send() };
+  return { jobs, error, starting, startError, rejection, start: send, retry: () => send() };
 }
