@@ -58,8 +58,7 @@ test("run details show the soft budget and total, including unknown metering", (
     budgetUsd: 1,
     totalCostUsd: 1.25,
   };
-  const render = () =>
-    renderToStaticMarkup(<ReviewResults cases={[]} runs={[run]} />);
+  const render = () => renderToStaticMarkup(<ReviewResults cases={[]} runs={[run]} />);
   let html = render();
   expect(html).toContain("Soft Run Budget:");
   expect(html).toContain("$1.0000");

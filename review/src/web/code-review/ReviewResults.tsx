@@ -1,8 +1,5 @@
 import { aggregateValidationBench } from "../../../../src/code-review/scoring";
-import type {
-  ReviewCandidate,
-  ValidationBenchRun,
-} from "../../../../src/code-review/store";
+import type { ReviewCandidate, ValidationBenchRun } from "../../../../src/code-review/store";
 import { cn } from "../primitives/cn";
 import { InfoTooltip } from "../primitives/tooltip";
 import { caseLabel } from "./CaseRow";
@@ -24,10 +21,8 @@ const metrics = [
     help: "The share of all comments that match a known bug or describe a new bug confirmed by both judges.",
   },
 ] as const;
-const percent = (ratio: number | null) =>
-  ratio === null ? "—" : `${(ratio * 100).toFixed(1)}%`;
-const usd = (cost: number | null) =>
-  cost === null ? "Unknown" : `$${cost.toFixed(4)}`;
+const percent = (ratio: number | null) => (ratio === null ? "—" : `${(ratio * 100).toFixed(1)}%`);
+const usd = (cost: number | null) => (cost === null ? "Unknown" : `$${cost.toFixed(4)}`);
 const severity = { P0: "Critical", P1: "Severe", P2: "Minor" };
 const verdict = {
   known: "Known Bug",
@@ -70,12 +65,7 @@ function Scores({
             {label}
             {!compact && <InfoTooltip label={help} />}
           </dt>
-          <dd
-            className={cn(
-              "font-medium tabular-nums",
-              !compact && "text-xl sm:text-2xl",
-            )}
-          >
+          <dd className={cn("font-medium tabular-nums", !compact && "text-xl sm:text-2xl")}>
             {percent(counts[key])}
           </dd>
           {key === "recall" && (
@@ -94,13 +84,7 @@ function Scores({
   );
 }
 
-function Attempt({
-  run,
-  task,
-}: {
-  run: ValidationBenchRun;
-  task?: ReviewCandidate;
-}) {
+function Attempt({ run, task }: { run: ValidationBenchRun; task?: ReviewCandidate }) {
   const score = run.score;
   // Older V1 attempts predate the per-run budget and do not have these fields.
   const { budgetUsd, totalCostUsd } = run as ValidationBenchRun & {
@@ -143,18 +127,12 @@ function Attempt({
           </div>
           <div className="flex gap-1">
             <dt>Review Time:</dt>
-            <dd>
-              {(
-                (run.score ? run.score.latencyMs : run.latencyMs) / 1000
-              ).toFixed(1)}
-              s
-            </dd>
+            <dd>{((run.score ? run.score.latencyMs : run.latencyMs) / 1000).toFixed(1)}s</dd>
           </div>
         </dl>
         {!score ? (
           <p className="text-muted-foreground">
-            This attempt has no score and is not included in F1, recall, or
-            precision.
+            This attempt has no score and is not included in F1, recall, or precision.
           </p>
         ) : (
           <>
@@ -181,8 +159,7 @@ function Attempt({
               <h3 className="font-medium">Reviewer Comments</h3>
               {score.totalComments === 0 && (
                 <p className="text-muted-foreground">
-                  The reviewer left no comments. Precision and F1 are not
-                  defined for this attempt.
+                  The reviewer left no comments. Precision and F1 are not defined for this attempt.
                 </p>
               )}
               {score.decisions.map((decision) => {
@@ -208,10 +185,7 @@ function Attempt({
                     {finding && <p>{finding.evidence}</p>}
                     <p className="text-muted-foreground">{decision.reason}</p>
                     {decision.novelJudges?.map((judge, index) => (
-                      <details
-                        key={run.novelJudges[index]}
-                        className="border-t border-border pt-2"
-                      >
+                      <details key={run.novelJudges[index]} className="border-t border-border pt-2">
                         <summary className="cursor-pointer text-muted-foreground">
                           {run.novelJudges[index]} ·{" "}
                           {judge.verdict === "confirmed"
@@ -271,9 +245,9 @@ export function ReviewResults({
             </div>
             <Scores counts={counts} />
             <p className="px-4 py-3 text-sm text-muted-foreground">
-              {counts.scored} of {counts.attempts} scored ·{" "}
-              {counts.reviewFailures} review failures · {counts.gradingFailures}{" "}
-              grading failures · {counts.invalidResponses} invalid responses
+              {counts.scored} of {counts.attempts} scored · {counts.reviewFailures} review failures
+              · {counts.gradingFailures} grading failures · {counts.invalidResponses} invalid
+              responses
             </p>
             {attempts.map((run) => (
               <Attempt key={run.id} run={run} task={tasks.get(run.caseId)} />
