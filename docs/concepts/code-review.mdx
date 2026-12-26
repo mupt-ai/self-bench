@@ -20,6 +20,8 @@ Choose **Open Run** after approval, or go to the **Run** tab. Pick an approved t
 
 The reviewer sees the proposed code and its diff, not the known bugs, later fixes, or pull request discussion. The first judge matches comments to known bugs. Both judges independently assess any unmatched comments against the code without being told who wrote them. No repository code runs. Review and judging can make up to 13 model requests. Set a model budget and confirm the charges before starting. SelfBench checks the budget before each request; an in-flight request may take the total over budget. If its cost is unknown, later requests stop. Workspace spend limits also apply.
 
+The **Run** tab shows when your review is queued or running. You can leave the page or refresh it and return to check the same review. When it finishes, open **Results**. If the browser cannot confirm a start, use **Retry Start**: it uses the same request ID instead of intentionally starting another review. A temporary status-check error does not mean the review has failed.
+
 ## Read the Results
 
 | Score | What It Means |
@@ -48,3 +50,5 @@ sbench review results --repo OWNER/NAME
 ```
 
 Use the run and case IDs from `dataset status` to approve that exact version of the evidence. Include each proposed case in either `--accept` or `--reject`. Use `dataset cancel RUN --repo OWNER/NAME` to discard a pending batch. Run `sbench review --help` for the available commands.
+
+`review run` waits for the review by default. Use `--no-wait` to return after it starts, and `review status --repo OWNER/NAME` or `review status RUN --repo OWNER/NAME` to check your recent jobs or one job. Interrupting the CLI stops waiting, not the review. If the start was uncertain, use the reported ID with `--request-id UUID` and the same selection to retry safely.

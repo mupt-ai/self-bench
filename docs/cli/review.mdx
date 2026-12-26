@@ -108,3 +108,5 @@ sbench review dataset decide "$RUN_ID" --repo acme/app --accept "$CASE_ID" --rej
 ```
 
 The limit counts follow-up fixes and reverts scanned, not the number of cases produced. Confirming model access sends repository code to the selected model providers. The spend cap is checked before each call; an in-flight call can exceed it. Decide every candidate version exactly once with `--accept` or `--reject`, or use `review dataset cancel RUN_ID` to discard the pending candidates. `review results --repo acme/app` lists saved evidence and runs, including archived results.
+
+`review run` starts an asynchronous review and waits for its result. Use `--no-wait` to return the accepted job immediately. Check your recent jobs with `review status --repo acme/app`, or one job with `review status RUN_ID --repo acme/app`. Ctrl-C stops the CLI from waiting; it does not stop the review. If a start's outcome is uncertain, retry the same selection with `--request-id RUN_ID` rather than creating another request.
