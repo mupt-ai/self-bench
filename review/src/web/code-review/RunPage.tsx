@@ -120,7 +120,7 @@ export function CodeReviewRunPage() {
           You can leave this page and return to check progress.
         </Notice>
       )}
-      {!approved ? (
+      {active || starting ? null : !approved ? (
         !problem && <p role="status">Loading tasks…</p>
       ) : !selected ? (
         <EmptyState
