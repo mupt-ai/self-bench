@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codeReviewJobsRoute } from "../src/api/routes/code-review-jobs.js";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
+import { reviewAttempt } from "../src/code-review/attempt.js";
 import { reviewRunActivities } from "../src/code-review/run/activities.js";
 import { REVIEW_RUN_QUEUE_MS } from "../src/code-review/run/contracts.js";
 import { reviewStore } from "../src/code-review/store.js";
@@ -14,7 +15,7 @@ import { createReviewRunJobs } from "../src/db/review-run-jobs.js";
 import { createUserStore } from "../src/db/users.js";
 import type { SelfBenchGatewayDeps } from "../src/gateway/platform.js";
 import { canonicalJson, sha256 } from "../src/lib/hash.js";
-import { seed } from "./code-review-scoring-fixture.js";
+import { seed, snapshot, unexpected } from "./code-review-scoring-fixture.js";
 import { testDatabase } from "./support/test-database.js";
 
 async function fixture() {
@@ -153,6 +154,28 @@ test("start survives a disconnected client, rediscovery and concurrent retries c
     expect(conflict.status).toBe(409);
     expect(workflows.size).toBe(1);
     expect((await post({ ...f.selection, maxCostUsd: 2 })).status).toBe(409);
+    const accepted = await f.store.readCase(f.selection.caseId);
+    if (!accepted) throw new Error("No approved synthetic case");
+    expect(await jobs.claim(f.key)).toMatchObject({ status: "running" });
+    const result = await reviewAttempt(
+      {
+        id: f.key.id,
+        reviewer: f.selection.reviewer.model,
+        novelJudges: ["Anthropic", "OpenAI"],
+        budgetUsd: 1,
+      },
+      accepted,
+      snapshot,
+      async () => ({ text: '{"findings":[]}', costUsd: 0 }),
+      [unexpected, unexpected],
+    );
+    expect(result.score).not.toBeNull();
+    await jobs.complete(f.key, result);
+    expect(await fetch(`${url}/${f.key.id}`).then((r) => r.json())).toMatchObject({
+      run: { status: "completed", result },
+    });
+    expect(await jobs.recentResults(f.owner)).toEqual({ runs: [result], truncated: false });
+    expect(await jobs.recentResults(f.outside)).toEqual({ runs: [], truncated: false });
     expect((await fetch(`${url}/${f.key.id}?outside`)).status).toBe(404);
     expect(await fetch(`${url}?outside`).then((r) => r.json())).toEqual({ runs: [] });
     expect(await jobs.read({ ...f.key, userId: f.other.id })).toBeUndefined();

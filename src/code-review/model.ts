@@ -66,8 +66,9 @@ export async function reviewModel(
         },
       }),
     );
-    const response = await gateway
-      .fetch(
+    let text: string;
+    try {
+      const response = await gateway.fetch(
         new Request("https://gateway.invalid/v1/chat/completions", {
           method: "POST",
           signal: reviewModelCallSignal(deadline),
@@ -82,19 +83,23 @@ export async function reviewModel(
             stream: false,
           }),
         }),
-      )
-      .finally(async () => {
-        await checkpoint;
-        if (checkpointError) throw new Error("Model cost could not be saved.");
-      });
-    if (!response.ok) throw new Error(`Model request failed (${response.status}).`);
-    const answer = z
-      .object({
-        choices: z.array(z.object({ message: z.object({ content: z.string() }) })).nonempty(),
-      })
-      .parse(await response.json());
+      );
+      // Usage may be reported only when the body is drained, including on non-OK responses.
+      const body: unknown = await response.json().catch(() => undefined);
+      if (!response.ok) throw new Error(`Model request failed (${response.status}).`);
+      const answer = z
+        .object({
+          choices: z.array(z.object({ message: z.object({ content: z.string() }) })).nonempty(),
+        })
+        .parse(body);
+      text = answer.choices[0]?.message.content ?? "";
+    } finally {
+      // Do not allow the next call (or terminal status) to race the durable spend checkpoint.
+      await checkpoint;
+    }
+    if (checkpointError) throw new Error("Model cost could not be saved.");
     if (costUsd === null || !Number.isFinite(costUsd) || costUsd < 0)
       throw new Error("Model cost could not be confirmed.");
-    return { text: answer.choices[0]?.message.content ?? "", costUsd };
+    return { text, costUsd };
   };
 }
