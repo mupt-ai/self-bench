@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import type { GenerationSettings } from "../src/contracts/generation.js";
+import { evaluationCatalog } from "../src/gateway/catalog.js";
 import { gatewayIds, setGatewayListing } from "../src/gateway/registry.js";
 import { routeFor } from "../src/gateway/routing.js";
 import { managedModelCostUsd } from "../src/generation/billing/pricing.js";
 import { generationRoutes, stageAuthoring } from "../src/generation/settings/credentials.js";
+import { defaultGenerationModels } from "../src/generation/settings/defaults.js";
 import {
   generationCredentialRuns,
   generationModel,
@@ -140,4 +142,35 @@ test("a Dari connection generates with the models any of its apps serve, and not
     provider: "dari-link",
     model: "dari/model/opencode-go/glm-5.3",
   });
+});
+
+test("recommendations follow the selected route, not listing order, and respect grants", () => {
+  setGatewayListing("openrouter", {
+    models: [
+      { id: "qwen/qwen99", label: "Unranked New Model" },
+      { id: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol" },
+    ],
+    rates: new Map([["openai/gpt-6.2-sol", { rates: [2, 10, 0.1, 2.5], asOf: "2026-12-25" }]]),
+  });
+  const models = evaluationCatalog();
+  expect(defaultGenerationModels({}, models)).toEqual({
+    authorModel: "openai/gpt-6.2-sol",
+    verifierModel: "openai/gpt-6.2-sol",
+  });
+  expect(
+    defaultGenerationModels({}, models, { kind: "anthropic", auth: "api-key" })?.authorModel,
+  ).toBe("claude-fable-5-2");
+  expect(
+    defaultGenerationModels({}, models, { kind: "openai", auth: "api-key" })?.authorModel,
+  ).toBe("openai/gpt-6.3-astra");
+  expect(defaultGenerationModels({}, models, dariConnection)?.authorModel).toBe("gpt-6-astra");
+  expect(
+    defaultGenerationModels({}, models, {
+      ...dariConnection,
+      linkModels: {
+        models: [{ id: "anthropic/claude-fable-5-2", only: "claude-code" }],
+        prefixes: [],
+      },
+    }),
+  ).toBeUndefined();
 });

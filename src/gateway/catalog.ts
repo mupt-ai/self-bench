@@ -66,7 +66,7 @@ const nativeHarnesses: Record<NonNullable<Model["vendor"]>, Harness[]> = {
 };
 
 /**
- * The curated models, which keep their short ids and their vendors' own credentials, and run
+ * The curated models, which keep their catalog ids and their vendors' own credentials, and run
  * through every gateway.
  */
 export const catalog: CatalogModel[] = models.map((model) => {
@@ -74,7 +74,7 @@ export const catalog: CatalogModel[] = models.map((model) => {
   return {
     id: model.id,
     provider,
-    model: model.vendor ? model.id : model.openRouter,
+    model: model.vendor ? (model.nativeModel ?? model.id) : model.openRouter,
     label: model.label,
     harnesses: model.vendor ? [...nativeHarnesses[model.vendor]] : ["pi"],
     source: model.source,
@@ -151,7 +151,7 @@ export function catalogModel(id: string): CatalogModel | undefined {
       ),
     };
   }
-  return indexed.models.get(id);
+  return indexed.models.get(id) ?? indexed.models.get(findModel(id)?.id ?? id);
 }
 
 /**
@@ -160,7 +160,7 @@ export function catalogModel(id: string): CatalogModel | undefined {
  */
 function onBedrock(id: string, model: CatalogModel): CatalogModel {
   const vendor = findModel(model.id)?.vendor;
-  const bedrock = (vendor && bedrockModelId(`${vendor}/${model.id}`)) || bedrockModelId(id);
+  const bedrock = (vendor && bedrockModelId(`${vendor}/${model.model}`)) || bedrockModelId(id);
   return bedrock ? { ...model, bedrock } : model;
 }
 
@@ -173,7 +173,7 @@ export function referencePricing(
   if (provider === BEDROCK) return bedrockPricing(model);
   const entry = findModel(id);
   return isGateway(provider)
-    ? gatewayPricing(provider, model, entry?.rates?.gateway, longContextOf(entry))
+    ? gatewayPricing(provider, model, entry?.rates?.gateway, longContextOf(entry), entry?.ratesAsOf)
     : entry && nativePricing(entry);
 }
 

@@ -1,14 +1,17 @@
 import { managedOffer } from "../../contracts/config/managed.js";
-import { type GenerationReference, generationSettingsSchema } from "../../contracts/generation.js";
+import { type GenerationReference, generationSelectionSchema } from "../../contracts/generation.js";
 import type { BillingStore } from "../../db/billing.js";
 import type { Vault } from "../../db/vault.js";
+import { evaluationCatalog } from "../../gateway/catalog.js";
+import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import { managedBillingRefusal } from "../../generation/billing/eligibility.js";
 import {
   checkGenerationCredentials,
   GENERATION_REQUIRED,
   generationRoutes,
 } from "../../generation/settings/credentials.js";
-import { HttpError } from "../../lib/http-error.js";
+import { defaultGenerationModels } from "../../generation/settings/defaults.js";
+import { BadRequestError, HttpError } from "../../lib/http-error.js";
 
 type Requested =
   | { readonly generation?: GenerationReference }
@@ -24,31 +27,36 @@ export async function requestedGeneration(
   scope: { readonly orgId: number; readonly repoId: number },
   raw: unknown,
 ): Promise<Requested> {
-  const parsed = raw === undefined ? undefined : generationSettingsSchema.safeParse(raw);
+  const parsed = raw === undefined ? undefined : generationSelectionSchema.safeParse(raw);
   if (parsed && !parsed.success)
     return {
       status: 400,
       body: { error: "Choose valid generation models, reasoning, sandbox, and credentials." },
     };
-  const generation: GenerationReference | undefined = parsed?.success
-    ? { ownerId: scope.orgId, orgId: scope.orgId, repoId: scope.repoId, settings: parsed.data }
-    : undefined;
-  if (!generation)
+  if (!parsed?.success)
     return options.vault ? { status: 400, body: { error: GENERATION_REQUIRED } } : {};
   if (!options.vault)
     return { status: 503, body: { error: "Generation credential storage is not configured." } };
+  let generation: GenerationReference;
   try {
-    await checkGenerationCredentials(
-      options.vault.credentials,
+    const { credentials } = options.vault;
+    const credential = await checkGenerationCredentials(
+      credentials,
       scope.orgId,
-      generation.settings,
+      parsed.data,
       managedOffer(),
     );
-    generation.routes = await generationRoutes(
-      options.vault.credentials,
-      scope.orgId,
-      generation.settings,
+    const catalog = evaluationCatalog();
+    const defaults = defaultGenerationModels(
+      parsed.data,
+      credential ? [...catalog, ...linkedCatalogModels(catalog, [credential])] : catalog,
+      credential,
     );
+    if (!defaults)
+      throw new BadRequestError("Choose available author and verifier models for this connection.");
+    const settings = { ...parsed.data, ...defaults };
+    const routes = await generationRoutes(credentials, scope.orgId, settings);
+    generation = { ownerId: scope.orgId, ...scope, settings, routes };
   } catch (error) {
     if (error instanceof HttpError) {
       return { status: error.status, body: { error: error.message } };

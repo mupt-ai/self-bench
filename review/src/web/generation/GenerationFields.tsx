@@ -2,12 +2,9 @@ import { ChevronDown } from "lucide-react";
 import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/gateway/catalog";
+import { Button } from "../primitives/ui";
 import { AdvancedFields } from "./GenerationAdvancedFields";
-import {
-  defaultGenerationSettings,
-  generationSelectionProblem,
-  generationSettingsSummary,
-} from "./generation-defaults";
+import { generationSelectionProblem, generationSettingsSummary } from "./generation-defaults";
 
 export interface GenerationOptions {
   /** The run page's catalog: curated models and every model the gateways list. */
@@ -30,21 +27,38 @@ export function GenerationFields({
   onChange,
   options,
   disabled,
+  reviewSavedModels,
 }: {
   value: GenerationSettings;
-  onChange: (value: GenerationSettings) => void;
+  onChange: (value: GenerationSettings, modelField?: "authorModel" | "verifierModel") => void;
   options: GenerationOptions | null;
   disabled: boolean;
+  reviewSavedModels?: (useRecommended: boolean) => void;
 }) {
   // Each managed option is gated by its own flag. Until options load nothing managed is
   // offered, so a bring-your-own-key deployment never shows managed access.
   const managed = options?.managed ?? { models: false, sandbox: false };
   const problem = options ? generationSelectionProblem(value, options) : undefined;
-  const customized = value !== defaultGenerationSettings;
   const fields = <AdvancedFields {...{ value, onChange, options, managed }} />;
   return (
     <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
-      <details className="group" {...(problem !== undefined && !customized ? { open: true } : {})}>
+      {reviewSavedModels && (
+        <div className="mb-5 space-y-3 rounded-lg border border-border p-4">
+          <p role="status" className="text-sm text-muted-foreground">
+            GPT-6.1 Sol may have been saved as an earlier default. Keep your saved models or update
+            GPT-6.1 Sol to the current recommendation.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={() => reviewSavedModels(true)}>
+              Use Recommended Models
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => reviewSavedModels(false)}>
+              Keep Saved Models
+            </Button>
+          </div>
+        </div>
+      )}
+      <details className="group" {...(problem !== undefined ? { open: true } : {})}>
         <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <span className="block text-sm font-medium text-foreground">Generation</span>

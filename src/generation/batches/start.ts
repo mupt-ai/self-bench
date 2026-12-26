@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { buildCommit } from "../../contracts/config/build-metadata.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
-import { type GenerationReference, generationSettingsSchema } from "../../contracts/generation.js";
+import { type GenerationReference, generationSelectionSchema } from "../../contracts/generation.js";
 import {
   commitSchema,
   type RunRequest,
@@ -20,7 +20,7 @@ export const batchSubmissionSchema = z
     candidateCounts: runRequestSchema.shape.candidateCounts,
     focus: runRequestSchema.shape.focus,
     unit: runRequestSchema.shape.unit,
-    generation: generationSettingsSchema.optional(),
+    generation: generationSelectionSchema.optional(),
   })
   .strict();
 

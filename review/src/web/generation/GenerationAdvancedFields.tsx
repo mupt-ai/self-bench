@@ -12,13 +12,12 @@ import {
   generationExecutionBackend,
   generationSandboxLabels,
 } from "../../../../src/contracts/generation";
-import type { CredentialInfo } from "../../../../src/db/credentials";
 import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import { ModelPicker } from "../primitives/ModelPicker";
 import { InfoTooltip } from "../primitives/tooltip";
 import { fieldStyles, Input, Select } from "../primitives/ui";
 import type { GenerationOptions } from "./GenerationFields";
-import { chosenModels, generationHints, modelCredentialMatches } from "./generation-defaults";
+import { generationHints } from "./generation-defaults";
 
 const pairRow = "grid min-w-0 gap-6 sm:grid-cols-2";
 
@@ -30,7 +29,7 @@ export function AdvancedFields({
   managed,
 }: {
   value: GenerationSettings;
-  onChange: (value: GenerationSettings) => void;
+  onChange: (value: GenerationSettings, modelField?: "authorModel" | "verifierModel") => void;
   options: GenerationOptions | null;
   /** Managed models and managed sandboxes are gated by independent platform keys. */
   managed: { models: boolean; sandbox: boolean };
@@ -39,7 +38,6 @@ export function AdvancedFields({
   const hosted = credentialedSandbox(value.sandbox);
   const hints = generationHints(managed, options?.sandboxes.includes("docker") ?? false);
   const models = options?.models ?? [];
-  const chosen = chosenModels(value, models);
   // Managed access runs on OpenRouter, so it offers only the models OpenRouter serves. Stored
   // credentials offer the models one of them can run: a Dari connection's, among them.
   const credentials = options?.credentials ?? [];
@@ -49,7 +47,9 @@ export function AdvancedFields({
       : models.filter((model) =>
           credentials.some((credential) => generationCredentialRuns(model, credential)),
         );
-  const compatible = (credential: CredentialInfo) => modelCredentialMatches(credential, chosen);
+  const modelCredentials = credentials.filter((item) =>
+    models.some((model) => generationCredentialRuns(model, item)),
+  );
   return (
     <div className="grid min-w-0 gap-6">
       {!options?.available && (
@@ -69,7 +69,7 @@ export function AdvancedFields({
                 label={label}
                 models={offered}
                 value={value[field]}
-                onSelect={(model) => onChange({ ...value, [field]: model.id })}
+                onSelect={(model) => onChange({ ...value, [field]: model.id }, field)}
               />
             </div>
           );
@@ -130,10 +130,10 @@ export function AdvancedFields({
             >
               <option value="">Choose a Credential</option>
               {value.modelCredentialId &&
-                !options?.credentials.some(
-                  (item) => item.id === value.modelCredentialId && compatible(item),
-                ) && <option value={value.modelCredentialId}>Unavailable Credential</option>}
-              {options?.credentials.filter(compatible).map((item) => (
+                !modelCredentials.some((item) => item.id === value.modelCredentialId) && (
+                  <option value={value.modelCredentialId}>Unavailable Credential</option>
+                )}
+              {modelCredentials.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
                 </option>

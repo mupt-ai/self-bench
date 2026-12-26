@@ -37,9 +37,12 @@ export type ThinkingLevel = (typeof thinkingLevels)[number];
 export const modelIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
 
 export interface Model {
-  /** The vendor's model id, or a short slug for gateway-only models. */
+  /** Catalog id; newly curated models keep their existing fully qualified listing id. */
   readonly id: string;
   readonly label: string;
+  /** Native model name when the catalog id is qualified. */
+  readonly nativeModel?: string;
+  readonly ratesAsOf?: string;
   readonly vendor?: "openai" | "anthropic" | "meta";
   /** OpenRouter's id, which names the model on every gateway. */
   readonly openRouter: string;
@@ -55,12 +58,36 @@ export interface Model {
   readonly thinking?: readonly ThinkingLevel[];
 }
 
-export const catalogVersion = "2026-11-16.1";
+export const catalogVersion = "2026-12-25.1";
 const RATES_AS_OF = "2026-09-23";
 const openAiThinking = ["off", "low", "medium", "high", "xhigh", "max"] as const;
 const vendorThinking = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export const models: readonly Model[] = [
+  {
+    id: "openai/gpt-6.3-astra",
+    nativeModel: "gpt-6.3-astra",
+    ratesAsOf: "2026-12-25",
+    label: "GPT-6.3 Astra",
+    vendor: "openai",
+    openRouter: "openai/gpt-6.3-astra",
+    source: "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+    rates: { native: [8, 40, 0.4, 10], gateway: [8, 40, 0.4, 10] },
+    longContext: { from: 272_001, rates: [16, 60, 0.8, 20] },
+    thinking: vendorThinking,
+  },
+  {
+    id: "openai/gpt-6.2-sol",
+    nativeModel: "gpt-6.2-sol",
+    ratesAsOf: "2026-12-25",
+    label: "GPT-6.2 Sol",
+    vendor: "openai",
+    openRouter: "openai/gpt-6.2-sol",
+    source: "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+    rates: { native: [2, 10, 0.1, 2.5], gateway: [2, 10, 0.1, 2.5] },
+    longContext: { from: 272_001, rates: [4, 15, 0.2, 5] },
+    thinking: vendorThinking,
+  },
   {
     id: "gpt-6.1-sol",
     label: "GPT-6.1 Sol",
@@ -200,7 +227,7 @@ function muse(id: string, label: string, openRouter: string, rates: Rates, top =
 }
 
 export function findModel(id: string): Model | undefined {
-  return models.find((model) => model.id === id);
+  return models.find((model) => model.id === id || model.nativeModel === id);
 }
 
 /** Explains why failed trials failed, at high reasoning (src/evaluation/summaries/failure-summary.ts). */
@@ -214,7 +241,7 @@ export function nativePricing(model: Model): ModelPricing | undefined {
     model.vendor === "anthropic"
       ? "https://platform.claude.com/docs/en/about-claude/pricing"
       : model.source;
-  return ratesPricing(rates, source, undefined, longContextOf(model));
+  return ratesPricing(rates, source, model.ratesAsOf, longContextOf(model));
 }
 
 /** The catalog's long-context tier for `model`, which its gateway reference rates share. */

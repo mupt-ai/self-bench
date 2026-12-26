@@ -1,26 +1,37 @@
 import {
   credentialedSandbox,
   type GenerationSandbox,
+  type GenerationSelection,
   type GenerationSettings,
+  generationDraftSchema,
   generationSandboxLabels,
   generationSettingsSchema,
 } from "../../../../src/contracts/generation";
+import { findModel } from "../../../../src/contracts/models";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/gateway/catalog";
+import {
+  defaultGenerationModels,
+  recommendedGenerationModel,
+} from "../../../../src/generation/settings/defaults";
 import { generationCredentialRuns, managedRuns } from "../../../../src/generation/settings/models";
 import type { GenerationOptions } from "./GenerationFields";
 
-export const defaultGenerationSettings: GenerationSettings = {
-  authorModel: "gpt-6.1-sol",
-  verifierModel: "gpt-6.1-sol",
+export const initialGenerationSelection: GenerationSelection = {
   reasoning: "high",
   modelAccess: "managed",
   sandbox: "managed",
 };
 
-export function readGenerationSettings(key: string): GenerationSettings | undefined {
+export const defaultGenerationSettings: GenerationSettings = {
+  ...initialGenerationSelection,
+  authorModel: "",
+  verifierModel: "",
+};
+
+export function readGenerationSettings(key: string): GenerationSelection | undefined {
   try {
-    const parsed = generationSettingsSchema.safeParse(
+    const parsed = generationDraftSchema.safeParse(
       JSON.parse(window.localStorage.getItem(key) ?? "null"),
     );
     if (!parsed.success) return undefined;
@@ -34,15 +45,15 @@ export function readGenerationSettings(key: string): GenerationSettings | undefi
   }
 }
 
-export function rememberGenerationSettings(key: string, value: GenerationSettings) {
+export function rememberGenerationSettings(key: string, value: GenerationSelection) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {}
 }
 
 /** The run's author and verifier models among those offered; undefined where one is not. */
-export function chosenModels(
-  value: GenerationSettings,
+function chosenModels(
+  value: Pick<GenerationSettings, "authorModel" | "verifierModel">,
   models: readonly CatalogModel[],
 ): (CatalogModel | undefined)[] {
   return [value.authorModel, value.verifierModel].map((id) =>
@@ -51,8 +62,8 @@ export function chosenModels(
 }
 
 /** Whether one stored credential can run both of the run's models. */
-export function modelCredentialMatches(
-  credential: Pick<CredentialInfo, "kind" | "auth">,
+function modelCredentialMatches(
+  credential: CredentialInfo,
   models: readonly (CatalogModel | undefined)[],
 ): boolean {
   return models.every((model) => !!model && generationCredentialRuns(model, credential));
@@ -60,7 +71,7 @@ export function modelCredentialMatches(
 
 /** Coerces the settings onto what this deployment actually offers, filling empty defaults. */
 export function withDefaultCredentials(
-  value: GenerationSettings,
+  value: GenerationSelection,
   options: GenerationOptions,
 ): GenerationSettings {
   const managedModels = options.managed?.models === true;
@@ -76,23 +87,44 @@ export function withDefaultCredentials(
       : offered("docker")
         ? "docker"
         : "modal";
-  let next: GenerationSettings = {
+  const modelAccess = managedModels ? value.modelAccess : "credential";
+  const choices = (credential?: CredentialInfo) =>
+    defaultGenerationModels(value, options.models, credential);
+  const compatible = (credential: CredentialInfo) => {
+    const pair = choices(credential);
+    return pair && modelCredentialMatches(credential, chosenModels(pair, options.models))
+      ? pair
+      : undefined;
+  };
+  let modelCredentialId = modelAccess === "managed" ? undefined : value.modelCredentialId;
+  let credential = options.credentials.find((item) => item.id === modelCredentialId);
+  if (modelAccess === "credential" && !modelCredentialId) {
+    const candidates = options.credentials.flatMap((item) => {
+      const pair = compatible(item);
+      if (!pair) return [];
+      const id = !value.authorModel
+        ? pair.authorModel
+        : !value.verifierModel
+          ? pair.verifierModel
+          : undefined;
+      return [{ item, id: id === undefined ? id : (findModel(id)?.nativeModel ?? id) }];
+    });
+    const first = recommendedGenerationModel((id) =>
+      candidates.some((candidate) => candidate.id === id),
+    );
+    const preferred = first ? candidates.filter((candidate) => candidate.id === first) : candidates;
+    credential = (preferred.find(({ item }) => item.auth === "api-key") ?? preferred[0])?.item;
+    modelCredentialId = credential?.id;
+  }
+  const models = modelAccess === "managed" || credential ? choices(credential) : undefined;
+  const next: GenerationSettings = {
     ...value,
-    modelAccess: managedModels ? value.modelAccess : "credential",
+    authorModel: models?.authorModel ?? value.authorModel ?? "",
+    verifierModel: models?.verifierModel ?? value.verifierModel ?? "",
+    modelAccess,
+    modelCredentialId,
     sandbox,
   };
-  const models = chosenModels(next, options.models);
-  // A stored credential that cannot run the chosen models gives way to one that can.
-  const current = options.credentials.find((item) => item.id === next.modelCredentialId);
-  if (current && !modelCredentialMatches(current, models))
-    next = { ...next, modelCredentialId: undefined };
-  if (next.modelAccess === "credential" && !next.modelCredentialId) {
-    const compatible = options.credentials.filter((item) => modelCredentialMatches(item, models));
-    next = {
-      ...next,
-      modelCredentialId: (compatible.find((item) => item.auth === "api-key") ?? compatible[0])?.id,
-    };
-  }
   const fill = (kind: string, current?: string) => {
     if (current) return current;
     return options.credentials.find((item) => item.kind === kind && item.auth === "api-key")?.id;
@@ -125,6 +157,7 @@ export function generationSettingsSummary(
   const [author, verifier] = chosenModels(value, models).map(
     (model, index) => model?.label ?? (index ? value.verifierModel : value.authorModel),
   );
+  if (!author || !verifier) return "Choose generation models.";
   const model = author === verifier ? author : `${author} / ${verifier}`;
   const reasoning = `${value.reasoning.charAt(0).toUpperCase()}${value.reasoning.slice(1)} Reasoning`;
   if (value.modelAccess === "managed" && value.sandbox === "managed")

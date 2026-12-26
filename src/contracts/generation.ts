@@ -55,7 +55,7 @@ export function generationHarborEnvironment(
     : (settings.harborEnvironment ?? settings.sandbox);
 }
 
-export const generationSettingsSchema = z
+const settings = z
   .object({
     /** Catalog ids; the catalog changes with the gateways, so submission checks they exist. */
     authorModel: z.string().regex(modelIdPattern),
@@ -73,60 +73,71 @@ export const generationSettingsSchema = z
     harborEnvironment: z.enum(HOSTED_HARBOR_ENVIRONMENTS).optional(),
     harborCredentialId: z.uuid().optional(),
   })
-  .strict()
-  .superRefine((value, context) => {
-    if (value.modelAccess === "managed") {
-      if (value.modelCredentialId)
+  .strict();
+const validateAccess = (
+  value: Omit<z.infer<typeof settings>, "authorModel" | "verifierModel">,
+  context: z.RefinementCtx,
+) => {
+  if (value.modelAccess === "managed") {
+    if (value.modelCredentialId)
+      context.addIssue({
+        code: "custom",
+        path: ["modelCredentialId"],
+        message: "Managed model access does not use a credential.",
+      });
+  } else {
+    if (!value.modelCredentialId)
+      context.addIssue({
+        code: "custom",
+        path: ["modelCredentialId"],
+        message: "Choose a model credential.",
+      });
+  }
+  if (!credentialedSandbox(value.sandbox)) {
+    for (const field of [
+      "sandboxCredentialId",
+      "sandboxImage",
+      "harborEnvironment",
+      "harborCredentialId",
+    ] as const)
+      if (value[field] !== undefined)
         context.addIssue({
           code: "custom",
-          path: ["modelCredentialId"],
-          message: "Managed model access does not use a credential.",
+          path: [field],
+          message: `${generationSandboxLabels[value.sandbox]} sandboxes do not use separate credentials or verification.`,
         });
-    } else {
-      if (!value.modelCredentialId)
-        context.addIssue({
-          code: "custom",
-          path: ["modelCredentialId"],
-          message: "Choose a model credential.",
-        });
-    }
-    if (!credentialedSandbox(value.sandbox)) {
-      for (const field of [
-        "sandboxCredentialId",
-        "sandboxImage",
-        "harborEnvironment",
-        "harborCredentialId",
-      ] as const)
-        if (value[field] !== undefined)
-          context.addIssue({
-            code: "custom",
-            path: [field],
-            message: `${generationSandboxLabels[value.sandbox]} sandboxes do not use separate credentials or verification.`,
-          });
-      return;
-    }
-    if (!value.sandboxCredentialId)
-      context.addIssue({
-        code: "custom",
-        path: ["sandboxCredentialId"],
-        message: `Choose a ${generationSandboxLabels[value.sandbox]} credential.`,
-      });
-    const imageIssue = sandboxImageIssue(value.sandbox, value.sandboxImage);
-    if (imageIssue)
-      context.addIssue({ code: "custom", path: ["sandboxImage"], message: imageIssue });
-    if (!value.harborEnvironment)
-      context.addIssue({
-        code: "custom",
-        path: ["harborEnvironment"],
-        message: "Choose a Harbor verification environment.",
-      });
-    else if (!value.harborCredentialId)
-      context.addIssue({
-        code: "custom",
-        path: ["harborCredentialId"],
-        message: `Choose a ${harborEnvironmentLabels[value.harborEnvironment]} credential for Harbor verification.`,
-      });
-  });
+    return;
+  }
+  if (!value.sandboxCredentialId)
+    context.addIssue({
+      code: "custom",
+      path: ["sandboxCredentialId"],
+      message: `Choose a ${generationSandboxLabels[value.sandbox]} credential.`,
+    });
+  const imageIssue = sandboxImageIssue(value.sandbox, value.sandboxImage);
+  if (imageIssue) context.addIssue({ code: "custom", path: ["sandboxImage"], message: imageIssue });
+  if (!value.harborEnvironment)
+    context.addIssue({
+      code: "custom",
+      path: ["harborEnvironment"],
+      message: "Choose a Harbor verification environment.",
+    });
+  else if (!value.harborCredentialId)
+    context.addIssue({
+      code: "custom",
+      path: ["harborCredentialId"],
+      message: `Choose a ${harborEnvironmentLabels[value.harborEnvironment]} credential for Harbor verification.`,
+    });
+};
+
+/** Settings on screen may not yet name a model or credential. */
+export const generationDraftSchema = settings.partial({ authorModel: true, verifierModel: true });
+export type GenerationSelection = z.infer<typeof generationDraftSchema>;
+
+/** Submitted settings may omit model IDs; access and sandbox choices are still required. */
+export const generationSelectionSchema = generationDraftSchema.superRefine(validateAccess);
+
+export const generationSettingsSchema = settings.superRefine(validateAccess);
 export type GenerationSettings = z.infer<typeof generationSettingsSchema>;
 
 const rate = z.number().nonnegative();

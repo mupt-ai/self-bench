@@ -27,12 +27,17 @@ export function generationModel(
  * any app, and so generates; a model only its Claude or Muse plan serves runs on that plan's own
  * agent alone (link-routes.ts), which has no Pi route, so it cannot.
  */
+export function isGenerationCredential({ kind, auth }: GenerationCredential): boolean {
+  if (auth === "dari-link") return kind === "dari-link";
+  return auth === "api-key" && (kind === "openai" || kind === "anthropic" || isGateway(kind));
+}
+
 export function generationCredentialRuns(
   model: CatalogModel,
   credential: GenerationCredential,
 ): boolean {
   // Pi calls a provider with one key; Bedrock's AWS signing goes only through the gateway.
-  if (credential.kind === "amazon-bedrock") return false;
+  if (!isGenerationCredential(credential)) return false;
   return !!credentialRoute(model, credential)?.harnesses.includes("pi");
 }
 
