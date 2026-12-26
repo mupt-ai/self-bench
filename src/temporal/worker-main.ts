@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { Worker } from "@temporalio/worker";
 import { createArtifactStore } from "../artifacts/index.js";
+import { buildCommit } from "../contracts/config/build-metadata.js";
 import { loadWorkerConfig } from "../contracts/config/index.js";
 import { workerProcessSettings, workerTarget } from "../contracts/config/worker.js";
 import { openDatabase } from "../db/client.js";
@@ -16,6 +17,7 @@ import { activityErrorInterceptor } from "./activity-errors.js";
 import { activityEventInterceptor } from "./activity-events.js";
 import { connectTemporalWorker } from "./connection.js";
 import { idleTracker } from "./idle-exit.js";
+import { supersededCheck } from "./superseded.js";
 import type { WorkerContext } from "./worker-context.js";
 import { resolveHarborConcurrency } from "./worker-memory.js";
 
@@ -112,15 +114,19 @@ console.log(
   `SelfBench ${workload} ${role} worker polling ${config.temporal.namespace}/${taskQueue} with ${slots.join(" and ")}`,
 );
 if (idleExitMs) {
-  // A job-style worker stops polling once idle, or after a day so it drains well inside
-  // Autopilot's seven-day protection of a running pod; running() returns once it has drained.
+  // A job-style worker stops polling once idle, once a newer release is deployed, or after a day
+  // so it drains well inside Autopilot's seven-day protection of a running pod; running() returns
+  // once it has drained.
   const startedAt = Date.now();
-  const check = setInterval(() => {
-    if (idle.idleForMs() < idleExitMs && Date.now() - startedAt < 24 * 60 * 60 * 1000) return;
+  const superseded =
+    url && !/^0+$/.test(buildCommit) ? supersededCheck(buildCommit, url) : undefined;
+  const check = setInterval(async () => {
+    const replaced = await superseded?.();
+    const retired = Date.now() - startedAt >= 24 * 60 * 60 * 1000;
+    if (!replaced && !retired && idle.idleForMs() < idleExitMs) return;
     clearInterval(check);
-    console.log(
-      `SelfBench ${workload} ${role} worker stopping: idle or retired, draining in-flight work`,
-    );
+    const why = replaced ? "replaced by a newer release" : "idle or retired";
+    console.log(`SelfBench ${workload} ${role} worker stopping: ${why}, draining in-flight work`);
     for (const worker of workers) worker.shutdown();
   }, 30_000);
 }

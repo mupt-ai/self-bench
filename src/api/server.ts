@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { Client } from "@temporalio/client";
 import { createArtifactStore } from "../artifacts/index.js";
+import { buildCommit } from "../contracts/config/build-metadata.js";
 import type { SelfBenchConfig } from "../contracts/config/index.js";
 import { apiKeyDenies } from "../db/api-keys.js";
 import { openDatabase } from "../db/client.js";
@@ -94,7 +95,8 @@ export async function startApi(
     try {
       const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
       if (request.method === "GET" && url.pathname === "/healthz") {
-        sendJson(response, 200, { ok: true });
+        // Job workers of an older release read the commit and stop taking work.
+        sendJson(response, 200, { ok: true, commit: buildCommit });
         return;
       }
       // Sandbox providers pull task images with a pull grant (see registry-grant.ts); the site
