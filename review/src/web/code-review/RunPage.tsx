@@ -9,6 +9,7 @@ import {
   buttonStyles,
   EmptyState,
   fieldStyles,
+  Input,
   Notice,
   PageContent,
   PageHeader,
@@ -19,7 +20,12 @@ import { caseLabel } from "./CaseRow";
 import { useCodeReview } from "./CodeReviewLayout";
 import { ModelField } from "./ModelField";
 import { isCurrentReview } from "./protocol";
-import { emptyModel, hostedReviewKeys, isReviewTextModel, useReviewModels } from "./review-models";
+import {
+  emptyModel,
+  hostedReviewKeys,
+  isReviewTextModel,
+  useReviewModels,
+} from "./review-models";
 
 export function CodeReviewRunPage() {
   const { label, pages } = useEvaluationScope();
@@ -30,18 +36,29 @@ export function CodeReviewRunPage() {
   const [reviewer, setReviewer] = useState(emptyModel);
   const [anthropic, setAnthropic] = useState(emptyModel);
   const [openai, setOpenai] = useState(emptyModel);
+  const [budget, setBudget] = useState("1.00");
   const [confirmed, setConfirmed] = useState(false);
   const [done, setDone] = useState(false);
   const posting = useRef(false);
-  const approved = data?.cases.filter((each) => each.state === "accepted" && isCurrentReview(each));
-  const selected = approved?.find((each) => each.id === caseId) ?? approved?.[0];
+  const approved = data?.cases.filter(
+    (each) => each.state === "accepted" && isCurrentReview(each),
+  );
+  const selected =
+    approved?.find((each) => each.id === caseId) ?? approved?.[0];
   const problem = error || modelsError;
   const keys = hostedReviewKeys(options?.keys ?? []);
   const models =
     options?.models.filter(
       (model) => isReviewTextModel(model) && !!validationModelVendor(model.id),
     ) ?? [];
-  const ready = !!selected && !!reviewer.model && !!anthropic.model && !!openai.model && confirmed;
+  const maxCostUsd = Number(budget);
+  const ready =
+    !!selected &&
+    !!reviewer.model &&
+    !!anthropic.model &&
+    !!openai.model &&
+    confirmed &&
+    validRunBudget(budget);
   async function run() {
     if (!ready || busy || posting.current) return;
     posting.current = true;
@@ -52,6 +69,7 @@ export function CodeReviewRunPage() {
           caseId: selected.id,
           reviewer,
           novelJudges: [anthropic, openai],
+          maxCostUsd,
           confirmSpend: true,
         })),
       );
@@ -73,7 +91,9 @@ export function CodeReviewRunPage() {
           <Link to={`${pages}/results`}>View Results</Link>
         </Notice>
       )}
-      {busy === "run" && <Notice tone="info">Reviewing and scoring the comments…</Notice>}
+      {busy === "run" && (
+        <Notice tone="info">Reviewing and scoring the comments…</Notice>
+      )}
       {!approved ? (
         !problem && <p role="status">Loading tasks…</p>
       ) : !selected ? (
@@ -98,8 +118,8 @@ export function CodeReviewRunPage() {
             </Link>
           }
         >
-          Add a model API key for the reviewer and keys that can run Claude and OpenAI models for
-          the two judges.
+          Add a model API key for the reviewer and keys that can run Claude and
+          OpenAI models for the two judges.
         </EmptyState>
       ) : (
         <form
@@ -111,7 +131,11 @@ export function CodeReviewRunPage() {
             void run();
           }}
         >
-          <fieldset disabled={!!busy} aria-label="Run Review" className="panel space-y-5 p-4">
+          <fieldset
+            disabled={!!busy}
+            aria-label="Run Review"
+            className="panel space-y-5 p-4"
+          >
             <label htmlFor="review-task" className={fieldStyles}>
               Task
               <Select
@@ -142,18 +166,39 @@ export function CodeReviewRunPage() {
               <ModelField
                 name="Claude Judge"
                 keys={keys}
-                models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "anthropic")}
+                models={models.filter(
+                  ({ id }) => validationBenchJudgeFamily(id) === "anthropic",
+                )}
                 value={anthropic}
                 onChange={setAnthropic}
               />
               <ModelField
                 name="OpenAI Judge"
                 keys={keys}
-                models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "openai")}
+                models={models.filter(
+                  ({ id }) => validationBenchJudgeFamily(id) === "openai",
+                )}
                 value={openai}
                 onChange={setOpenai}
               />
             </div>
+            <label htmlFor="run-budget" className={fieldStyles}>
+              <span className="flex items-center gap-1.5">
+                Soft Run Budget (USD)
+                <InfoTooltip label="SelfBench checks the total cost before each request. One request already in progress may exceed this budget. If the cost cannot be measured, later requests stop." />
+              </span>
+              <Input
+                id="run-budget"
+                aria-label="Soft Run Budget (USD)"
+                type="number"
+                min="0"
+                max="1000000"
+                step="any"
+                required
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+              />
+            </label>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <label className="flex min-w-0 flex-1 items-start gap-2 text-sm">
                 <input
@@ -163,12 +208,18 @@ export function CodeReviewRunPage() {
                   onChange={(e) => setConfirmed(e.target.checked)}
                 />
                 <span>
-                  I agree to send repository code to these providers and pay for the review and
-                  judging requests.
+                  I agree to send repository code to these providers and pay for
+                  the review and judging requests. One request already in
+                  progress may exceed the soft run budget.
                 </span>
               </label>
               <span className="flex items-center gap-2">
-                <Button type="submit" variant="primary" size="small" disabled={!ready || !!busy}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="small"
+                  disabled={!ready || !!busy}
+                >
                   {busy === "run" ? "Reviewing…" : "Run Review"}
                 </Button>
                 <InfoTooltip label="A run can make up to 13 model requests. SelfBench checks workspace spend limits before each request." />
@@ -178,5 +229,15 @@ export function CodeReviewRunPage() {
         </form>
       )}
     </PageContent>
+  );
+}
+
+export function validRunBudget(value: string): boolean {
+  const amount = Number(value);
+  return (
+    value.trim() !== "" &&
+    Number.isFinite(amount) &&
+    amount > 0 &&
+    amount <= 1_000_000
   );
 }
