@@ -42,7 +42,7 @@ function useLimits(url: string, accounts: Account[]) {
 }
 
 function AccountUsage({ usage }: { usage: AccountLimits | undefined }) {
-  if (usage?.error) return <p className="mt-1 text-[13px] text-muted-foreground">{usage.error}</p>;
+  if (usage?.error) return <p className="mt-2 text-[13px] text-muted-foreground">{usage.error}</p>;
   return (
     <UsageLimits
       limits={(usage?.limits ?? []).map((window) => ({
@@ -109,31 +109,23 @@ export function PersonalSubscriptions({
               {rows.length > 0 && (
                 <ul className="ph-no-capture divide-y divide-border border-t border-border">
                   {rows.map((row) => (
-                    <li key={row.id} className="flex items-center gap-3 py-2.5 pr-3 pl-8 sm:pl-11">
-                      <ProviderMark vendor={vendor} className="size-4 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium" title={row.name}>
+                    <li key={row.id} className="py-2.5 pr-3 pl-11">
+                      <div className="flex items-center gap-3">
+                        <p className="min-w-0 flex-1 truncate text-sm font-medium" title={row.name}>
                           {row.name}
                         </p>
-                        <p className="flex items-center gap-1.5 text-[13px] leading-5 text-faint">
-                          <span
-                            className="size-1.5 shrink-0 rounded-full bg-brand"
-                            aria-hidden="true"
-                          />
-                          Private account
-                        </p>
-                        <AccountUsage usage={limits.get(row.id)} />
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="-my-1.5 shrink-0 text-faint hover:text-destructive"
+                          aria-label={`Disconnect ${name} · ${row.name}`}
+                          title={`Disconnect ${name} · ${row.name}`}
+                          onClick={() => setRemoving(row)}
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </Button>
                       </div>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="shrink-0 text-faint hover:text-destructive"
-                        aria-label={`Disconnect ${name} · ${row.name}`}
-                        title={`Disconnect ${name} · ${row.name}`}
-                        onClick={() => setRemoving(row)}
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                      </Button>
+                      <AccountUsage usage={limits.get(row.id)} />
                     </li>
                   ))}
                 </ul>
