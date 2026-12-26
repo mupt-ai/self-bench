@@ -9,6 +9,9 @@ export type RunJob = {
   updatedAt: string;
   result?: unknown;
   error?: string;
+  budgetUsd?: number;
+  knownCostUsd?: number;
+  totalCostUsd?: number | null;
 };
 
 function readPending(key: string): Record<string, unknown> | null {

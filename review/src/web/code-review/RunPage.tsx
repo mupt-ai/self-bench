@@ -21,7 +21,7 @@ import { useCodeReview } from "./CodeReviewLayout";
 import { ModelField } from "./ModelField";
 import { isCurrentReview } from "./protocol";
 import { emptyModel, hostedReviewKeys, isReviewTextModel, useReviewModels } from "./review-models";
-import { useReviewRunJobs } from "./useReviewRunJobs";
+import { type RunJob, useReviewRunJobs } from "./useReviewRunJobs";
 
 export function CodeReviewRunPage() {
   const { label, pages } = useEvaluationScope();
@@ -109,9 +109,7 @@ export function CodeReviewRunPage() {
           <Link to={`${pages}/results`}>View Results</Link>
         </Notice>
       )}
-      {latest?.status === "failed" && (
-        <Notice>Review failed. {latest.error || "The review could not be completed."}</Notice>
-      )}
+      {latest?.status === "failed" && <FailedReviewNotice job={latest} />}
       {(starting || active) && (
         <Notice tone="info">
           {starting
@@ -250,4 +248,23 @@ export function CodeReviewRunPage() {
 export function validRunBudget(value: string): boolean {
   const amount = Number(value);
   return value.trim() !== "" && Number.isFinite(amount) && amount > 0 && amount <= 1_000_000;
+}
+
+export function FailedReviewNotice({ job }: { job: RunJob }) {
+  const cost = (value: number) => `$${value.toFixed(4)}`;
+  return (
+    <Notice>
+      Review failed. {job.error || "The review could not be completed."}{" "}
+      {typeof job.totalCostUsd === "number" ? (
+        <>Total run cost: {cost(job.totalCostUsd)}.</>
+      ) : (
+        <>
+          Total run cost: Unknown.
+          {typeof job.knownCostUsd === "number" && (
+            <> Known measured subtotal: {cost(job.knownCostUsd)}; additional charges may apply.</>
+          )}
+        </>
+      )}
+    </Notice>
+  );
 }
