@@ -5,8 +5,6 @@ import type { Vault } from "../db/vault.js";
 import { runCommand } from "../lib/process.js";
 import { holdingBuildSlot, holdingCapacity, templateLease } from "../sandbox/capacity.js";
 import type { SandboxCallback } from "../sandbox/contracts.js";
-import { registryLoginLease } from "../sandbox/registry-lease.js";
-import { createDaytonaTaskEnvDriver } from "../sandbox/task-env/daytona.js";
 import { createE2BTaskEnvDriver } from "../sandbox/task-env/e2b.js";
 import type { TrialGateway } from "./cost/gateway.js";
 import {
@@ -69,20 +67,15 @@ export function createEvaluationActivities(
     const context = Context.current();
     const org = orgOf(input);
     const id = input.credentials?.sandboxCredentialId;
-    let taskEnvFactory: RunnerOptions["taskEnvFactory"];
-    if (vault && org && id && input.sandbox === "e2b") {
-      const lease = templateLease(vault.records, org, id);
-      taskEnvFactory = () => createE2BTaskEnvDriver({ lease });
-    }
-    if (vault && org && id && input.sandbox === "daytona") {
-      const lease = registryLoginLease(vault.records, org, id);
-      taskEnvFactory = () => createDaytonaTaskEnvDriver({ lease });
-    }
+    const lease =
+      input.sandbox === "e2b" && vault && org && id
+        ? templateLease(vault.records, org, id)
+        : undefined;
     const timer = setInterval(() => context.heartbeat(), 10_000);
     try {
       return await run({
         ...(vault ? { vault } : {}),
-        ...(taskEnvFactory ? { taskEnvFactory } : {}),
+        ...(lease ? { taskEnvFactory: () => createE2BTaskEnvDriver({ lease }) } : {}),
         ...(snapshotLink ? { snapshotLink } : {}),
         ...(stopping ? { stopping } : {}),
         ...(gateway ? { gateway } : {}),
