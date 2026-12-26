@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { validationBenchJudgeFamily } from "../../../../src/code-review/scoring";
 import { validationModelVendor } from "../../../../src/code-review/validation/contracts";
@@ -21,10 +21,19 @@ import { useCodeReview } from "./CodeReviewLayout";
 import { ModelField } from "./ModelField";
 import { isCurrentReview } from "./protocol";
 import { emptyModel, hostedReviewKeys, isReviewTextModel, useReviewModels } from "./review-models";
+import { useReviewRunJobs } from "./useReviewRunJobs";
 
 export function CodeReviewRunPage() {
   const { label, pages } = useEvaluationScope();
-  const { data, error, busy, act } = useCodeReview();
+  const { base, data, error, busy, reload } = useCodeReview();
+  const {
+    jobs,
+    error: statusError,
+    starting,
+    startError,
+    start,
+    retry,
+  } = useReviewRunJobs(base, reload);
   useDocumentTitle(`Run · ${label} · Code Review · SelfBench`);
   const { options, error: modelsError } = useReviewModels();
   const [caseId, setCaseId] = useState("");
@@ -33,8 +42,8 @@ export function CodeReviewRunPage() {
   const [openai, setOpenai] = useState(emptyModel);
   const [budget, setBudget] = useState("1.00");
   const [confirmed, setConfirmed] = useState(false);
-  const [done, setDone] = useState(false);
-  const posting = useRef(false);
+  const latest = jobs?.[0];
+  const active = jobs?.some((job) => job.status === "queued" || job.status === "running") ?? false;
   const approved = data?.cases.filter((each) => each.state === "accepted" && isCurrentReview(each));
   const selected = approved?.find((each) => each.id === caseId) ?? approved?.[0];
   const problem = error || modelsError;
@@ -50,24 +59,24 @@ export function CodeReviewRunPage() {
     !!anthropic.model &&
     !!openai.model &&
     confirmed &&
-    validRunBudget(budget);
+    validRunBudget(budget) &&
+    !!jobs &&
+    !active &&
+    !starting &&
+    !startError &&
+    !statusError;
   async function run() {
-    if (!ready || busy || posting.current) return;
-    posting.current = true;
-    setDone(false);
+    if (!ready || busy) return;
     try {
-      setDone(
-        !!(await act("run", {
-          caseId: selected.id,
-          reviewer,
-          novelJudges: [anthropic, openai],
-          maxCostUsd,
-          confirmSpend: true,
-        })),
-      );
+      await start({
+        caseId: selected.id,
+        reviewer,
+        novelJudges: [anthropic, openai],
+        maxCostUsd,
+        confirmSpend: true,
+      });
     } finally {
       setConfirmed(false);
-      posting.current = false;
     }
   }
   return (
@@ -77,13 +86,40 @@ export function CodeReviewRunPage() {
         description="Review an approved pull request as it stood just before merge. The reviewer sees the code and diff, not the known bugs or later fixes."
       />
       {problem && <Notice>{problem}</Notice>}
-      {done && (
+      {statusError && (
+        <Notice>
+          Could not check review status: {statusError}. Retrying; the review may still be running.
+        </Notice>
+      )}
+      {startError && (
+        <Notice>
+          Could not confirm that the review started: {startError}. Retry uses the same request ID to
+          avoid starting a second review.{" "}
+          <Button type="button" size="small" onClick={() => void retry()} disabled={starting}>
+            Retry Start
+          </Button>
+        </Notice>
+      )}
+      {!jobs && !statusError && <p role="status">Checking review status…</p>}
+      {latest?.status === "completed" && (
         <Notice tone="success">
           Review finished.
           <Link to={`${pages}/results`}>View Results</Link>
         </Notice>
       )}
-      {busy === "run" && <Notice tone="info">Reviewing and scoring the comments…</Notice>}
+      {latest?.status === "failed" && (
+        <Notice>Review failed. {latest.error || "The review could not be completed."}</Notice>
+      )}
+      {(starting || active) && (
+        <Notice tone="info">
+          {starting
+            ? "Starting review…"
+            : latest?.status === "queued"
+              ? "Review queued…"
+              : "Reviewing and scoring the comments…"}{" "}
+          You can leave this page and return to check progress.
+        </Notice>
+      )}
       {!approved ? (
         !problem && <p role="status">Loading tasks…</p>
       ) : !selected ? (
@@ -113,15 +149,16 @@ export function CodeReviewRunPage() {
         </EmptyState>
       ) : (
         <form
-          onChange={() => {
-            if (done) setDone(false);
-          }}
           onSubmit={(event) => {
             event.preventDefault();
             void run();
           }}
         >
-          <fieldset disabled={!!busy} aria-label="Run Review" className="panel space-y-5 p-4">
+          <fieldset
+            disabled={!!busy || starting || active || !jobs || !!statusError || !!startError}
+            aria-label="Run Review"
+            className="panel space-y-5 p-4"
+          >
             <label htmlFor="review-task" className={fieldStyles}>
               Task
               <Select
@@ -196,7 +233,7 @@ export function CodeReviewRunPage() {
               </label>
               <span className="flex items-center gap-2">
                 <Button type="submit" variant="primary" size="small" disabled={!ready || !!busy}>
-                  {busy === "run" ? "Reviewing…" : "Run Review"}
+                  {starting ? "Starting…" : active ? "Reviewing…" : "Run Review"}
                 </Button>
                 <InfoTooltip label="A run can make up to 13 model requests. SelfBench checks workspace spend limits before each request." />
               </span>
