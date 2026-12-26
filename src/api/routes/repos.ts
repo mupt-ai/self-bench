@@ -1,10 +1,21 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { EVAL_OWNER, evalSlug, isEvalName, MAX_EVAL_NAME_LENGTH } from "../../contracts/evals.js";
+import {
+  customEvals,
+  EVAL_OWNER,
+  type EvalPurpose,
+  evalSlug,
+  isEvalName,
+  MAX_EVAL_NAME_LENGTH,
+} from "../../contracts/evals.js";
 import { isRepoList, onList, REPO_LISTS, type RepoListFlags } from "../../contracts/repo-lists.js";
-import type { ConnectedRepo, RepoStore } from "../../db/repos.js";
+import {
+  type ConnectedRepo,
+  docsDatasetName,
+  isGitHubRepo,
+  type RepoStore,
+} from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
-import { sha256 } from "../../lib/hash.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
@@ -60,8 +71,11 @@ export function createConnectedRepoRoutes(
         sendJson(response, 404, { error: "unknown organization" });
         return true;
       }
-      if (list && request.method === "GET") {
-        sendJson(response, 200, { repos: (await repos.list(tenant.id)).map(publicRepo) });
+      if ((list || evals) && request.method === "GET") {
+        const connected = (await repos.list(tenant.id)).map(publicRepo);
+        sendJson(response, 200, {
+          repos: evals ? customEvals(connected) : connected,
+        });
         return true;
       }
       if (evals && request.method === "POST") {
@@ -75,7 +89,22 @@ export function createConnectedRepoRoutes(
           });
           return true;
         }
-        const repo = await repos.createEval({ orgId: tenant.id, slug, createdBy: user.id });
+        // Web and CLI docs check flows use this same creation route. Match a source's exact
+        // dataset name, not a prefix that can also belong to an authored benchmark.
+        const docsEval =
+          slug.startsWith("docs-") &&
+          (await repos.list(tenant.id)).some(
+            (source) =>
+              source.docsCheck &&
+              isGitHubRepo(source) &&
+              docsDatasetName(tenant.id, source.githubId) === `${EVAL_OWNER}/${slug}`,
+          );
+        const repo = await repos.createEval({
+          orgId: tenant.id,
+          slug,
+          createdBy: user.id,
+          docsEval,
+        });
         if (!repo) {
           sendJson(response, 409, { error: `This workspace already has an eval named ${slug}.` });
           return true;
@@ -208,6 +237,7 @@ function repoResponse(
   githubApiUrl: string,
 ): RepoListFlags & {
   kind: ConnectedRepo["kind"];
+  evalPurpose?: EvalPurpose;
   fullName: string;
   defaultBranch: string;
   private: boolean;
@@ -220,6 +250,7 @@ function repoResponse(
 } {
   return {
     kind: repo.kind,
+    ...(repo.evalPurpose && { evalPurpose: repo.evalPurpose }),
     fullName: repo.fullName,
     defaultBranch: repo.defaultBranch,
     private: repo.private,
@@ -232,14 +263,10 @@ function repoResponse(
       ? {
           docsGithubId: repo.githubId,
           docsGithubApiUrl: githubApiUrl,
-          docsDataset: docsDataset(repo),
+          docsDataset: docsDatasetName(repo.orgId, repo.githubId),
         }
       : {}),
     connectedBy: repo.connectedBy.login,
     connectedAt: repo.connectedAt,
   };
-}
-
-export function docsDataset(repo: ConnectedRepo) {
-  return `${EVAL_OWNER}/docs-${sha256(`${repo.orgId}:${repo.githubId}`).slice(0, 20)}`;
 }

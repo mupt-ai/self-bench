@@ -66,12 +66,15 @@ test("suggestion route scopes model use to connected Documentation Review, membe
       publicUrl,
       users: { orgsFor: async () => [{ login: "acme", id: 76 }] },
       repos: {
+        // The attached docs dataset already exists.
+        createEval: async () => undefined,
         find: async (_org: number, name: string) =>
           name.startsWith("evals/")
             ? { kind: "eval", id: 22, fullName: name }
             : {
                 kind: "github",
                 githubId: 23,
+                orgId: 76,
                 fullName: "acme/sdk",
                 id: 12,
                 docsCheck,

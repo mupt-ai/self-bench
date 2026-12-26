@@ -1,11 +1,12 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { EVAL_OWNER } from "../contracts/evals.js";
+import { EVAL_OWNER, type EvalPurpose } from "../contracts/evals.js";
 import {
   isListed,
   LIST_FLAGS,
   type RepoList,
   type RepoListFlags,
 } from "../contracts/repo-lists.js";
+import { sha256 } from "../lib/hash.js";
 import type { Database } from "./client.js";
 import { repos, users } from "./schema.js";
 
@@ -17,6 +18,7 @@ export interface ConnectedRepo extends RepoListFlags {
   readonly id: number;
   readonly orgId: number;
   readonly kind: "github" | "eval";
+  readonly evalPurpose?: EvalPurpose;
   /** Null for an eval. */
   readonly githubId: number | null;
   readonly fullName: string;
@@ -34,6 +36,11 @@ export type GitHubRepo = ConnectedRepo & { readonly kind: "github"; readonly git
 
 export function isGitHubRepo(repo: ConnectedRepo): repo is GitHubRepo {
   return repo.kind === "github" && repo.githubId !== null;
+}
+
+/** The internal eval name is stable across source repo renames and reconnects. */
+export function docsDatasetName(orgId: number, githubId: number): string {
+  return `${EVAL_OWNER}/docs-${sha256(`${orgId}:${githubId}`).slice(0, 20)}`;
 }
 
 /** A GitHub repository listed under Code Generation, which is what a group gathers. */
@@ -71,6 +78,7 @@ export interface RepoStore {
     readonly orgId: number;
     readonly slug: string;
     readonly createdBy: number;
+    readonly docsEval?: boolean;
   }): Promise<ConnectedRepo | undefined>;
   /**
    * Takes a repository off one list, removing its row (and so its tasks) once no list holds it.
@@ -96,6 +104,11 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
       .innerJoin(users, eq(users.id, repos.connectedBy));
   const byName = (orgId: number, fullName: string) =>
     and(eq(repos.orgId, orgId), eq(sql`lower(${repos.fullName})`, fullName.toLowerCase()));
+  const markDocsEval = (writer: Database, orgId: number, fullName: string) =>
+    writer
+      .update(repos)
+      .set({ docsEval: true })
+      .where(and(byName(orgId, fullName), eq(repos.kind, "eval"), eq(repos.docsEval, false)));
   const one = async (id: number): Promise<ConnectedRepo> => {
     const [row] = await select().where(eq(repos.id, id));
     if (!row) throw new Error(`repo ${id} vanished`);
@@ -114,48 +127,62 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
     },
     async connect({ list = "pr-benchmarks", ...input }) {
       const joins = { [LIST_FLAGS[list]]: true };
-      const [row] = await db
-        .insert(repos)
-        .values({ ...input, prBenchmark: false, ...joins, connectedAt: now() })
-        .onConflictDoUpdate({
-          target: [repos.orgId, repos.githubId],
-          set: {
-            fullName: input.fullName,
-            defaultBranch: input.defaultBranch,
-            private: input.private,
-            ...joins,
-          },
-        })
-        .returning({ id: repos.id });
-      if (!row) throw new Error("repo connect returned no row");
-      return one(row.id);
+      const id = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(repos)
+          .values({ ...input, prBenchmark: false, ...joins, connectedAt: now() })
+          .onConflictDoUpdate({
+            target: [repos.orgId, repos.githubId],
+            set: {
+              fullName: input.fullName,
+              defaultBranch: input.defaultBranch,
+              private: input.private,
+              ...joins,
+            },
+          })
+          .returning({ id: repos.id });
+        if (!row) throw new Error("repo connect returned no row");
+        if (list === "docs-checks") {
+          // A legacy source may have been disconnected when the migration ran. Its stable
+          // dataset name lets us classify it on reconnect without dropping any tasks.
+          await markDocsEval(tx, input.orgId, docsDatasetName(input.orgId, input.githubId));
+        }
+        return row.id;
+      });
+      return one(id);
     },
     async createEval(input) {
       // Lookups go by name across both kinds, so no row of either kind may already hold it.
-      const [taken] = await select().where(byName(input.orgId, `${EVAL_OWNER}/${input.slug}`));
-      if (taken) return undefined;
-      const [row] = await db
-        .insert(repos)
-        .values({
-          orgId: input.orgId,
-          kind: "eval",
-          githubId: null,
-          fullName: `${EVAL_OWNER}/${input.slug}`,
-          defaultBranch: "",
-          // An eval has no GitHub repository to be public: it is released as a benchmark is.
-          private: true,
-          connectedBy: input.createdBy,
-          connectedAt: now(),
-        })
-        .onConflictDoNothing()
-        .returning({ id: repos.id });
-      return row ? one(row.id) : undefined;
+      const fullName = `${EVAL_OWNER}/${input.slug}`;
+      const [taken] = await select().where(byName(input.orgId, fullName));
+      if (!taken) {
+        const [row] = await db
+          .insert(repos)
+          .values({
+            orgId: input.orgId,
+            kind: "eval",
+            githubId: null,
+            fullName,
+            docsEval: input.docsEval ?? false,
+            defaultBranch: "",
+            // An eval has no GitHub repository to be public: it is released as a benchmark is.
+            private: true,
+            connectedBy: input.createdBy,
+            connectedAt: now(),
+          })
+          .onConflictDoNothing()
+          .returning({ id: repos.id });
+        if (row) return one(row.id);
+      }
+      // The name may already hold an unmarked legacy row, including after a concurrent insert.
+      if (input.docsEval) await markDocsEval(db, input.orgId, fullName);
+      return undefined;
     },
     async disconnect(orgId, fullName, list = "pr-benchmarks") {
       const flag = LIST_FLAGS[list];
       return db.transaction(async (tx) => {
         const [row] = await tx
-          .select({ id: repos.id, kind: repos.kind, on: repos[flag] })
+          .select({ id: repos.id, kind: repos.kind, githubId: repos.githubId, on: repos[flag] })
           .from(repos)
           .where(byName(orgId, fullName))
           .for("update");
@@ -165,6 +192,10 @@ export function createRepoStore(db: Database, options: { now?: () => Date } = {}
           return true;
         }
         if (!row.on) return false;
+        // A legacy eval can be used by the web or CLI without going through createEval.
+        // Remember that link before disconnecting removes the evidence of its purpose.
+        if (list === "docs-checks" && row.githubId !== null)
+          await markDocsEval(tx, orgId, docsDatasetName(orgId, row.githubId));
         const [left] = await tx
           .update(repos)
           .set({ [flag]: false })
@@ -194,6 +225,9 @@ function repoFrom(row: { repo: typeof repos.$inferSelect; login: string }): Conn
     id: row.repo.id,
     orgId: row.repo.orgId,
     kind: row.repo.kind,
+    ...(row.repo.kind === "eval" && {
+      evalPurpose: row.repo.docsEval ? "documentation-review" : "custom",
+    }),
     githubId: row.repo.githubId,
     fullName: row.repo.fullName,
     defaultBranch: row.repo.defaultBranch,

@@ -57,6 +57,7 @@ beforeEach(() => {
         repo("team/secret", { private: true }),
         repo("team/docs", { prBenchmark: false }),
         { kind: "eval", fullName: "evals/data-bugs" },
+        { kind: "eval", fullName: "evals/docs-internal", evalPurpose: "documentation-review" },
       ],
     });
   }) as unknown as typeof globalThis.fetch);
@@ -111,8 +112,8 @@ test("a workspace that may release finds everything to release on the Release pa
     "/releases/public/harbor/terminal-bench",
   );
   expect(href("Public Results for data-bugs")).toBe("/releases/custom/data-bugs");
-  // Not released: a private repository, one only on Documentation Review, and a private or unfinished import.
-  for (const name of ["team/secret", "team/docs", "private", "harbor/adding"])
+  // No release targets for private or unfinished imports, private repos, or Documentation Review.
+  for (const name of ["team/secret", "team/docs", "docs-internal", "private", "harbor/adding"])
     expect(href(`Public Results for ${name}`)).toBeUndefined();
   expect(container.textContent).toContain("Private");
 });

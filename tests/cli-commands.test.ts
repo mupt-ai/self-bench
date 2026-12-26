@@ -14,7 +14,7 @@ const custom = `${org}/repos/evals/data-import-bugs`;
 const replies = {
   [`GET ${org}/repos`]: {
     repos: [
-      { kind: "github", fullName: "acme/app", private: true, agentMinutes: 30 },
+      { kind: "github", fullName: "acme/app", private: true, docsDataset: "evals/docs-legacy" },
       {
         kind: "github",
         fullName: "acme/reviewer",
@@ -22,7 +22,11 @@ const replies = {
         prBenchmark: false,
         codeReview: true,
       },
-      { kind: "eval", fullName: "evals/data-import-bugs", private: true, agentMinutes: 30 },
+      { kind: "github", fullName: "acme/docs-only", prBenchmark: false },
+      { kind: "eval", fullName: "evals/docs-writing-practice", evalPurpose: "custom" },
+      { kind: "eval", fullName: "evals/data-import-bugs" },
+      { kind: "eval", fullName: "evals/docs-legacy" },
+      { kind: "eval", fullName: "evals/docs-disconnected", evalPurpose: "documentation-review" },
     ],
   },
 };
@@ -35,7 +39,11 @@ test("repo list (and repos) shows repositories and custom list shows custom benc
   expect(await names(["repo", "list"])).toEqual(["acme/app"]);
   expect(await names(["repos"])).toEqual(["acme/app"]);
   expect(await names(["review", "list"])).toEqual(["acme/reviewer"]);
-  expect(await names(["custom", "list"])).toEqual(["evals/data-import-bugs"]);
+  expect(await names(["custom", "list"])).toEqual([
+    "evals/docs-writing-practice",
+    "evals/data-import-bugs",
+  ]);
+  expect(await names(["docs", "list"])).toEqual(["acme/app"]);
 });
 
 test("feedback steers a task still generating, named by its page in the app", async () => {

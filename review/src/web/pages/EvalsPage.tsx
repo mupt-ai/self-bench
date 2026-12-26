@@ -1,7 +1,7 @@
 import { FlaskConical } from "lucide-react";
 import React from "react";
 import { useNavigate } from "react-router";
-import { EVAL_OWNER, MAX_EVAL_NAME_LENGTH } from "../../../../src/contracts/evals";
+import { customEvals, EVAL_OWNER, MAX_EVAL_NAME_LENGTH } from "../../../../src/contracts/evals";
 import {
   type ConnectedRepo,
   disconnectRepo,
@@ -45,7 +45,7 @@ function CustomBenchmarks({ org }: { org: { login: string } }) {
     let cancelled = false;
     setEvals(undefined);
     fetchConnectedRepos(org.login).then(
-      (found) => !cancelled && setEvals(found.filter((repo) => repo.kind === "eval")),
+      (found) => !cancelled && setEvals(customEvals(found)),
       (cause: Error) => !cancelled && setError(cause.message),
     );
     fetchTaskCounts(org.login).then(
