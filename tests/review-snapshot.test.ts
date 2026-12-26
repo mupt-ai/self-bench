@@ -143,3 +143,36 @@ test("scoped blob access isolates duplicate content, does not follow links and c
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("review reads and search results do not forward credential files or known secret patterns", async () => {
+  const key = ["ghp", "A".repeat(24)].join("_");
+  const point = { repository: "fixture/example", baseSha: "a".repeat(40), headSha: "b".repeat(40) };
+  const diff = "diff --git a/src.ts b/src.ts\n--- a/src.ts\n+++ b/src.ts\n@@ -0,0 +1 @@\n+test();";
+  const files = new Map([
+    ["config/auth.json", Buffer.from("opaque secret fields")],
+    ["src.ts", Buffer.from(`const credentials = "${key}";`)],
+  ]);
+  const snapshot = { point, diff, files, modes: new Map() };
+  const requests = [
+    { tool: "list" },
+    { tool: "read", path: "src.ts" },
+    { tool: "search", query: "credentials" },
+    { findings: [] },
+  ];
+  await runReview(snapshot, async (prompt) => {
+    expect(prompt).not.toContain(key);
+    expect(prompt).not.toContain("config/auth.json");
+    expect(prompt).not.toContain("opaque secret fields");
+    return { text: JSON.stringify(requests.shift()), costUsd: null };
+  });
+  expect(requests).toHaveLength(0);
+  const unexpected = async () => {
+    throw new Error("Model should not receive this patch");
+  };
+  expect(() => runReview({ ...snapshot, diff: `${diff}\n+${key}` }, unexpected)).toThrow(
+    "possible credentials",
+  );
+  expect(() =>
+    runReview({ ...snapshot, diff: diff.replaceAll("src.ts", "config/auth.json") }, unexpected),
+  ).toThrow("possible credentials");
+});

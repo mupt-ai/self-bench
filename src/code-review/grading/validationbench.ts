@@ -5,6 +5,7 @@ import {
   type ValidationBenchCounts,
   validationBenchMetrics,
 } from "../scoring.js";
+import { hasPossibleReviewSecret } from "../snapshot/privacy.js";
 import {
   parseReviewJson,
   type ReviewBug,
@@ -49,14 +50,23 @@ export function validateValidationBenchRubric(seed: {
   if (
     seed.protocol !== VALIDATIONBENCH_PROTOCOL ||
     !Array.isArray(seed.bugs) ||
-    !seed.bugs.every((bug) => rubricBugSchema.safeParse(bug).success) ||
+    !seed.bugs.every(
+      (bug) =>
+        rubricBugSchema.safeParse(bug).success &&
+        ![bug.path, bug.id, bug.mechanism, bug.impact, bug.evidence].some(hasPossibleReviewSecret),
+    ) ||
     new Set(seed.bugs.map((bug) => bug.id)).size !== seed.bugs.length ||
     !seed.bugs.some(({ severity }) => severity === "P0" || severity === "P1")
   )
     throw new Error("Invalid ValidationBench review rubric.");
 }
 
-const reason = z.string().trim().min(1).max(700);
+const reason = z
+  .string()
+  .trim()
+  .min(1)
+  .max(700)
+  .refine((text) => !hasPossibleReviewSecret(text));
 const matchingRows = z.strictObject({
   decisions: z
     .array(

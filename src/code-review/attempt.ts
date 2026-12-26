@@ -4,6 +4,7 @@ import type { ReviewCase } from "./history/index.js";
 import { type Completion, inspectAndAnswer, runReview } from "./runner.js";
 import { VALIDATIONBENCH_PROTOCOL } from "./scoring.js";
 import type { ReviewSnapshot } from "./snapshot/index.js";
+import { hasPossibleReviewSecret } from "./snapshot/privacy.js";
 import type { ValidationBenchRun } from "./store.js";
 
 // Preserve failed attempts and any measured spend, without retaining raw output, errors or prompts.
@@ -47,7 +48,18 @@ export async function reviewAttempt(
     const raw = await runReview(snapshot, tracked(reviewer, reviewCost));
     latencyMs = Date.now() - start;
     failure = "invalid_response";
+    if (hasPossibleReviewSecret(raw))
+      throw new Error("The reviewer response contains possible credentials.");
     const findings = parseReview(raw);
+    if (
+      findings.some((finding) =>
+        Object.values(finding).some(
+          (part) => typeof part === "string" && hasPossibleReviewSecret(part),
+        ),
+      )
+    ) {
+      throw new Error("The reviewer response contains possible credentials.");
+    }
     failure = "grading";
     const score = await gradeValidationBench({
       seed,
