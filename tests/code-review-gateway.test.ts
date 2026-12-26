@@ -143,3 +143,79 @@ test("foreign, custom, subscription and overridden credentials fail before readi
     ).rejects.toThrow("hosted catalog model");
   }
 });
+
+test("dataset inference meters the run cap and stops before sending code after a cap or access loss", async () => {
+  const { batchModels, generationReviewers } = await import("../src/generation/review/models.js");
+  const usage: GatewayUsage[] = [];
+  let hasAccess = true;
+  let capReached = false;
+  const deps = {
+    secret: SECRET,
+    endpoint: () => {
+      throw new Error("Not a custom endpoint");
+    },
+    credentials: {
+      find: async (org: number, id: string) =>
+        org === 7 && id === CREDENTIAL
+          ? ({ id, kind: "openrouter", auth: "api-key" } as const)
+          : undefined,
+      secret: async () => ({ value: "fixture-provider-key" }),
+    },
+    checkSpendCap: async (grant: import("../src/gateway/trial-key.js").TrialKey) => {
+      expect(grant.spendCap?.runUsd).toBe(0.3);
+      expect(grant.tags.run).toBe("batch");
+      return capReached ? "Spend cap reached" : undefined;
+    },
+    recordUsage: (entry: GatewayUsage) => {
+      usage.push(entry);
+    },
+    captureError: () => {},
+  };
+  const upstream = spyOn(globalThis, "fetch").mockImplementation((async (req, init) => {
+    const request = new Request(req, init);
+    expect(new URL(request.url).hostname).toBe("openrouter.ai");
+    const body = await request.json();
+    expect(body).not.toHaveProperty("tools");
+    expect(body.messages[1]).toMatchObject({ role: "user", content: '{"diff":"synthetic PR"}' });
+    return completion(body.model);
+  }) as typeof fetch);
+  try {
+    const scope = {
+      protocol: "validationbench-v1" as const,
+      repository: "fixture/data",
+      githubId: 12,
+      scanLimit: 1,
+      maxCostUsd: 0.3,
+      reviewers: [{ credentialId: CREDENTIAL, model: "openai/gpt-6.2-sol" }],
+    };
+    const key = { orgId: 7, userId: 1, repoId: 2, id: "batch" };
+    const [reviewer] = generationReviewers(
+      deps,
+      key,
+      scope,
+      7,
+      await batchModels(deps, key, scope),
+      async () => hasAccess,
+      new AbortController().signal,
+    );
+    if (!reviewer) throw new Error("Missing model");
+    expect(await reviewer.complete("review", { diff: "synthetic PR" }, "causality")).toBe(
+      "served by openai/gpt-6.2-sol",
+    );
+    expect(usage).toMatchObject([
+      { tags: { run: "batch", trial: "batch/7", role: "review-dataset-causality" } },
+    ]);
+    capReached = true;
+    await expect(reviewer.complete("review", "must not be sent", "discovery")).rejects.toThrow(
+      "spend cap",
+    );
+    hasAccess = false;
+    capReached = false;
+    await expect(reviewer.complete("review", "must not be sent", "discovery")).rejects.toThrow(
+      "access",
+    );
+    expect(upstream).toHaveBeenCalledTimes(1);
+  } finally {
+    upstream.mockRestore();
+  }
+});
