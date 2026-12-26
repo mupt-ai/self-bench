@@ -34,6 +34,8 @@ export interface DaytonaDriverOptions {
   readonly fetch?: typeof fetch;
   readonly capacityWaitsMs?: readonly number[];
   readonly pollMs?: number;
+  /** Holds back a build while another image's registry login is saved on the account. */
+  readonly lease?: <T>(image: string, run: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
 }
 
 function defaultDaytonaClient(env: NodeJS.ProcessEnv): Daytona {
@@ -221,9 +223,18 @@ export function createDaytonaTaskEnvDriver(
           }
         }
       };
+      const { dockerImage } = source;
+      const pull = () =>
+        withRegistry(
+          dockerImage as string,
+          login as RegistryLogin,
+          env,
+          options.fetch ?? fetch,
+          start,
+        );
       const sandbox =
-        login && source.dockerImage
-          ? await withRegistry(source.dockerImage, login, env, options.fetch ?? fetch, start)
+        login && dockerImage
+          ? await (options.lease ? options.lease(dockerImage, pull, signal) : pull())
           : await start();
       return wrapDaytonaSandbox(client, sandbox, source, defaults, options.pollMs);
     },

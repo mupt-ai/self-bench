@@ -31,7 +31,9 @@ export function credentialCapacity(
   records: EncryptedRecordStore,
   credentialId: string,
   limit: number,
-  counting: "sandbox" | "build" | "template" = "sandbox",
+  counting: "sandbox" | "build" | "template" | "login" = "sandbox",
+  /** Whether a lease already held allows another beside it. */
+  shares: (held: string) => boolean = () => true,
 ) {
   const path = `${counting}-capacity/${credentialId}`;
   const update = async (change: (leases: Reservation[]) => Reservation[] | undefined) => {
@@ -51,7 +53,7 @@ export function credentialCapacity(
   return {
     async acquire(timeoutMs: number, id: string = randomUUID()): Promise<string> {
       await update((leases) => {
-        if (leases.length >= limit)
+        if (leases.length >= limit || !leases.every((lease) => shares(lease.id)))
           throw new SandboxCapacityError(`Credential ${counting} limit (${limit}) reached`);
         return [...leases, { id, expiresAt: Date.now() + timeoutMs }];
       });
@@ -175,9 +177,9 @@ export function capacityLimitedSandbox(
 }
 
 /** Short TTL for held in-process leases; heartbeats keep live work alive while dead pods recover fast. */
-const HELD_LEASE_TTL_MS = 5 * 60_000;
+export const HELD_LEASE_TTL_MS = 5 * 60_000;
 /** How often a held lease extends its TTL while `run` is active. */
-const HELD_LEASE_RENEW_MS = 60_000;
+export const HELD_LEASE_RENEW_MS = 60_000;
 
 /** Runs `run` holding a heartbeated lease of `capacity`, refused as the SandboxCapacityError a workflow waits on. */
 async function holding<T>(
