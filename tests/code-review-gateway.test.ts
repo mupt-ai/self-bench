@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { GatewayUsage } from "../src/gateway/platform.js";
 
 const SECRET = "s".repeat(40);
@@ -31,49 +31,115 @@ function completion(model: string): Response {
     headers: { "content-type": "text/event-stream" },
   });
 }
-test("reviewer uses an isolated non-streaming call, workspace key and gateway metering", async () => {
+test("review checks spend before each hosted call; gateway attributes usage to the workspace key", async () => {
   const usage: GatewayUsage[] = [];
-  const upstream = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(req) {
-      const body = (await req.json()) as { model: string; tools?: unknown };
-      expect(body.tools).toBeUndefined();
-      return completion(body.model);
-    },
-  });
+  const { reviewModel } = await import("../src/code-review/model.js");
+  let capReached = false;
+  let capChecks = 0;
+  let sent:
+    | {
+        url: string;
+        authorized: boolean;
+        body: {
+          model: string;
+          tools?: unknown;
+          max_tokens?: number;
+          max_completion_tokens?: number;
+        };
+      }
+    | undefined;
+  const upstream = spyOn(globalThis, "fetch").mockImplementation((async (req, init) => {
+    const request = new Request(req, init);
+    const body = (await request.json()) as NonNullable<typeof sent>["body"];
+    sent = {
+      url: request.url,
+      authorized: request.headers.get("authorization") === "Bearer byok-secret",
+      body,
+    };
+    return completion(body.model);
+  }) as typeof fetch);
   try {
-    const { reviewModel } = await import("../src/code-review/model.js");
     const call = await reviewModel(
       {
         secret: SECRET,
-        endpoint: (url) => url,
+        endpoint: () => {
+          throw new Error("Endpoint override not allowed");
+        },
         credentials: {
-          find: async (org) =>
-            org === 7
-              ? {
-                  id: CREDENTIAL,
-                  kind: "custom",
-                  auth: "api-key",
-                  endpoint: `http://127.0.0.1:${upstream.port}/v1`,
-                }
+          find: async (org, id) =>
+            org === 7 && id === CREDENTIAL
+              ? { id, kind: "openrouter", auth: "api-key" }
               : undefined,
-          secret: async () => ({ value: "byok-secret" }),
+          secret: async (org, id) =>
+            org === 7 && id === CREDENTIAL ? { value: "byok-secret" } : undefined,
+        },
+        checkSpendCap: async (grant) => {
+          capChecks++;
+          expect(grant).toMatchObject({
+            orgId: 7,
+            credentialId: CREDENTIAL,
+            tags: { run: "trial-1", trial: "trial-1", role: "reviewer" },
+          });
+          return capReached ? "Spend cap reached" : undefined;
         },
         recordUsage: (row) => usage.push(row),
         captureError: () => {},
       },
       7,
-      { credentialId: CREDENTIAL, model: "local-text" },
+      { credentialId: CREDENTIAL, model: "openai/gpt-6.2-sol" },
       "trial-1",
       "reviewer",
     );
     const answer = await call("proposed diff");
-    expect(answer.text).toBe("served by local-text");
+    expect(answer.text).toBe("served by openai/gpt-6.2-sol");
+    expect(new URL(sent?.url ?? "https://missing.invalid").hostname).toBe("openrouter.ai");
+    expect(sent?.authorized).toBe(true);
+    expect(sent?.body.tools).toBeUndefined();
+    expect(sent?.body.max_tokens ?? sent?.body.max_completion_tokens).toBe(8192);
     expect(usage).toHaveLength(1);
-    expect(usage[0]?.tags.role).toBe("reviewer");
-    expect(usage[0]?.costUsd).toBe(answer.costUsd);
+    expect(usage[0]).toMatchObject({
+      orgId: 7,
+      credentialId: CREDENTIAL,
+      tags: { role: "reviewer" },
+      costUsd: answer.costUsd,
+    });
+    capReached = true;
+    await expect(call("tool transcript would be private")).rejects.toThrow("Spend cap reached");
+    expect(capChecks).toBe(2);
+    expect(upstream).toHaveBeenCalledTimes(1);
   } finally {
-    await upstream.stop(true);
+    upstream.mockRestore();
+  }
+});
+
+test("foreign, custom, subscription and overridden credentials fail before reading secrets", async () => {
+  const { reviewModel } = await import("../src/code-review/model.js");
+  for (const credential of [
+    undefined,
+    { id: CREDENTIAL, kind: "custom", auth: "api-key" },
+    { id: CREDENTIAL, kind: "openai", auth: "codex-login" },
+    { id: CREDENTIAL, kind: "openrouter", auth: "api-key", endpoint: "https://other.invalid" },
+  ] as const) {
+    const deps = {
+      secret: SECRET,
+      endpoint: (url: string) => url,
+      credentials: {
+        find: async () => credential,
+        secret: async () => {
+          throw new Error("secret read");
+        },
+      },
+      recordUsage: () => {},
+      captureError: () => {},
+    };
+    await expect(
+      reviewModel(
+        deps,
+        7,
+        { credentialId: CREDENTIAL, model: "openai/gpt-6.2-sol" },
+        "attempt",
+        "novel-judge-1",
+      ),
+    ).rejects.toThrow("hosted catalog model");
   }
 });

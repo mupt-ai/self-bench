@@ -2,6 +2,8 @@
 
 December 16, 2026 · SelfBench host runner, not the UI or Harbor. **No reliable winner.** On the same 21 review snapshots, agent-led manual review found 4 historical bugs with `agent` and 5 with `agent-plus`. The original automatic grade lost nine submissions to judge formatting errors. Regrading the same answers with span IDs reduced this to one, but did not eliminate substantive grading errors.
 
+These are archival results from the former scoring protocol, not ValidationBench results. SelfBench no longer runs or regrades that protocol.
+
 ## Paired Results
 
 One target per task. All-attempt recall gives failed grades zero credit without treating them as solver misses. Valid pairs require both grades on that row. Empty findings are valid misses and skip the judge. No invalid reviewer outputs, model transport failures or observed context overflows.
@@ -75,11 +77,12 @@ Evidence ledger `scripts/review-validation/results.jsonl` in table order: reposi
 
 ## Reproduction
 
-Use a clean disposable tunnel worktree containing these scripts. Revisions below are source commits in this PR, not release tags. Restore only the named components there; do not overwrite ongoing work. Bun, Git, GitHub CLI public read access and the already installed local model are required. From worktree root:
+Use a clean disposable tunnel worktree containing these scripts. Revisions below are source commits in this PR, not release tags. Restore only the named components there; do not overwrite ongoing work. Bun, Git, GitHub CLI public read access and the already installed local model are required. First recover the archived adapter from Git history. From worktree root:
 
 ```sh
 root=$PWD
 out=$(mktemp -d)
+git restore --source=28bdc76945be -- scripts/review-validation/run.ts
 git restore --source=8c39e96d -- src/code-review/runner.ts src/code-review/tools.ts
 git restore --source=1a5ac7a1 -- src/code-review/snapshot
 git restore --source=366e22e6 -- src/code-review/grading

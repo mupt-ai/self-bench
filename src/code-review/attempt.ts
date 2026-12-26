@@ -1,57 +1,72 @@
+import { parseReview } from "./grading/index.js";
+import { gradeValidationBench, validateValidationBenchRubric } from "./grading/validationbench.js";
 import type { ReviewCase } from "./history/index.js";
-import { type Completion, type ReviewContext, runReview } from "./runner.js";
+import { type Completion, inspectAndAnswer, runReview } from "./runner.js";
+import { VALIDATIONBENCH_PROTOCOL } from "./scoring.js";
 import type { ReviewSnapshot } from "./snapshot/index.js";
-import type { ReviewRun } from "./store.js";
+import type { ValidationBenchRun } from "./store.js";
 
-// Preserve failed attempts for denominators, without retaining provider errors or prompts.
+// Preserve failed attempts and any measured spend, without retaining raw output, errors or prompts.
 export async function reviewAttempt(
-  metadata: Pick<ReviewRun, "id" | "reviewer" | "grader">,
+  metadata: Pick<ValidationBenchRun, "id" | "reviewer" | "novelJudges">,
   seed: ReviewCase,
   snapshot: ReviewSnapshot,
-  context: ReviewContext,
   reviewer: Completion,
-  grader: Completion,
-): Promise<ReviewRun> {
+  judges: readonly [Completion, Completion],
+): Promise<ValidationBenchRun> {
+  validateValidationBenchRubric(seed);
   const start = Date.now();
   const common = {
     ...metadata,
+    protocol: VALIDATIONBENCH_PROTOCOL,
+    grader: metadata.novelJudges[0],
+    context: "agent" as const,
     caseId: seed.id,
-    context,
     createdAt: new Date(start).toISOString(),
-  };
-  let grading = false;
+  } as const;
   let latencyMs = 0;
-  let gradingCostUsd: number | null = 0;
-  let reviewCostUsd: number | null = 0;
-  try {
-    const score = await runReview({
-      seed,
-      snapshot,
-      context,
-      reviewer: async (prompt) => {
-        const answer = await reviewer(prompt);
-        reviewCostUsd =
-          reviewCostUsd === null || answer.costUsd === null ? null : reviewCostUsd + answer.costUsd;
+  let failure: "review" | "invalid_response" | "grading" = "review";
+  const reviewCost = { value: 0 as number | null };
+  const gradingCost = { value: 0 as number | null };
+  const tracked =
+    (completion: Completion, cost: { value: number | null }): Completion =>
+    async (prompt) => {
+      try {
+        const answer = await completion(prompt);
+        cost.value =
+          cost.value === null || answer.costUsd === null ? null : cost.value + answer.costUsd;
         return answer;
-      },
-      judge: async (prompt) => {
-        latencyMs = Date.now() - start;
-        grading = true;
-        gradingCostUsd = null;
-        const answer = await grader(prompt);
-        gradingCostUsd = answer.costUsd;
-        return answer.text;
-      },
+      } catch (error) {
+        cost.value = null;
+        throw error;
+      }
+    };
+  const completion = (judge: Completion) => (prompt: string) =>
+    inspectAndAnswer(snapshot, prompt, tracked(judge, gradingCost), 2);
+  try {
+    const raw = await runReview(snapshot, tracked(reviewer, reviewCost));
+    latencyMs = Date.now() - start;
+    failure = "invalid_response";
+    const findings = parseReview(raw);
+    failure = "grading";
+    const score = await gradeValidationBench({
+      seed,
+      diff: snapshot.diff,
+      findings,
+      matchKnown: completion(judges[0]),
+      novelJudges: [completion(judges[0]), completion(judges[1])],
+      costUsd: reviewCost.value,
+      latencyMs,
     });
-    return { ...common, score, gradingCostUsd, durationMs: Date.now() - start };
+    return { ...common, score, gradingCostUsd: gradingCost.value, durationMs: Date.now() - start };
   } catch {
     return {
       ...common,
       score: null,
-      latencyMs: grading ? latencyMs : Date.now() - start,
-      failure: grading ? "grading" : "review",
-      reviewCostUsd: grading ? reviewCostUsd : null,
-      gradingCostUsd,
+      failure,
+      latencyMs: failure === "review" ? Date.now() - start : latencyMs,
+      reviewCostUsd: reviewCost.value,
+      gradingCostUsd: gradingCost.value,
       durationMs: Date.now() - start,
     };
   }

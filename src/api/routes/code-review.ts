@@ -1,30 +1,19 @@
-import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { z } from "zod";
-import { reviewAttempt } from "../../code-review/attempt.js";
-import { reviewModel } from "../../code-review/model.js";
 import { validationEvidenceFiles } from "../../code-review/snapshot/evidence-files.js";
 import { reviewTaskFiles } from "../../code-review/snapshot/harbor.js";
-import { buildReviewDataset, withReviewSnapshot } from "../../code-review/snapshot/index.js";
+import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
 import { reviewStore } from "../../code-review/store.js";
 import { isCodeReview } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
-import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
-import { sha256 } from "../../lib/hash.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
+import { executeCodeReview, reviewRunSelection } from "./code-review-run.js";
 import { connectedRepo } from "./connected-repo.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
 import { queueReviewPreview } from "./review-previews.js";
 import { reviewAccess } from "./review-source.js";
 
-const run = z.strictObject({
-  caseId: z.string().regex(/^[a-f0-9]{64}$/),
-  context: z.enum(["files", "diff", "agent", "agent-plus"]),
-  reviewer: explanationSelectionSchema,
-  grader: explanationSelectionSchema,
-});
 const active = new Set<number>();
-const decisionSchema = run.pick({ caseId: true }).extend({
+const decisionSchema = reviewRunSelection.pick({ caseId: true }).extend({
   revision: z
     .string()
     .regex(/^(initial|[a-f0-9]{64})$/)
@@ -78,6 +67,12 @@ export async function codeReviewRoute(
     sendJson(response, 200, await store.results());
     return true;
   }
+  if (action.endsWith(".tar.gz")) {
+    sendJson(response, 410, {
+      error: "Runnable Code Review exports are retired. View the private case evidence instead.",
+    });
+    return true;
+  }
   const preview = action.endsWith("/files");
   const exclusive = !deciding && !preview;
   if (exclusive && active.has(tenant.id)) {
@@ -87,10 +82,11 @@ export async function codeReviewRoute(
     return true;
   }
   if (exclusive) active.add(tenant.id);
-  let stage = "Invalid code review request.";
+  let stage =
+    "Invalid code review request. Confirm spend and select a reviewer and two judges to run a review.";
   try {
     const body = post ? JSON.parse((await readBody(request, 8192)).toString()) : undefined;
-    const selection = action === "run" ? run.parse(body) : undefined;
+    const selection = action === "run" ? reviewRunSelection.parse(body) : undefined;
     const decision = deciding ? decisionSchema.parse(body) : undefined;
     const seed = await store.readCase(selection?.caseId ?? decision?.caseId ?? action.slice(0, 64));
     if (!seed || seed.repository.toLowerCase() !== current.fullName.toLowerCase()) {
@@ -127,51 +123,21 @@ export async function codeReviewRoute(
     }
     if ((await store.states()).get(seed.id)?.state !== "accepted") {
       sendJson(response, 409, {
-        error: "Approve the candidate evidence before running or exporting this case.",
+        error: "Approve the candidate evidence before running this case.",
       });
       return true;
     }
-    stage = "Could not reconstruct the review snapshot. Check GitHub access and snapshot limits.";
-    await withReviewSnapshot(seed, { token }, async (snapshot) => {
-      if (!selection) {
-        const bytes = await buildReviewDataset(seed, snapshot);
-        response.writeHead(200, {
-          "content-type": "application/gzip",
-          "content-disposition": `attachment; filename="${action}"`,
-          "x-content-sha256": sha256(bytes),
-        });
-        response.end(bytes);
-        return;
-      }
-      const deps = options.reviewGateway;
-      if (!deps) {
-        sendJson(response, 409, { error: "This deployment needs a model credential vault." });
-        return;
-      }
-      const id = randomUUID();
-      stage = "Choose supported, non-search models and workspace API keys.";
-      const reviewer = await reviewModel(deps, tenant.id, selection.reviewer, id, "reviewer");
-      const grader = await reviewModel(deps, tenant.id, selection.grader, id, "grader");
-      const result = await reviewAttempt(
-        { id, reviewer: selection.reviewer.model, grader: selection.grader.model },
+    if (selection) {
+      await executeCodeReview({
+        response,
+        store,
         seed,
-        snapshot,
-        selection.context,
-        reviewer,
-        grader,
-      );
-      stage = "Unable to save review results.";
-      await store.saveRun(result);
-      if (result.score === null) {
-        sendJson(response, 502, {
-          error:
-            result.failure === "grading"
-              ? "Grading failed. Check the judge model and its structured response."
-              : "Review failed. Check model availability, spend caps and diff size.",
-          id,
-        });
-      } else sendJson(response, 200, result);
-    });
+        selection,
+        deps: options.reviewGateway,
+        orgId: tenant.id,
+        token,
+      });
+    }
   } catch {
     sendJson(response, 400, { error: stage });
   } finally {

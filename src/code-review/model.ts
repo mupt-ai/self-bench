@@ -13,18 +13,22 @@ export async function reviewModel(
   orgId: number,
   selection: { credentialId: string; model: string },
   run: string,
-  role: "reviewer" | "grader",
+  role: "reviewer" | "grader" | "novel-judge-1" | "novel-judge-2",
+  deadline?: AbortSignal,
 ): Promise<Completion> {
   const { credentialId, model: id } = selection;
   const key = await deps.credentials.find(orgId, credentialId);
-  if (key?.auth !== "api-key") throw new Error("Select a saved model API key.");
+  if (key?.auth !== "api-key" || key.kind === "custom" || key.endpoint)
+    throw new Error("Select a saved API key for a hosted catalog model.");
   const catalog = catalogModel(id);
   const route = catalog && routeFor(catalog, key.kind);
-  const model =
-    key.kind === "custom" ? `custom/${id}` : route ? `${route.provider}/${route.model}` : undefined;
+  const model = route ? `${route.provider}/${route.model}` : undefined;
   if (!model || /(?:-search|:online|perplexity\/sonar)/i.test(model))
     throw new Error("Choose a supported text model without search.");
+  if (!(await deps.credentials.secret(orgId, credentialId))?.value)
+    throw new Error("The selected workspace API key is unavailable.");
   return async (prompt) => {
+    deadline?.throwIfAborted();
     const grant = {
       orgId,
       credentialId,
@@ -34,6 +38,7 @@ export async function reviewModel(
     };
     const refused = await deps.checkSpendCap?.(grant);
     if (refused) throw new Error(refused);
+    deadline?.throwIfAborted();
     let costUsd: number | null = null;
     const gateway = createGateway(
       selfBenchOptions({
@@ -47,7 +52,7 @@ export async function reviewModel(
     const response = await gateway.fetch(
       new Request("https://gateway.invalid/v1/chat/completions", {
         method: "POST",
-        signal: AbortSignal.timeout(180000),
+        signal: deadline ?? AbortSignal.timeout(180000),
         headers: {
           authorization: `Bearer ${signTrialKey(grant, deps.secret)}`,
           "content-type": "application/json",

@@ -59,10 +59,18 @@ test("review commands use the selected workspace, case and separate model keys",
       "a",
       "--judge-credential",
       "b",
+      "--second-judge",
+      "other",
+      "--second-judge-credential",
+      "c",
+      "--confirm-spend",
     ),
   ).toEqual([
-    `POST ${base}/run {"caseId":"${id}","context":"agent","reviewer":{"credentialId":"a","model":"reviewer"},"grader":{"credentialId":"b","model":"judge"}}`,
+    `POST ${base}/run {"caseId":"${id}","confirmSpend":true,"reviewer":{"credentialId":"a","model":"reviewer"},"novelJudges":[{"credentialId":"b","model":"judge"},{"credentialId":"c","model":"other"}]}`,
   ]);
+  await expect(
+    command("run", id, "--model", "m", "--credential", "a", "--judge", "b", "--second-judge", "c"),
+  ).rejects.toThrow("--confirm-spend");
   await expect(command("run", "bad")).rejects.toThrow("Expected a case ID");
 });
 

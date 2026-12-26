@@ -158,6 +158,8 @@ export async function withReviewSnapshot<T>(
     const diff = decode(
       await git(
         [
+          "-c",
+          "core.quotePath=false",
           "diff",
           "--no-color",
           "--no-textconv",
@@ -180,4 +182,3 @@ export async function withReviewSnapshot<T>(
     await rm(cwd, { recursive: true, force: true });
   }
 }
-export { buildReviewDataset } from "./harbor.js";

@@ -1,5 +1,4 @@
-import { writeFile } from "node:fs/promises";
-import { passthrough, requestBytes } from "./api-client.js";
+import { passthrough } from "./api-client.js";
 import { flag, org, parse, positional, repositoryPath } from "./args.js";
 import { type Noun, R } from "./help-spec.js";
 import { datasetCommand, datasetHelp } from "./review-dataset.js";
@@ -22,25 +21,21 @@ export const reviewHelp: Noun = {
         ],
       ],
     },
-    { name: "reject", args: `CASE ${R}`, summary: "Exclude a candidate from runs and exports" },
+    { name: "reject", args: `CASE ${R}`, summary: "Exclude a case from new runs" },
     {
       name: "run",
-      args: `CASE ${R} --model ID --credential UUID --judge ID`,
-      summary: "Send review-time code to a reviewer and private evidence to a separate judge call",
+      args: `CASE ${R} --model ID --credential UUID --judge ID --second-judge ID --confirm-spend`,
+      summary: "Review an approved case and grade it with independent Anthropic and OpenAI judges",
       flags: [
+        ["--judge-credential UUID", "saved API key for the first judge (defaults to reviewer key)"],
         [
-          "--context agent|agent-plus|diff|files",
-          "three (default) or eight repository reads, diff only, or changed file excerpts",
+          "--second-judge-credential UUID",
+          "saved API key for the second judge (defaults to reviewer key)",
         ],
-        ["--judge-credential UUID", "judge key (defaults to reviewer key)"],
+        ["--confirm-spend", "confirm that the reviewer and judges may incur API charges"],
       ],
     },
     { name: "results", args: R, summary: "List recent cases, private evidence and scored runs" },
-    {
-      name: "export",
-      args: `CASE FILE ${R}`,
-      summary: "Save a private Harbor dataset including verifier evidence",
-    },
   ],
 };
 
@@ -50,7 +45,15 @@ export async function reviewCommand([verb, ...args]: string[]) {
   const { values, positionals } = parse(
     args,
     verb === "run"
-      ? { model: str, credential: str, judge: str, "judge-credential": str, context: str }
+      ? {
+          model: str,
+          credential: str,
+          judge: str,
+          "judge-credential": str,
+          "second-judge": str,
+          "second-judge-credential": str,
+          "confirm-spend": { type: "boolean" },
+        }
       : verb === "approve"
         ? { revision: str }
         : {},
@@ -69,24 +72,20 @@ export async function reviewCommand([verb, ...args]: string[]) {
   if (!/^[a-f0-9]{64}$/.test(caseId)) throw new Error("Expected a case ID from review results.");
   if (verb === "approve" || verb === "reject")
     return passthrough("POST", `${base}/${verb}`, { caseId, revision: flag(values, "revision") });
-  if (verb === "export") {
-    const path = positional(positionals, 1, "FILE");
-    await writeFile(path, await requestBytes(`${base}/${caseId}.tar.gz`), {
-      flag: "wx",
-      mode: 0o600,
-    });
-    return;
-  }
   if (verb !== "run") throw new Error("See sbench review --help");
   const credentialId = flag(values, "credential");
   const model = flag(values, "model");
   const judge = flag(values, "judge");
-  if (!credentialId || !model || !judge)
-    throw new Error("Specify --credential, --model and --judge.");
+  const secondJudge = flag(values, "second-judge");
+  if (!credentialId || !model || !judge || !secondJudge || !values["confirm-spend"])
+    throw new Error("Specify --credential, --model, --judge, --second-judge and --confirm-spend.");
   return passthrough("POST", `${base}/run`, {
     caseId,
-    context: flag(values, "context") ?? "agent",
+    confirmSpend: true,
     reviewer: { credentialId, model },
-    grader: { credentialId: flag(values, "judge-credential") ?? credentialId, model: judge },
+    novelJudges: [
+      { credentialId: flag(values, "judge-credential") ?? credentialId, model: judge },
+      { credentialId: flag(values, "second-judge-credential") ?? credentialId, model: secondJudge },
+    ],
   });
 }
