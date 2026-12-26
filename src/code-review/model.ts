@@ -22,6 +22,7 @@ export async function reviewModel(
   run: string,
   role: "reviewer" | "grader" | "novel-judge-1" | "novel-judge-2",
   deadline?: AbortSignal,
+  meter?: { begin(): Promise<void>; record(cost: number): Promise<void> },
 ): Promise<Completion> {
   const { credentialId, model: id } = selection;
   const key = await deps.credentials.find(orgId, credentialId);
@@ -46,32 +47,46 @@ export async function reviewModel(
     const refused = await deps.checkSpendCap?.(grant);
     if (refused) throw new Error(refused);
     deadline?.throwIfAborted();
+    await meter?.begin();
+    deadline?.throwIfAborted();
     let costUsd: number | null = null;
+    let checkpoint: Promise<void> | undefined;
+    let checkpointError = false;
     const gateway = createGateway(
       selfBenchOptions({
         ...deps,
         recordUsage(entry) {
           costUsd = entry.costUsd;
+          if (meter && costUsd !== null && Number.isFinite(costUsd) && costUsd >= 0) {
+            checkpoint ??= meter.record(costUsd).catch(() => {
+              checkpointError = true;
+            });
+          }
           deps.recordUsage(entry);
         },
       }),
     );
-    const response = await gateway.fetch(
-      new Request("https://gateway.invalid/v1/chat/completions", {
-        method: "POST",
-        signal: reviewModelCallSignal(deadline),
-        headers: {
-          authorization: `Bearer ${signTrialKey(grant, deps.secret)}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          model: `dari/model/${model}`,
-          messages: [{ role: "user", content: prompt }],
-          max_tokens: 8192,
-          stream: false,
+    const response = await gateway
+      .fetch(
+        new Request("https://gateway.invalid/v1/chat/completions", {
+          method: "POST",
+          signal: reviewModelCallSignal(deadline),
+          headers: {
+            authorization: `Bearer ${signTrialKey(grant, deps.secret)}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            model: `dari/model/${model}`,
+            messages: [{ role: "user", content: prompt }],
+            max_tokens: 8192,
+            stream: false,
+          }),
         }),
-      }),
-    );
+      )
+      .finally(async () => {
+        await checkpoint;
+        if (checkpointError) throw new Error("Model cost could not be saved.");
+      });
     if (!response.ok) throw new Error(`Model request failed (${response.status}).`);
     const answer = z
       .object({

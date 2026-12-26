@@ -56,12 +56,14 @@ export async function requestJson(
   path: string,
   method: Method = "GET",
   json?: unknown,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   const headers = authHeaders(path);
   if (json !== undefined) headers.set("content-type", "application/json");
   const response = await fetch(apiUrl(path), {
     method,
     headers,
+    ...(signal && { signal }),
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
   });
   if (!response.ok) throw await apiError(response);
@@ -119,7 +121,19 @@ export async function requestUploadChunk(
   return { status: response.status, reply: (await response.json()) as Record<string, unknown> };
 }
 
+export class ApiResponseError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 async function apiError(response: Response): Promise<Error> {
   const value = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  return new Error(String(value.error ?? `SelfBench API returned ${response.status}`));
+  return new ApiResponseError(
+    String(value.error ?? `SelfBench API returned ${response.status}`),
+    response.status,
+  );
 }

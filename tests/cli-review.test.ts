@@ -18,6 +18,14 @@ async function cli(args: string[]) {
   ) => {
     const { pathname, search } = new URL(String(input));
     sent.push(`${init?.method ?? "GET"} ${pathname}${search}${init?.body ? ` ${init.body}` : ""}`);
+    if (pathname.endsWith("/code-review/run") && init?.method === "POST") {
+      const body = JSON.parse(String(init.body));
+      return Response.json({ run: { id: body.requestId, status: "queued" } }, { status: 202 });
+    }
+    if (pathname.includes("/code-review/run/"))
+      return Response.json({
+        run: { id: pathname.split("/").at(-1), status: "completed", result: { score: { f1: 1 } } },
+      });
     return Response.json({});
   }) as typeof fetch);
   const log = spyOn(console, "log").mockImplementation(() => undefined);
@@ -35,6 +43,7 @@ test("review commands use the selected workspace, case and separate model keys",
     cli(["review", ...args, "--org", "bench", "--repo", "team/repo"]);
   const id = "a".repeat(64);
   const base = "/api/orgs/bench/repos/team/repo/code-review";
+  const runId = "75120bbf-7684-4030-a1f7-e418614eaa10";
   expect(await cli(["review", "connect", "team/repo", "--org", "bench"])).toEqual([
     'POST /api/orgs/bench/repos {"fullName":"team/repo","list":"code-review"}',
   ]);
@@ -65,11 +74,16 @@ test("review commands use the selected workspace, case and separate model keys",
       "c",
       "--max-cost-usd",
       "2.5",
+      "--request-id",
+      runId,
       "--confirm-spend",
     ),
   ).toEqual([
-    `POST ${base}/run {"caseId":"${id}","maxCostUsd":2.5,"confirmSpend":true,"reviewer":{"credentialId":"a","model":"reviewer"},"novelJudges":[{"credentialId":"b","model":"judge"},{"credentialId":"c","model":"other"}]}`,
+    `POST ${base}/run {"requestId":"${runId}","caseId":"${id}","maxCostUsd":2.5,"confirmSpend":true,"reviewer":{"credentialId":"a","model":"reviewer"},"novelJudges":[{"credentialId":"b","model":"judge"},{"credentialId":"c","model":"other"}]}`,
+    `GET ${base}/run/${runId}`,
   ]);
+  expect(await command("status", runId)).toEqual([`GET ${base}/run/${runId}`]);
+  expect(await command("status")).toEqual([`GET ${base}/run`]);
   await expect(
     command("run", id, "--model", "m", "--credential", "a", "--judge", "b", "--second-judge", "c"),
   ).rejects.toThrow("--confirm-spend");

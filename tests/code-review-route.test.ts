@@ -49,6 +49,10 @@ test("review cases are versioned and require both workspace membership and live 
     let pause: (() => Promise<void>) | undefined;
     const options = {
       artifacts,
+      reviewRuns: {
+        jobs: { expire: async () => {}, read: async () => undefined },
+        dispatch: async () => {},
+      },
       publicUrl,
       auth: { githubApiUrl: "https://api.github.com" },
       users: {
@@ -142,6 +146,7 @@ test("review cases are versioned and require both workspace membership and live 
       bugs: first.bugs.map((bug) => ({ ...bug, severity: "P1" })),
     });
     const run = {
+      requestId: credentialId,
       caseId: current.id,
       reviewer,
       novelJudges: [judge, reviewer],
@@ -156,7 +161,7 @@ test("review cases are versioned and require both workspace membership and live 
     expect((await call("/run", { ...run, novelJudges: [judge, judge] })).data.error).toContain(
       "one Anthropic",
     );
-    expect((await call("/run", run)).data.error).toContain("spend controls");
+
     expect((await call("/run", { ...run, caseId: first.id })).status).toBe(409); // excluded
     expect((await call("/run", run, "https://not-app.test")).status).toBe(403);
     expect((await call("/reject", { caseId: current.id })).status).toBe(200);

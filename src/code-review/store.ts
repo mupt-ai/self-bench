@@ -132,12 +132,15 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
       }
       return counts;
     },
-    async results() {
-      const [{ rows }, { rows: runs, truncated: runsTruncated }, status] = await Promise.all([
+    async results(recent?: { runs: ReviewRun[]; truncated: boolean }) {
+      const [{ rows }, archived, status] = await Promise.all([
         list<ReviewCase>("cases"),
         list<ReviewRun>("runs"),
         states(),
       ]);
+      const all = [...(recent?.runs ?? []), ...archived.rows];
+      const runsTruncated = !!recent?.truncated || archived.truncated || all.length > 100;
+      const runs = all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
       // A recent run can refer to a case outside the latest page of candidates.
       const missing = [...new Set(runs.map((r) => r.caseId))].filter(
         (id) => !rows.some((c) => c.id === id),

@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { passthrough } from "./api-client.js";
 import { flag, org, parse, positional, repositoryPath } from "./args.js";
 import { type Noun, R } from "./help-spec.js";
 import { datasetCommand, datasetHelp } from "./review-dataset.js";
+import { startReviewRun } from "./review-run.js";
 
 export const reviewHelp: Noun = {
   name: "review",
@@ -33,9 +36,12 @@ export const reviewHelp: Noun = {
           "saved API key for the second judge (defaults to reviewer key)",
         ],
         ["--max-cost-usd USD", "soft per-run budget; one in-flight request may exceed it"],
+        ["--request-id UUID", "resume an uncertain start with the same ID and selection"],
+        ["--no-wait", "return the run ID without waiting for its result"],
         ["--confirm-spend", "confirm that the reviewer and judges may incur API charges"],
       ],
     },
+    { name: "status", args: `[RUN] ${R}`, summary: "Read one run or list your recent runs" },
     { name: "results", args: R, summary: "List recent cases, private evidence and scored runs" },
   ],
 };
@@ -54,6 +60,8 @@ export async function reviewCommand([verb, ...args]: string[]) {
           "second-judge": str,
           "second-judge-credential": str,
           "max-cost-usd": str,
+          "request-id": str,
+          "no-wait": { type: "boolean" },
           "confirm-spend": { type: "boolean" },
         }
       : verb === "approve"
@@ -70,6 +78,11 @@ export async function reviewCommand([verb, ...args]: string[]) {
   }
   const base = `${repositoryPath(values)}/code-review`;
   if (verb === "results") return passthrough("GET", base);
+  if (verb === "status") {
+    const id = positionals[0];
+    if (id && !z.uuid().safeParse(id).success) throw new Error("Expected a review run UUID.");
+    return passthrough("GET", `${base}/run${id ? `/${id}` : ""}`);
+  }
   const caseId = positional(positionals, 0, "CASE");
   if (!/^[a-f0-9]{64}$/.test(caseId)) throw new Error("Expected a case ID from review results.");
   if (verb === "approve" || verb === "reject")
@@ -93,14 +106,24 @@ export async function reviewCommand([verb, ...args]: string[]) {
     throw new Error(
       "Specify --credential, --model, --judge, --second-judge, a positive --max-cost-usd (at most 1000000), and --confirm-spend.",
     );
-  return passthrough("POST", `${base}/run`, {
-    caseId,
-    maxCostUsd,
-    confirmSpend: true,
-    reviewer: { credentialId, model },
-    novelJudges: [
-      { credentialId: flag(values, "judge-credential") ?? credentialId, model: judge },
-      { credentialId: flag(values, "second-judge-credential") ?? credentialId, model: secondJudge },
-    ],
-  });
+  const requestId = (flag(values, "request-id") ?? randomUUID()).toLowerCase();
+  if (!z.uuid().safeParse(requestId).success) throw new Error("--request-id must be a UUID.");
+  return startReviewRun(
+    `${base}/run`,
+    {
+      requestId,
+      caseId,
+      maxCostUsd,
+      confirmSpend: true,
+      reviewer: { credentialId, model },
+      novelJudges: [
+        { credentialId: flag(values, "judge-credential") ?? credentialId, model: judge },
+        {
+          credentialId: flag(values, "second-judge-credential") ?? credentialId,
+          model: secondJudge,
+        },
+      ],
+    },
+    !values["no-wait"],
+  );
 }

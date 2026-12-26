@@ -1,7 +1,11 @@
+import { reviewRunAccessClient } from "../code-review/run/access-client.js";
+import { reviewRunActivities } from "../code-review/run/activities.js";
 import { createBatchStore } from "../db/batches.js";
+import { createReviewRunJobs } from "../db/review-run-jobs.js";
 import { createRunStore } from "../db/runs.js";
 import { createTaskStore } from "../db/tasks.js";
 import { createUsageStore } from "../db/usage.js";
+import { gatewayDependencies } from "../gateway/serve.js";
 import type { WorkerActivitiesByQueue, WorkerContext } from "../temporal/worker-context.js";
 import { createBatchActivities } from "./batches/activities.js";
 import { taskImageBuilder } from "./images/builder.js";
@@ -40,6 +44,16 @@ export function generationWorkerActivities(context: WorkerContext): WorkerActivi
     workflows: {
       ...generation,
       ...datasets,
+      ...(db &&
+        vault &&
+        sandboxApi &&
+        reviewRunActivities({
+          jobs: createReviewRunJobs(db),
+          artifacts,
+          gateway: gatewayDependencies(db, vault, sandboxApi.secret),
+          access: reviewRunAccessClient(sandboxApi),
+          stopping: context.stopping,
+        })),
       ...suggestionActivities(context, usage),
       ...recordActivities(context, usage),
       ...taskImages,

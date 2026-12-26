@@ -7,6 +7,7 @@ import { apiKeyDenies } from "../db/api-keys.js";
 import { openDatabase } from "../db/client.js";
 import { createRegistryGrantStore } from "../db/registry-grants.js";
 import { createRepoStore } from "../db/repos.js";
+import { createReviewRunJobs } from "../db/review-run-jobs.js";
 import { gatewayRoute } from "../gateway/mount.js";
 import { createGenerationBatches, RunNotFoundError } from "../generation/batches/service.js";
 import { createOciRegistryClient } from "../registry/index.js";
@@ -30,6 +31,7 @@ import { stageBrowserDocs } from "./routes/docs-source.js";
 import { taskImageRegistry } from "./routes/registry.js";
 import { handleRegistryGrantRoute } from "./routes/registry-grants.js";
 import { reviewDataset } from "./routes/review-dataset.js";
+import { reviewRunWorkerAccess } from "./routes/review-run-access.js";
 import { handleRunArtifactRoute } from "./routes/run-artifacts.js";
 import { handleRunRoute } from "./routes/runs.js";
 import { handleSandboxRoute } from "./routes/sandbox.js";
@@ -138,6 +140,19 @@ export async function startApi(
           users: site.users,
           vault: site.vault,
           ...(site.gateway && { gateway: site.gateway }),
+        });
+        return;
+      }
+      if (
+        site?.vault &&
+        options.auth?.githubApiUrl === "https://api.github.com" &&
+        request.method === "POST" &&
+        url.pathname === "/api/review-run-access"
+      ) {
+        await reviewRunWorkerAccess(request, response, secret, {
+          repos: createRepoStore(site.database.db),
+          users: site.users,
+          jobs: createReviewRunJobs(site.database.db),
         });
         return;
       }
