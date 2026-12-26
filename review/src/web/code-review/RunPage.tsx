@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
-import type { CredentialInfo } from "../../../../src/db/credentials";
-import type { CatalogModel } from "../../../../src/gateway/catalog";
-import { requestJson } from "../api";
-import { isSandbox } from "../credentials/credential-presentation";
+import { validationBenchJudgeFamily } from "../../../../src/code-review/scoring";
+import { validationModelVendor } from "../../../../src/code-review/validation/contracts";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { InfoTooltip } from "../primitives/tooltip";
 import {
@@ -17,56 +15,56 @@ import {
   Select,
 } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
-import { useOrg } from "../shell/SiteLayout";
 import { caseLabel } from "./CaseRow";
 import { useCodeReview } from "./CodeReviewLayout";
 import { ModelField } from "./ModelField";
+import { isCurrentReview } from "./protocol";
+import { emptyModel, hostedReviewKeys, isReviewTextModel, useReviewModels } from "./review-models";
 
-/** Has a model review an approved case's code, and another judge what it found. */
 export function CodeReviewRunPage() {
-  const { org } = useOrg();
-  const { label, url, pages } = useEvaluationScope();
+  const { label, pages } = useEvaluationScope();
   const { data, error, busy, act } = useCodeReview();
   useDocumentTitle(`Run · ${label} · Code Review · SelfBench`);
-  const [keys, setKeys] = useState<CredentialInfo[]>();
-  const [models, setModels] = useState<CatalogModel[]>([]);
-  const [failed, setFailed] = useState("");
+  const { options, error: modelsError } = useReviewModels();
   const [caseId, setCaseId] = useState("");
-  const [context, setContext] = useState("agent");
-  const [reviewer, setReviewer] = useState({ credentialId: "", model: "" });
-  const [grader, setGrader] = useState({ credentialId: "", model: "" });
+  const [reviewer, setReviewer] = useState(emptyModel);
+  const [anthropic, setAnthropic] = useState(emptyModel);
+  const [openai, setOpenai] = useState(emptyModel);
+  const [confirmed, setConfirmed] = useState(false);
   const [done, setDone] = useState(false);
-  useEffect(() => {
-    let live = true;
-    const fail = (cause: Error) => live && setFailed(cause.message);
-    requestJson<{ credentials: CredentialInfo[] }>(
-      `/api/orgs/${encodeURIComponent(org.login)}/credentials`,
-    ).then(
-      (found) =>
-        live &&
-        setKeys(found.credentials.filter((k) => k.auth === "api-key" && !isSandbox(k.kind))),
-      fail,
-    );
-    requestJson<{ models: CatalogModel[] }>(`${url}/catalog`).then(
-      (found) => live && setModels(found.models),
-      fail,
-    );
-    return () => {
-      live = false;
-    };
-  }, [org.login, url]);
-  const approved = data?.cases.filter((each) => each.state === "accepted");
+  const posting = useRef(false);
+  const approved = data?.cases.filter((each) => each.state === "accepted" && isCurrentReview(each));
   const selected = approved?.find((each) => each.id === caseId) ?? approved?.[0];
-  const problem = error || failed;
+  const problem = error || modelsError;
+  const keys = hostedReviewKeys(options?.keys ?? []);
+  const models =
+    options?.models.filter(
+      (model) => isReviewTextModel(model) && !!validationModelVendor(model.id),
+    ) ?? [];
+  const ready = !!selected && !!reviewer.model && !!anthropic.model && !!openai.model && confirmed;
   async function run() {
+    if (!ready || busy || posting.current) return;
+    posting.current = true;
     setDone(false);
-    setDone(!!(await act("run", { caseId: selected?.id, reviewer, grader, context })));
+    try {
+      setDone(
+        !!(await act("run", {
+          caseId: selected.id,
+          reviewer,
+          novelJudges: [anthropic, openai],
+          confirmSpend: true,
+        })),
+      );
+    } finally {
+      setConfirmed(false);
+      posting.current = false;
+    }
   }
   return (
     <PageContent className="space-y-6 pb-12">
       <PageHeader
         title="Run"
-        description="Give a reviewer the code before the fix, and see which known bugs it finds."
+        description="Review an approved pull request as it stood just before merge. The reviewer sees the code and diff, not the known bugs or later fixes."
       />
       {problem && <Notice>{problem}</Notice>}
       {done && (
@@ -75,19 +73,22 @@ export function CodeReviewRunPage() {
           <Link to={`${pages}/results`}>View Results</Link>
         </Notice>
       )}
-      {!approved || !keys ? (
-        !problem && <p role="status">Loading…</p>
+      {busy === "run" && <Notice tone="info">Reviewing and scoring the comments…</Notice>}
+      {!approved ? (
+        !problem && <p role="status">Loading tasks…</p>
       ) : !selected ? (
         <EmptyState
-          title="No Approved Cases"
+          title="No Approved Tasks"
           action={
             <Link className={buttonStyles.primary} to={pages}>
               Open Dataset
             </Link>
           }
         >
-          Approve a case before running a reviewer on it.
+          Generate a batch and approve a task before running a review.
         </EmptyState>
+      ) : !options ? (
+        !problem && <p role="status">Loading models…</p>
       ) : !keys.length ? (
         <EmptyState
           title="No Model API Keys"
@@ -97,14 +98,28 @@ export function CodeReviewRunPage() {
             </Link>
           }
         >
-          Reviewers and judges run on a saved model API key.
+          Add a model API key for the reviewer and keys that can run Claude and OpenAI models for
+          the two judges.
         </EmptyState>
       ) : (
-        <fieldset disabled={!!busy} aria-label="Run Review" className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label htmlFor="case" className={fieldStyles}>
-              Case
-              <Select id="case" value={selected.id} onChange={(e) => setCaseId(e.target.value)}>
+        <form
+          onChange={() => {
+            if (done) setDone(false);
+          }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run();
+          }}
+        >
+          <fieldset disabled={!!busy} aria-label="Run Review" className="panel space-y-5 p-4">
+            <label htmlFor="review-task" className={fieldStyles}>
+              Task
+              <Select
+                id="review-task"
+                aria-label="Task"
+                value={selected.id}
+                onChange={(e) => setCaseId(e.target.value)}
+              >
                 {approved.map((each) => (
                   <option key={each.id} value={each.id}>
                     {caseLabel(each)}
@@ -112,41 +127,55 @@ export function CodeReviewRunPage() {
                 ))}
               </Select>
             </label>
-            <label htmlFor="context" className={fieldStyles}>
-              Repository Access
-              <Select id="context" value={context} onChange={(e) => setContext(e.target.value)}>
-                <option value="agent">Read-Only Agent · 3 Calls</option>
-                <option value="agent-plus">Deep Review · 8 Calls</option>
-                <option value="files">Diff and Excerpts</option>
-                <option value="diff">Diff Only</option>
-              </Select>
-            </label>
-          </div>
-          <ModelField
-            name="Reviewer"
-            keys={keys}
-            models={models}
-            value={reviewer}
-            onChange={setReviewer}
-          />
-          <ModelField
-            name="Judge"
-            keys={keys}
-            models={models}
-            value={grader}
-            onChange={setGrader}
-          />
-          <div className="flex items-center gap-2">
-            <Button
-              variant="primary"
-              disabled={!reviewer.model || !grader.model || !!busy}
-              onClick={run}
-            >
-              {busy === "run" ? "Reviewing…" : "Run Review"}
-            </Button>
-            <InfoTooltip label="The reviewer gets the code as it was. A separate judge gets the known bugs and the findings. Both use the selected keys and may incur charges." />
-          </div>
-        </fieldset>
+            <ModelField
+              name="Reviewer"
+              keys={keys}
+              models={models}
+              value={reviewer}
+              onChange={setReviewer}
+            />
+            <div className="space-y-3 border-t border-border pt-4">
+              <div className="flex items-center gap-1.5">
+                <h2 className="font-medium">Judges</h2>
+                <InfoTooltip label="The first judge matches comments to known bugs. Both judges separately check any unmatched comment against the code. A new bug only counts if both agree it’s real." />
+              </div>
+              <ModelField
+                name="Claude Judge"
+                keys={keys}
+                models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "anthropic")}
+                value={anthropic}
+                onChange={setAnthropic}
+              />
+              <ModelField
+                name="OpenAI Judge"
+                keys={keys}
+                models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "openai")}
+                value={openai}
+                onChange={setOpenai}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <label className="flex min-w-0 flex-1 items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1 size-4 shrink-0"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                <span>
+                  I agree to send repository code to these providers and pay for the review and
+                  judging requests.
+                </span>
+              </label>
+              <span className="flex items-center gap-2">
+                <Button type="submit" variant="primary" size="small" disabled={!ready || !!busy}>
+                  {busy === "run" ? "Reviewing…" : "Run Review"}
+                </Button>
+                <InfoTooltip label="A run can make up to 13 model requests. SelfBench checks workspace spend limits before each request." />
+              </span>
+            </div>
+          </fieldset>
+        </form>
       )}
     </PageContent>
   );

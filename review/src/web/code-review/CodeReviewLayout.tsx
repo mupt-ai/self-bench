@@ -17,8 +17,8 @@ import { useOrg } from "../shell/SiteLayout";
 
 export const codeReviewPath = (fullName: string) => `/code-review/${fullName}`;
 
-type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
-type Action = "generate" | "approve" | "reject" | "run";
+type Data = { cases: ReviewCandidate[]; runs: ReviewRun[]; runsTruncated?: boolean };
+type Action = "approve" | "reject" | "run";
 
 /**
  * A Code Review repository's cases and runs, shared by its Dataset, Run, and Results pages. The
@@ -91,7 +91,7 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Action>();
-  // Replay, batch publication and decisions can reload concurrently. Keep the newest successful read.
+  // Batch approval and task decisions can reload concurrently. Keep the newest successful read.
   const version = useRef(0);
   const applied = useRef(0);
   // A fallback snapshot must not clear an error from a more recent refresh.
@@ -155,14 +155,7 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
   return (
     <CodeReviewScope>
       <Context.Provider value={review}>
-        {viewingTask ? (
-          <Outlet context={orgContext} />
-        ) : (
-          <ScopeLayout
-            runsEnabled={false}
-            afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
-          />
-        )}
+        {viewingTask ? <Outlet context={orgContext} /> : <ScopeLayout runsEnabled={false} />}
       </Context.Provider>
     </CodeReviewScope>
   );

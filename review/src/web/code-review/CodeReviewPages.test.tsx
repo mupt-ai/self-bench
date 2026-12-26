@@ -30,9 +30,10 @@ test("Code Review keeps its own frame across dataset, run and results, apart fro
     expect(html.match(/<h1/g)).toHaveLength(1);
     for (const path of ["", "/run", "/results"]) expect(html).toContain(`href="${base}${path}"`);
     expect(html).not.toContain('href="/repos');
-    expect(html).toContain(`href="${base}/batches"`);
+    expect(html).not.toContain(`href="${base}/batches"`);
     if (!section) {
-      expect(html).toContain(`href="${base}/add-prs"`);
+      expect(html).toContain("Generate Batch");
+      expect(html).not.toContain(`href="${base}/add-prs"`);
       expect(html).toContain("Search Tasks");
       expect(html).not.toMatch(/Evidence Source|Temporal|pytest|In Progress/);
     }

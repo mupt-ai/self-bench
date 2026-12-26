@@ -1,90 +1,50 @@
 ---
 title: "Code Review Benchmarks"
-description: "Turn historical fixes and applied review comments into private regression-detection tasks."
+description: "Measure how well a reviewer catches real bugs in your repository's pull requests."
 ---
 
-Open **Repositories → Code Review** and connect a GitHub.com repository. This list is separate from Code Generation and Documentation Review: connecting to one never adds a repository to another. Each repository has its own **Dataset**, **Run** and **Results**. Unlike a coding task, the reviewer sees a proposed change and reports defects rather than editing code. Cases and results are private, separate from coding pass rates and releases. Each operation requires workspace membership and current GitHub access.
+Open **Repositories → Code Review** and connect a GitHub.com repository. Its **Dataset**, **Run**, and **Results** are private to the workspace and separate from Code Generation and Documentation Review. You need workspace membership and current GitHub access. Code Review uses the [Validation Bench methodology](https://validationbench.com/#launch-post) on your own repository.
+
+## Generate and Approve a Batch
+
+1. Open **Dataset** and choose **Generate Batch**. Set the **Scan Limit** to how many recently merged fixes and reverts to check, up to 20. Those pull requests are leads: the tasks are the earlier pull requests that introduced the bugs, so the batch can yield fewer tasks than you scanned.
+2. Choose three models from different vendors using saved workspace API keys. SelfBench uses the final version of each original pull request before merge and compares it with the code before the change. The models look for additional bugs and independently check that each reported failure happens after the change but not before. Duplicate reports are combined. Only pull requests with at least one critical (P0) or severe (P1) bug qualify; verified minor bugs (P2) are kept too.
+3. Set a **Model Budget (USD)** and confirm that the configured providers may receive repository code and charge for model requests. Looking up GitHub history does not use a model. Finding and verifying bugs can take up to seven model requests per original pull request. SelfBench checks metered spend before each request; a request in progress can take the total over budget. Verification stops if it can't confirm the cost of a request or can no longer access the repository.
+4. Start the batch. **Dataset** shows progress as it finds, traces, and checks the pull requests. You can leave and return later. When the batch asks for approval, open **View Evidence** to see the reported behavior, what changed, and how it was checked. Approve or exclude each task, then **Save Decisions**. Only the approved versions enter your dataset. The person who started the batch has seven days to decide.
+
+A pull request that could not be checked is not the same as one that did not qualify. See **Batch Summary** for the difference. Discarding a batch does not undo provider charges.
+
+## Run a Review
+
+Choose **Open Run** after approval, or go to the **Run** tab. Pick an approved task and the model you want to evaluate. Choose one Claude model and one OpenAI GPT or Codex model to judge the comments, and confirm provider access and charges before choosing **Run Review**.
+
+The reviewer sees the proposed code and its diff, not the known bugs, later fixes, or pull request discussion. The first judge matches comments to known bugs. Both judges independently assess any unmatched comments against the code without being told who wrote them. No repository code runs. Review and judging can make up to 13 model requests; workspace spend limits are checked before each request.
+
+## Read the Results
+
+| Score | What It Means |
+| --- | --- |
+| **F1** | Balances recall and precision. A low score on either pulls F1 down. |
+| **Recall** | Known critical and severe bugs found, divided by all known critical and severe bugs in scored attempts. Each bug counts at most once per attempt. |
+| **Precision** | Credited comments divided by all comments in scored attempts. A comment gets credit if it matches a known bug of any severity or both judges independently confirm it describes a new bug introduced by the change. |
+
+Expand an attempt to see the known bugs, comments and judgments, and reported model costs. Counts combine scored attempts with the same reviewer and judges. Compare settings on the same tasks. Invalid replies and failed reviews or grading are shown separately and do not enter the scores. A review that returns no comments can still have recall of zero; precision and F1 are undefined when there are no comments. A dash indicates an undefined score. Unknown cost is not zero.
+
+Earlier tasks and results are still readable under **Archived Tasks** and **Archived Results**. They cannot be run again or combined with current scores. Generate a new batch to evaluate those pull requests under the current method.
+
+## CLI
 
 ```sh
 sbench review connect OWNER/NAME
-```
-
-## Build and Approve Cases
-
-In **Dataset**, choose **Bug Fixes** to trace a later fix to its introducing PR, or **Applied Review Comments** to find a substantive comment and the subsequent change on that line. Leave PR numbers blank for ranked discovery, or nominate up to ten merged PRs. For fixes, nominate the **fix**, not the introducing change. A scanned PR may qualify for one source but not the other.
-
-```sh
-sbench review generate --repo OWNER/NAME --source both
-sbench review generate --repo OWNER/NAME --source incident --pr 123 --pr 456
-sbench review results --repo OWNER/NAME
-sbench review approve CASE --repo OWNER/NAME
-sbench review reject CASE --repo OWNER/NAME
-```
-
-`CASE` is the full case ID. Open a case to inspect its evidence before approval. Confidence describes the strength of historical linkage, not whether the change introduced the bug. Verify the triggering state, causal code path and consequence. Exclude style edits, pre-existing defects, coincidental changes and ambiguous histories. Approval applies only to that version of the evidence. Exclusion stops new runs and downloads but keeps past results. Exclusion wins concurrent decisions. To reverse it, inspect the latest `review results` and pass the case’s `revision` to `review approve` with `--revision HASH`. The web page sends the displayed case’s revision.
-
-## Generate a Dataset with Temporal
-
-Choose **Review Dataset (Temporal)** for a longer scan. This needs the generation worker, sandbox callback and member vault. One run can be active per repository. Its owner can return later to inspect each exact revision and decide on every proposed case.
-
-```sh
-sbench review dataset start --repo OWNER/NAME --source feedback --source fix --limit 40
+sbench review dataset start --repo OWNER/NAME --limit 10 --max-cost-usd 5 \
+  --reviewer MODEL_A@KEY_ID_A --reviewer MODEL_B@KEY_ID_B --reviewer MODEL_C@KEY_ID_C \
+  --confirm-model-access
 sbench review dataset status --repo OWNER/NAME
 sbench review dataset decide RUN --repo OWNER/NAME --accept CASE_A --reject CASE_B
+sbench review run CASE_A --repo OWNER/NAME --model REVIEWER --credential KEY_ID_A \
+  --judge CLAUDE_MODEL --judge-credential KEY_ID_B \
+  --second-judge OPENAI_MODEL --second-judge-credential KEY_ID_C --confirm-spend
+sbench review results --repo OWNER/NAME
 ```
 
-`feedback` looks for recent inline review comments, including bots. `fix` searches merged PR titles for “fix”; `incident` searches descriptions for “introduced”, not an external incident tracker. `frozen` uses explicit nominations (`--pr 123 --pr 456`, up to 50). It fixes the PR list, not the current GitHub metadata. Nominations come first. The other feeds take turns filling the remaining slots, skipping duplicates. Set `--limit` to check up to 200 PRs and `--concurrency` for 1–8 parallel checks (default 2).
-
-Sources select leads, not verdicts. Each child checks for a linked fix and for feedback followed by a localized replacement on a reviewed addition. A replacement can come several commits after the comment. Timing and location do not prove intent or causality. Alternatively, `--verify` requires the four-step pytest replay below instead of static reconstruction. Nominate fixes for that mode. The workflow checks that the historical snapshot and proposed locations are available before asking for approval.
-
-Use the run ID and case IDs from `status`. Only explicitly accepted versions enter the private case store. Rejecting a proposed case here discards it from this run, not from earlier datasets. Use `sbench review dataset cancel RUN --repo OWNER/NAME` while awaiting approval to discard the entire proposal. After seven days without a decision it expires. The summary separates PRs rejected by evidence checks from those that failed to process. Several PRs can point to one reviewed revision, and one PR can have multiple revisions.
-
-## Replay Regression Tests
-
-Choose **Regression Replay (pytest)** to require executable evidence. This is a separate, asynchronous Temporal workflow, not part of the default `both` scan. Unlike static generation, it executes repository code in offline containers. Nominate up to ten merged fix PRs or omit `--pr` for up to twenty ranked fixes.
-
-```sh
-sbench review generate --repo pallets/click --source regression --pr 3504
-sbench review status --repo pallets/click
-sbench review results --repo pallets/click
-```
-
-SelfBench uses GitHub line blame on removed production lines immediately before the fix. It checks that one merged PR introduced the code, then runs the same changed pytest functions on four snapshots. At least one identical test ID must pass on the original merge base, fail on the reviewed head, still fail immediately before the fix, and pass after the fix. Multiple failing parameters support a single proposed defect. Check the evidence before approving: a failing test alone cannot prove that the proposed line caused the failure.
-
-Self-hosted only. Enable `SELFBENCH_ALLOW_DOCKER_SANDBOX=true`, the generation queue, sandbox callback and credential vault. Set `SELFBENCH_REVIEW_PYTEST_IMAGE` on API and workers to the full local Docker image ID (`sha256:…`) of an operator-prepared image on every Docker worker. It must contain GNU `timeout`, Python 3.12 or later, pytest and the project's test dependencies, without credentials or the target project preinstalled. No pulls, package installation, repository Dockerfiles or network access during replay. Missing dependencies and incompatible historical test files can prevent verification. Static mining and reviewer runs still work without this image.
-
-## Compare Reviewers
-
-In **Run**, choose an approved case, and a reviewer and a judge with saved model API keys. Running sends review-time code to the reviewer and private evidence and findings to a separate judge call. Use only trusted text endpoints without built-in retrieval, search or shared memory. Providers may charge for both. No repository code runs in this workflow.
-
-```sh
-sbench review run CASE --repo OWNER/NAME --context agent \
-  --credential KEY_ID --model MODEL_ID --judge JUDGE_ID
-```
-
-Use `--judge-credential KEY_ID` for a different key. `agent` and `agent-plus` can list paths, read files and search literal text within the full reviewed tree (three or eight requests respectively). `agent-plus` also asks for caller and edge-case analysis. `diff` and `files` are single-call baselines, the latter adding bounded head excerpts. The interactive diff limit is 120,000 characters. Exact commits must remain fetchable. No checkout, shell, Git history, PR metadata or grader tools reach the reviewer. A model may still remember public code.
-
-For each approved case, repeat with the same judge and different reviewer settings. Compare them in **Results** and expand each run to inspect findings and decisions. Recall counts distinct known defects independently explained, not repeated mentions. Near misses earn no credit. A false positive requires contradictory evidence; novel and unresolved findings are separate. Audit judge judgments before acting on close differences. Invalid reviewer output scores zero; infrastructure and judge failures are errors, not misses. Failed model or grading attempts appear alongside completed runs with no recall score. Setup and snapshot errors occur before the attempt and are not recorded. Reviewer latency and model cost exclude grading; unknown cost is not zero.
-
-## Private Harbor Export
-
-```sh
-sbench review export CASE review.tar.gz --repo OWNER/NAME
-```
-
-Keep the archive private: it contains the solution evidence. Import it as a private Harbor benchmark, select **Terminus 2** with an isolated backend, and configure the verifier-only OpenAI-compatible judge. Do not mount the archive inside a solver or override network isolation. The solver writes structured findings to `/logs/artifacts/review.json`. The separate verifier returns strict recall as the Harbor reward.
-
-## Repository API
-
-Under `/api/orgs/ORG/repos/OWNER/NAME/code-review`, use `GET` for the most recent 100 cases and 100 runs (including any older cases those runs reference), `GET /CASE.tar.gz` for an approved private export and JSON `POST` for actions:
-
-| Action | Body |
-| --- | --- |
-| `/generate` | `{"source":"comment","pullNumbers":[123]}` (numbers optional) |
-| `/approve` | `{"caseId":"CASE","revision":"HASH"}` (revision optional until first exclusion) |
-| `/reject` | `{"caseId":"CASE"}` |
-| `/run` | `{"caseId":"CASE","context":"agent","reviewer":{"credentialId":"UUID","model":"ID"},"grader":{"credentialId":"UUID","model":"ID"}}` |
-
-`POST /generate` with `{"source":"regression"}` returns `202` on start, or `409` for an active replay on the same repository. `GET /regression` returns the latest Temporal status and, when completed, candidate IDs, `rejected` PRs with reasons and `failed` PRs where verification was unavailable. Completion is not approval. The web page polls while this source is selected.
-
-Other requests wait for completion. On timeout check results before retrying. Each API process limits generation, runs and exports to one at a time per workspace. Self-hosted API installations need Git and access to GitHub; runs also require the credential vault.
+Use the run and case IDs from `dataset status` to approve that exact version of the evidence. Include each proposed case in either `--accept` or `--reject`. Use `dataset cancel RUN --repo OWNER/NAME` to discard a pending batch. Run `sbench review --help` for the available commands.
