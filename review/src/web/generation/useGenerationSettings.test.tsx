@@ -149,7 +149,7 @@ test("generation defaults select compatible credentials and remember choices wit
     // Reopening reads choices saved by the other generation dialog.
     await render("team", "owner/repo", false);
     browser.localStorage.setItem(
-      "selfbench-generation:team:owner/repo",
+      "selfbench-generation:team:owner/repo:v2",
       JSON.stringify({ ...chosen, reasoning: "medium" }),
     );
     await render();
@@ -171,9 +171,29 @@ test("generation defaults select compatible credentials and remember choices wit
     expect(current.settings.sandboxCredentialId).toBe(id(6));
     expect(current.valid).toBe(true);
     expect(
-      JSON.parse(browser.localStorage.getItem("selfbench-generation:legacy:owner/repo") ?? "{}")
+      JSON.parse(browser.localStorage.getItem("selfbench-generation:legacy:owner/repo:v2") ?? "{}")
         .sandboxImage,
     ).toBeUndefined();
+    // An old stored default is indistinguishable from an explicit pick. Preserve it until
+    // reviewed, then upgrade only the legacy role or keep both as explicit choices.
+    for (const org of ["upgrade", "keep"]) {
+      browser.localStorage.setItem(
+        `selfbench-generation:${org}:owner/repo`,
+        JSON.stringify({ ...chosen, authorModel: "gpt-6.1-sol" }),
+      );
+      await render(org);
+      expect(current.reviewSavedModels).toBe(true);
+      expect(current.settings.authorModel).toBe("gpt-6.1-sol");
+      await act(async () => current.confirmSavedModels(org === "upgrade"));
+      await render("team");
+      await render(org);
+      expect(current.reviewSavedModels).toBe(false);
+      expect(current.settings.authorModel).toBe(
+        org === "upgrade" ? "openai/gpt-6.3-astra" : "gpt-6.1-sol",
+      );
+      expect(current.settings.verifierModel).toBe(chosen.verifierModel);
+      expect(current.settings.modelCredentialId).toBe(chosen.modelCredentialId);
+    }
     await render();
     empty = true;
     await act(async () => browser.dispatchEvent(new browser.Event("focus")));

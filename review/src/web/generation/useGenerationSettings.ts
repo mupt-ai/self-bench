@@ -15,6 +15,11 @@ import {
   withDefaultCredentials,
 } from "./generation-defaults";
 
+// The old format saved resolved defaults even when no model was picked. Keep the original
+// values until the user confirms them or asks to recompute the ambiguous roles.
+const LEGACY_DEFAULT_MODEL = "gpt-6.1-sol";
+const withoutLegacyDefault = (id?: string) => (id === LEGACY_DEFAULT_MODEL ? undefined : id);
+
 function displayed(draft: GenerationSelection): GenerationSettings {
   return {
     ...draft,
@@ -24,13 +29,15 @@ function displayed(draft: GenerationSelection): GenerationSettings {
 }
 
 export function useGenerationSettings(org: string, fullName: string, enabled = true) {
-  const key = `selfbench-generation:${org}:${fullName}`;
+  const legacyKey = `selfbench-generation:${org}:${fullName}`;
+  const key = `${legacyKey}:v2`;
   const [settings, updateSettings] = React.useState<GenerationSettings>(defaultGenerationSettings);
   const draft = React.useRef<GenerationSelection>(initialGenerationSelection);
   const currentKey = React.useRef(key);
   const [options, setOptions] = React.useState<GenerationOptions | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [retry, setRetry] = React.useState(0);
+  const [reviewSavedModels, setReviewSavedModels] = React.useState(false);
 
   const setSettings = (value: GenerationSettings, modelField?: "authorModel" | "verifierModel") => {
     const authorChanged =
@@ -73,14 +80,34 @@ export function useGenerationSettings(org: string, fullName: string, enabled = t
         modelCredentialId === next.modelCredentialId ? modelCredentialId : undefined,
     };
     updateSettings(next);
+    rememberGenerationSettings(reviewSavedModels ? legacyKey : key, draft.current);
+  };
+
+  const confirmSavedModels = (useRecommended: boolean) => {
+    if (!options) return;
+    if (useRecommended) {
+      draft.current = {
+        ...draft.current,
+        authorModel: withoutLegacyDefault(draft.current.authorModel),
+        verifierModel: withoutLegacyDefault(draft.current.verifierModel),
+      };
+    }
+    const next = withDefaultCredentials(draft.current, options);
+    updateSettings(next);
+    setReviewSavedModels(false);
     rememberGenerationSettings(key, draft.current);
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry reloads the same options.
   React.useEffect(() => {
     if (!enabled) return;
-    const initial =
-      readGenerationSettings(key) ?? (currentKey.current === key ? draft.current : undefined);
+    const saved = readGenerationSettings(key);
+    const legacy = saved ? undefined : readGenerationSettings(legacyKey);
+    const ambiguous =
+      legacy?.authorModel === LEGACY_DEFAULT_MODEL ||
+      legacy?.verifierModel === LEGACY_DEFAULT_MODEL;
+    setReviewSavedModels(ambiguous);
+    const initial = saved ?? legacy ?? (currentKey.current === key ? draft.current : undefined);
     draft.current = initial ?? initialGenerationSelection;
     currentKey.current = key;
     updateSettings(displayed(draft.current));
@@ -95,7 +122,7 @@ export function useGenerationSettings(org: string, fullName: string, enabled = t
           if (!active || request !== current) return;
           const next = withDefaultCredentials(draft.current, result);
           updateSettings(next);
-          if (initial) rememberGenerationSettings(key, draft.current);
+          if (initial && !ambiguous) rememberGenerationSettings(key, draft.current);
           setOptions(result);
           setError(null);
         },
@@ -112,7 +139,7 @@ export function useGenerationSettings(org: string, fullName: string, enabled = t
       active = false;
       window.removeEventListener("focus", refresh);
     };
-  }, [org, fullName, enabled, retry, key]);
+  }, [org, fullName, enabled, retry, key, legacyKey]);
   const valid =
     !!options?.available && !error && generationSelectionProblem(settings, options) === undefined;
   return {
@@ -121,6 +148,8 @@ export function useGenerationSettings(org: string, fullName: string, enabled = t
     options,
     error,
     valid,
+    reviewSavedModels,
+    confirmSavedModels,
     reload: () => setRetry((value) => value + 1),
   };
 }

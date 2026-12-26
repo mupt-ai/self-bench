@@ -77,7 +77,10 @@ export function GenerateBatch({
     error: optionsError,
     valid,
     reload,
+    reviewSavedModels,
+    confirmSavedModels,
   } = useGenerationSettings(org, fullName, open);
+  const canGenerate = valid && !reviewSavedModels && validCandidateCounts(counts);
   // Without a model or sandbox it can run on, the settings would be empty selects.
   const coverage = options?.available
     ? setupCoverage(options.credentials, {
@@ -86,7 +89,7 @@ export function GenerateBatch({
       }).generate
     : undefined;
   const submit = async () => {
-    if (submitting.current || unconfirmed || !valid || !validCandidateCounts(counts)) return;
+    if (submitting.current || unconfirmed || !canGenerate) return;
     submitting.current = true;
     setBusy(true);
     setError(undefined);
@@ -241,6 +244,7 @@ export function GenerateBatch({
                     onChange={setSettings}
                     options={options}
                     disabled={busy}
+                    reviewSavedModels={reviewSavedModels ? confirmSavedModels : undefined}
                   />
                 )}
               </div>
@@ -254,7 +258,7 @@ export function GenerateBatch({
               <Button
                 type="submit"
                 variant="primary"
-                disabled={busy || unconfirmed || !validCandidateCounts(counts) || !valid}
+                disabled={busy || unconfirmed || !canGenerate}
               >
                 {busy ? "Starting…" : "Generate"}
               </Button>
