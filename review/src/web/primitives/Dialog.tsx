@@ -11,6 +11,7 @@ export function Dialog({
   busy = false,
   size = "medium",
   placement = "center",
+  closedby = "none",
   className,
   ...props
 }: Omit<ComponentProps<"dialog">, "ref" | "onCancel"> & {
@@ -30,7 +31,7 @@ export function Dialog({
         event.preventDefault();
         if (!busy) onDismiss();
       }}
-      closedby="none"
+      closedby={closedby}
       onPointerDown={(event) => {
         if (busy || event.target !== event.currentTarget) return;
         const bounds = event.currentTarget.getBoundingClientRect();

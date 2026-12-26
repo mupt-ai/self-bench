@@ -132,6 +132,7 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
           aria-labelledby="generate-batch-title"
           size="large"
           placement="right"
+          closedby="closerequest"
           className="overflow-hidden max-sm:max-w-none max-sm:border-l-0"
           initialFocus={closeButton}
           busy={busy}

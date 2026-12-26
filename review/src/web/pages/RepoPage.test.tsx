@@ -34,7 +34,7 @@ test("Dataset keeps its filters through batch history and details, and only show
     if (init?.method && init.method !== "GET") throw new Error("Unexpected mutation");
     switch (String(input)) {
       case api:
-        return Response.json({ repos: [{ fullName, defaultBranch: "main" }] });
+        return Response.json({ error: "Branch metadata unavailable" }, { status: 503 });
       case `${api}/${fullName}/tasks`:
         return Response.json({ tasks: [] });
       case batchApi:
@@ -78,6 +78,9 @@ test("Dataset keeps its filters through batch history and details, and only show
     await act(async () => root.render(<RouterProvider router={router} />));
     expect(container.querySelector('section[aria-label="Dataset"]')).not.toBeNull();
     expect(active()?.textContent).toContain("3 Discovered · 1 Verified");
+    const generate = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    expect(generate?.textContent).toContain("Generate Batch");
+    expect(generate?.disabled).toBe(false);
     expect(link("View Progress").getAttribute("href")).toBe(
       `${dataset}/batches/batch-build${search}`,
     );

@@ -202,7 +202,7 @@ function RepoTasksPage() {
             </Link>
             <GenerateBatch
               repoId={batches.repoId}
-              disabled={!repo || deleting}
+              disabled={deleting}
               onStarted={(runId, warning) => {
                 batches.refresh();
                 if (warning !== undefined) {
@@ -216,7 +216,7 @@ function RepoTasksPage() {
           </>
         )}
       </PageHeader>
-      {repo && !evalScope && <ActiveBatches />}
+      {!evalScope && <ActiveBatches />}
       {error && tasks !== null && <Notice className="mb-4">{error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">
         <TaskFilters
