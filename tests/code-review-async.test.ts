@@ -218,7 +218,16 @@ test("separate worker instances cannot replay a paid claim; settled failure keep
       result: null,
     });
     expect(await restarted.beginCall(f.key)).toBe(false);
+    // A timed-out worker may still receive a provider receipt. Account for it exactly once;
+    // the terminal state and fence still prohibit a retry or a new call for this job.
+    expect(await jobs.meterCall(f.key, 0.5)).toBe(true);
     expect(await jobs.meterCall(f.key, 0.5)).toBe(false);
+    expect(await restarted.read(f.key)).toMatchObject({
+      status: "failed",
+      knownCostUsd: 0.625,
+      costUnknown: false,
+    });
+    expect(await restarted.beginCall(f.key)).toBe(false);
     expect(await jobs.recentResults(f.outside)).toEqual({ runs: [], truncated: false });
     expect(await jobs.reserve(f.input)).toMatchObject({ status: "failed" });
   } finally {

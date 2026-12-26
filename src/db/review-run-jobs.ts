@@ -129,6 +129,8 @@ export function createReviewRunJobs(db: Database, now = () => new Date()) {
     },
     async meterCall(key: RunKey, amount: number) {
       if (!Number.isFinite(amount) || amount < 0) return false;
+      // A provider receipt may arrive after Temporal has marked this activity interrupted.
+      // Reconcile the one already-claimed call without reopening the job or allowing new spend.
       return (
         (
           await db
@@ -138,7 +140,13 @@ export function createReviewRunJobs(db: Database, now = () => new Date()) {
               knownCostUsd: sql`${jobs.knownCostUsd} + ${amount}`,
               updatedAt: now(),
             })
-            .where(and(running(key), eq(jobs.costUnknown, true)))
+            .where(
+              and(
+                keyWhere(key),
+                inArray(jobs.status, ["running", "failed"]),
+                eq(jobs.costUnknown, true),
+              ),
+            )
             .returning({ id: jobs.id })
         ).length === 1
       );
