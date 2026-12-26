@@ -8,13 +8,13 @@ import {
   credentialsCapacity,
   holdingBuildSlot,
   holdingCapacity,
-  registryLoginLease,
 } from "../../src/sandbox/capacity.js";
 import {
   SandboxCapacityError,
   type SandboxExecutor,
   type StartedSandbox,
 } from "../../src/sandbox/contracts.js";
+import { registryLoginLease } from "../../src/sandbox/registry-lease.js";
 import { MemoryRecords, memoryVault } from "../support/evaluation-vault.js";
 
 const request = { runId: "batch-test", stage: "discover", command: ["true"], timeoutMs: 60_000 };
