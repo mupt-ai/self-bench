@@ -6,6 +6,7 @@ import { generationFromFlags } from "../src/api/cli/generation.js";
 import { runCli } from "../src/api/cli/main.js";
 import type { ScenarioCandidate } from "../src/contracts/index.js";
 import { createTaskStore } from "../src/db/tasks.js";
+import { catalog } from "../src/gateway/catalog.js";
 import { mint } from "./support/api-keys.js";
 import { prFixture } from "./support/pr-fixture.js";
 import type { AuthServer } from "./support/site-fixture.js";
@@ -134,8 +135,8 @@ test("the CLI creates a custom task, pulls its draft, and revises it from an edi
 
 test("generation flags default to the app's managed settings", () => {
   expect(generationFromFlags({})).toEqual({
-    authorModel: "gpt-6.1-sol",
-    verifierModel: "gpt-6.1-sol",
+    authorModel: "openai/gpt-6.3-astra",
+    verifierModel: "openai/gpt-6.3-astra",
     reasoning: "high",
     modelAccess: "managed",
     sandbox: "managed",
@@ -155,4 +156,30 @@ test("generation flags default to the app's managed settings", () => {
     sandbox: "modal",
     sandboxCredentialId: "s",
   });
+});
+
+test("generation flags use the server catalog for the selected credential and preserve the verifier flag", () => {
+  const credential = {
+    id: "shared",
+    name: "Shared",
+    kind: "anthropic" as const,
+    auth: "api-key" as const,
+    createdAt: "2026-12-25",
+  };
+  expect(
+    generationFromFlags(
+      { "model-credential": credential.id, "verifier-model": "claude-opus-5-6" },
+      { models: catalog, credentials: [credential] },
+    ),
+  ).toMatchObject({
+    authorModel: "claude-fable-5-2",
+    verifierModel: "claude-opus-5-6",
+    modelCredentialId: credential.id,
+  });
+  expect(() =>
+    generationFromFlags(
+      { "model-credential": "missing" },
+      { models: catalog, credentials: [credential] },
+    ),
+  ).toThrow("Choose available models");
 });

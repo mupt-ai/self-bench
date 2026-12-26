@@ -204,7 +204,10 @@ test("a row with no chosen level runs at high, or else the first level its model
 
 test("current catalog exposes explicit model IDs and dated provider pricing", () => {
   expect(new Set(catalog.map((model) => model.id)).size).toBe(catalog.length);
-  expect(catalog.filter((model) => model.label.includes("Astra"))).toHaveLength(1);
+  expect(catalog.find(({ id }) => id === "openai/gpt-6.3-astra")).toMatchObject({
+    model: "gpt-6.3-astra",
+    provider: "openai",
+  });
   expect(catalog.map((model) => model.model)).toContain("gpt-6-astra");
   expect(catalog.map((model) => model.model)).toContain("claude-fable-5-1");
   expect(catalog.map((model) => model.model)).toContain("google/gemini-3.8-flash");

@@ -36,11 +36,12 @@ export function gatewayPricing(
   id: string,
   reference?: Rates,
   referenceTiers?: PromptTiers,
+  referenceAsOf?: string,
 ): ModelPricing | undefined {
   return (
     registry.gatewayPricing(gateway, id) ??
     (reference &&
-      ratesPricing(reference, gateways[gateway].modelPage(id), undefined, referenceTiers))
+      ratesPricing(reference, gateways[gateway].modelPage(id), referenceAsOf, referenceTiers))
   );
 }
 

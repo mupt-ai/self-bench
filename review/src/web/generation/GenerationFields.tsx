@@ -3,11 +3,7 @@ import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { AdvancedFields } from "./GenerationAdvancedFields";
-import {
-  defaultGenerationSettings,
-  generationSelectionProblem,
-  generationSettingsSummary,
-} from "./generation-defaults";
+import { generationSelectionProblem, generationSettingsSummary } from "./generation-defaults";
 
 export interface GenerationOptions {
   /** The run page's catalog: curated models and every model the gateways list. */
@@ -32,7 +28,7 @@ export function GenerationFields({
   disabled,
 }: {
   value: GenerationSettings;
-  onChange: (value: GenerationSettings) => void;
+  onChange: (value: GenerationSettings, modelField?: "authorModel" | "verifierModel") => void;
   options: GenerationOptions | null;
   disabled: boolean;
 }) {
@@ -40,11 +36,10 @@ export function GenerationFields({
   // offered, so a bring-your-own-key deployment never shows managed access.
   const managed = options?.managed ?? { models: false, sandbox: false };
   const problem = options ? generationSelectionProblem(value, options) : undefined;
-  const customized = value !== defaultGenerationSettings;
   const fields = <AdvancedFields {...{ value, onChange, options, managed }} />;
   return (
     <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
-      <details className="group" {...(problem !== undefined && !customized ? { open: true } : {})}>
+      <details className="group" {...(problem !== undefined ? { open: true } : {})}>
         <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <span className="block text-sm font-medium text-foreground">Generation</span>

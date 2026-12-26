@@ -18,11 +18,12 @@ test("generation defaults select compatible credentials and remember choices wit
   const root = createRoot(document.createElement("div"));
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   let empty = false;
+  let hasFlagship = true;
   const fetch = spyOn(globalThis, "fetch").mockImplementation((async (
     _input: Parameters<typeof globalThis.fetch>[0],
   ) =>
     Response.json({
-      models: catalog,
+      models: hasFlagship ? catalog : catalog.filter(({ id }) => id !== "openai/gpt-6.3-astra"),
       sandboxes: ["modal", "e2b"],
       available: true,
       managed: { models: false, sandbox: false },
@@ -50,8 +51,8 @@ test("generation defaults select compatible credentials and remember choices wit
     await render();
     expect(current.valid).toBe(true);
     expect(current.settings).toEqual({
-      authorModel: "gpt-6.1-sol",
-      verifierModel: "gpt-6.1-sol",
+      authorModel: "openai/gpt-6.3-astra",
+      verifierModel: "openai/gpt-6.3-astra",
       reasoning: "high",
       modelAccess: "credential",
       sandbox: "modal",
@@ -60,6 +61,15 @@ test("generation defaults select compatible credentials and remember choices wit
       harborEnvironment: "modal",
       harborCredentialId: id(4),
     });
+    await act(async () => current.setSettings(current.settings, "verifierModel"));
+    hasFlagship = false;
+    await act(async () => browser.dispatchEvent(new browser.Event("focus")));
+    // A pinned model isn't silently changed, and no stale choice can be submitted.
+    expect(current.settings.verifierModel).toBe("openai/gpt-6.3-astra");
+    expect(current.valid).toBe(false);
+    hasFlagship = true;
+    await act(async () => browser.dispatchEvent(new browser.Event("focus")));
+    expect(current.valid).toBe(true);
     await act(async () =>
       current.setSettings({
         ...current.settings,
@@ -130,10 +140,10 @@ test("generation defaults select compatible credentials and remember choices wit
     expect(current.settings).toEqual(chosen);
     expect(current.valid).toBe(true);
     await render("other-team");
-    expect(current.settings.authorModel).toBe("gpt-6.1-sol");
+    expect(current.settings.authorModel).toBe("openai/gpt-6.3-astra");
     expect(current.settings.modelCredentialId).toBe(id(3));
     await render("team", "owner/other");
-    expect(current.settings.authorModel).toBe("gpt-6.1-sol");
+    expect(current.settings.authorModel).toBe("openai/gpt-6.3-astra");
     await render();
     expect(current.settings).toEqual(chosen);
     // Reopening reads choices saved by the other generation dialog.

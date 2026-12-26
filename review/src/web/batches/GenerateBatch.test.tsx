@@ -122,7 +122,7 @@ test("batch creation is one dialog that closes and opens the submitted batch onc
       `1–${MAX_CANDIDATES_PER_RUN} candidates total. A feature's tier is how many PRs built it: easy 1–3 PRs, medium 4–8 PRs, hard 9+ PRs.`,
     );
     // One dialog: the generation settings sit beside the counts with no wizard step.
-    expect(button("Author Model").textContent).toBe("GPT-6.1 Sol");
+    expect(button("Author Model").textContent).toBe("GPT-6.3 Astra");
     expect(container.textContent).not.toContain("Configure Generation");
     expect(button("Generate").disabled).toBe(false);
     expect(
