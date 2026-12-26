@@ -15,12 +15,20 @@ import {
   repositoryRefSchema,
   runRequestSchema,
 } from "../../contracts/index.js";
+import { catalog } from "../../gateway/catalog.js";
 import { sandboxImageEnvironment } from "../../sandbox/runtime-image.js";
+import { recommendedGenerationModel } from "./defaults.js";
+import { generationPiModels } from "./pi-models.js";
+
+const defaultWorkerModel = recommendedGenerationModel((id) =>
+  catalog.some((model) => model.model === id && model.provider === "openai"),
+);
+if (!defaultWorkerModel) throw new Error("No recommended OpenAI generation model in the catalog.");
 
 const runIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{2,62}$/);
 const commonSchema = {
   runId: runIdSchema,
-  authoringModel: z.string().min(1).default("gpt-6-sol"),
+  authoringModel: z.string().min(1).default(defaultWorkerModel),
   selfbenchCommit: z.string().regex(/^[0-9a-f]{40}$/i),
 };
 
@@ -59,7 +67,8 @@ export function buildRunRequest(config: SelfBenchConfig, submission: RunSubmissi
 }
 
 function authoring(model: string): RunRequest["authoring"] {
-  return { provider: "openai", model, reasoningEffort: "high" };
+  const piModels = generationPiModels(model, "openai", model);
+  return { provider: "openai", model, reasoningEffort: "high", ...(piModels ? { piModels } : {}) };
 }
 
 function version(config: SelfBenchConfig, selfbenchCommit: string): RunRequest["version"] {

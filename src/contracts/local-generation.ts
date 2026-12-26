@@ -7,6 +7,7 @@ const localStageSchema = z.enum(["discovery", "authoring", "review"]);
 // Seven 120k-code-unit files, up to six UTF-8 bytes per escaped JSON code unit,
 // plus the command envelope. Also bounds a review containing the previous draft.
 export const localPayloadLimit = 6 * 1024 * 1024;
+export const localTransferTimeout = 90_000;
 export const localAttemptSchema = z.object({
   id: z.uuid(),
   stage: localStageSchema,

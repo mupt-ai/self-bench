@@ -1,5 +1,6 @@
 import type { GenerationSettings } from "../../../../src/contracts/generation";
 import type { localModels } from "../../../../src/contracts/local-generation";
+import { recommendedGenerationModel } from "../../../../src/generation/settings/defaults";
 import type { GenerationOptions } from "../generation/GenerationFields";
 import { SandboxFields } from "../generation/GenerationSandboxFields";
 import { cn } from "../primitives/cn";
@@ -7,6 +8,15 @@ import { InfoTooltip } from "../primitives/tooltip";
 import { fieldStyles, Select } from "../primitives/ui";
 
 type Model = (typeof localModels)[number];
+
+// Only families supported by the native CLI; never select an API route from the catalog.
+export function preferredLocalModel(): Model {
+  const aliases = new Map<string, Model>([
+    ["claude-fable-5-2", "fable"],
+    ["claude-opus-5-6", "opus"],
+  ]);
+  return aliases.get(recommendedGenerationModel((id) => aliases.has(id)) ?? "") ?? "fable";
+}
 
 export function localBatchSettings(settings: GenerationSettings, model: Model): GenerationSettings {
   return {

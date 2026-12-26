@@ -1,5 +1,9 @@
 import { and, eq, exists, gt, isNull, lte, or, sql } from "drizzle-orm";
-import { type LocalAttempt, localOutputs } from "../contracts/local-generation.js";
+import {
+  type LocalAttempt,
+  localOutputs,
+  localTransferTimeout,
+} from "../contracts/local-generation.js";
 import { redactSecrets } from "../lib/redact.js";
 import type { Database } from "./client.js";
 import {
@@ -155,7 +159,12 @@ export function localGenerationStore(db: Database, now = () => new Date()) {
         .returning({ id: attempts.id });
       return claimed !== undefined;
     },
-    async report(scope: Scope, { id, lease, key }: Claim, result?: Record<string, unknown>) {
+    async report(
+      scope: Scope,
+      { id, lease, key }: Claim,
+      result?: Record<string, unknown>,
+      uploading = false,
+    ) {
       const instant = now();
       const leaseMatch = and(
         live(scope, instant),
@@ -179,7 +188,11 @@ export function localGenerationStore(db: Database, now = () => new Date()) {
       }
       const [row] = await db
         .update(attempts)
-        .set(result ? { result, job: null } : { leaseUntil: new Date(+instant + LEASE) })
+        .set(
+          result
+            ? { result, job: null }
+            : { leaseUntil: new Date(+instant + LEASE + (uploading ? localTransferTimeout : 0)) },
+        )
         .where(leaseMatch)
         .returning({ id: attempts.id });
       return row !== undefined;

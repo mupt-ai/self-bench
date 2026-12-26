@@ -114,6 +114,9 @@ test("local attempts are bound to the batch owner, workspace, API key and one li
     await f.local.enqueue(scope, retry);
     expect((await act("complete", key.secret, { pullRequests: [7] }, retry.id)).status).toBe(409);
     expect((await act("claim", key.secret, undefined, retry.id)).status).toBe(200);
+    expect((await act("upload", key.secret, undefined, retry.id)).status).toBe(200);
+    time += 25_000;
+    expect(await f.local.outcome(scope, retry.id)).toEqual({ kind: "waiting" });
     await f.keys.revoke(f.user.id, key.key.id);
     expect(await f.local.outcome(scope, retry.id)).toEqual({ kind: "revoked" });
     await f.db

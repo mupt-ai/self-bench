@@ -119,6 +119,27 @@ test("batch settings reach discovery and candidate runtimes with saved organizat
   expect(f.started).toHaveLength(1);
 });
 
+test("batch submission freezes compatible defaults and preserves an explicit verifier", async () => {
+  const f = await configured();
+  const { authorModel: _author, verifierModel, ...settings } = f.generation;
+  expect((await f.post(settings)).status).toBe(202);
+  expect((await f.post({ ...settings, verifierModel })).status).toBe(202);
+  expect(f.started[0]?.generation).toMatchObject({
+    settings: { authorModel: "openai/gpt-6.3-astra", verifierModel: "openai/gpt-6.3-astra" },
+    routes: {
+      author: {
+        provider: "openai",
+        model: "gpt-6.3-astra",
+        piModels: { models: expect.any(String) },
+      },
+      verifier: { provider: "openai", model: "gpt-6.3-astra" },
+    },
+  });
+  expect(f.started[1]?.generation?.routes?.verifier.model).toBe(verifierModel);
+  expect((await f.post({ ...settings, verifierModel: "claude-fable-5-2" })).status).toBe(400);
+  expect(f.started).toHaveLength(2);
+});
+
 /** Docker settings: the model credential alone, since Docker sandboxes take none. */
 function dockerGeneration(generation: Awaited<ReturnType<typeof configured>>["generation"]) {
   const { sandboxCredentialId, harborEnvironment, harborCredentialId, ...rest } = generation;

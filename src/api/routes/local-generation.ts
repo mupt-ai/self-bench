@@ -10,7 +10,7 @@ const command = z
   .object({
     id: z.uuid(),
     lease: z.uuid(),
-    action: z.enum(["claim", "heartbeat", "complete"]),
+    action: z.enum(["claim", "heartbeat", "upload", "complete"]),
     result: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
@@ -53,7 +53,7 @@ export async function localGenerationRoute(
   const claim = { id, lease, key: user.apiKey.id };
   const ok = await (action === "claim"
     ? store.claim(scope, claim)
-    : store.report(scope, claim, result)
+    : store.report(scope, claim, result, action === "upload")
   ).catch(() => undefined);
   if (ok === undefined) {
     sendJson(response, 503, { error: "Could not reach the local approval queue." });

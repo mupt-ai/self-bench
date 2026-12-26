@@ -23,7 +23,6 @@ import {
 import type { CredentialStore } from "../../db/credentials.js";
 import { type EncryptedRecordStore, orgRecords } from "../../db/encrypted-records.js";
 import type { Vault } from "../../db/vault.js";
-import { piModelsFiles } from "../../gateway/pi-models.js";
 import { gateways, modelApiKeyVariable } from "../../gateway/registry.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import { DOCKER_SANDBOX_DISABLED, dockerSandboxAllowed } from "../../sandbox/local-docker.js";
@@ -36,10 +35,14 @@ import {
   generationCredentialRuns,
   generationModel,
   generationModelRoute,
+  isGenerationCredential,
   managedModelPricing,
   managedRuns,
 } from "./models.js";
+import { generationPiModels } from "./pi-models.js";
 import { generationRecordPath, readGenerationGitHubToken } from "./records.js";
+
+type AccessSettings = Omit<GenerationSettings, "authorModel" | "verifierModel">;
 
 type ProviderCredential =
   | { role: "sandbox"; id: string | undefined; kind: HostedExecutionBackend }
@@ -55,7 +58,7 @@ export const GENERATION_REQUIRED =
   "Choose generation models, reasoning, sandbox, and credentials for this run.";
 
 /** The generation sandbox credential plus its separate Harbor credential. */
-function sandboxCredentials(settings: GenerationSettings): ProviderCredential[] {
+function sandboxCredentials(settings: AccessSettings): ProviderCredential[] {
   const credentials: ProviderCredential[] = [];
   if (!credentialedSandbox(settings.sandbox)) return credentials;
   credentials.push({ role: "sandbox", id: settings.sandboxCredentialId, kind: settings.sandbox });
@@ -104,11 +107,12 @@ export function generationRuntimeOwner(
 export async function checkGenerationCredentials(
   credentials: CredentialStore,
   orgId: number,
-  settings: GenerationSettings,
+  settings: AccessSettings,
   offer: ManagedOffer,
   env: NodeJS.ProcessEnv = process.env,
   local = false,
 ) {
+  let model: Awaited<ReturnType<CredentialStore["find"]>>;
   if (settings.modelAccess === "local") {
     if (!local)
       throw new BadRequestError("Run on My Mac is only available for pull request batches.");
@@ -116,13 +120,8 @@ export async function checkGenerationCredentials(
     if (!offer.models)
       throw new BadRequestError("Managed models are not available on this deployment.");
   } else {
-    const model = await credentials.find(orgId, settings.modelCredentialId ?? "");
-    const usable =
-      model &&
-      (model.auth === "api-key"
-        ? !["custom", "meta", "amazon-bedrock"].includes(model.kind)
-        : model.auth === "dari-link" && model.kind === "dari-link");
-    if (!usable)
+    model = await credentials.find(orgId, settings.modelCredentialId ?? "");
+    if (!model || !isGenerationCredential(model))
       throw new BadRequestError(
         "Choose a model credential that can run both the author and verifier models.",
       );
@@ -136,6 +135,7 @@ export async function checkGenerationCredentials(
     if (sandbox?.kind !== kind || sandbox.auth !== "api-key")
       throw new BadRequestError(`Choose a ${credentialLabels[kind]} credential from your account.`);
   }
+  return model;
 }
 
 /**
@@ -165,7 +165,7 @@ export async function generationRoutes(
         "Choose a model credential that can run both the author and verifier models.",
       );
     const route = generationModelRoute(id, credential);
-    const files = piModelsFiles(route.provider, route.model);
+    const files = generationPiModels(id, route.provider, route.model);
     const pricing = managedModelPricing(id);
     return {
       ...route,

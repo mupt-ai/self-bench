@@ -2,7 +2,7 @@ import { Layers } from "lucide-react";
 import React from "react";
 import { Link } from "react-router";
 import { MAX_FOCUS_LENGTH } from "../../../../src/contracts/config/execution-limits";
-import { localModels } from "../../../../src/contracts/local-generation";
+import type { localModels } from "../../../../src/contracts/local-generation";
 import { GenerationFields } from "../generation/GenerationFields";
 import { generationSelectionProblem } from "../generation/generation-defaults";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
@@ -26,6 +26,7 @@ import {
   BatchExecution,
   LocalBatchFields,
   localBatchSettings,
+  preferredLocalModel,
   withBatchSandbox,
 } from "./LocalBatchFields";
 import { batchPath } from "./presentation";
@@ -73,7 +74,7 @@ export function GenerateBatch({
   const [unit, setUnit] = React.useState<BatchUnit>("feature");
   const features = unit === "feature";
   const [local, setLocal] = React.useState(false);
-  const [model, setModel] = React.useState<(typeof localModels)[number]>(localModels[0]);
+  const [model, setModel] = React.useState<(typeof localModels)[number]>(preferredLocalModel);
   const {
     settings,
     setSettings,
@@ -81,12 +82,15 @@ export function GenerateBatch({
     error: optionsError,
     valid: sharedValid,
     reload,
+    reviewSavedModels,
+    confirmSavedModels,
   } = useGenerationSettings(org, fullName, open);
   const localSettings = localBatchSettings(settings, model);
   const updateSandbox = (value: typeof settings) => setSettings(withBatchSandbox(settings, value));
   const valid = local
     ? !features && !!options?.localGeneration && !generationSelectionProblem(localSettings, options)
     : sharedValid;
+  const canGenerate = valid && (local || !reviewSavedModels) && validCandidateCounts(counts);
   // Without a model or sandbox it can run on, the settings would be empty selects.
   const coverage = options?.available
     ? setupCoverage(options.credentials, {
@@ -95,7 +99,7 @@ export function GenerateBatch({
       }).generate
     : undefined;
   const submit = async () => {
-    if (submitting.current || unconfirmed || !valid || !validCandidateCounts(counts)) return;
+    if (submitting.current || unconfirmed || !canGenerate) return;
     submitting.current = true;
     setBusy(true);
     setError(undefined);
@@ -246,6 +250,7 @@ export function GenerateBatch({
                     onChange={setSettings}
                     options={options}
                     disabled={busy}
+                    reviewSavedModels={reviewSavedModels ? confirmSavedModels : undefined}
                   />
                 )}
               </div>
@@ -259,7 +264,7 @@ export function GenerateBatch({
               <Button
                 type="submit"
                 variant="primary"
-                disabled={busy || unconfirmed || !validCandidateCounts(counts) || !valid}
+                disabled={busy || unconfirmed || !canGenerate}
               >
                 {busy ? "Starting…" : "Generate"}
               </Button>

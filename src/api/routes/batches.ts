@@ -5,8 +5,6 @@ import {
   MAX_FOCUS_LENGTH,
 } from "../../contracts/config/execution-limits.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
-import { managedOffer } from "../../contracts/config/managed.js";
-import type { GenerationReference } from "../../contracts/generation.js";
 import type { BillingStore } from "../../db/billing.js";
 import type { LocalGenerationStore } from "../../db/local-generation.js";
 import type { RepoStore } from "../../db/repos.js";
@@ -19,20 +17,13 @@ import {
   batchSubmissionSchema,
   prepareBatch,
 } from "../../generation/batches/start.js";
-import { managedBillingRefusal } from "../../generation/billing/eligibility.js";
-import {
-  checkGenerationCredentials,
-  GENERATION_REQUIRED,
-  generationRoutes,
-  saveGenerationGitHubToken,
-  saveGenerationRecords,
-} from "../../generation/settings/credentials.js";
-import { HttpError } from "../../lib/http-error.js";
+import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import { generationProperties, track } from "../../lib/telemetry/posthog.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
 import { readBody, sendJson } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
+import { requestedGeneration } from "./generation-request.js";
 import { localGenerationRoute } from "./local-generation.js";
 
 const route =
@@ -122,15 +113,7 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
           });
           return true;
         }
-        const generation: GenerationReference | undefined = parsed.data.generation
-          ? {
-              ownerId: tenant.id,
-              orgId: tenant.id,
-              repoId: repo.id,
-              settings: parsed.data.generation,
-            }
-          : undefined;
-        const local = generation?.settings.modelAccess === "local";
+        const local = parsed.data.generation?.modelAccess === "local";
         if (
           local &&
           (!options.local || !options.allowLocal || user.apiKey || parsed.data.unit === "feature")
@@ -141,47 +124,17 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
           });
           return true;
         }
-        if (local && generation) generation.localOwner = user.id;
-        if (!generation && options.vault) {
-          sendJson(response, 400, { error: GENERATION_REQUIRED });
+        const requested = await requestedGeneration(
+          options,
+          { orgId: tenant.id, repoId: repo.id },
+          parsed.data.generation,
+          local ? user.id : undefined,
+        );
+        if ("status" in requested) {
+          sendJson(response, requested.status, requested.body);
           return true;
         }
-        if (generation) {
-          if (!options.vault) {
-            sendJson(response, 503, { error: "Generation credential storage is not configured." });
-            return true;
-          }
-          try {
-            await checkGenerationCredentials(
-              options.vault.credentials,
-              tenant.id,
-              generation.settings,
-              managedOffer(),
-              process.env,
-              local,
-            );
-            if (!local)
-              generation.routes = await generationRoutes(
-                options.vault.credentials,
-                tenant.id,
-                generation.settings,
-              );
-          } catch (error) {
-            if (error instanceof HttpError) {
-              sendJson(response, error.status, { error: error.message });
-              return true;
-            }
-            throw error;
-          }
-          const refusal = managedBillingRefusal(
-            generation.settings,
-            options.billing ? await options.billing.status(tenant.id) : undefined,
-          );
-          if (refusal) {
-            sendJson(response, 403, refusal);
-            return true;
-          }
-        }
+        const { generation } = requested;
         const token = await users.gitHubToken(user.githubId);
         if (!token) throw new GitHubOAuthError("no GitHub token stored for this user", 401);
         const input = await prepareBatch({
@@ -200,8 +153,6 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
         // The batch workflow's preparation reads the submitter's token from the vault.
         if (generation && options.vault)
           await saveGenerationRecords(options.vault.records, input.runId, generation, token);
-        else if (options.vault)
-          await saveGenerationGitHubToken(options.vault.records, input.runId, token);
         const run = await runs.attachRun(repo.id, input.runId, user.id);
         if (local)
           await options.local?.register({
