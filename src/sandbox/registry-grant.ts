@@ -60,7 +60,8 @@ export function readRegistryGrant(
  * registry host (Daytona): every task's login is then the same public one, which opens only the
  * ping, and tasks can be built at once. `link/<root>/<expiry>-<signature>/<name>`, for one image.
  */
-export const LINK_PASSWORD = "pull";
+// Long enough to be no ordinary text: logs have registry passwords blanked wherever they appear.
+export const LINK_PASSWORD = "selfbench-public-image-link";
 
 /** An address stays the same for this long, so a provider reuses what it built from it. */
 export const LINK_WINDOW_MS = REGISTRY_GRANT_TTL_MS / 2;
