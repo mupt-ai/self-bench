@@ -172,15 +172,14 @@ export function createActivities(
         "compile",
       );
     },
-    finishCompile: async (input) => {
-      if (local(input.run)) await queue(input.run);
-      return runtime(
+    // Cleanup only: revocation must never prevent stopping an already-billed sandbox.
+    finishCompile: (input) =>
+      runtime(
         input.run,
         "author",
         (sandbox) => finishCompile(sandbox, input),
         local(input.run) ? "compile" : "agent",
-      );
-    },
+      ),
     verifyCompiled: async (input) => {
       if (local(input.run)) await queue(input.run);
       return runtime(

@@ -13,6 +13,9 @@ import {
 } from "../../contracts/local-generation.js";
 import { requestJson } from "./api-client.js";
 
+// Job downloads and result uploads can be several MiB. Heartbeats stay short
+// and continue during the upload so a slow connection does not mask revocation.
+const transferTimeout = 90_000;
 const settings = JSON.stringify({
   disableAllHooks: true,
   autoMemoryEnabled: false,
@@ -131,7 +134,13 @@ async function completeAttempt(
       path,
       "POST",
       { id: job.id, lease, action, ...(result && { result }) },
-      { redirect: "error", signal: AbortSignal.any([terminal, AbortSignal.timeout(5_000)]) },
+      {
+        redirect: "error",
+        signal: AbortSignal.any([
+          terminal,
+          AbortSignal.timeout(action === "complete" ? transferTimeout : 5_000),
+        ]),
+      },
     );
   await send("claim");
   const controller = new AbortController();
@@ -170,7 +179,7 @@ export async function runLocalGeneration(path: string) {
     for (;;) {
       const { job } = await requestJson(path, "GET", undefined, {
         redirect: "error",
-        signal: AbortSignal.any([session.signal, AbortSignal.timeout(5_000)]),
+        signal: AbortSignal.any([session.signal, AbortSignal.timeout(transferTimeout)]),
       });
       if (job === null) {
         await setTimeout(2_000, undefined, { signal: session.signal });

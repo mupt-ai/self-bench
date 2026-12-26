@@ -13,7 +13,7 @@ import {
 
 const WAIT = 15 * 60_000;
 const LEASE = 20_000;
-const EXECUTION = 11 * 60_000; // Ten-minute client timeout plus upload margin, from approval.
+const EXECUTION = 12 * 60_000; // Ten-minute client timeout plus upload margin, from approval.
 
 type Scope = { runId: string; orgId: number; repoId: number; owner: number };
 type Claim = { id: string; lease: string; key: number };
