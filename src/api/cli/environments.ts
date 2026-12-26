@@ -72,7 +72,7 @@ export async function environmentCommand(args: string[]): Promise<void> {
       return print(values, await requestJson(one(), "DELETE"));
     default:
       throw new Error(
-        "usage: sbench repo environment list|create --repo R | repo environment show|build|delete ID --repo R",
+        "usage: sbench repo variant list|create --repo R | repo variant show|build|delete ID --repo R",
       );
   }
 }

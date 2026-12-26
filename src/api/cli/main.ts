@@ -22,7 +22,7 @@ import { savedHarnessCommand } from "./saved-harnesses.js";
 import { taskCommand } from "./tasks.js";
 import { interactive } from "./tui.js";
 import { cliVersion, updateCommand } from "./update.js";
-import { batchCommand, prCommand, repoCommand, whoamiCommand } from "./workspace.js";
+import { batchCommand, prCommand, repoCommand, reviewList, whoamiCommand } from "./workspace.js";
 
 type Command = (args: string[]) => Promise<void>;
 
@@ -40,7 +40,8 @@ const COMMANDS: Record<string, Command> = {
   public: publicCommand,
   task: taskCommand,
   harness: savedHarnessCommand,
-  review: reviewCommand,
+  review: ([verb, ...args]) =>
+    verb === "list" ? reviewList(args) : reviewCommand([verb ?? "", ...args]),
   run: evaluationRunCommand,
   results: resultsCommand,
   release: releaseCommand,
@@ -65,7 +66,7 @@ const ALIASES: Record<string, Command> = {
 
 /** Commands nested under a noun (`repo batch create`). */
 const NESTED: Record<string, Record<string, Command>> = {
-  repo: { pr: prCommand, batch: batchCommand, environment: environmentCommand },
+  repo: { pr: prCommand, batch: batchCommand, variant: environmentCommand },
   workspace: { member: memberCommand, credential: credentialCommand },
   task: { feedback: feedbackCommand },
   run: { batch: runBatchCommand, models: catalogCommand },
@@ -74,6 +75,7 @@ const NESTED: Record<string, Record<string, Command>> = {
 
 export async function runCli(args: string[]): Promise<void> {
   const [command, ...rest] = args;
+  if (command === "repo" && rest[0] === "environment") rest[0] = "variant";
   if (command === "help" || command === "--help" || command === "-h") return printHelp(rest);
   if (command === "--version" || command === "-v" || command === "version") {
     console.log(cliVersion() ?? "development build");

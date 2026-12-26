@@ -102,6 +102,23 @@ function authHeaders(path: string): Headers {
   return headers;
 }
 
+export async function requestUploadChunk(
+  path: string,
+  method: "POST" | "PUT",
+  chunk: Uint8Array<ArrayBuffer>,
+  uploadId: string,
+  range: string,
+): Promise<{ status: number; reply: Record<string, unknown> }> {
+  const headers = authHeaders(path);
+  headers.set("content-type", "application/gzip");
+  headers.set("content-range", range);
+  headers.set("x-upload-id", uploadId);
+  // Never forward archive contents to a redirect target.
+  const response = await fetch(apiUrl(path), { method, headers, body: chunk, redirect: "error" });
+  if (!response.ok) throw await apiError(response);
+  return { status: response.status, reply: (await response.json()) as Record<string, unknown> };
+}
+
 async function apiError(response: Response): Promise<Error> {
   const value = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   return new Error(String(value.error ?? `SelfBench API returned ${response.status}`));

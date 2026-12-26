@@ -28,7 +28,9 @@ export interface Group {
   nouns: Noun[];
 }
 
-export const S = "--repo OWNER/NAME | --custom NAME | --public ORG/NAME | --group SLUG";
+export const RELEASE_SCOPE = "--repo OWNER/NAME | --custom NAME | --public ORG/NAME | --group SLUG";
+export const S = `${RELEASE_SCOPE} | --import ORG/NAME`;
+export const DATASET_SCOPE = "--public ORG/NAME | --import ORG/NAME";
 export const B = "--repo OWNER/NAME | --custom NAME";
 export const R = "--repo OWNER/NAME";
 

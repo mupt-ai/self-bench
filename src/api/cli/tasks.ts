@@ -10,7 +10,9 @@ import { requestBytes, requestJson } from "./api-client.js";
 import {
   flag,
   parse,
+  positional,
   repositoryPath,
+  scopePath,
   taskArguments,
   taskPath,
   textOption,
@@ -18,6 +20,7 @@ import {
 } from "./args.js";
 import { taskPageUrl } from "./feedback.js";
 import { GENERATION, generation } from "./generation.js";
+import { uploadHarborArchive } from "./harbor-upload.js";
 import { print, table } from "./output.js";
 import { createTask, startedLine } from "./task-create.js";
 import { taskEvaluationCommand } from "./task-evaluation.js";
@@ -44,7 +47,7 @@ interface Task {
 }
 
 const ACTIONS =
-  "list|create|show|pull|set|revise|steer|steering|approve|reject|unreview|cancel|delete|results|explain|audit";
+  "list|create|show|pull|replace|set|revise|steer|steering|approve|reject|unreview|cancel|delete|results|explain|audit";
 
 /** `task <action>`: a benchmark's tasks, each named `RUN_ID/TASK_ID` as `task list` prints it. */
 export async function taskCommand(args: string[]): Promise<void> {
@@ -52,10 +55,23 @@ export async function taskCommand(args: string[]): Promise<void> {
   if (action === "results" || action === "explain" || action === "audit")
     return await taskEvaluationCommand(action, rest);
   if (action === "create") return await createTask(rest);
+  if (action === "replace") return replaceTask(rest);
   if (action === "set") return await setTaskLimits(rest);
   if (!action || !ACTIONS.split("|").includes(action))
     throw new Error(`usage: sbench task ${ACTIONS} (see sbench task --help)`);
   const { values, positionals } = parse(rest, TASK_FLAGS);
+  if (flag(values, "import") !== undefined || flag(values, "public") !== undefined) {
+    const path = scopePath(values);
+    if (action === "list") return print(values, await requestJson(`${path}/tasks`));
+    if (action === "show") {
+      const task = positional(positionals, 0, "TASK_ID");
+      return print(
+        values,
+        await requestJson(`${path}/task-files?${new URLSearchParams({ task })}`),
+      );
+    }
+    throw new Error(`task ${action} is not available for Harbor datasets`);
+  }
   const repository = repositoryPath(values);
   if (action === "list") return await listTasks(values, repository);
   const { runId, taskId, rest: more } = taskArguments(positionals);
@@ -127,6 +143,27 @@ export async function taskCommand(args: string[]): Promise<void> {
     default:
       throw new Error(`usage: sbench task ${ACTIONS}`);
   }
+}
+
+/** Upload one replacement. The API requires separate consent to drop scored results. */
+async function replaceTask(args: string[]): Promise<void> {
+  const { values, positionals } = parse(args, { "drop-results": { type: "boolean" } });
+  const base = scopePath(values);
+  if (flag(values, "public") !== undefined || flag(values, "group") !== undefined)
+    throw new Error("Replace tasks on their repository, custom benchmark, or private import");
+  let path: string;
+  let files: string[];
+  if (flag(values, "import") !== undefined) {
+    path = `${base}/tasks/${encodeURIComponent(positional(positionals, 0, "TASK_ID"))}`;
+    files = positionals.slice(1);
+  } else {
+    const { runId, taskId, rest } = taskArguments(positionals);
+    path = taskPath(base, runId, taskId);
+    files = rest;
+  }
+  if (files.length !== 1) throw new Error("Specify one replacement .tar.gz file");
+  const url = path + (values["drop-results"] ? "?dropResults=true" : "");
+  print(values, await uploadHarborArchive(url, "PUT", files[0] ?? ""));
 }
 
 async function listTasks(values: Values, repository: string): Promise<void> {

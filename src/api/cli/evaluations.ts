@@ -148,7 +148,7 @@ interface PurgeReply {
   keptForReleases: number;
 }
 
-/** `run list|show|cancel|delete|regrade|fill-costs ID`, `run purge`: one model's runs of the tasks. */
+/** `run list|show|resume|cancel|delete|regrade|fill-costs ID`, `run purge`: one model's runs of the tasks. */
 async function evaluationCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   const { values, positionals } = parse(rest, {
@@ -190,13 +190,13 @@ async function evaluationCommand(args: string[]): Promise<void> {
   }
   const path = `${base}/${encodeURIComponent(positional(positionals, 0, "evaluation ID"))}`;
   if (action === "show") return print(values, await requestJson(path));
-  if (action === "cancel" || action === "delete")
+  if (action === "resume" || action === "cancel" || action === "delete")
     return print(values, await requestJson(`${path}/${action}`, "POST"));
   if (action === "fill-costs") return print(values, await requestJson(`${path}/costs`, "POST", {}));
   if (action === "regrade")
     return print(values, await requestJson(`${path}/regrade`, "POST", regradeBody(values)));
   throw new Error(
-    "usage: sbench run create|list S | run show|cancel|delete|regrade|fill-costs|import-output ID S | run purge S",
+    "usage: sbench run create|list S | run show|resume|cancel|delete|regrade|fill-costs|import-output ID S | run purge S",
   );
 }
 
