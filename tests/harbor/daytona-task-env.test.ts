@@ -1,7 +1,4 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Daytona } from "@daytonaio/sdk";
 import { createDaytonaTaskEnvDriver, daytonaNetwork } from "../../src/sandbox/task-env/daytona.js";
 import type { NetworkPolicy, TaskImageSource } from "../../src/sandbox/task-env/index.js";
@@ -25,6 +22,7 @@ function fakeDaytona(
     streamDrops?: boolean;
     slowSession?: Promise<void>;
     refuseNetwork?: boolean;
+    imageUser?: string;
   } = {},
 ) {
   const calls: string[] = [];
@@ -41,7 +39,10 @@ function fakeDaytona(
     id: "sbx-1",
     fs: {
       uploadFile: async (bytes: Buffer, path: string) => void files.set(path, String(bytes)),
-      downloadFile: async () => Promise.reject(new Error("not found")),
+      downloadFile: async () => {
+        if (over.imageUser === undefined) throw new Error("not found");
+        return Buffer.from(over.imageUser);
+      },
       deleteFile: async (path: string) => void files.delete(path),
     },
     process: {
@@ -173,17 +174,14 @@ test("a command's script and secrets stay off the command line, and it runs as t
   expect(daytona.calls).not.toContain("end session");
 });
 
-test("a command that names no user runs as the image's own", async () => {
-  const contextDir = await mkdtemp(join(tmpdir(), "selfbench-daytona-"));
-  await writeFile(join(contextDir, "Dockerfile"), "FROM scratch\nUSER agent:staff\n");
-  const { dockerImage: _image, registryLogin: _login, ...built } = source;
-  const daytona = fakeDaytona();
-  const env = await daytona.start(undefined, { ...built, contextDir });
+test("a command that names no user runs as the image's own, or the task's", async () => {
+  const daytona = fakeDaytona({ imageUser: "agent\n" });
+  const env = await daytona.start();
   await env.exec("solve it");
   await env.exec("set up", { user: "root" });
+  await (await daytona.start(undefined, { ...source, defaultUser: "root" })).exec("solve it");
   expect(daytona.commands[0]).toMatch(/id -nu \W*agent\W/);
-  expect(daytona.commands[1]).not.toContain("su -s");
-  await rm(contextDir, { recursive: true, force: true });
+  for (const command of daytona.commands.slice(1)) expect(command).not.toContain("su -s");
 });
 
 test("a dropped output stream is read again whole", async () => {

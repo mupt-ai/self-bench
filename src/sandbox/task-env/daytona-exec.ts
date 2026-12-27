@@ -115,3 +115,15 @@ export async function execInDaytona(
     throw error;
   }
 }
+
+const IMAGE_USER = "/tmp/.selfbench-image-user";
+
+/** The Dockerfile line that notes the user an image ends as, before it is made to end as root. */
+export const NOTE_IMAGE_USER = `RUN (id -un || id -u) > ${IMAGE_USER}`;
+
+/** The user NOTE_IMAGE_USER noted. */
+export const imageUser = (sandbox: Sandbox): Promise<string | undefined> =>
+  sandbox.fs.downloadFile(IMAGE_USER).then(
+    (name) => name.toString().trim() || undefined,
+    () => undefined,
+  );

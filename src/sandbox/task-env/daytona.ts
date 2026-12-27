@@ -3,7 +3,7 @@ import { dirname, join } from "node:path/posix";
 import { Daytona, DaytonaRateLimitError, Image, type Sandbox } from "@daytonaio/sdk";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
 import { hideLinks } from "../registry-grant.js";
-import { execInDaytona } from "./daytona-exec.js";
+import { execInDaytona, imageUser, NOTE_IMAGE_USER } from "./daytona-exec.js";
 import { parseTaskDockerfile } from "./dockerfile.js";
 import { dockerfileEnv, fetchImageConfig } from "./registry-config.js";
 import { downloadDirectoryViaTar, uploadDirectoryViaTar } from "./tar-transfer.js";
@@ -106,22 +106,18 @@ async function withRegistry<T>(
   }
 }
 
-/** The image's own variables, folder, and user, which a Daytona session doesn't promise to keep. */
+/** The image's own variables and folder, which a Daytona session doesn't promise to keep. */
 async function imageDefaults(source: TaskImageSource, login: RegistryLogin | undefined) {
   if (source.dockerImage) {
     const config = await fetchImageConfig(source.dockerImage, login).catch(() => undefined);
-    return {
-      profile: profileScript(imageEnv(config ?? {})),
-      workdir: config?.WorkingDir,
-      user: config?.User,
-    };
+    return { profile: profileScript(imageEnv(config ?? {})), workdir: config?.WorkingDir };
   }
   const path = join(source.contextDir, "Dockerfile");
-  const [env, { workdir, user }] = await Promise.all([
+  const [env, { workdir }] = await Promise.all([
     dockerfileEnv(path).catch(() => ({})),
     readFile(path, "utf8").then(parseTaskDockerfile),
   ]);
-  return { profile: profileScript(env), workdir, user };
+  return { profile: profileScript(env), workdir };
 }
 
 /** Daytona refuses a sandbox past the account's totals, and throttles; either way a slot may free. */
@@ -153,7 +149,9 @@ export function createDaytonaTaskEnvDriver(
           ? Image.base(source.dockerImage)
           : Image.fromDockerfile(join(source.contextDir, "Dockerfile"));
         return image.dockerfileCommands([
-          // Daytona runs commands as the image's last USER, whatever user the sandbox asks for.
+          // Daytona runs commands as the image's last USER, whatever user the sandbox asks for. That
+          // user is kept for commands that name none, unless the task sets one.
+          ...(source.defaultUser ? [] : [NOTE_IMAGE_USER]),
           "USER root",
           ...(rebuild
             ? [`LABEL selfbench.rebuild="${new Date().toISOString().slice(0, 13)}"`]
@@ -235,7 +233,9 @@ export function createDaytonaTaskEnvDriver(
         login && source.dockerImage
           ? await withRegistry(source.dockerImage, login, env, options.fetch ?? fetch, start)
           : await start();
-      return wrapDaytonaSandbox(client, sandbox, source, defaults, options.pollMs);
+      const user = source.defaultUser ?? (await imageUser(sandbox));
+      const run = { ...source, ...(user ? { defaultUser: user } : {}) };
+      return wrapDaytonaSandbox(client, sandbox, run, defaults, options.pollMs);
     },
   };
 }
@@ -248,8 +248,7 @@ function wrapDaytonaSandbox(
   pollMs: number | undefined,
 ): TaskEnvironment {
   let closed = false;
-  // `USER` may name a group too.
-  const defaultUser = source.defaultUser ?? (image.user?.split(":")[0] || undefined);
+  const { defaultUser } = source;
   const workdir = source.workdir ?? image.workdir;
   const defaults = {
     profile: image.profile,
