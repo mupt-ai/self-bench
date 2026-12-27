@@ -15,48 +15,6 @@
   "navigation": {
     "tabs": [
       {
-        "tab": "Reference",
-        "groups": [
-          {
-            "group": "API",
-            "pages": [
-              "api/overview",
-              "api/account",
-              "api/build",
-              "api/review",
-              "api/environments",
-              "api/harnesses",
-              "api/evaluate",
-              "api/inspect",
-              "api/publish",
-              "api/benchmarks-and-groups"
-            ]
-          },
-          {
-            "group": "CLI",
-            "pages": [
-              "cli/overview",
-              "cli/account",
-              "cli/build",
-              "cli/review",
-              "cli/environments",
-              "cli/harnesses",
-              "cli/evaluate",
-              "cli/inspect",
-              "cli/publish",
-              "cli/benchmarks-and-groups",
-              "cli/operator"
-            ]
-          },
-          {
-            "group": "Public Results",
-            "pages": [
-              "api/public"
-            ]
-          }
-        ]
-      },
-      {
         "tab": "Documentation",
         "groups": [
           {
@@ -79,6 +37,56 @@
               "concepts/code-review",
               "concepts/credentials",
               "concepts/self-hosting"
+            ]
+          }
+        ],
+        "icon": "book-open"
+      },
+      {
+        "tab": "API Reference",
+        "icon": "code",
+        "groups": [
+          {
+            "group": "API",
+            "pages": [
+              "api/overview",
+              "api/account",
+              "api/build",
+              "api/review",
+              "api/environments",
+              "api/harnesses",
+              "api/evaluate",
+              "api/inspect",
+              "api/publish",
+              "api/benchmarks-and-groups"
+            ]
+          },
+          {
+            "group": "Public Results",
+            "pages": [
+              "api/public"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "CLI Reference",
+        "icon": "terminal",
+        "groups": [
+          {
+            "group": "CLI",
+            "pages": [
+              "cli/overview",
+              "cli/account",
+              "cli/build",
+              "cli/review",
+              "cli/environments",
+              "cli/harnesses",
+              "cli/evaluate",
+              "cli/inspect",
+              "cli/publish",
+              "cli/benchmarks-and-groups",
+              "cli/operator"
             ]
           }
         ]

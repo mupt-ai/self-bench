@@ -1,35 +1,54 @@
 ---
 title: "Benchmark Coding Agents on Your Own Work"
 sidebarTitle: "Introduction"
-description: "Build coding tasks from repositories or descriptions, run agents, and compare results."
+description: "One pagination bug, three ways to test an agent."
 icon: "house"
 ---
 
-SelfBench turns completed work into coding tasks with tests, runs agents against them, and compares accuracy and cost. Use the app, [CLI](/cli/overview), or [API](/api/overview) for the same workflow.
+Imagine your SDK returns only the first 100 invoices. A customer has 101. **Code Generation** asks the agent to fix the missing invoice. **Code Review** asks it to spot the bug before merge. **Documentation** tests whether someone using the SDK can fetch all 101.
+
+In [SelfBench](https://app.selfbench.dev), open **Repositories** and connect your repository under the tab for the question you want to answer. Each tab has its own dataset. Generating tasks and running models can incur charges.
 
 ## Code Generation
 
-Build coding tasks from merged pull requests or your own scenarios. Review and approve each task, then run agents against its tests to compare accuracy and cost. Start with [Run a Repo Benchmark](/guides/run-a-repo-benchmark), or explore the [generation workflow](/concepts/how-it-works).
+<Icon icon="code" /> **Can the agent fix the bug?**
+
+1. Under **Code Generation**, open **Add PRs** and choose the merged PR that fixed pagination. SelfBench starts from the code before the fix and builds a task with hidden tests.
+2. In **Dataset**, check that the instructions describe the missing invoice without giving away the patch. The tests should check for all 101 invoices exactly once, not require a particular loop. Approve the task if it passes that check.
+3. In **Run**, select a model and harness. In **Results**, inspect the test output. Returning 101 rows with a duplicate and a missing invoice should fail.
 
 ## Code Review
 
-Evaluate whether an agent catches defects in proposed code changes. Build private cases from historical fixes and applied review comments, inspect the evidence, and run reviewers against the cases. See [Code Review Benchmarks](/concepts/code-review).
+<Icon icon="code-pull-request" /> **Would a reviewer have caught it?**
+
+1. Under **Code Review**, open **Dataset → Bug Fixes**. Enter the same **fix** PR. SelfBench looks back for the earlier change that introduced the bug.
+2. Check the proposed case before approving it. Did the earlier change actually drop pagination, or was it already broken? Reject the case if the evidence points elsewhere.
+3. In **Run**, select the case, a reviewer and a judge. The reviewer sees the earlier change. The judge separately compares its findings with the private evidence.
+
+In **Results**, look for a finding that explains why invoices after the first page disappear. A vague warning about pagination earns no credit. Reviewers don't have to write a fix.
 
 ## Documentation
 
-Measure whether documentation helps an agent complete real tasks in another project. Connect the documentation repository, create consumer tasks, then compare agent outcomes with and without the docs. See [Documentation Review](/cli/build#documentation-review).
+<Icon icon="book-open" /> **Can a developer use the fixed SDK?**
+
+1. Under **Documentation Review**, choose **Add Custom Task**. Give it a title like **Export All Invoices** and describe the job from the customer's perspective:
+
+   > In a new project, use the SDK to export every invoice ID to a CSV file, one per line. The test account has 101 invoices and the server returns at most 100 per page.
+
+2. In **Dataset**, check that the task tests the CSV contents without telling the agent which SDK method to call. Approve the task.
+3. In **Run**, compare the same model with and without the docs. In **Results**, check which IDs each attempt exported.
+
+If only the run with docs passes, the docs may explain the missing step. If both stop at 100, check whether the pagination example shows how to request the next page. Try a docs PR and compare the versions before and after the change.
 
 ## How It Works
 
-**Build → Review → Run → Inspect → Publish**
-
-A repo benchmark uses a connected repository. A custom benchmark starts from your own task descriptions. Public benchmarks bring their own tasks. See [How It Works](/concepts/how-it-works) for the details.
+The three scores answer different questions. Compare agents on the **same tasks** for generation, keep the **judge and cases** fixed for review, and keep the **agent and task** fixed when comparing docs.
 
 ## Start Here
 
 <CardGroup cols={2}>
-  <Card title="Quickstart" icon="rocket" href="/quickstart">Install the CLI and prepare your first benchmark.</Card>
-  <Card title="Run a Repo Benchmark" icon="play" href="/guides/run-a-repo-benchmark">Build, review, run, and inspect tasks step by step.</Card>
-  <Card title="API Reference" icon="code" href="/api/overview">Authenticate and find routes for each stage.</Card>
-  <Card title="CLI Reference" icon="terminal" href="/cli/overview">Find commands, scopes, and output conventions.</Card>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">Compare published scores with one API call. No key required.</Card>
+  <Card title="Run a Repo Benchmark" icon="play" href="/guides/run-a-repo-benchmark">Turn a merged PR into a test and run one agent through the API.</Card>
+  <Card title="API Reference" icon="code" href="/api/overview">Look up request bodies and routes.</Card>
+  <Card title="CLI Reference" icon="terminal" href="/cli/overview">Install sbench and run commands from your shell.</Card>
 </CardGroup>

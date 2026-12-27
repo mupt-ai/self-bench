@@ -5,7 +5,19 @@ description: "Sign in, the conventions every command shares, and where each comm
 icon: "terminal"
 ---
 
-Install and first steps are in the [Quickstart](/quickstart). `sbench --help` lists the top-level commands, one line each. Add `--help` to any command for its subcommands and flags: `sbench task --help`, `sbench repo batch create --help`.
+## Install the CLI
+
+Install Node.js 22 or later, then run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mupt-ai/self-bench/main/scripts/install-cli.sh | sh
+sbench --version
+sbench login
+```
+
+The installer puts `sbench` in `~/.local/bin` and tells you if it is not on your `PATH`. Run `sbench update` to upgrade. To pin a release, re-run the installer with `SELFBENCH_CLI_VERSION` set. If you previously installed the npm package `sbench` globally, uninstall it so the intended copy runs.
+
+`sbench --help` lists the top-level commands, one line each. Add `--help` to any command for its subcommands and flags: `sbench task --help`, `sbench repo batch create --help`.
 
 <Note>
 This reference follows the current source. CLI release 0.3.19 does not include `review`, the newer Documentation Review suggestion commands, private import scopes, or the newer release update flags. Check `sbench --version` and `sbench COMMAND --help` for the commands in your installed release.
