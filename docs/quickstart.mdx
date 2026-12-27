@@ -1,23 +1,35 @@
 ---
 title: "Quickstart"
-description: "Compare published scores and costs without an API key."
+description: "Compare pass rates and costs without starting a new run."
 icon: "rocket"
 ---
 
-## Read Public Results
+## Read Repo Results
 
-Use `curl` and `jq` to read the first benchmark with highlighted settings.
+Replace `acme/sdk` with a repo that has completed runs. No runs yet? [Try public results](#read-public-results).
 
-```bash
-curl -fsS https://selfbench.dev/api/public/results | jq '
-  first(.cards[] | select(.picks | length > 0))
-  | {repo: .repository.fullName, publisher: .publisher.login,
-     scores: [.picks[].setting | {id, accuracy, costPerTaskUsd}]}'
+<CodeGroup>
+```bash CLI
+sbench login
+sbench results --repo acme/sdk
 ```
+
+```python Code
+import json, os
+from urllib.request import Request, urlopen
+
+# Set SELFBENCH_ORG and a read key from Settings → API Keys.
+org = os.environ["SELFBENCH_ORG"]
+url = f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/evaluations/results"
+req = Request(url, headers={"X-API-Key": os.environ["SELFBENCH_API_KEY"]})
+for row in json.load(urlopen(req))["configurations"]:
+    print(row["name"], row["passRate"], row["costPerTaskUsd"])
+```
+</CodeGroup>
 
 ## Compare Two Settings
 
-Compare settings on the same release. For example:
+Compare settings on the same tasks. For example:
 
 | Setting | Accuracy | Model Cost per Task |
 | --- | ---: | ---: |
@@ -26,23 +38,39 @@ Compare settings on the same release. For example:
 
 On 100 tasks, B solves 10 more for $3 more, or **$0.30 per extra solve**.
 
+## Read Public Results
+
+Read the first benchmark with highlighted scores. Use `curl` and `jq` or Python 3.
+
+<CodeGroup>
+```bash CLI
+curl -fsS https://selfbench.dev/api/public/results | jq '
+  first(.cards[] | select(.picks | length > 0))
+  | {repo: .repository.fullName, publisher: .publisher.login,
+     scores: [.picks[].setting | {id, accuracy, costPerTaskUsd}]}'
+```
+
+```python Code
+import json
+from urllib.request import urlopen
+
+cards = json.load(urlopen("https://selfbench.dev/api/public/results"))["cards"]
+card = next(c for c in cards if c["picks"])
+print(card["repository"]["fullName"], card["publisher"]["login"])
+for pick in card["picks"]:
+    s = pick["setting"]
+    print(s["id"], s["accuracy"], s["costPerTaskUsd"])
+```
+</CodeGroup>
+
 ## Next
 
 <a id="2-connect-credentials" />
 <a id="3-run-it" />
 
-For private repos, save a read key from **Settings → API Keys** as `SELFBENCH_API_KEY`. Replace `WORKSPACE` with a login from the first request.
-
-```bash
-api=https://app.selfbench.dev/api
-auth="Authorization: Bearer $SELFBENCH_API_KEY"
-curl -fsS -H "$auth" "$api/me" | jq -r '.orgs[].login'
-curl -fsS -H "$auth" "$api/orgs/WORKSPACE/repos" | jq -r '.repos[].fullName'
-```
-
 <a id="1-install-the-cli" />
 
 <CardGroup cols={2}>
   <Card title="Run a Repo Benchmark" href="/guides/run-a-repo-benchmark">Build and score a task from a PR with a write key.</Card>
-  <Card title="Install the CLI" href="/cli/overview#install-the-cli">Use sbench instead of HTTP requests.</Card>
+  <Card title="Install the CLI" href="/cli/overview#install-the-cli">Set up sbench and sign in.</Card>
 </CardGroup>

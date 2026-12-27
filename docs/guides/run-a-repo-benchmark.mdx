@@ -1,93 +1,127 @@
 ---
 title: "Run a Repo Benchmark"
-description: "Use the API to turn one merged PR into a Code Generation task, run one agent and check its score."
+description: "Turn one merged PR into a task and check whether an agent can solve it."
 icon: "play"
 ---
 
-Choose a merged bug fix. This example uses PR 482, which fixed missing invoices on page two.
-
-Use `curl`, `jq` and `uuidgen` in one shell. Save a write key from **Settings → API Keys** as `SELFBENCH_API_KEY`.
+Use one shell or Python session throughout. Replace `acme/sdk` and `482` with your repo and merged fix PR.
 
 ## Connect and Build
 
-Replace `acme` with your workspace login and `acme/sdk` with your GitHub repository. If it's already in Code Generation, skip the POST.
+Skip the connect step if the repo is already in **Code Generation**.
 
-```bash
-org=acme
-name=acme/sdk
-repos="https://app.selfbench.dev/api/orgs/$org/repos"
-repo="$repos/$name"
-api() { curl -fsS -H "Authorization: Bearer $SELFBENCH_API_KEY" "$@"; }
-
-api "$repos" --json "{\"fullName\":\"$name\",\"list\":\"pr-benchmarks\"}"
-api "$repo/pull-requests"
-api "$repo/generation-options" | jq '.managed'
+<CodeGroup>
+```bash CLI
+sbench login
+repo=acme/sdk
+sbench repo connect "$repo"
+sbench repo pr list --repo "$repo"
 ```
 
-<Warning>Check for managed model and sandbox access before continuing. Generation and runs can incur charges.</Warning>
+```python Code
+import json, os, uuid
+from urllib.request import Request, urlopen
 
-Replace `482` with your PR number. Submit once. `201` means created, not ready.
+# Set SELFBENCH_ORG and a write key from Settings → API Keys.
+base = f"https://app.selfbench.dev/api/orgs/{os.environ['SELFBENCH_ORG']}/repos"
+repo = "acme/sdk"
 
-```bash
-api "$repo/tasks/from-pr" --json '{
-  "pr": 482,
-  "generation": {"modelAccess":"managed", "sandbox":"managed", "reasoning":"high"}
-}'
+def call(path, body=None, method=None):
+    headers = {"X-API-Key": os.environ["SELFBENCH_API_KEY"],
+               "Content-Type": "application/json"}
+    data = json.dumps(body).encode() if body is not None else None
+    req = Request(base + path, data=data, headers=headers, method=method)
+    with urlopen(req) as response:
+        return json.loads(response.read() or b"null")
+
+call("", {"fullName": repo, "list": "pr-benchmarks"})  # Connect
+print(call(f"/{repo}/pull-requests"))
 ```
+</CodeGroup>
+
+<Warning>These examples use managed models and sandboxes. Check your workspace access first. Generating and running tasks can incur charges.</Warning>
+
+Submit the PR once. Generation runs in the background.
+
+<CodeGroup>
+```bash CLI
+sbench task create --repo "$repo" --pr 482 --reasoning high
+```
+
+```python Code
+call(f"/{repo}/tasks/from-pr", {
+    "pr": 482,
+    "generation": {"modelAccess": "managed", "sandbox": "managed", "reasoning": "high"},
+})
+```
+</CodeGroup>
 
 ## Review Tasks
 
-Repeat this GET until the task for your PR reaches `needs_review`. If generation fails, read `reason` rather than submitting the PR again.
+Check for `needs_review`. If generation fails, inspect the failure before retrying.
 
-```bash
-api "$repo/tasks" | jq '.tasks[] | {sourcePr, runId, taskId, state, reason}'
+<CodeGroup>
+```bash CLI
+sbench task list --repo "$repo"
 ```
 
-Replace both IDs with values from the same row. Read the task and inspect its files in **Dataset**.
+```python Code
+for task in call(f"/{repo}/tasks")["tasks"]:
+    print(task.get("sourcePr"), task["runId"], task["taskId"], task["state"], task.get("reason"))
+```
+</CodeGroup>
 
-```bash
-run=RUN_ID
-task=TASK_ID
-item="$repo/tasks/$run/$task"
-api "$item"
+Open the task in **Dataset**. For a pagination fix, tests should catch missing or duplicate invoices without requiring a particular loop. If the tests look right, replace `RUN_ID/TASK_ID` and approve.
+
+<CodeGroup>
+```bash CLI
+task=RUN_ID/TASK_ID
+sbench task approve "$task" --repo "$repo"
+sbench run models --repo "$repo"
 ```
 
-Check that the tests catch missing or duplicate invoices without requiring a specific loop. Then approve:
-
-```bash
-api -X PUT "$item/review" --json '{"decision":"approve"}'
+```python Code
+task = "RUN_ID/TASK_ID"
+call(f"/{repo}/tasks/{task}/review", {"decision": "approve"}, "PUT")
+for model in call(f"/{repo}/evaluations/catalog")["models"]:
+    print(model["id"], model["label"])
 ```
+</CodeGroup>
 
 ## Run and Inspect
 
-Find a managed model that supports the Pi harness. Copy its `id`, not its display name.
+Replace `MODEL_ID` with a managed model that supports Pi. Keep the task filter to run only this task.
 
-```bash
-api "$repo/evaluations/catalog" | jq '.models[] | {id, label}'
+<CodeGroup>
+```bash CLI
+sbench run create --repo "$repo" --task "$task" --model MODEL_ID --harness pi
 ```
 
-Replace `MODEL_ID`. The `tasks` array limits the run to the approved task. Without it, the batch could run every approved task in the repository.
+```python Code
+run_id, task_id = task.split("/", 1)
+batch = str(uuid.uuid4())
+call(f"/{repo}/evaluations/batches", {
+    "id": batch, "sandbox": "managed", "sandboxCredentialId": "managed-sandbox",
+    "models": [{"catalogId": "MODEL_ID", "credentialId": "managed-model", "harnesses": ["pi"]}],
+    "tasks": [{"runId": run_id, "taskId": task_id}],
+})
+```
+</CodeGroup>
 
-```bash
-model=MODEL_ID
-batch=$(uuidgen | tr '[:upper:]' '[:lower:]')
-body=$(jq -n --arg id "$batch" --arg model "$model" --arg run "$run" --arg task "$task" '{
-  id: $id, sandbox: "managed", sandboxCredentialId: "managed-sandbox",
-  models: [{catalogId: $model, credentialId: "managed-model", harnesses: ["pi"]}],
-  tasks: [{runId: $run, taskId: $task}]
-}')
-api "$repo/evaluations/batches" --json "$body"
+Check progress, then read the score. Failed tests count toward the score. Sandbox errors don’t.
+
+<CodeGroup>
+```bash CLI
+sbench run batch list --repo "$repo"
+sbench results --repo "$repo"
 ```
 
-Check progress with the first GET below, not by submitting another batch. When it finishes, find your task in the second response.
-
-```bash
-api "$repo/evaluations/batches/$batch"
-api "$repo/evaluations/results"
+```python Code
+print(call(f"/{repo}/evaluations/batches/{batch}"))
+print(call(f"/{repo}/evaluations/results")["configurations"])
 ```
-
-Inspect test output in **Results**. Failed tests count toward the score. Sandbox errors don’t.
+</CodeGroup>
 
 ## Publish
 
-No step above publishes anything. For an eligible public repository, open **Public Results** and compare the current scores with the public ones before publishing. Leave task and trial sharing off if you only want to share aggregate scores.
+Results stay private until you publish. For eligible public repos, open **Public Results** to choose what to share.
