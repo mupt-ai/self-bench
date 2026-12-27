@@ -1,5 +1,5 @@
 import { managedHarborEnvironment } from "../../contracts/config/managed.js";
-import { LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
+import { isHarborEnvironment, LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
 import { mayRunSubscriptions } from "../../db/api-keys.js";
 import type { User } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
@@ -18,7 +18,8 @@ export interface CredentialOverride {
 
 /**
  * `input` with the sandbox and judge credentials a re-grade names, checked as a new batch checks
- * them: the organization's own, a sandbox credential of the run's provider, and a judge its
+ * them: the organization's own, a sandbox credential, whose provider then grades whichever one the
+ * run's solver used, and a judge its
  * tasks' variables accept (judgeCredential), which may be the caller's private Codex account. A run
  * whose saved credentials were deleted can be graded again this way. The model credential is never
  * needed: grading doesn't call the model. Throws the 400 that says what is wrong.
@@ -39,6 +40,7 @@ export async function withCredentialOverride(
   if (!vault) throw new BadRequestError("Credentials are unavailable on this deployment.");
   const saved = new Map((await vault.credentials.list(orgId)).map((entry) => [entry.id, entry]));
   const next: NonNullable<EvaluationInput["credentials"]> = { ...input.credentials };
+  let provider = input.sandbox;
   if (sandboxCredentialId) {
     // The platform's Modal and the worker's Docker are named by their own ids, never a saved one.
     const kind =
@@ -46,14 +48,18 @@ export async function withCredentialOverride(
         ? "managed"
         : sandboxCredentialId === LOCAL_DOCKER_SANDBOX
           ? "docker"
-          : input.sandbox;
+          : (saved.get(sandboxCredentialId)?.kind ?? "");
+    // A model key is a saved credential too, and runs no sandbox.
+    if (kind !== "managed" && !isHarborEnvironment(kind))
+      throw new BadRequestError("Select your matching sandbox credential");
     const sandbox = batchSandbox({ sandbox: kind, sandboxCredentialId }, saved, env);
     if (
-      sandbox.kind !== input.sandbox ||
+      !isHarborEnvironment(sandbox.kind) ||
       (kind === "managed" && managedHarborEnvironment(env) !== "modal")
     )
       throw new BadRequestError("Select your matching sandbox credential");
     next.sandboxCredentialId = sandbox.id;
+    provider = sandbox.kind;
   }
   if (judgeCredentialId) {
     // The caller's private accounts can judge as well as run, as in a new batch.
@@ -68,5 +74,5 @@ export async function withCredentialOverride(
     if (saved.get(id)?.subscription) next.judgeSubscriptionUserId = user.id;
     else delete next.judgeSubscriptionUserId;
   }
-  return { ...input, credentials: next };
+  return { ...input, sandbox: provider, credentials: next };
 }

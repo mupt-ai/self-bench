@@ -1,125 +1,14 @@
 import { expect, test } from "bun:test";
-import type { IncomingMessage, ServerResponse } from "node:http";
-import { Readable } from "node:stream";
-import { regradeEvaluation } from "../src/api/routes/regrade.js";
 import { LOCAL_DOCKER_SANDBOX } from "../src/contracts/config/providers.js";
-import { evaluationTaskKey } from "../src/contracts/evaluation.js";
-import { scopeOf } from "../src/contracts/evaluation-scope.js";
-import type { TaskLimitEdits } from "../src/contracts/task-limits.js";
 import { getEvaluation, updateEvaluation } from "../src/evaluation/store.js";
 import { summarizable } from "../src/evaluation/summaries/model-summary.js";
 import { gradeTrial } from "../src/evaluation/trials/grade.js";
-import { importTrialOutput } from "../src/evaluation/trials/import-output.js";
-import type { EvaluationInput } from "../src/evaluation/types.js";
-import { taskToml } from "../src/generation/task/render.js";
 import { testGateway } from "./support/evaluation-gateway.js";
-import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
-
-const separateToml = taskToml({
-  taskId: "decoupled-task",
-  difficulty: "medium",
-  repo: "example/repo",
-  baseCommit: "a".repeat(40),
-  sourcePr: 42,
-});
-const JUDGE = { variables: ["OPENAI_API_KEY"], required: ["OPENAI_API_KEY"] };
-
-/** A finished trial of a run whose trials hold saved files; `judged` gives its task an LLM judge. */
-async function fixture(judged = false, change?: (input: EvaluationInput) => void) {
-  const made = await runnerFixture(separateToml, (input) => {
-    const [task] = input.tasks;
-    if (judged && task) task.judge = JUDGE;
-    change?.(input);
-  });
-  await updateEvaluation(made.store, made.input, made.input.id, (run) => {
-    for (const trial of run.trials) {
-      trial.status = "completed";
-      trial.modelVerified = true;
-      trial.apiCostUsd = 0.1;
-    }
-  });
-  await importTrialOutput(
-    made.store,
-    made.input,
-    made.input.id,
-    0,
-    { files: { "app/feedback.md": "feedback" }, source: "test" },
-    "avyay",
-  );
-  return made;
-}
-
-type Made = Awaited<ReturnType<typeof fixture>>;
-
-/** Calls the regrade route as org 1's member 1; `started` says whether the workflow starts. */
-async function regrade(
-  made: Made,
-  body: unknown,
-  options: {
-    started?: boolean;
-    current?: EvaluationInput["tasks"];
-    userId?: number;
-    limits?: TaskLimitEdits;
-  } = {},
-) {
-  const dispatched: EvaluationInput[] = [];
-  let status = 0;
-  let payload = "";
-  const res = {
-    writeHead: (code: number) => {
-      status = code;
-      return res;
-    },
-    end: (chunk?: string) => {
-      payload = String(chunk ?? "");
-    },
-  } as unknown as ServerResponse;
-  await regradeEvaluation(
-    {
-      artifacts: made.store,
-      vault: made.vault,
-      publicUrl: "https://app.selfbench.test",
-      env: {},
-      regrade: async (input) => {
-        dispatched.push(input);
-        return options.started ?? true;
-      },
-    },
-    Object.assign(Readable.from([JSON.stringify(body)]), {
-      method: "POST",
-      headers: { origin: "https://app.selfbench.test", "content-type": "application/json" },
-    }) as unknown as IncomingMessage,
-    res,
-    {
-      scope: scopeOf(made.input),
-      orgId: 1,
-      evaluationId: made.input.id,
-      user: { id: options.userId ?? 1, githubId: 1, login: "tester" },
-      dataset: {
-        select: async () => options.current ?? made.input.tasks,
-        limits: async () =>
-          new Map(
-            made.input.tasks.map((task) => [
-              evaluationTaskKey(task.runId, task.taskId),
-              options.limits ?? {},
-            ]),
-          ),
-      },
-    },
-  );
-  return { status, body: JSON.parse(payload) as Record<string, unknown>, dispatched };
-}
+import { create, fixture, type Made, regrade } from "./support/regrade-fixture.js";
 
 const reserved = async (made: Made) =>
   (await made.vault.batches.find(made.input.batchId ?? ""))?.inputs[0]?.credentials;
-const create = (made: Made, orgId: number, kind: string) =>
-  made.vault.credentials.create(
-    orgId,
-    { name: kind, kind, auth: "api-key", value: `${kind}-secret` } as never,
-    {},
-  );
-
 test("a re-grade may name a sandbox credential, which the batch then reserves", async () => {
   const made = await fixture();
   const before = await reserved(made);
@@ -144,12 +33,12 @@ test("a re-grade may name a sandbox credential, which the batch then reserves", 
   expect((await reserved(made))?.sandboxCredentialId).toBe(sandbox.id);
 });
 
-test("a credential another organization owns, or of another provider, grades nothing", async () => {
+test("a credential another organization owns, or that runs no sandbox, grades nothing", async () => {
   const made = await fixture(true);
   const before = await reserved(made);
   const refusals = [
     [{ sandboxCredentialId: (await create(made, 2, "e2b")).id }, "matching sandbox credential"],
-    [{ sandboxCredentialId: (await create(made, 1, "daytona")).id }, "matching sandbox credential"],
+    [{ sandboxCredentialId: (await create(made, 1, "openai")).id }, "matching sandbox credential"],
     [{ sandboxCredentialId: crypto.randomUUID() }, "matching sandbox credential"],
     [{ sandboxCredentialId: "managed-sandbox" }, "platform Modal credentials"],
     [{ sandboxCredentialId: LOCAL_DOCKER_SANDBOX }, "Docker sandboxes are not enabled"],
