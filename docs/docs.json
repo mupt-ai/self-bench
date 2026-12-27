@@ -5,12 +5,13 @@
   "colors": {
     "primary": "#0F9D76",
     "light": "#8FE3C0",
-    "dark": "#29C79B"
+    "dark": "#0F9D76"
   },
   "favicon": "/favicon.svg",
   "logo": {
-    "light": "/logo.svg",
-    "dark": "/logo.svg"
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg",
+    "href": "https://selfbench.dev"
   },
   "navigation": {
     "tabs": [
@@ -21,26 +22,23 @@
             "group": "Get Started",
             "pages": [
               "index",
-              "quickstart"
-            ],
-            "icon": "rocket"
+              "quickstart",
+              "concepts/how-it-works"
+            ]
           },
           {
             "group": "Guides",
             "pages": [
               "guides/run-a-repo-benchmark"
-            ],
-            "icon": "compass"
+            ]
           },
           {
             "group": "Concepts",
             "pages": [
-              "concepts/how-it-works",
               "concepts/code-review",
               "concepts/credentials",
               "concepts/self-hosting"
-            ],
-            "icon": "book-open"
+            ]
           }
         ]
       },
@@ -60,20 +58,18 @@
               "api/inspect",
               "api/publish",
               "api/benchmarks-and-groups"
-            ],
-            "icon": "code"
+            ]
           },
           {
             "group": "Public Results",
             "pages": [
               "api/public"
-            ],
-            "icon": "chart-line"
+            ]
           }
         ]
       },
       {
-        "tab": "CLI Reference",
+        "tab": "CLI",
         "groups": [
           {
             "group": "CLI",
@@ -89,8 +85,7 @@
               "cli/publish",
               "cli/benchmarks-and-groups",
               "cli/operator"
-            ],
-            "icon": "terminal"
+            ]
           }
         ]
       }
@@ -221,8 +216,14 @@
     ],
     "primary": {
       "type": "button",
-      "label": "Open SelfBench",
+      "label": "Console",
       "href": "https://app.selfbench.dev"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/mupt-ai/self-bench",
+      "website": "https://selfbench.dev"
     }
   }
 }

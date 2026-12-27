@@ -1,27 +1,35 @@
 ---
-title: "Test Coding Agents"
+title: "Test Coding Agents on Your Repo"
 sidebarTitle: "Introduction"
-description: "Your SDK returns 100 of 101 invoices. Test the fix, the review, or the docs."
-icon: "house"
+description: "Compare how agents write code, review changes, and use your docs."
+icon: "hand-wave"
 ---
+
+Compare published scores with the SelfBench API. No key required.
+
+```bash
+curl https://selfbench.dev/api/public/results
+```
+
+For your own benchmark, start with a bug you fixed. Say your SDK returned only the first 100 of 101 invoices.
 
 ## Code Generation
 
-**Can the agent fix it?** In **Add PRs**, select the merged fix. Run the agent on the old code. Hidden tests should verify that all 101 IDs appear exactly once.
+Select the fix in **Add PRs**. Run the agent on the old code. Hidden tests should check that all 101 invoice IDs appear exactly once.
 
 ## Code Review
 
-**Can the reviewer catch it?** Enter the fix PR in **Dataset → Bug Fixes** to find the change that introduced the bug. Check whether the reviewer flags the missing second page.
+Enter the fix PR in **Dataset → Bug Fixes**. SelfBench traces the bug to an earlier change. Does the reviewer spot the missing second page?
 
 ## Documentation
 
-**Can someone follow the docs?** In **Documentation Review → Add Custom Task**, ask for a CSV of every invoice ID. Run the same agent with and without docs. Compare the missing IDs.
+In **Documentation Review → Add Custom Task**, ask for a CSV of every invoice ID. Run the same agent with and without docs. Compare the missing IDs.
 
 <a id="how-it-works" />
 
 ## Start Here
 
 <CardGroup cols={2}>
-  <Card title="Quickstart" href="/quickstart">Read public scores with one API call. No key needed.</Card>
-  <Card title="Run a Repo Benchmark" href="/guides/run-a-repo-benchmark">Use the API to test one PR. Charges may apply.</Card>
+  <Card title="Quickstart" href="/quickstart">Compare accuracy and cost per task.</Card>
+  <Card title="Run a Repo Benchmark" href="/guides/run-a-repo-benchmark">Test one PR via the API. Charges may apply.</Card>
 </CardGroup>
