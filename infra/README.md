@@ -147,6 +147,12 @@ The workflow:
 
 GitHub environment protection is the approval boundary. Terraform provides state locking. Dev accepts the default branch (push or manual dispatch); prod accepts only a published, non-draft, non-prerelease release whose commit is on the default branch. `infra/ci/verify-source.sh` checks this before cloud authentication. The planner and apply identities are separate service accounts reached through OIDC/WIF, never service-account keys. The saved plan stays on the ephemeral runner and is applied by path; a retried job plans again.
 
+### Production Releases
+
+Publish one stable GitHub release to deploy the app and ship `sbench` from the same commit. Deploy Prod builds and smoke-tests the CLI first. After the production HTTPS checks pass, it publishes the binary and checksum as a `cli-v0.4.<run number>` prerelease for existing installers and `sbench update`. No separate tag push or package version edit is needed. The npm package is independent.
+
+If only CLI publication fails, rerun the failed job to reuse the built artifact. To roll back after a newer release, publish a new stable release targeting the desired commit rather than retrying an older workflow.
+
 ## Cloud Run
 
 The API is a Cloud Run service reachable only through the load balancer, with its own service account. It can scale out: nothing about a request or a Codex sign-in lives in process memory. It reads the client IP from the address the load balancer appends to `X-Forwarded-For`. Without `gke_workers`, the worker is a worker pool of `worker_instances` instances under the runtime service account, polling both queues. Both reach private Cloud SQL through the VPC.

@@ -4,12 +4,69 @@ on:
     types: [published]
 permissions:
   contents: read
-  actions: read
-  deployments: read
-  id-token: write
+
+# Keep the app rollout and CLI publication together. Prereleases must not
+# displace a pending production run.
+concurrency:
+  group: ${{ github.event.release.prerelease && github.run_id || 'production-release' }}
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build-cli:
     if: vars.GCP_DEPLOY_ENABLED == 'true' && !github.event.release.prerelease && !github.event.release.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: bun install --frozen-lockfile
+      - name: Build and Smoke Test CLI
+        run: |
+          CLI_VERSION=$(bash infra/ci/cli-version.sh)
+          sh scripts/build-cli.sh "$CLI_VERSION"
+          test "$(node dist/cli/self-bench.js --version)" = "$CLI_VERSION"
+          node dist/cli/self-bench.js review --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbench-${{ github.sha }}
+          path: dist/cli/
+          if-no-files-found: error
+          overwrite: true
+
+  deploy:
+    needs: build-cli
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      id-token: write
     uses: ./.github/workflows/deploy-reusable.yml
     with:
       target_environment: prod
+
+  # Only publish after production approval, rollout, and HTTPS checks. Keep
+  # repository write access out of the build and cloud deployment jobs.
+  publish-cli:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: sbench-${{ github.sha }}
+          path: dist/cli
+      - name: Publish CLI for This Deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash infra/ci/publish-cli.sh

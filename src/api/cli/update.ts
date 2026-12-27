@@ -3,7 +3,7 @@ import { chmodSync, realpathSync, renameSync, rmSync, writeFileSync } from "node
 import { basename, dirname, join } from "node:path";
 import { step } from "./tui.js";
 
-/** Set by `scripts/build-cli.sh` (`bun build --define`) to package.json's version. */
+/** Set by `scripts/build-cli.sh` (`bun build --define`) to the release version. */
 declare const SELFBENCH_CLI_VERSION: string | undefined;
 
 const REPO = "mupt-ai/self-bench";

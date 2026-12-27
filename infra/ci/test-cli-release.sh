@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Exercise publication and retries in a temporary repository without GitHub access.
+set -euo pipefail
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/infra/ci" "$scratch/dist/cli"
+cp infra/ci/{cli-version,publish-cli}.sh "$scratch/infra/ci/"
+cd "$scratch"
+git init -q
+git -c user.name=test -c user.email=test@example.com commit --allow-empty -qm release
+git tag cli-v0.3.19
+export GITHUB_RUN_NUMBER=10 GITHUB_REF_NAME=prod-test
+GITHUB_SHA=$(git rev-parse HEAD)
+export GITHUB_SHA
+cat > gh <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case "$1 $2" in
+  'release create')
+    [[ "$3" == cli-v0.4.10 && "$4" == self-bench.js && "$5" == self-bench.js.sha256 ]]
+    [[ "$*" == *"--target $GITHUB_SHA --prerelease --latest=false"* ]]
+    mkdir ../../published
+    cp "$4" "$5" ../../published/
+    git tag "$3"
+    ;;
+  'release download')
+    [[ "$3" == cli-v0.4.10 && "$4" == --dir ]]
+    cp ../../published/* "$5/"
+    ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x gh
+export PATH="$scratch:$PATH"
+(cd dist/cli && echo test > self-bench.js && shasum -a 256 self-bench.js > self-bench.js.sha256)
+bash infra/ci/publish-cli.sh
+bash infra/ci/publish-cli.sh
+if GITHUB_RUN_NUMBER=9 bash infra/ci/cli-version.sh; then exit 1; fi
+if GITHUB_SHA=wrong bash infra/ci/cli-version.sh; then exit 1; fi
+echo changed > published/self-bench.js
+if bash infra/ci/publish-cli.sh; then exit 1; fi
+echo corrupt > dist/cli/self-bench.js
+if bash infra/ci/publish-cli.sh; then exit 1; fi
