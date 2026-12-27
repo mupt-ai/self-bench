@@ -52,7 +52,7 @@ export function generationReviewers(
         credentialId,
         model,
         expiresAt: Date.now() + 300000,
-        spendCap: { runUsd: scope.maxCostUsd },
+        ...(scope.maxCostUsd !== undefined && { spendCap: { runUsd: scope.maxCostUsd } }),
         tags: { run: key.id, trial: `${key.id}/${pull}`, role: `review-dataset-${phase}` },
       };
       if (await deps.checkSpendCap?.(grant)) throw new GenerationStopped("Model spend cap reached");

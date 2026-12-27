@@ -7,7 +7,7 @@ export const reviewRunSelection = z.strictObject({
   caseId: z.string().regex(/^[a-f0-9]{64}$/),
   reviewer: explanationSelectionSchema,
   novelJudges: z.tuple([explanationSelectionSchema, explanationSelectionSchema]),
-  maxCostUsd: spendCapUsdSchema,
+  maxCostUsd: spendCapUsdSchema.optional(),
   confirmSpend: z.literal(true),
 });
 export type ReviewRunSelection = z.infer<typeof reviewRunSelection>;

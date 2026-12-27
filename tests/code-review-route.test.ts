@@ -150,7 +150,6 @@ test("review cases are versioned and require both workspace membership and live 
       caseId: current.id,
       reviewer,
       novelJudges: [judge, reviewer],
-      maxCostUsd: 1,
       confirmSpend: true,
     };
     expect((await call("/run", run)).status).toBe(409); // approval required

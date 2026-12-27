@@ -86,11 +86,7 @@ function Scores({
 
 function Attempt({ run, task }: { run: ValidationBenchRun; task?: ReviewCandidate }) {
   const score = run.score;
-  // Older V1 attempts predate the per-run budget and do not have these fields.
-  const { budgetUsd, totalCostUsd } = run as ValidationBenchRun & {
-    budgetUsd?: number | null;
-    totalCostUsd?: number | null;
-  };
+  const { totalCostUsd } = run;
   const matched = new Set(score?.decisions.flatMap(({ bugIds }) => bugIds));
   const known = task?.bugs ?? [];
   return (
@@ -107,11 +103,6 @@ function Attempt({ run, task }: { run: ValidationBenchRun; task?: ReviewCandidat
       <div className="space-y-4 px-4 pb-4">
         {score && <Scores counts={score} compact />}
         <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground tabular-nums">
-          <div className="flex items-center gap-1">
-            <dt>Soft Run Budget:</dt>
-            <dd>{budgetUsd == null ? "Not Available" : usd(budgetUsd)}</dd>
-            <InfoTooltip label="SelfBench checks the budget before each request. One request already in progress may take the total over budget. Older attempts did not record a run budget." />
-          </div>
           <div className="flex items-center gap-1">
             <dt>Total Run Cost:</dt>
             <dd>{usd(totalCostUsd ?? null)}</dd>

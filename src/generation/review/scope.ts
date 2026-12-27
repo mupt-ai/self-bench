@@ -20,7 +20,10 @@ export function scopeProblem(scope: DatasetScope): string | undefined {
     scope.scanLimit > VALIDATION_BATCH_LIMIT
   )
     return `Choose a scan limit between 1 and ${VALIDATION_BATCH_LIMIT}.`;
-  if (!Number.isFinite(scope.maxCostUsd) || scope.maxCostUsd <= 0 || scope.maxCostUsd > 1_000_000)
+  if (
+    scope.maxCostUsd !== undefined &&
+    (!Number.isFinite(scope.maxCostUsd) || scope.maxCostUsd <= 0 || scope.maxCostUsd > 1_000_000)
+  )
     return "Set a positive model spend cap.";
   const vendors = scope.reviewers.map(({ model }) => validationModelVendor(model));
   if (vendors.length !== 3 || !vendors.every(Boolean) || new Set(vendors).size !== 3)

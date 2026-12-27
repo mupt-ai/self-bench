@@ -92,7 +92,7 @@ export function reviewRunActivities(options: {
                 id: key.id,
                 reviewer: selection.reviewer.model,
                 novelJudges: [first.model, second.model],
-                budgetUsd: selection.maxCostUsd,
+                ...(selection.maxCostUsd !== undefined && { budgetUsd: selection.maxCostUsd }),
               },
               seed,
               snapshot,

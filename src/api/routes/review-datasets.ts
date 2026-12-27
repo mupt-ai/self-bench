@@ -21,7 +21,7 @@ const start = z.strictObject({
     explanationSelectionSchema,
     explanationSelectionSchema,
   ]),
-  maxCostUsd: spendCapUsdSchema,
+  maxCostUsd: spendCapUsdSchema.optional(),
   confirmModelAccess: z.literal(true),
 });
 const decision = z.strictObject({
@@ -36,7 +36,7 @@ const address =
 
 /**
  * The repository's dataset run: GET …/code-review/dataset shows it; POST starts one (a body of
- * scan limit, three model selections, spend cap and access confirmation); POST …/decide
+ * scan limit, three model selections, optional spend cap and access confirmation); POST …/decide
  * names the awaiting cases to publish; POST …/cancel ends the run without publishing. Only the
  * owner who started a run can read its candidates or decide on them.
  */
@@ -97,7 +97,7 @@ export async function reviewDatasetRoute(
         githubId: access.current.githubId,
         scanLimit: body.scanLimit,
         reviewers: body.reviewers,
-        maxCostUsd: body.maxCostUsd,
+        ...(body.maxCostUsd !== undefined && { maxCostUsd: body.maxCostUsd }),
       };
       const problem = scopeProblem(scope);
       if (problem) {

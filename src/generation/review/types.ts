@@ -12,7 +12,7 @@ export interface DatasetScope {
   repository: string;
   githubId: number;
   scanLimit: number;
-  maxCostUsd: number;
+  maxCostUsd?: number;
   reviewers: ModelSelection[];
 }
 

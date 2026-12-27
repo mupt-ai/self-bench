@@ -36,7 +36,7 @@ test("ungraded runs are not misses or free calls", () => {
   expect(html).not.toContain("0.0%");
 });
 
-test("run details show the soft budget and total, including unknown metering", () => {
+test("run details show actual costs only, including unknown metering", () => {
   const run: ValidationBenchRun & {
     budgetUsd: number;
     totalCostUsd: number | null;
@@ -60,8 +60,8 @@ test("run details show the soft budget and total, including unknown metering", (
   };
   const render = () => renderToStaticMarkup(<ReviewResults cases={[]} runs={[run]} />);
   let html = render();
-  expect(html).toContain("Soft Run Budget:");
-  expect(html).toContain("$1.0000");
+  expect(html).not.toContain("Budget");
+  expect(html).not.toContain("$1.0000");
   expect(html).toContain("Total Run Cost:");
   expect(html).toContain("$1.2500");
   run.totalCostUsd = null;

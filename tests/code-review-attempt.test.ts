@@ -69,6 +69,17 @@ test("soft run budget gates every serial request and permits only one-call overs
     gradingCostUsd: 0.3,
   });
   expect(attempt.totalCostUsd).toBeCloseTo(0.9);
+
+  const uncapped = await reviewAttempt(
+    { id: metadata.id, reviewer: metadata.reviewer, novelJudges: metadata.novelJudges },
+    seed,
+    snapshot,
+    reviewer,
+    [first, second],
+  );
+  expect(uncapped.score).not.toBeNull();
+  expect(uncapped.totalCostUsd).toBeCloseTo(1.3);
+  expect(uncapped.budgetUsd).toBeUndefined();
 });
 
 test("unknown metering stops the run before another prompt or judge", async () => {

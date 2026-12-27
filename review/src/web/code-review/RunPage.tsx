@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { validationBenchJudgeFamily } from "../../../../src/code-review/scoring";
 import { validationModelVendor } from "../../../../src/code-review/validation/contracts";
+import { CredentialEditor } from "../credentials/CredentialEditor";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { InfoTooltip } from "../primitives/tooltip";
 import {
@@ -9,7 +10,6 @@ import {
   buttonStyles,
   EmptyState,
   fieldStyles,
-  Input,
   Notice,
   PageContent,
   PageHeader,
@@ -18,7 +18,7 @@ import {
 import { useDocumentTitle } from "../session";
 import { caseLabel } from "./CaseRow";
 import { useCodeReview } from "./CodeReviewLayout";
-import { ModelField } from "./ModelField";
+import { AddReviewKey, ModelField } from "./ModelField";
 import { isCurrentReview } from "./protocol";
 import { emptyModel, hostedReviewKeys, isReviewTextModel, useReviewModels } from "./review-models";
 import { type RunJob, useReviewRunJobs } from "./useReviewRunJobs";
@@ -36,13 +36,11 @@ export function CodeReviewRunPage() {
     retry,
   } = useReviewRunJobs(base, reload);
   useDocumentTitle(`Run · ${label} · Code Review · SelfBench`);
-  const { options, error: modelsError } = useReviewModels();
+  const { options, error: modelsError, editor, addKey } = useReviewModels();
   const [caseId, setCaseId] = useState("");
   const [reviewer, setReviewer] = useState(emptyModel);
   const [anthropic, setAnthropic] = useState(emptyModel);
   const [openai, setOpenai] = useState(emptyModel);
-  const [budget, setBudget] = useState("1.00");
-  const [confirmed, setConfirmed] = useState(false);
   const latest = jobs?.[0];
   const active = jobs?.some((job) => job.status === "queued" || job.status === "running") ?? false;
   const approved = data?.cases.filter((each) => each.state === "accepted" && isCurrentReview(each));
@@ -53,14 +51,9 @@ export function CodeReviewRunPage() {
     options?.models.filter(
       (model) => isReviewTextModel(model) && !!validationModelVendor(model.id),
     ) ?? [];
-  const maxCostUsd = Number(budget);
   const ready =
     !!selected &&
-    !!reviewer.model &&
-    !!anthropic.model &&
-    !!openai.model &&
-    confirmed &&
-    validRunBudget(budget) &&
+    [reviewer, anthropic, openai].every((row) => row.model && row.credentialId) &&
     !!jobs &&
     !active &&
     !starting &&
@@ -68,20 +61,16 @@ export function CodeReviewRunPage() {
     !statusError;
   async function run() {
     if (!ready || busy) return;
-    try {
-      await start({
-        caseId: selected.id,
-        reviewer,
-        novelJudges: [anthropic, openai],
-        maxCostUsd,
-        confirmSpend: true,
-      });
-    } finally {
-      setConfirmed(false);
-    }
+    await start({
+      caseId: selected.id,
+      reviewer,
+      novelJudges: [anthropic, openai],
+      confirmSpend: true,
+    });
   }
   return (
     <PageContent className="space-y-6 pb-12">
+      {editor && <CredentialEditor {...editor} />}
       <PageHeader
         title="Run"
         description="Review an approved pull request as it stood just before merge. The reviewer sees the code and diff, not the known bugs or later fixes."
@@ -136,16 +125,10 @@ export function CodeReviewRunPage() {
       ) : !options ? (
         !problem && <p role="status">Loading models…</p>
       ) : !keys.length ? (
-        <EmptyState
-          title="No Model API Keys"
-          action={
-            <Link className={buttonStyles.primary} to="/settings/credentials">
-              Manage Credentials
-            </Link>
-          }
-        >
-          Add a model API key for the reviewer and keys that can run Claude and OpenAI models for
-          the two judges.
+        <EmptyState title="No Model API Keys" action={addKey && <AddReviewKey onAdd={addKey} />}>
+          {addKey
+            ? "One gateway key can cover the reviewer and both judges."
+            : "Ask a workspace admin to add a model API key."}
         </EmptyState>
       ) : (
         <form
@@ -201,41 +184,13 @@ export function CodeReviewRunPage() {
                 onChange={setOpenai}
               />
             </div>
-            <label htmlFor="run-budget" className={fieldStyles}>
-              <span className="flex items-center gap-1.5">
-                Soft Run Budget (USD)
-                <InfoTooltip label="SelfBench checks the total cost before each request. One request already in progress may exceed this budget. If the cost cannot be measured, later requests stop." />
-              </span>
-              <Input
-                id="run-budget"
-                aria-label="Soft Run Budget (USD)"
-                type="number"
-                min="0"
-                max="1000000"
-                step="any"
-                required
-                value={budget}
-                onChange={(e) => setBudget(e.target.value)}
-              />
-            </label>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <label className="flex min-w-0 flex-1 items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1 size-4 shrink-0"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />
-                <span>
-                  I agree to send repository code to these providers and pay for the review and
-                  judging requests. One request already in progress may exceed the soft run budget.
-                </span>
-              </label>
+              {addKey && <AddReviewKey onAdd={addKey} />}
               <span className="flex items-center gap-2">
                 <Button type="submit" variant="primary" size="small" disabled={!ready || !!busy}>
                   {starting ? "Starting…" : active ? "Reviewing…" : "Run Review"}
                 </Button>
-                <InfoTooltip label="A run can make up to 13 model requests. SelfBench checks workspace spend limits before each request." />
+                <InfoTooltip label="The selected providers receive repository code and may charge for up to 13 requests. SelfBench checks workspace spend limits before each request." />
               </span>
             </div>
           </fieldset>
@@ -243,11 +198,6 @@ export function CodeReviewRunPage() {
       )}
     </PageContent>
   );
-}
-
-export function validRunBudget(value: string): boolean {
-  const amount = Number(value);
-  return value.trim() !== "" && Number.isFinite(amount) && amount > 0 && amount <= 1_000_000;
 }
 
 export function FailedReviewNotice({ job }: { job: RunJob }) {

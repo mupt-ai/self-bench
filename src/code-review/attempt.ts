@@ -9,7 +9,7 @@ import type { ValidationBenchRun } from "./store.js";
 
 // Preserve failed attempts and any measured spend, without retaining raw output, errors or prompts.
 export async function reviewAttempt(
-  metadata: Pick<ValidationBenchRun, "id" | "reviewer" | "novelJudges"> & { budgetUsd: number },
+  metadata: Pick<ValidationBenchRun, "id" | "reviewer" | "novelJudges" | "budgetUsd">,
   seed: ReviewCase,
   snapshot: ReviewSnapshot,
   reviewer: Completion,
@@ -50,7 +50,7 @@ export async function reviewAttempt(
     (prompt) =>
       queued(async () => {
         if (totalCostUsd === null) throw new Error("Model cost is unknown; stopping the run.");
-        if (totalCostUsd >= metadata.budgetUsd)
+        if (metadata.budgetUsd !== undefined && totalCostUsd >= metadata.budgetUsd)
           throw new Error("Soft run budget reached; stopping before the next request.");
         let answer: Awaited<ReturnType<Completion>>;
         try {

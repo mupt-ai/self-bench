@@ -1,9 +1,12 @@
+import type { KeyProvider } from "@mupt-ai/dari-gateway/keys";
 import { useEffect, useState } from "react";
-import type { CredentialInfo } from "../../../../src/db/credentials";
+import type { CredentialDraft, CredentialInfo } from "../../../../src/db/credentials";
 import type { CatalogModel } from "../../../../src/gateway/catalog";
 import { requestJson } from "../api";
 import { isSandbox } from "../credentials/credential-presentation";
+import { evaluationRequest } from "../evaluation/api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { useSetupStatus } from "../setup/SetupStatus";
 import { useOrg } from "../shell/SiteLayout";
 
 export type ReviewModel = { credentialId: string; model: string };
@@ -12,21 +15,34 @@ export const emptyModel: ReviewModel = { credentialId: "", model: "" };
 export function useReviewModels() {
   const { org } = useOrg();
   const { url } = useEvaluationScope();
-  const [options, setOptions] = useState<{ keys: CredentialInfo[]; models: CatalogModel[] }>();
+  const setup = useSetupStatus();
+  const endpoint = `/api/orgs/${encodeURIComponent(org.login)}/credentials`;
+  type WorkspaceKeys = {
+    credentials: CredentialInfo[];
+    canManage: boolean;
+    keyProviders?: readonly KeyProvider[];
+    bedrockExternalId?: string | null;
+  };
+  const [data, setData] = useState<WorkspaceKeys & { models: CatalogModel[]; endpoint: string }>();
+  const [editing, setEditing] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
+    setError("");
+    setEditing("");
     void Promise.all([
-      requestJson<{ credentials: CredentialInfo[] }>(
-        `/api/orgs/${encodeURIComponent(org.login)}/credentials`,
-      ),
+      requestJson<WorkspaceKeys>(endpoint),
       requestJson<{ models: CatalogModel[] }>(`${url}/catalog`),
     ]).then(
-      ([{ credentials }, { models }]) => {
+      ([{ credentials, canManage, keyProviders, bedrockExternalId }, { models }]) => {
         if (live)
-          setOptions({
-            keys: credentials.filter((k) => k.auth === "api-key" && !isSandbox(k.kind)),
+          setData({
+            credentials,
+            canManage,
+            ...(keyProviders && { keyProviders }),
+            bedrockExternalId: bedrockExternalId ?? null,
             models,
+            endpoint,
           });
       },
       (cause: Error) => live && setError(cause.message),
@@ -34,8 +50,38 @@ export function useReviewModels() {
     return () => {
       live = false;
     };
-  }, [org.login, url]);
-  return { options, error };
+  }, [endpoint, url]);
+  const current = data?.endpoint === endpoint ? data : undefined;
+  const options = current && {
+    models: current.models,
+    keys: current.credentials.filter((k) => k.auth === "api-key" && !isSandbox(k.kind)),
+  };
+  const addKey = current?.canManage ? () => setEditing(endpoint) : undefined;
+  const editor =
+    current?.canManage && editing === endpoint
+      ? {
+          org: org.login,
+          kind: current.keyProviders?.some((p) => p.id === "openrouter")
+            ? ("openrouter" as const)
+            : ("openai" as const),
+          ...(current.keyProviders && { keyProviders: current.keyProviders }),
+          bedrockExternalId: current.bedrockExternalId ?? null,
+          onCancel: () => setEditing(""),
+          async onSave(draft: CredentialDraft) {
+            if (draft.endpoint)
+              throw new Error("Code Review requires a hosted key without an endpoint override.");
+            const saved = await evaluationRequest<CredentialInfo>(endpoint, draft);
+            setData((previous) =>
+              previous?.endpoint === endpoint
+                ? { ...previous, credentials: [...previous.credentials, saved] }
+                : previous,
+            );
+            setEditing("");
+            void setup.refresh();
+          },
+        }
+      : undefined;
+  return { options, error, addKey, editor };
 }
 
 /** Only hosted API keys: an endpoint override can change where repository code goes. */

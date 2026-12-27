@@ -97,8 +97,10 @@ function fakeReviewers(severity = "P1", actuallyFixed = true) {
   return { phases, reviewers };
 }
 
-test("one bounded scope requires three independent vendors and a finite positive spend cap", () => {
-  expect(scopeProblem(scope)).toBeUndefined();
+test("one bounded scope requires three independent vendors and validates an optional spend cap", () => {
+  const { maxCostUsd, ...uncapped } = scope;
+  expect(scopeProblem(uncapped)).toBeUndefined();
+  expect(scopeProblem({ ...uncapped, maxCostUsd: maxCostUsd ?? 2 })).toBeUndefined();
   expect(
     scopeProblem({
       ...scope,
