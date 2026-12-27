@@ -2936,10 +2936,9 @@
                   "medium": 2,
                   "hard": 0
                 },
-                "unit": "feature",
-                "focus": "Pagination",
+                "unit": "pull_request",
                 "generation": {
-                  "reasoning": "medium",
+                  "reasoning": "high",
                   "modelAccess": "managed",
                   "sandbox": "managed"
                 }

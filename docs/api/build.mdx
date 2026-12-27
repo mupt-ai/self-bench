@@ -11,4 +11,6 @@ The workspace-wide `/repos` list also includes the internal evals that hold Docu
 
 ## Request Bodies
 
-[Connect a repository](/api-reference/repositories/connect-a-repository), then [select a merged PR](/api-reference/build-tasks/build-a-task-from-a-pull-request). Use [a scenario](/api-reference/build-tasks/build-a-task-from-a-scenario) for a custom benchmark.
+[Connect a repository](/api-reference/repositories/connect-a-repository), then [start a batch](/api-reference/build-tasks/start-a-task-batch) with the number of candidates you want per difficulty. [Check progress](/api-reference/build-tasks/get-batch-progress) with the returned `runId`.
+
+For a known change, [select a merged PR](/api-reference/build-tasks/build-a-task-from-a-pull-request). Use [a scenario](/api-reference/build-tasks/build-a-task-from-a-scenario) for a custom benchmark.
