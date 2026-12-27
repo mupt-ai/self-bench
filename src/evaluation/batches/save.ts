@@ -77,8 +77,6 @@ export async function saveRunBatch(
         ).flat(),
       )
     : new Set<string>();
-  if ((await batches.countForOrg(owner.orgId)) >= 500)
-    throw new BadRequestError("Batch retention limit reached; contact an operator");
   const saved = new Map(
     (await credentials.list(owner.orgId)).map((credential) => [credential.id, credential]),
   );
