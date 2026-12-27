@@ -4,8 +4,6 @@ description: "Turn historical fixes and applied review comments into private reg
 icon: "code-pull-request"
 ---
 
-`sbench` 0.3.19 doesn’t include `sbench review`. Use the web app for setup and [read recall](#read-recall) with curl or Python.
-
 Open **Repositories → Code Review** and connect a GitHub.com repository. This list is separate from Code Generation and Documentation Review: connecting to one never adds a repository to another. Each repository has its own **Dataset**, **Run** and **Results**. Unlike a coding task, the reviewer sees a proposed change and reports defects rather than editing code. Cases and results are private, separate from coding pass rates and releases. Each operation requires workspace membership and current GitHub access.
 
 ```sh
@@ -71,14 +69,11 @@ For each approved case, repeat with the same judge and different reviewer settin
 
 ### Read Recall
 
-Replace `acme/sdk` with your repository. Set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a read key. The CLI example uses `curl` and `jq`.
+Replace `acme/sdk` with your repository. The CLI example uses `jq` to show scored runs. For Python, set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a read key.
 
 <CodeGroup>
 ```bash CLI
-base=https://app.selfbench.dev/api/orgs
-repo="$base/$SELFBENCH_ORG/repos/acme/sdk"
-curl -fsS "$repo/code-review" \
-  -H "X-API-Key: $SELFBENCH_API_KEY" |
+sbench review results --repo acme/sdk --json |
   jq '.runs[] | select(.score != null) |
       {reviewer, recall: .score.recall}'
 ```
