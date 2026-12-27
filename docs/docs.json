@@ -22,13 +22,15 @@
             "pages": [
               "index",
               "quickstart"
-            ]
+            ],
+            "icon": "rocket"
           },
           {
             "group": "Guides",
             "pages": [
               "guides/run-a-repo-benchmark"
-            ]
+            ],
+            "icon": "compass"
           },
           {
             "group": "Concepts",
@@ -37,7 +39,8 @@
               "concepts/code-review",
               "concepts/credentials",
               "concepts/self-hosting"
-            ]
+            ],
+            "icon": "book-open"
           }
         ],
         "icon": "book-open"
@@ -59,13 +62,15 @@
               "api/inspect",
               "api/publish",
               "api/benchmarks-and-groups"
-            ]
+            ],
+            "icon": "code"
           },
           {
             "group": "Public Results",
             "pages": [
               "api/public"
-            ]
+            ],
+            "icon": "chart-line"
           }
         ]
       },
@@ -87,7 +92,8 @@
               "cli/publish",
               "cli/benchmarks-and-groups",
               "cli/operator"
-            ]
+            ],
+            "icon": "terminal"
           }
         ]
       }
@@ -213,7 +219,8 @@
     "links": [
       {
         "label": "GitHub",
-        "href": "https://github.com/mupt-ai/self-bench"
+        "href": "https://github.com/mupt-ai/self-bench",
+        "icon": "github"
       }
     ],
     "primary": {

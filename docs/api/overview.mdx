@@ -1,19 +1,34 @@
 ---
 title: "API"
 sidebarTitle: "Overview"
-description: "Authenticate with an API key, and the conventions every route shares."
+description: "Make your first authenticated request to SelfBench."
 icon: "code"
 ---
 
-The app and the CLI use these routes. Base URL `https://app.selfbench.dev`. Send `Authorization: Bearer $SELFBENCH_API_KEY` (or `X-API-Key`). Create keys under **Settings → API Keys**; the secret is shown once. A `read` key may only `GET`. A key acts as its owner, with the owner's workspace roles. A write key can also see and run the owner's private [subscription](/concepts/credentials#my-subscriptions) accounts, unless it was created with **Use My Subscriptions** off; no key can connect or remove one. Keys can be listed with a key but only minted or revoked from a signed-in browser, so a leaked key can't issue more keys.
+Create a key in **Settings → API Keys**. Save the one-time secret as `SELFBENCH_API_KEY`.
 
 ```bash
 curl https://app.selfbench.dev/api/me -H "Authorization: Bearer $SELFBENCH_API_KEY"
 ```
 
+Use `Authorization: Bearer` or `X-API-Key`. Keys inherit your workspace roles.
+
+- **Read** keys only allow `GET`.
+- **Write** keys can run [private subscriptions](/concepts/credentials#my-subscriptions) unless you disable **Use My Subscriptions**.
+- Only a signed-in browser can create or revoke keys. Keys cannot connect or remove subscriptions.
+
 ## Conventions
 
-- **Scope.** Evaluation routes sit under `{scope}`: a repo benchmark `/api/orgs/{org}/repos/{owner}/{name}`, a custom benchmark `/api/orgs/{org}/repos/evals/{name}`, a public benchmark `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}`, a private import `/api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}`, or a group `/api/orgs/{org}/groups/{slug}`. `{repo}` is either of the first two.
+Replace `{scope}` with the benchmark path. `{repo}` accepts only the first two paths.
+
+| Benchmark | Path |
+| --- | --- |
+| Repository | `/api/orgs/{org}/repos/{owner}/{name}` |
+| Custom | `/api/orgs/{org}/repos/evals/{name}` |
+| Public | `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}` |
+| Private Import | `/api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}` |
+| Group | `/api/orgs/{org}/groups/{slug}` |
+
 - **Tasks** are named by batch and task ID, `{runId}/{taskId}`.
 - **Configurations** are named by a setting `key`, shared by results, summaries, and releases.
 - **Generation.** Routes that author or build tasks take `generation`: the models, sandbox, and credentials to use. On deployments with a credential vault, supply `generation` even for managed access. For example: `{ "modelAccess": "managed", "sandbox": "managed", "reasoning": "high" }`.

@@ -1,12 +1,12 @@
 ---
 title: "Quickstart"
-description: "Compare cost and accuracy on a published benchmark without installing anything or starting a run."
+description: "Compare published scores and costs without an API key."
 icon: "bolt"
 ---
 
 ## Read Public Results
 
-Run this in a terminal with `curl` and `jq`. It picks the first published result with highlighted settings and prints the repository, publisher and scores. No API key required.
+Use `curl` and `jq` to read the first benchmark with highlighted settings.
 
 ```bash
 curl -fsS https://selfbench.dev/api/public/results | jq '
@@ -17,21 +17,21 @@ curl -fsS https://selfbench.dev/api/public/results | jq '
 
 ## Compare Two Settings
 
-A setting identifies a model and how it ran. `accuracy` is the percentage of tasks it passed. `costPerTaskUsd` is its model cost per task, not the total bill. Here’s an example with round numbers:
+Compare settings on the same release. For example:
 
 | Setting | Accuracy | Model Cost per Task |
 | --- | ---: | ---: |
 | A | 70% | $0.02 |
 | B | 80% | $0.05 |
 
-On 100 tasks, B would solve 10 more for $3 more in model costs. That's $0.30 per extra solve. Compare settings from the same release so the tasks stay the same.
+On 100 tasks, B solves 10 more for $3 more, or **$0.30 per extra solve**.
 
 ## Next
 
 <a id="2-connect-credentials" />
 <a id="3-run-it" />
 
-To read your workspace instead, create a read key in **Settings → API Keys**. Store it in `SELFBENCH_API_KEY` in your shell. The first request lists your workspaces. Replace `WORKSPACE` with one of the logins it prints.
+For private repos, save a read key from **Settings → API Keys** as `SELFBENCH_API_KEY`. Replace `WORKSPACE` with a login from the first request.
 
 ```bash
 api=https://app.selfbench.dev/api

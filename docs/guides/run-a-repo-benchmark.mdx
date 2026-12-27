@@ -4,9 +4,9 @@ description: "Use the API to turn one merged PR into a Code Generation task, run
 icon: "play"
 ---
 
-Use a merged bug fix with a clear outcome. For example, PR 482 fixed an SDK that dropped invoices after the first page. The agent should get the **old code** and the **expected behavior**, not the fix.
+Choose a merged bug fix. This example uses PR 482, which fixed missing invoices on page two.
 
-You'll need `curl`, `jq`, `uuidgen` and a workspace with managed models and sandboxes. In **Settings → API Keys**, create a write key and store it as `SELFBENCH_API_KEY` in your shell. Run the examples in the same terminal.
+Use `curl`, `jq` and `uuidgen` in one shell. Save a write key from **Settings → API Keys** as `SELFBENCH_API_KEY`.
 
 ## Connect and Build
 
@@ -24,9 +24,9 @@ api "$repo/pull-requests"
 api "$repo/generation-options" | jq '.managed'
 ```
 
-<Warning>Generating a task and running an agent can incur charges. Continue only if managed access is available and you want to start the work.</Warning>
+<Warning>Check for managed model and sandbox access before continuing. Generation and runs can incur charges.</Warning>
 
-Replace `482` with your merged PR number. Send this request **once**. A `201` means SelfBench created the task, not that it finished writing or verifying it.
+Replace `482` with your PR number. Submit once. `201` means created, not ready.
 
 ```bash
 api "$repo/tasks/from-pr" --json '{
@@ -52,7 +52,7 @@ item="$repo/tasks/$run/$task"
 api "$item"
 ```
 
-For the pagination fix, the tests should catch a missing or duplicated invoice but allow different implementations. If they require a particular loop, request a revision instead. Once you're satisfied, approve just this task:
+Check that the tests catch missing or duplicate invoices without requiring a specific loop. Then approve:
 
 ```bash
 api -X PUT "$item/review" --json '{"decision":"approve"}'
@@ -86,7 +86,7 @@ api "$repo/evaluations/batches/$batch"
 api "$repo/evaluations/results"
 ```
 
-A failed test counts as a scored attempt. A sandbox error doesn't. If the score looks unexpected, open **Results** and inspect the trial's test output. A single passing task shows the agent handled this bug, not that it handles every pagination bug.
+Inspect test output in **Results**. Failed tests count toward the score. Sandbox errors don’t.
 
 ## Publish
 
