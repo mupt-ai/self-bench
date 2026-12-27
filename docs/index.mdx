@@ -1,29 +1,31 @@
 ---
-title: "Test Coding Agents"
+title: "Benchmark Coding Agents"
 sidebarTitle: "Introduction"
-description: "SelfBench turns your pull requests and documentation into tests for coding agents."
+description: "SelfBench turns your pull requests and documentation into repeatable tests. Run different agents on the same tasks and compare accuracy, cost, and speed."
 icon: "hand-wave"
 ---
 
-Your SDK returns **100 of 101 invoices**. A pull request fixes the bug.
-
-## Code Generation
-
-**Can the agent fix the bug?** Start from the version before the fix. [Test the agent’s patch](/guides/run-a-repo-benchmark) for all 101 unique invoice IDs.
-
-## Code Review
-
-**Can the reviewer spot the bug?** [Replay the original pull request](/concepts/code-review). Does the reviewer explain why the SDK skips the second page?
-
-## Documentation
-
-**Does the README help?** Ask the agent to export invoice IDs to CSV [with and without the README](/guides/test-documentation). Which file includes the last invoice?
-
 <a id="how-it-works" />
+
+## What You Can Test
+
+<CardGroup cols={3}>
+  <Card title="Code Generation" href="/guides/run-a-repo-benchmark">
+    <span id="code-generation">Turn merged pull requests into tasks with hidden tests.</span>
+  </Card>
+  <Card title="Code Review" href="/concepts/code-review">
+    <span id="code-review">See which reviewers catch known bugs in past pull requests.</span>
+  </Card>
+  <Card title="Documentation" href="/guides/test-documentation">
+    <span id="documentation">Run tasks with and without your docs to see where they help.</span>
+  </Card>
+</CardGroup>
 
 ## Start Here
 
 <CardGroup cols={2}>
-  <Card title="Quickstart" href="/quickstart">Compare public scores without a key.</Card>
-  <Card title="Run a Repo Benchmark" href="/guides/run-a-repo-benchmark">Build and score a task from one PR.</Card>
+  <Card title="Quickstart" href="/quickstart">Explore public scores without a key.</Card>
+  <Card title="How It Works" href="/concepts/how-it-works">See how SelfBench builds tasks and scores agents.</Card>
+  <Card title="API Reference" href="/api/overview">Create tasks, start runs, and fetch results over HTTP.</Card>
+  <Card title="CLI Reference" href="/cli/overview">Run benchmarks from your terminal.</Card>
 </CardGroup>
