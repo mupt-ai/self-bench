@@ -4,14 +4,7 @@ description: "Read released results on selfbench.dev without a key."
 icon: "chart-scatter"
 ---
 
-Read the aggregate results shown on [selfbench.dev](https://selfbench.dev). No key required.
-
-| Method | Route | Returns |
-| --- | --- | --- |
-| `GET` | `/api/public/results` | `{ cards }`: one card per released repository and publisher, newest first, with `picks` and `frontier` |
-| `GET` | `/api/public/results/{owner}/{name}` | `{ lines }`: the current release for each publisher; `404` if none |
-| `GET` | `/api/public/results/evals/{org}/{name}` | The same for a public benchmark |
-| `GET` | `/api/public/groups/{publisher}/{slug}` | `{ group }`: a group of repositories scored together, with its `settings` and `frontier`; `404` if none |
+[List public results](/api-reference/public-results/list-public-results) or [read one repository’s results](/api-reference/public-results/get-repository-results) without a key.
 
 ```bash
 curl https://selfbench.dev/api/public/results/earendil-works/pi

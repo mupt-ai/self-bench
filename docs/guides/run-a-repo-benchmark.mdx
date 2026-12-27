@@ -4,11 +4,11 @@ description: "Turn one merged PR into a task and check whether an agent can solv
 icon: "play"
 ---
 
-Use one shell or Python session throughout. Replace `acme/sdk` and `482` with your repo and merged fix PR.
+Use one shell or Python session throughout. [Install sbench](/cli/overview#install-the-cli) or set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a write key from **Settings → API Keys**. Replace `acme/sdk` and `482` with your repo and merged fix PR.
 
 ## Connect and Build
 
-Skip the connect step if the repo is already in **Code Generation**.
+Choose a repo SelfBench can access on GitHub. Skip the connect step if it’s already in **Code Generation**.
 
 <CodeGroup>
 ```bash CLI
@@ -22,7 +22,6 @@ sbench repo pr list --repo "$repo"
 import json, os, uuid
 from urllib.request import Request, urlopen
 
-# Set SELFBENCH_ORG and a write key from Settings → API Keys.
 base = f"https://app.selfbench.dev/api/orgs/{os.environ['SELFBENCH_ORG']}/repos"
 repo = "acme/sdk"
 
@@ -58,7 +57,7 @@ call(f"/{repo}/tasks/from-pr", {
 
 ## Review Tasks
 
-Check for `needs_review`. If generation fails, inspect the failure before retrying.
+Repeat this check until your PR reaches `needs_review`. If it fails, inspect the failure instead of resubmitting.
 
 <CodeGroup>
 ```bash CLI
@@ -67,7 +66,8 @@ sbench task list --repo "$repo"
 
 ```python Python
 for task in call(f"/{repo}/tasks")["tasks"]:
-    print(task.get("sourcePr"), task["runId"], task["taskId"], task["state"], task.get("reason"))
+    ref = f"{task['runId']}/{task['taskId']}"
+    print(task.get("sourcePr"), ref, task["state"])
 ```
 </CodeGroup>
 
@@ -94,21 +94,26 @@ Replace `MODEL_ID` with a managed model that supports Pi. Keep the task filter t
 
 <CodeGroup>
 ```bash CLI
-sbench run create --repo "$repo" --task "$task" --model MODEL_ID --harness pi
+sbench run create --repo "$repo" --task "$task" \
+  --model MODEL_ID --harness pi --skip-completed
 ```
 
 ```python Python
 run_id, task_id = task.split("/", 1)
-batch = str(uuid.uuid4())
-call(f"/{repo}/evaluations/batches", {
-    "id": batch, "sandbox": "managed", "sandboxCredentialId": "managed-sandbox",
+batch = str(uuid.uuid4())  # Generate once.
+print("Batch ID:", batch)
+result = call(f"/{repo}/evaluations/batches", {
+    "id": batch, "skipCompleted": True,
+    "sandbox": "managed", "sandboxCredentialId": "managed-sandbox",
     "models": [{"catalogId": "MODEL_ID", "credentialId": "managed-model", "harnesses": ["pi"]}],
     "tasks": [{"runId": run_id, "taskId": task_id}],
 })
+if result.get("submissionError"):
+    print(result["submissionError"])
 ```
 </CodeGroup>
 
-Check progress, then read the score. Failed tests count toward the score. Sandbox errors don’t.
+If the connection drops, check progress before retrying. For `submissionError`, [resume the same batch](/api-reference/evaluation/resume-an-evaluation-batch) instead of creating a new one. Failed tests count toward the score. Sandbox errors don’t.
 
 <CodeGroup>
 ```bash CLI

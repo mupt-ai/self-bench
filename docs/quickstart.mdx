@@ -4,9 +4,48 @@ description: "Compare pass rates and costs without starting a new run."
 icon: "rocket"
 ---
 
+## Read Public Results
+
+No login needed. Use `curl` and `jq` or Python 3 to read a published benchmark.
+
+<CodeGroup>
+```bash CLI
+curl -fsS https://selfbench.dev/api/public/results | jq '
+  first(.cards[] | select(.picks | length > 0))
+  | {repo: .repository.fullName, publisher: .publisher.login,
+     scores: [.picks[].setting | {id, accuracy, costPerTaskUsd}]}'
+```
+
+```python Python
+import json
+from urllib.request import urlopen
+
+url = "https://selfbench.dev/api/public/results"
+cards = json.load(urlopen(url))["cards"]
+card = next((c for c in cards if c["picks"]), None)
+if not card:
+    raise SystemExit("No highlighted results yet.")
+print(card["repository"]["fullName"], card["publisher"]["login"])
+for pick in card["picks"]:
+    s = pick["setting"]
+    print(s["id"], s["accuracy"], s.get("costPerTaskUsd"))
+```
+</CodeGroup>
+
+## Compare Two Settings
+
+Compare settings on the same tasks. A missing cost is unknown, not zero. For example:
+
+| Setting | Accuracy | Model Cost per Task |
+| --- | ---: | ---: |
+| A | 70% | $0.02 |
+| B | 80% | $0.05 |
+
+On 100 tasks, B solves 10 more for $3 more, or **$0.30 per extra solve**.
+
 ## Read Repo Results
 
-Replace `acme/sdk` with a repo that has completed runs. No runs yet? [Try public results](#read-public-results).
+[Install sbench](/cli/overview#install-the-cli) or use a read key from **Settings → API Keys**. Replace `acme/sdk` with a repo that has completed runs.
 
 <CodeGroup>
 ```bash CLI
@@ -23,43 +62,7 @@ org = os.environ["SELFBENCH_ORG"]
 url = f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/evaluations/results"
 req = Request(url, headers={"X-API-Key": os.environ["SELFBENCH_API_KEY"]})
 for row in json.load(urlopen(req))["configurations"]:
-    print(row["name"], row["passRate"], row["costPerTaskUsd"])
-```
-</CodeGroup>
-
-## Compare Two Settings
-
-Compare settings on the same tasks. For example:
-
-| Setting | Accuracy | Model Cost per Task |
-| --- | ---: | ---: |
-| A | 70% | $0.02 |
-| B | 80% | $0.05 |
-
-On 100 tasks, B solves 10 more for $3 more, or **$0.30 per extra solve**.
-
-## Read Public Results
-
-Read the first benchmark with highlighted scores. Use `curl` and `jq` or Python 3.
-
-<CodeGroup>
-```bash CLI
-curl -fsS https://selfbench.dev/api/public/results | jq '
-  first(.cards[] | select(.picks | length > 0))
-  | {repo: .repository.fullName, publisher: .publisher.login,
-     scores: [.picks[].setting | {id, accuracy, costPerTaskUsd}]}'
-```
-
-```python Python
-import json
-from urllib.request import urlopen
-
-cards = json.load(urlopen("https://selfbench.dev/api/public/results"))["cards"]
-card = next(c for c in cards if c["picks"])
-print(card["repository"]["fullName"], card["publisher"]["login"])
-for pick in card["picks"]:
-    s = pick["setting"]
-    print(s["id"], s["accuracy"], s["costPerTaskUsd"])
+    print(row["name"], row["passRate"], row.get("costPerTaskUsd"))
 ```
 </CodeGroup>
 

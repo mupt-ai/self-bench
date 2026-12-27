@@ -5,31 +5,10 @@ description: "The caller, API keys, workspaces and members, and saved model and 
 icon: "key"
 ---
 
-| Method | Route | Does |
-| --- | --- | --- |
-| `GET` | `/api/me` | Caller, workspaces, and key scope |
-| `GET`, `POST`, `DELETE` | `/api/api-keys[/{id}]` | List keys; mint or revoke from a browser session |
-| `POST` | `/api/orgs` | Create a shared workspace; the caller is its admin |
-| `GET` | `/api/orgs/{org}/members` | Members, roles, how each joined, and connected GitHub organizations |
-| `POST` | `/api/orgs/{org}/members/{login}/role`, `…/delete` | Change a role, or remove an invited member; admins only |
-| `GET`, `POST` | `/api/orgs/{org}/invites` | Pending invites; invite a GitHub login; admins only |
-| `POST` | `/api/orgs/{org}/invites/{id}/delete` | Revoke an invite; admins only |
-| `POST` | `/api/orgs/{org}/github` | Move a GitHub organization's connection here; admins of both workspaces |
-| `POST` | `/api/orgs/{org}/settings` | Set the display name; admins only |
-| `GET` | `/api/orgs/{org}/credentials` | Saved model and sandbox credentials (never secrets); `privateAccounts`, your own [subscription](/concepts/credentials#my-subscriptions) accounts, for a browser session or a key with `subscriptions` |
-| `GET` | `/api/orgs/{org}/subscriptions/limits` | `{ accounts: [{ id, name, subscription, limits, error? }] }`: each private account's usage as its provider reports it now. A limit is `{ minutes, utilization, resetsAt }`, with `utilization` from 0 to 1; same access as `privateAccounts` |
-| `POST`, `…/{id}/update`, `…/{id}/delete` | `/api/orgs/{org}/credentials` | Add, rename, or remove; admins only |
+<a id="request-bodies" />
 
-## Request Bodies
+## Workspace Access
 
-| Route | Body |
-| --- | --- |
-| `POST /api/api-keys` | `{ name, scope: "read" \| "write", subscriptions?: boolean }` (browser session). `subscriptions` lets a write key run your private accounts; a write key gets it unless you send `false` |
-| `POST /api/orgs` | `{ login, name? }`; `login` can't be a GitHub account's login |
-| `POST /api/orgs/{org}/invites` | `{ login, role?: "admin" \| "member" }` |
-| `POST /api/orgs/{org}/members/{login}/role` | `{ role: "admin" \| "member" }` |
-| `POST /api/orgs/{org}/github` | `{ login }`, the GitHub organization |
-| `POST /api/orgs/{org}/settings` | `{ name }`, or `null` to clear it |
-| `POST /api/orgs/{org}/credentials` | `{ name, kind, value, tokenId?, teamId?, projectId?, endpoint? }` |
+[Check your identity](/api-reference/account/get-current-account) to see your workspaces. A write key can revoke itself, but you need a browser session to create keys or revoke other keys.
 
-See [Credentials](/concepts/credentials) for each `kind`.
+[List saved credentials](/api-reference/credentials/list-workspace-credentials) to find model and sandbox IDs. The response never includes their secrets.

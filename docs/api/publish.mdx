@@ -7,19 +7,10 @@ icon: "globe"
 
 Public repositories, groups of them, public benchmarks, and custom benchmarks can be released to selfbench.dev. A custom benchmark's page is `/evals/{workspace}/{name}`, beside the registry's. Releasing, and groups, are only for the workspaces a deployment lists in `SELFBENCH_RELEASE_GITHUB_IDS` (GitHub account ids; none by default): other workspaces' release routes and `/groups` answer `403`. CLI: [Publish](/cli/publish).
 
-| Method | Route | Does |
-| --- | --- | --- |
-| `GET` | `…/releases/preview` | What is public beside what results give now |
-| `POST` | `…/releases` | Make the public page match |
-| `POST` | `…/releases/unpublish` | Take the page down |
-| `GET`, `POST` | `{scope}/evaluations/exports` · `/{id}/download` · `/{id}/revoke` | Customer exports of image-backed tasks |
-
-`…` is `{repo}`, `/api/orgs/{org}/groups/{slug}`, or `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}`. A field left out keeps what is public: `settings` are the public ones, and only the keys in `update` take a new score.
+A field left out keeps what is public: `settings` are the public ones, and only the keys in `update` take a new score.
 
 ## Request Body
 
-| Route | Body |
-| --- | --- |
-| `POST …/releases` | `{ head, fingerprint, settings?: [keys], update?: [keys], tasks?: "published" \| "current", publishTasks?, publishTrials?, publishSummaries?, updateSummaries? }` |
+[Preview a release](/api-reference/publishing/preview-a-results-release) before you [publish](/api-reference/publishing/publish-results).
 
 Exports include tasks, hidden tests, and reference solutions unencrypted; see [Sharing Tasks](/concepts/how-it-works#sharing-tasks).

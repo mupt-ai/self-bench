@@ -1,50 +1,118 @@
 ---
-title: "Test Coding Agents on Your Repo"
+title: "Test Coding Agents"
 sidebarTitle: "Introduction"
-description: "Compare how agents write code, review changes, and use your docs."
+description: "SelfBench turns your pull requests and documentation into tests for coding agents."
 icon: "hand-wave"
 ---
 
-List your connected repos with [sbench](/cli/overview) or Python.
+Your SDK returns **100 of 101 invoices**. PR #482 fixes the bug. Use that one change to test three different skills.
+
+## Code Generation
+
+**Can the agent fix it?** Start from the code before PR #482. Hidden tests should check for all 101 IDs, not just 101 rows.
+
+[Connect your repo](/guides/run-a-repo-benchmark#connect-and-build) first. Replace `acme/sdk` and `482` with your repo and fix PR. Generating a task can incur charges.
 
 <CodeGroup>
 ```bash CLI
-sbench login
-sbench repo list
+sbench task create --repo acme/sdk --pr 482
+sbench task list --repo acme/sdk
 ```
 
 ```python Python
 import json, os
 from urllib.request import Request, urlopen
 
-# Set SELFBENCH_ORG and a read key from Settings → API Keys.
-url = f"https://app.selfbench.dev/api/orgs/{os.environ['SELFBENCH_ORG']}/repos"
-req = Request(url, headers={"X-API-Key": os.environ["SELFBENCH_API_KEY"]})
-for repo in json.load(urlopen(req))["repos"]:
-    if repo["kind"] == "github" and repo.get("prBenchmark", True):
-        print(repo["fullName"])
+# Use a write key from Settings → API Keys.
+org = os.environ["SELFBENCH_ORG"]
+key = os.environ["SELFBENCH_API_KEY"]
+base = f"https://app.selfbench.dev/api/orgs/{org}"
+url = f"{base}/repos/acme/sdk/tasks/from-pr"
+body = {"pr": 482, "generation": {
+    "modelAccess": "managed",
+    "sandbox": "managed", "reasoning": "high",
+}}
+req = Request(url, json.dumps(body).encode(), {
+    "X-API-Key": key,
+    "Content-Type": "application/json",
+})
+task = json.load(urlopen(req))["task"]
+print(f"{task['runId']}/{task['taskId']}")
 ```
 </CodeGroup>
 
-For your own benchmark, start with a bug you fixed. Say your SDK returned only the first 100 of 101 invoices.
-
-## Code Generation
-
-Select the fix in **Add PRs**. Run the agent on the old code. Hidden tests should check that all 101 invoice IDs appear exactly once.
+Once the task reaches `needs_review`, [approve it and run an agent](/guides/run-a-repo-benchmark#review-tasks). A duplicate ID in place of invoice 101 should fail.
 
 ## Code Review
 
-Enter the fix PR in **Dataset → Bug Fixes**. SelfBench traces the bug to an earlier change. Does the reviewer spot the missing second page?
+**Would a reviewer catch it?** Under **Code Review → Dataset → Bug Fixes**, enter the fix PR. SelfBench looks for the earlier change that introduced the bug.
+
+[Run a reviewer](/concepts/code-review#compare-reviewers), then check how many known defects it found. CLI `0.3.19` lacks `sbench review`, so use `curl` and `jq` or Python with `SELFBENCH_ORG` (workspace login) and `SELFBENCH_API_KEY` (read key).
+
+<CodeGroup>
+```bash CLI
+base=https://app.selfbench.dev/api/orgs
+repo="$base/$SELFBENCH_ORG/repos/acme/sdk"
+curl -fsS "$repo/code-review" \
+  -H "X-API-Key: $SELFBENCH_API_KEY" |
+  jq '.runs[] | select(.score != null) |
+      {reviewer, recall: .score.recall}'
+```
+
+```python Python
+import json, os
+from urllib.request import Request, urlopen
+
+org = os.environ["SELFBENCH_ORG"]
+key = os.environ["SELFBENCH_API_KEY"]
+base = f"https://app.selfbench.dev/api/orgs/{org}"
+url = f"{base}/repos/acme/sdk/code-review"
+req = Request(url, headers={"X-API-Key": key})
+for run in json.load(urlopen(req))["runs"]:
+    if run["score"] is not None:
+        print(run["reviewer"], run["score"]["recall"])
+```
+</CodeGroup>
+
+With one known defect, “The SDK ignores the next cursor, so invoice 101 never appears” can earn full recall (`1`). “Check pagination” doesn’t explain the bug (`0`).
 
 ## Documentation
 
-In **Documentation Review → Add Custom Task**, ask for a CSV of every invoice ID. Run the same agent with and without docs. Compare the missing IDs.
+**Do the docs help?** [Run the same task with and without the README](/guides/test-documentation): “Export all 101 invoice IDs to `invoices.csv`, one per line.” Compare the two pass rates.
+
+<CodeGroup>
+```bash CLI
+sbench docs results --repo acme/sdk
+```
+
+```python Python
+import json, os
+from urllib.request import Request, urlopen
+
+org = os.environ["SELFBENCH_ORG"]
+key = os.environ["SELFBENCH_API_KEY"]
+base = f"https://app.selfbench.dev/api/orgs/{org}/repos"
+
+def read(path):
+    req = Request(base + path, headers={"X-API-Key": key})
+    return json.load(urlopen(req))
+
+repo = next(r for r in read("")["repos"]
+            if r["fullName"] == "acme/sdk")
+dataset = repo["docsDataset"]
+report = read(f"/{dataset}/evaluations/results")
+for row in report["configurations"]:
+    print(row["name"], row["passRate"])
+```
+</CodeGroup>
+
+If both files stop at 100 rows, check whether the README shows how to request the next page.
 
 <a id="how-it-works" />
 
 ## Start Here
 
 <CardGroup cols={2}>
-  <Card title="Quickstart" href="/quickstart">Compare accuracy and cost per task.</Card>
-  <Card title="Run a Repo Benchmark" href="/guides/run-a-repo-benchmark">Test one merged PR. Charges may apply.</Card>
+  <Card title="Quickstart" href="/quickstart">Compare public scores without a key.</Card>
+  <Card title="Run a Repo Benchmark" href="/guides/run-a-repo-benchmark">Build and score a task from one PR.</Card>
 </CardGroup>

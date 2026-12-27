@@ -1,0 +1,84 @@
+---
+title: "Test Your Documentation"
+description: "Run the same task twice, changing only whether the agent gets the README."
+icon: "book-open"
+---
+
+[Install sbench](/cli/overview#install-the-cli) and run `sbench login`. Both tabs use the CLI to fetch the docs and build the comparison. For private GitHub repos, set `GH_TOKEN` with read access.
+
+## Write a Consumer Task
+
+Replace `acme/sdk` with your repository. Ask for a file you can check, not a particular SDK call. Generating a task can incur charges. If you already created the task on the introduction page, skip to review.
+
+<CodeGroup>
+```bash CLI
+sbench docs connect acme/sdk
+sbench docs add --repo acme/sdk --paths README.md \
+  "Export all 101 invoice IDs to invoices.csv, one per line."
+```
+
+```python Python
+from subprocess import run
+
+repo = "acme/sdk"
+run(["sbench", "docs", "connect", repo], check=True)
+run([
+    "sbench", "docs", "add", "--repo", repo,
+    "--paths", "README.md",
+    "Export all 101 invoice IDs to invoices.csv, one per line.",
+], check=True)
+```
+</CodeGroup>
+
+## Review the Task
+
+Use the ID from `docs tasks` once the task reaches `needs_review`. Check that the test compares all 101 IDs, not just the row count. A duplicate can hide a missing invoice.
+
+<CodeGroup>
+```bash CLI
+sbench docs tasks --repo acme/sdk
+sbench docs show --repo acme/sdk RUN_ID/TASK_ID
+```
+
+```python Python
+import json, subprocess
+
+tasks = subprocess.check_output([
+    "sbench", "docs", "tasks", "--repo", "acme/sdk", "--json",
+])
+for task in json.loads(tasks)["tasks"]:
+    if task["state"] == "needs_review":
+        print(f"{task['runId']}/{task['taskId']}")
+```
+</CodeGroup>
+
+## Compare With and Without Docs
+
+`docs run` runs **all approved tasks** in this dataset and can incur charges. Replace `MODEL_ID` with a model available in your workspace. Keep the terminal open while the environments build.
+
+<CodeGroup>
+```bash CLI
+sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
+sbench docs run --repo acme/sdk --paths README.md --model MODEL_ID
+sbench docs results --repo acme/sdk
+```
+
+```python Python
+from subprocess import run
+
+def docs(action, *args):
+    run(["sbench", "docs", action, "--repo", "acme/sdk", *args], check=True)
+
+docs("approve", "RUN_ID/TASK_ID")
+docs("run", "--paths", "README.md", "--model", "MODEL_ID")
+docs("results")
+```
+</CodeGroup>
+
+Check `docs results` again when both trials finish. For example:
+
+| Without Docs | With Docs | What to Check |
+| --- | --- | --- |
+| 100 IDs | 101 IDs | Which example helped the agent fetch page two? |
+| 100 IDs | 100 IDs | Does the README show how to follow the next cursor? |
+| 101 IDs | 101 IDs | Can an agent solve this task from the SDK alone? |

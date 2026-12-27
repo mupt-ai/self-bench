@@ -77,14 +77,7 @@ Keep the archive private: it contains the solution evidence. Import it as a priv
 
 ## Repository API
 
-Under `/api/orgs/ORG/repos/OWNER/NAME/code-review`, use `GET` for the most recent 100 cases and 100 runs (including any older cases those runs reference), `GET /CASE.tar.gz` for an approved private export and JSON `POST` for actions:
-
-| Action | Body |
-| --- | --- |
-| `/generate` | `{"source":"comment","pullNumbers":[123]}` (numbers optional) |
-| `/approve` | `{"caseId":"CASE","revision":"HASH"}` (revision optional until first exclusion) |
-| `/reject` | `{"caseId":"CASE"}` |
-| `/run` | `{"caseId":"CASE","context":"agent","reviewer":{"credentialId":"UUID","model":"ID"},"grader":{"credentialId":"UUID","model":"ID"}}` |
+[Generate cases](/api-reference/code-review/generate-code-review-cases), [inspect the evidence](/api-reference/code-review/get-code-review-results), then [approve](/api-reference/code-review/approve-a-code-review-case) and [run a case](/api-reference/code-review/run-a-code-review-case).
 
 `POST /generate` with `{"source":"regression"}` returns `202` on start, or `409` for an active replay on the same repository. `GET /regression` returns the latest Temporal status and, when completed, candidate IDs, `rejected` PRs with reasons and `failed` PRs where verification was unavailable. Completion is not approval. The web page polls while this source is selected.
 

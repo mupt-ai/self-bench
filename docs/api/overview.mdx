@@ -1,11 +1,11 @@
 ---
-title: "API"
+title: "API Reference"
 sidebarTitle: "Overview"
 description: "Make your first authenticated request to SelfBench."
 icon: "code"
 ---
 
-Create a key in **Settings → API Keys**. Save the one-time secret as `SELFBENCH_API_KEY`.
+[Read public results](/api-reference/public-results/list-public-results) without a key. For workspace access, create a key in **Settings → API Keys**. Save the one-time secret as `SELFBENCH_API_KEY`.
 
 ```bash
 curl https://app.selfbench.dev/api/me -H "Authorization: Bearer $SELFBENCH_API_KEY"
@@ -15,11 +15,11 @@ Use `Authorization: Bearer` or `X-API-Key`. Keys inherit your workspace roles.
 
 - **Read** keys only allow `GET`.
 - **Write** keys can run [private subscriptions](/concepts/credentials#my-subscriptions) unless you disable **Use My Subscriptions**.
-- Only a signed-in browser can create or revoke keys. Keys cannot connect or remove subscriptions.
+- A write key can revoke itself, but only a signed-in browser can issue keys or revoke other keys.
 
 ## Conventions
 
-Replace `{scope}` with the benchmark path. `{repo}` accepts only the first two paths.
+Evaluation examples use repository paths. To evaluate another benchmark, replace the part before `/evaluations` with its path.
 
 | Benchmark | Path |
 | --- | --- |
@@ -32,22 +32,11 @@ Replace `{scope}` with the benchmark path. `{repo}` accepts only the first two p
 - **Tasks** are named by batch and task ID, `{runId}/{taskId}`.
 - **Configurations** are named by a setting `key`, shared by results, summaries, and releases.
 - **Generation.** Routes that author or build tasks take `generation`: the models, sandbox, and credentials to use. On deployments with a credential vault, supply `generation` even for managed access. For example: `{ "modelAccess": "managed", "sandbox": "managed", "reasoning": "high" }`.
-- **Bodies.** Routes whose page lists no body take none.
-- **Background work** returns `202`. Poll the matching `GET`.
+- **Background work.** After a `202`, poll the matching `GET` instead of resubmitting.
 - **Errors** are `{ "error": "…" }`: `400` invalid, `403` not allowed for this key, `404` not found, `409` wrong state.
 
 ## Routes
 
-| Page | Routes |
-| --- | --- |
-| [Account and Credentials](/api/account) | `/api/me`, `/api/api-keys`, `/api/orgs`, `/api/orgs/{org}/members`, `/api/orgs/{org}/credentials` |
-| [Build Tasks](/api/build) | `/api/orgs/{org}/repos`, `/api/orgs/{org}/evals`, `{repo}/batches`, `{repo}/tasks/from-pr`, `{repo}/tasks/from-scenario` |
-| [Review Tasks](/api/review) | `{repo}/tasks`, `…/review`, `…/feedback`, `…/steering` |
-| [Repo Variants](/api/environments) | `{repo}/environments` |
-| [Harnesses](/api/harnesses) | `/api/orgs/{org}/harnesses` |
-| [Evaluate](/api/evaluate) | `{scope}/evaluations/catalog`, `…/batches`, `{scope}/evaluations` |
-| [Inspect Results](/api/inspect) | `{scope}/evaluations/results`, `…/explain`, `…/audit`, `…/summaries` |
-| [Publish and Export](/api/publish) | `{scope}/releases`, `{scope}/evaluations/exports` |
-| [Public Benchmarks and Groups](/api/benchmarks-and-groups) | `/api/orgs/{org}/benchmarks`, `/api/orgs/{org}/groups` |
-
-Read released results without a key through the [Public API](/api/public).
+1. [Connect a repository](/api-reference/repositories/connect-a-repository) and [build a task from a PR](/api-reference/build-tasks/build-a-task-from-a-pull-request).
+2. [Review the task](/api-reference/review-tasks/approve-or-reject-a-task), then [start an evaluation](/api-reference/evaluation/start-an-evaluation-batch).
+3. [Read the scores](/api-reference/results/get-evaluation-results) for the same tasks.

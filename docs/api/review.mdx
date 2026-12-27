@@ -5,28 +5,11 @@ description: "Give a task feedback, read it, and approve or reject it."
 icon: "list-check"
 ---
 
-`…` is `{repo}/tasks/{runId}`. Only approved tasks are evaluated. CLI: [Review Tasks](/cli/review); its `task feedback` command reads the task and picks `…/steering` while `pipelineStatus` is `in_progress`, else `…/feedback`.
-
-| Method | Route | Does |
-| --- | --- | --- |
-| `GET` | `{repo}/tasks` | List tasks |
-| `GET`, `DELETE` | `{repo}/tasks/{runId}/{taskId}` | Read or delete a task |
-| `GET`, `PATCH` | `{repo}/task-limits` | Read or change the [limits](#task-limits) of one or more finished tasks |
-| `PUT` | `{repo}/tasks/{runId}/{taskId}` | [Replace an approved task](#replace-a-task) with an edited one (.tar.gz, chunked) |
-| `GET` | `…/{taskId}/draft` · `…/artifacts` | Its files as `.tar.gz`; its gate and review artifacts |
-| `PUT`, `DELETE` | `…/{taskId}/review` | Approve or reject, or clear the review |
-| `POST` | `…/{taskId}/feedback` | Revise from feedback and edited files |
-| `POST` | `…/{taskId}/cancel` | Stop its generation |
-| `GET`, `POST` | `…/{taskId}/steering` | Notes to a task still generating, and those sent |
+Only approved tasks are evaluated. Use [steering notes](/api-reference/review-tasks/send-a-steering-note) while generation is in progress.
 
 ## Request Bodies
 
-| Route | Body |
-| --- | --- |
-| `PUT …/review` | `{ decision: "approve" \| "reject", note? }` (settled tasks only) |
-| `POST …/feedback` | `{ feedback?, draft?: base64 tar.gz (≤22 MB), generation }` returns the revision |
-| `POST …/steering` | `{ feedback }` |
-| `PATCH {repo}/task-limits` | `{ tasks: [{ runId, taskId }] (≤500), limits: { cpus?, memoryMb?, storageMb?, agentMinutes?, testMinutes?, agentHosts?, testHosts? } }` |
+[List tasks](/api-reference/review-tasks/list-tasks) and wait for `needs_review` before [approving or rejecting](/api-reference/review-tasks/approve-or-reject-a-task). [Revisions](/api-reference/review-tasks/revise-a-task) require feedback even when you attach a draft.
 
 ## Task Limits
 
