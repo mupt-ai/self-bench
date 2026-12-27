@@ -4,7 +4,7 @@
   "name": "SelfBench",
   "colors": {
     "primary": "#0F9D76",
-    "light": "#0F9D76",
+    "light": "#8FE3C0",
     "dark": "#29C79B"
   },
   "favicon": "/favicon.svg",
@@ -15,15 +15,29 @@
   "navigation": {
     "tabs": [
       {
-        "tab": "Docs",
+        "tab": "Documentation",
         "groups": [
           {
             "group": "Get Started",
-            "pages": ["index", "quickstart"]
+            "pages": [
+              "index",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/run-a-repo-benchmark"
+            ]
           },
           {
             "group": "Concepts",
-            "pages": ["concepts/how-it-works", "concepts/code-review", "concepts/credentials", "concepts/self-hosting"]
+            "pages": [
+              "concepts/how-it-works",
+              "concepts/code-review",
+              "concepts/credentials",
+              "concepts/self-hosting"
+            ]
           }
         ]
       },
@@ -63,39 +77,141 @@
           },
           {
             "group": "Public Results",
-            "pages": ["api/public"]
+            "pages": [
+              "api/public"
+            ]
           }
         ]
       }
     ]
   },
   "redirects": [
-    { "source": "/cli", "destination": "/cli/overview" },
-    { "source": "/cli/commands", "destination": "/cli/overview" },
-    { "source": "/api", "destination": "/api/overview" },
-    { "source": "/public-api", "destination": "/api/public" },
-    { "source": "/guides/generate-tasks", "destination": "/concepts/how-it-works" },
-    { "source": "/guides/author-scenarios", "destination": "/concepts/how-it-works" },
-    { "source": "/guides/run-evaluations", "destination": "/concepts/credentials" },
-    { "source": "/guides/inspect-results", "destination": "/api/inspect" },
-    { "source": "/guides/publish-results", "destination": "/quickstart" },
-    { "source": "/concepts/task-generation", "destination": "/concepts/how-it-works" },
-    { "source": "/api-reference/overview", "destination": "/api/public" },
-    { "source": "/api-reference/list-results", "destination": "/api/public" },
-    { "source": "/api-reference/repository-results", "destination": "/api/public" },
-    { "source": "/api-reference/workspace", "destination": "/api/account" },
-    { "source": "/api-reference/api-keys", "destination": "/api/account" },
-    { "source": "/api-reference/repositories", "destination": "/api/build" },
-    { "source": "/api-reference/create-batch", "destination": "/api/build" },
-    { "source": "/api-reference/create-scenario", "destination": "/api/build" },
-    { "source": "/api-reference/tasks", "destination": "/api/review" },
-    { "source": "/api-reference/list-tasks", "destination": "/api/review" },
-    { "source": "/api-reference/create-comparison", "destination": "/api/evaluate" },
-    { "source": "/api-reference/results", "destination": "/api/inspect" },
-    { "source": "/api-reference/failure-analysis", "destination": "/api/inspect" },
-    { "source": "/api-reference/create-benchmark", "destination": "/api/benchmarks-and-groups" },
-    { "source": "/api-reference/publish-release", "destination": "/api/publish" },
-    { "source": "/cli/conditions", "destination": "/cli/harnesses" },
-    { "source": "/api/conditions", "destination": "/api/harnesses" }
-  ]
+    {
+      "source": "/cli",
+      "destination": "/cli/overview"
+    },
+    {
+      "source": "/cli/commands",
+      "destination": "/cli/overview"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/overview"
+    },
+    {
+      "source": "/public-api",
+      "destination": "/api/public"
+    },
+    {
+      "source": "/guides/generate-tasks",
+      "destination": "/concepts/how-it-works"
+    },
+    {
+      "source": "/guides/author-scenarios",
+      "destination": "/concepts/how-it-works"
+    },
+    {
+      "source": "/guides/run-evaluations",
+      "destination": "/concepts/credentials"
+    },
+    {
+      "source": "/guides/inspect-results",
+      "destination": "/api/inspect"
+    },
+    {
+      "source": "/guides/publish-results",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/concepts/task-generation",
+      "destination": "/concepts/how-it-works"
+    },
+    {
+      "source": "/api-reference/overview",
+      "destination": "/api/public"
+    },
+    {
+      "source": "/api-reference/list-results",
+      "destination": "/api/public"
+    },
+    {
+      "source": "/api-reference/repository-results",
+      "destination": "/api/public"
+    },
+    {
+      "source": "/api-reference/workspace",
+      "destination": "/api/account"
+    },
+    {
+      "source": "/api-reference/api-keys",
+      "destination": "/api/account"
+    },
+    {
+      "source": "/api-reference/repositories",
+      "destination": "/api/build"
+    },
+    {
+      "source": "/api-reference/create-batch",
+      "destination": "/api/build"
+    },
+    {
+      "source": "/api-reference/create-scenario",
+      "destination": "/api/build"
+    },
+    {
+      "source": "/api-reference/tasks",
+      "destination": "/api/review"
+    },
+    {
+      "source": "/api-reference/list-tasks",
+      "destination": "/api/review"
+    },
+    {
+      "source": "/api-reference/create-comparison",
+      "destination": "/api/evaluate"
+    },
+    {
+      "source": "/api-reference/results",
+      "destination": "/api/inspect"
+    },
+    {
+      "source": "/api-reference/failure-analysis",
+      "destination": "/api/inspect"
+    },
+    {
+      "source": "/api-reference/create-benchmark",
+      "destination": "/api/benchmarks-and-groups"
+    },
+    {
+      "source": "/api-reference/publish-release",
+      "destination": "/api/publish"
+    },
+    {
+      "source": "/cli/conditions",
+      "destination": "/cli/harnesses"
+    },
+    {
+      "source": "/api/conditions",
+      "destination": "/api/harnesses"
+    }
+  ],
+  "appearance": {
+    "default": "dark"
+  },
+  "fonts": {
+    "family": "Geist"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/mupt-ai/self-bench"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open SelfBench",
+      "href": "https://app.selfbench.dev"
+    }
+  }
 }

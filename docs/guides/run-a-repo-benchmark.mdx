@@ -1,0 +1,49 @@
+---
+title: "Run a Repo Benchmark"
+description: "Build tasks from merged pull requests, review them, and compare agents."
+icon: "play"
+---
+
+This guide uses `acme/app` as a placeholder. Replace it with a GitHub repository your SelfBench workspace can access. Connect a model and sandbox first; see [Credentials](/concepts/credentials). Generation and evaluation may incur provider charges.
+
+## Connect and Build
+
+```bash
+sbench repo connect acme/app
+sbench repo pr list --repo acme/app
+sbench repo batch create --repo acme/app --easy 1 --medium 0 --hard 0
+sbench repo batch list --repo acme/app
+```
+
+The batch runs in the background. It may produce fewer tasks than requested if candidates fail review. See [Build Tasks](/cli/build) for options and batch details.
+
+## Review Tasks
+
+```bash
+sbench task list --repo acme/app --state needs_review
+sbench task show RUN_ID/TASK_ID --repo acme/app
+sbench task approve RUN_ID/TASK_ID --repo acme/app
+```
+
+Replace `RUN_ID/TASK_ID` with the task identifier from the list. Inspect the task and approve it only when it is ready. To request a change, copy its page URL from the app and use `sbench task feedback TASK_URL "Your feedback"`. See [Review Tasks](/cli/review).
+
+## Run and Inspect
+
+```bash
+sbench run models --repo acme/app
+sbench run create --repo acme/app --model MODEL_ID --harness pi
+sbench run batch list --repo acme/app
+sbench results --repo acme/app
+```
+
+Replace `MODEL_ID` with an available model from the first command. A run uses approved tasks unless you select specific tasks. See [Evaluate](/cli/evaluate) and [Inspect Results](/cli/inspect).
+
+## Publish
+
+Publishing is optional and subject to deployment and repository eligibility. Preview first:
+
+```bash
+sbench release preview --repo acme/app
+```
+
+Publication is explicit; new runs do not automatically update a public release. Review the choices and visibility of tasks and trials in [Publish](/cli/publish) before publishing.

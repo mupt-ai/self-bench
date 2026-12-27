@@ -1,42 +1,41 @@
 ---
 title: "Quickstart"
-description: "Install the CLI, connect a repository, and run your first evaluation."
+description: "Install the CLI, sign in, and prepare a repository benchmark."
 icon: "bolt"
 ---
 
-## 1. Install the CLI
+<Steps>
+  <Step title="1. Install the CLI">
+    <a id="1-install-the-cli" />
+    Install Node.js 22 or later, then run:
 
-Needs Node.js 22 or later.
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/mupt-ai/self-bench/main/scripts/install-cli.sh | sh
+    sbench --version
+    ```
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/mupt-ai/self-bench/main/scripts/install-cli.sh | sh
-sbench login
-```
+    The installer puts `sbench` in `~/.local/bin` and tells you if it is not on your `PATH`. Run `sbench update` to upgrade. To pin a release, re-run the installer with `SELFBENCH_CLI_VERSION` set. If you previously installed the npm package `sbench` globally, uninstall it so the intended copy runs.
+  </Step>
+  <Step title="2. Connect Credentials">
+    <a id="2-connect-credentials" />
+    Run `sbench login` and approve the CLI in your browser. Workspace admins can connect model and sandbox credentials under **Settings → Credentials**. See [Credentials](/concepts/credentials).
+  </Step>
+  <Step title="3. Run It">
+    <a id="3-run-it" />
+    Connect a repository the workspace can access, replacing `acme/app` with its name:
 
-The installer puts `sbench` in `~/.local/bin`, and says so if that folder isn't on your `PATH`. Run `sbench update` to upgrade, or re-run the installer and set `SELFBENCH_CLI_VERSION=0.3.15` to pin a version. If you installed with npm before, run `npm uninstall -g sbench` so the new copy runs. `login` opens your browser to approve the CLI and pick a workspace.
+    ```bash
+    sbench repo connect acme/app
+    sbench repo pr list --repo acme/app
+    ```
 
-## 2. Connect Credentials
-
-Workspace admins connect a model and a sandbox under **Credentials**, or with `sbench workspace credential add`. See [Credentials](/concepts/credentials).
-
-## 3. Run It
-
-Each step works in the app or the CLI. Use the same repository name, `acme/app`, throughout.
-
-| Step | In the app | With the CLI |
-| --- | --- | --- |
-| Connect a repository | **Repositories → Code Generation → Connect a Repository** | `sbench repo connect acme/app` |
-| Generate tasks | **Batch Generation** | `sbench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2` |
-| Review | **Dataset**: inspect, approve, reject | `sbench task list --repo acme/app --state needs_review`, then `task approve TASK --repo acme/app` |
-| Give feedback | **Feedback** on a task | `sbench task feedback TASK_URL "…"`, with the task's page address |
-| Evaluate | **Run** | `sbench run create --repo acme/app --model gpt-6.1-sol --harness pi` |
-| Read results | **Results** | `sbench results --repo acme/app` |
-| Explain or audit | **Explain Failure**, **Audit Task** | `sbench task explain TASK --repo acme/app --wait` |
-| Publish | **Releases** (public repositories) | `sbench release preview --repo acme/app`, then `release publish` |
-
-`TASK` is the `RUN_ID/TASK_ID` that `task list` prints. Tasks are approved before they can be evaluated, and `run create` runs every approved task unless you name some. For the full command list, see [CLI](/cli/overview).
+    Follow [Run a Repo Benchmark](/guides/run-a-repo-benchmark) to build and approve tasks, run a model, and inspect results. Generation and evaluation may incur provider charges.
+  </Step>
+</Steps>
 
 ## Next
 
-- [How It Works](/concepts/how-it-works): the pipeline, difficulty tiers, and what agents see.
-- [Public Results API](/api/public): read released results without a key.
+<CardGroup cols={2}>
+  <Card title="How It Works" icon="shapes" href="/concepts/how-it-works">Understand tasks and the evaluation pipeline.</Card>
+  <Card title="Public Results API" icon="code" href="/api/public">Read released results without a key.</Card>
+</CardGroup>

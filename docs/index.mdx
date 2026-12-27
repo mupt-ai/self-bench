@@ -1,30 +1,30 @@
 ---
-title: "SelfBench"
-description: "Coding-agent benchmarks built from your repositories, your own task descriptions, or public datasets."
+title: "Benchmark Coding Agents on Your Own Work"
+sidebarTitle: "Introduction"
+description: "Build coding tasks from repositories or descriptions, run agents, and compare results."
 icon: "house"
 ---
 
-SelfBench turns your work into verified coding tasks, runs coding agents on them, and compares accuracy with cost. Use the app, the [CLI](/cli/overview), or the [API](/api/overview) for the same loop.
+SelfBench turns completed work into coding tasks with tests, runs agents against them, and compares accuracy and cost. Use the app, [CLI](/cli/overview), or [API](/api/overview) for the same workflow.
 
-| Benchmark | Its Tasks | CLI Flag |
-| --- | --- | --- |
-| Repo Benchmark | Mined from a connected repository's merged PRs | `--repo OWNER/NAME` |
-| Custom Benchmark | Custom tasks you describe, with no repository behind them | `--custom NAME` |
-| Public Benchmark | A Harbor registry dataset, such as Terminal-Bench | `--public ORG/NAME` |
+## What You Can Do
 
-| Stage | Does | CLI | API |
-| --- | --- | --- | --- |
-| Build | Generate tasks from merged PRs, or write a custom task from a description | `repo batch create`, `task create` | `…/batches`, `…/tasks/from-pr`, `…/tasks/from-scenario` |
-| Review | Give feedback, then approve or reject each task | `task feedback`, `task approve` | `…/tasks/{runId}/{taskId}/feedback`, `…/steering`, `…/review` |
-| Evaluate | Run models and harnesses on approved tasks | `run create` | `…/evaluations/batches` |
-| Inspect | Scores, failure explanations, fairness audits | `results`, `task explain`, `task audit` | `…/evaluations/results`, `…/explain`, `…/audit` |
-| Publish | Release aggregate results on selfbench.dev | `release publish` | `…/releases` |
+- Build tasks from merged pull requests or descriptions, then review them before a run.
+- Compare models, harnesses, and configurations on approved tasks.
+- Run a public Harbor dataset or import a private one.
+- Inspect failures and publish selected results to selfbench.dev.
 
-To fix a task, copy its page address from the app and tell it what is wrong. [`task feedback`](/cli/review#feedback) steers the task while it is being written, or revises it once it is done:
+## How It Works
 
-```bash
-sbench task feedback https://app.selfbench.dev/repos/acme/app/tasks/6f1c2e9a/fix-invoice-rounding \
-  "The hidden test pins the error message; check the status code instead."
-```
+**Build → Review → Run → Inspect → Publish**
 
-Start with the [Quickstart](/quickstart), or read [How It Works](/concepts/how-it-works) for the pipeline.
+A repo benchmark uses a connected repository. A custom benchmark starts from your own task descriptions. Public benchmarks bring their own tasks. See [How It Works](/concepts/how-it-works) for the details.
+
+## Start Here
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">Install the CLI and prepare your first benchmark.</Card>
+  <Card title="Run a Repo Benchmark" icon="play" href="/guides/run-a-repo-benchmark">Build, review, run, and inspect tasks step by step.</Card>
+  <Card title="CLI Reference" icon="terminal" href="/cli/overview">Find commands, scopes, and output conventions.</Card>
+  <Card title="API Reference" icon="code" href="/api/overview">Authenticate and find routes for each stage.</Card>
+</CardGroup>
