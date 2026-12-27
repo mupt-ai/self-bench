@@ -4,6 +4,8 @@ description: "Turn historical fixes and applied review comments into private reg
 icon: "code-pull-request"
 ---
 
+`sbench` 0.3.19 doesn’t include `sbench review`. Use the web app for setup and [read recall](#read-recall) with curl or Python.
+
 Open **Repositories → Code Review** and connect a GitHub.com repository. This list is separate from Code Generation and Documentation Review: connecting to one never adds a repository to another. Each repository has its own **Dataset**, **Run** and **Results**. Unlike a coding task, the reviewer sees a proposed change and reports defects rather than editing code. Cases and results are private, separate from coding pass rates and releases. Each operation requires workspace membership and current GitHub access.
 
 ```sh
@@ -66,6 +68,37 @@ sbench review run CASE --repo OWNER/NAME --context agent \
 Use `--judge-credential KEY_ID` for a different key. `agent` and `agent-plus` can list paths, read files and search literal text within the full reviewed tree (three or eight requests respectively). `agent-plus` also asks for caller and edge-case analysis. `diff` and `files` are single-call baselines, the latter adding bounded head excerpts. The interactive diff limit is 120,000 characters. Exact commits must remain fetchable. No checkout, shell, Git history, PR metadata or grader tools reach the reviewer. A model may still remember public code.
 
 For each approved case, repeat with the same judge and different reviewer settings. Compare them in **Results** and expand each run to inspect findings and decisions. Recall counts distinct known defects independently explained, not repeated mentions. Near misses earn no credit. A false positive requires contradictory evidence; novel and unresolved findings are separate. Audit judge judgments before acting on close differences. Invalid reviewer output scores zero; infrastructure and judge failures are errors, not misses. Failed model or grading attempts appear alongside completed runs with no recall score. Setup and snapshot errors occur before the attempt and are not recorded. Reviewer latency and model cost exclude grading; unknown cost is not zero.
+
+### Read Recall
+
+Replace `acme/sdk` with your repository. Set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a read key. The CLI example uses `curl` and `jq`.
+
+<CodeGroup>
+```bash CLI
+base=https://app.selfbench.dev/api/orgs
+repo="$base/$SELFBENCH_ORG/repos/acme/sdk"
+curl -fsS "$repo/code-review" \
+  -H "X-API-Key: $SELFBENCH_API_KEY" |
+  jq '.runs[] | select(.score != null) |
+      {reviewer, recall: .score.recall}'
+```
+
+```python Python
+import json, os
+from urllib.request import Request, urlopen
+
+org = os.environ["SELFBENCH_ORG"]
+key = os.environ["SELFBENCH_API_KEY"]
+base = f"https://app.selfbench.dev/api/orgs/{org}"
+url = f"{base}/repos/acme/sdk/code-review"
+req = Request(url, headers={"X-API-Key": key})
+for run in json.load(urlopen(req))["runs"]:
+    if run["score"] is not None:
+        print(run["reviewer"], run["score"]["recall"])
+```
+</CodeGroup>
+
+With one known defect, “The SDK ignores the next cursor, so invoice 101 never appears” can earn full recall. “Check pagination” doesn’t explain the bug.
 
 ## Private Harbor Export
 

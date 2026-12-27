@@ -5,108 +5,19 @@ description: "SelfBench turns your pull requests and documentation into tests fo
 icon: "hand-wave"
 ---
 
-Your SDK returns **100 of 101 invoices**. PR #482 fixes the bug. Use that one change to test three different skills.
+Your SDK returns **100 of 101 invoices**. A pull request fixes the bug.
 
 ## Code Generation
 
-**Can the agent fix it?** Start from the code before PR #482. Hidden tests should check for all 101 IDs, not just 101 rows.
-
-[Connect your repo](/guides/run-a-repo-benchmark#connect-and-build) first. Replace `acme/sdk` and `482` with your repo and fix PR. Generating a task can incur charges.
-
-<CodeGroup>
-```bash CLI
-sbench task create --repo acme/sdk --pr 482
-sbench task list --repo acme/sdk
-```
-
-```python Python
-import json, os
-from urllib.request import Request, urlopen
-
-# Use a write key from Settings → API Keys.
-org = os.environ["SELFBENCH_ORG"]
-key = os.environ["SELFBENCH_API_KEY"]
-base = f"https://app.selfbench.dev/api/orgs/{org}"
-url = f"{base}/repos/acme/sdk/tasks/from-pr"
-body = {"pr": 482, "generation": {
-    "modelAccess": "managed",
-    "sandbox": "managed", "reasoning": "high",
-}}
-req = Request(url, json.dumps(body).encode(), {
-    "X-API-Key": key,
-    "Content-Type": "application/json",
-})
-task = json.load(urlopen(req))["task"]
-print(f"{task['runId']}/{task['taskId']}")
-```
-</CodeGroup>
-
-Once the task reaches `needs_review`, [approve it and run an agent](/guides/run-a-repo-benchmark#review-tasks). A duplicate ID in place of invoice 101 should fail.
+**Can the agent fix the bug?** Start from the version before the fix. [Test the agent’s patch](/guides/run-a-repo-benchmark) for all 101 unique invoice IDs.
 
 ## Code Review
 
-**Would a reviewer catch it?** Under **Code Review → Dataset → Bug Fixes**, enter the fix PR. SelfBench looks for the earlier change that introduced the bug.
-
-[Run a reviewer](/concepts/code-review#compare-reviewers), then check how many known defects it found. CLI `0.3.19` lacks `sbench review`, so use `curl` and `jq` or Python with `SELFBENCH_ORG` (workspace login) and `SELFBENCH_API_KEY` (read key).
-
-<CodeGroup>
-```bash CLI
-base=https://app.selfbench.dev/api/orgs
-repo="$base/$SELFBENCH_ORG/repos/acme/sdk"
-curl -fsS "$repo/code-review" \
-  -H "X-API-Key: $SELFBENCH_API_KEY" |
-  jq '.runs[] | select(.score != null) |
-      {reviewer, recall: .score.recall}'
-```
-
-```python Python
-import json, os
-from urllib.request import Request, urlopen
-
-org = os.environ["SELFBENCH_ORG"]
-key = os.environ["SELFBENCH_API_KEY"]
-base = f"https://app.selfbench.dev/api/orgs/{org}"
-url = f"{base}/repos/acme/sdk/code-review"
-req = Request(url, headers={"X-API-Key": key})
-for run in json.load(urlopen(req))["runs"]:
-    if run["score"] is not None:
-        print(run["reviewer"], run["score"]["recall"])
-```
-</CodeGroup>
-
-With one known defect, “The SDK ignores the next cursor, so invoice 101 never appears” can earn full recall (`1`). “Check pagination” doesn’t explain the bug (`0`).
+**Can the reviewer spot the bug?** [Replay the original pull request](/concepts/code-review). Does the reviewer explain why the SDK skips the second page?
 
 ## Documentation
 
-**Do the docs help?** [Run the same task with and without the README](/guides/test-documentation): “Export all 101 invoice IDs to `invoices.csv`, one per line.” Compare the two pass rates.
-
-<CodeGroup>
-```bash CLI
-sbench docs results --repo acme/sdk
-```
-
-```python Python
-import json, os
-from urllib.request import Request, urlopen
-
-org = os.environ["SELFBENCH_ORG"]
-key = os.environ["SELFBENCH_API_KEY"]
-base = f"https://app.selfbench.dev/api/orgs/{org}/repos"
-
-def read(path):
-    req = Request(base + path, headers={"X-API-Key": key})
-    return json.load(urlopen(req))
-
-repo = next(r for r in read("")["repos"]
-            if r["fullName"] == "acme/sdk")
-dataset = repo["docsDataset"]
-report = read(f"/{dataset}/evaluations/results")
-for row in report["configurations"]:
-    print(row["name"], row["passRate"])
-```
-</CodeGroup>
-
-If both files stop at 100 rows, check whether the README shows how to request the next page.
+**Does the README help?** Ask the agent to export invoice IDs to CSV [with and without the README](/guides/test-documentation). Which file includes the last invoice?
 
 <a id="how-it-works" />
 

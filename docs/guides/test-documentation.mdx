@@ -8,7 +8,7 @@ icon: "book-open"
 
 ## Write a Consumer Task
 
-Replace `acme/sdk` with your repository. Ask for a file you can check, not a particular SDK call. Generating a task can incur charges. If you already created the task on the introduction page, skip to review.
+Replace `acme/sdk` with your repository. Ask for a file you can check, not a particular SDK call. Generating a task can incur charges.
 
 <CodeGroup>
 ```bash CLI
@@ -60,7 +60,6 @@ for task in json.loads(tasks)["tasks"]:
 ```bash CLI
 sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
 sbench docs run --repo acme/sdk --paths README.md --model MODEL_ID
-sbench docs results --repo acme/sdk
 ```
 
 ```python Python
@@ -71,11 +70,40 @@ def docs(action, *args):
 
 docs("approve", "RUN_ID/TASK_ID")
 docs("run", "--paths", "README.md", "--model", "MODEL_ID")
-docs("results")
 ```
 </CodeGroup>
 
-Check `docs results` again when both trials finish. For example:
+## Read the Results
+
+When both trials finish, compare pass rates. For Python, set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a read key.
+
+<CodeGroup>
+```bash CLI
+sbench docs results --repo acme/sdk
+```
+
+```python Python
+import json, os
+from urllib.request import Request, urlopen
+
+org = os.environ["SELFBENCH_ORG"]
+key = os.environ["SELFBENCH_API_KEY"]
+base = f"https://app.selfbench.dev/api/orgs/{org}/repos"
+
+def read(path):
+    req = Request(base + path, headers={"X-API-Key": key})
+    return json.load(urlopen(req))
+
+repo = next(r for r in read("")["repos"]
+            if r["fullName"] == "acme/sdk")
+dataset = repo["docsDataset"]
+report = read(f"/{dataset}/evaluations/results")
+for row in report["configurations"]:
+    print(row["name"], row["passRate"])
+```
+</CodeGroup>
+
+For the invoice task, check the exported files:
 
 | Without Docs | With Docs | What to Check |
 | --- | --- | --- |
