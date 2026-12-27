@@ -233,8 +233,7 @@ export function createDaytonaTaskEnvDriver(
         login && source.dockerImage
           ? await withRegistry(source.dockerImage, login, env, options.fetch ?? fetch, start)
           : await start();
-      const user = source.defaultUser ?? (await imageUser(sandbox));
-      const run = { ...source, ...(user ? { defaultUser: user } : {}) };
+      const run = { ...source, defaultUser: source.defaultUser ?? (await imageUser(sandbox)) };
       return wrapDaytonaSandbox(client, sandbox, run, defaults, options.pollMs);
     },
   };

@@ -22,7 +22,7 @@ function fakeDaytona(
     streamDrops?: boolean;
     slowSession?: Promise<void>;
     refuseNetwork?: boolean;
-    imageUser?: string;
+    imageUser?: string | Error;
   } = {},
 ) {
   const calls: string[] = [];
@@ -40,8 +40,8 @@ function fakeDaytona(
     fs: {
       uploadFile: async (bytes: Buffer, path: string) => void files.set(path, String(bytes)),
       downloadFile: async () => {
-        if (over.imageUser === undefined) throw new Error("not found");
-        return Buffer.from(over.imageUser);
+        if (over.imageUser instanceof Error) throw over.imageUser;
+        return Buffer.from(over.imageUser ?? "root");
       },
       deleteFile: async (path: string) => void files.delete(path),
     },
@@ -182,6 +182,10 @@ test("a command that names no user runs as the image's own, or the task's", asyn
   await (await daytona.start(undefined, { ...source, defaultUser: "root" })).exec("solve it");
   expect(daytona.commands[0]).toMatch(/id -nu \W*agent\W/);
   for (const command of daytona.commands.slice(1)) expect(command).not.toContain("su -s");
+
+  const unreadable = fakeDaytona({ imageUser: new Error("not found") });
+  await expect(unreadable.start()).rejects.toThrow("which user");
+  expect(unreadable.calls).toContain("delete sandbox");
 });
 
 test("a dropped output stream is read again whole", async () => {
