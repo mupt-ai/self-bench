@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { DatasetStatus } from "../../../../src/generation/review/client";
 import { requestJson } from "../api";
+import { GenerateBatchButton } from "../batches/BatchSheet";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
-import { Button, buttonStyles, Notice, PageHeader } from "../primitives/ui";
+import { Button, buttonStyles, Notice } from "../primitives/ui";
+import { DatasetHeader } from "../task/DatasetHeader";
 import { Decide } from "./BatchDecisions";
 import { useCodeReview } from "./CodeReviewLayout";
 import { type BatchRequest, StartReviewBatch } from "./StartReviewBatch";
@@ -21,7 +23,7 @@ const finished = {
 };
 
 export function ReviewDataset() {
-  const { base, reload } = useCodeReview();
+  const { base, reload, repository } = useCodeReview();
   const { pages } = useEvaluationScope();
   const [state, setState] = useState<DatasetStatus | "submitting">();
   const [setup, setSetup] = useState(false);
@@ -100,22 +102,15 @@ export function ReviewDataset() {
   const outcome = batch?.status === "COMPLETED" ? batch.outcome : undefined;
   return (
     <>
-      <PageHeader
-        title="Dataset"
-        description="Trace recent fixes and reverts to the pull requests that introduced the bugs. Compare the code before and after each change, then approve verified tasks before running a review."
-      >
-        <Button
-          variant="primary"
-          size="small"
+      <DatasetHeader repo={repository}>
+        <GenerateBatchButton
           disabled={!canStart || busy || !!readError}
           onClick={() => {
             setActionError("");
             setSetup(true);
           }}
-        >
-          Generate Batch
-        </Button>
-      </PageHeader>
+        />
+      </DatasetHeader>
       {readError && (
         <Notice className="mb-4">
           {readError}
@@ -125,9 +120,9 @@ export function ReviewDataset() {
         </Notice>
       )}
       {actionError && !setup && <Notice className="mb-4">{actionError}</Notice>}
-      {!batch && !readError && (
+      {state === "submitting" && !readError && (
         <p role="status" className="mb-4 text-sm">
-          Checking for a batch…
+          Refreshing batch status…
         </p>
       )}
       {batch?.status === "RUNNING" && (

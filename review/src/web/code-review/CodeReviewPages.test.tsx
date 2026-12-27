@@ -16,7 +16,13 @@ test("Code Review keeps its own frame across dataset, run and results, apart fro
           <Route element={<Outlet context={{ org: { login: "example" }, orgs: [] }} />}>
             <Route
               path="code-review/:owner/:name"
-              element={<CodeReviewPages org="example" repo="example/sdk" />}
+              element={
+                <CodeReviewPages
+                  org="example"
+                  repo="example/sdk"
+                  repository={{ defaultBranch: "trunk", private: true }}
+                />
+              }
             >
               <Route index element={<CodeReviewDatasetPage />} />
               <Route path="run" element={<CodeReviewRunPage />} />
@@ -33,6 +39,9 @@ test("Code Review keeps its own frame across dataset, run and results, apart fro
     expect(html).not.toContain(`href="${base}/batches"`);
     if (!section) {
       expect(html).toContain("Generate Batch");
+      expect(html).toContain("trunk");
+      expect(html).toContain("Private");
+      expect(html).toContain('aria-haspopup="dialog"');
       expect(html).not.toContain(`href="${base}/add-prs"`);
       expect(html).toContain("Search Tasks");
       expect(html).not.toMatch(/Evidence Source|Temporal|pytest|In Progress/);

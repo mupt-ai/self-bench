@@ -55,6 +55,9 @@ for (const canManage of [true, false])
           </MemoryRouter>,
         ),
       );
+      expect(container.querySelector("dialog")?.className).toContain("ml-auto");
+      expect(container.querySelector("dialog header")?.textContent).toContain("example/app");
+      expect(button("Generate")?.disabled).toBe(true);
       expect(!!button("Add API Key")).toBe(canManage);
       if (!canManage) {
         expect(container.textContent).toContain("workspace admin");

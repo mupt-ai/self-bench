@@ -69,133 +69,136 @@ export function CodeReviewRunPage() {
     });
   }
   return (
-    <PageContent className="space-y-6 pb-12">
+    <PageContent className="pb-12">
       {editor && <CredentialEditor {...editor} />}
       <PageHeader
         title="Run"
-        description="Review an approved pull request as it stood just before merge. The reviewer sees the code and diff, not the known bugs or later fixes."
+        className="mb-6"
+        description="Evaluate a reviewer on an approved pull request."
       />
-      {problem && <Notice>{problem}</Notice>}
-      {rejection && <Notice>Review was not started: {rejection}</Notice>}
-      {statusError && (
-        <Notice>
-          Could not check review status: {statusError}. Retrying; the review may still be running.
-        </Notice>
-      )}
-      {startError && (
-        <Notice>
-          Could not confirm that the review started: {startError}. Retry uses the same request ID to
-          avoid starting a second review.{" "}
-          <Button type="button" size="small" onClick={() => void retry()} disabled={starting}>
-            Retry Start
-          </Button>
-        </Notice>
-      )}
-      {!jobs && !statusError && <p role="status">Checking review status…</p>}
-      {latest?.status === "completed" && (
-        <Notice tone="success">
-          Review finished.
-          <Link to={`${pages}/results`}>View Results</Link>
-        </Notice>
-      )}
-      {latest?.status === "failed" && <FailedReviewNotice job={latest} />}
-      {(starting || active) && (
-        <Notice tone="info">
-          {starting
-            ? "Starting review…"
-            : latest?.status === "queued"
-              ? "Review queued…"
-              : "Reviewing and scoring the comments…"}{" "}
-          You can leave this page and return to check progress.
-        </Notice>
-      )}
-      {active || starting ? null : !approved ? (
-        !problem && <p role="status">Loading tasks…</p>
-      ) : !selected ? (
-        <EmptyState
-          title="No Approved Tasks"
-          action={
-            <Link className={buttonStyles.primary} to={pages}>
-              Open Dataset
-            </Link>
-          }
-        >
-          Generate a batch and approve a task before running a review.
-        </EmptyState>
-      ) : !options ? (
-        !problem && <p role="status">Loading models…</p>
-      ) : !keys.length ? (
-        <EmptyState title="No Model API Keys" action={addKey && <AddReviewKey onAdd={addKey} />}>
-          {addKey
-            ? "One gateway key can cover the reviewer and both judges."
-            : "Ask a workspace admin to add a model API key."}
-        </EmptyState>
-      ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run();
-          }}
-        >
-          <fieldset
-            disabled={!!busy || starting || active || !jobs || !!statusError || !!startError}
-            aria-label="Run Review"
-            className="panel space-y-5 p-4"
+      <div className="space-y-6">
+        {problem && <Notice>{problem}</Notice>}
+        {rejection && <Notice>Review was not started: {rejection}</Notice>}
+        {statusError && (
+          <Notice>
+            Could not check review status: {statusError}. Retrying; the review may still be running.
+          </Notice>
+        )}
+        {startError && (
+          <Notice>
+            Could not confirm that the review started: {startError}. Retry uses the same request ID
+            to avoid starting a second review.{" "}
+            <Button type="button" size="small" onClick={() => void retry()} disabled={starting}>
+              Retry Start
+            </Button>
+          </Notice>
+        )}
+        {!jobs && !statusError && <p role="status">Checking review status…</p>}
+        {latest?.status === "completed" && (
+          <Notice tone="success">
+            Review finished.
+            <Link to={`${pages}/results`}>View Results</Link>
+          </Notice>
+        )}
+        {latest?.status === "failed" && <FailedReviewNotice job={latest} />}
+        {(starting || active) && (
+          <Notice tone="info">
+            {starting
+              ? "Starting review…"
+              : latest?.status === "queued"
+                ? "Review queued…"
+                : "Reviewing and scoring the comments…"}{" "}
+            You can leave this page and return to check progress.
+          </Notice>
+        )}
+        {active || starting ? null : !approved ? (
+          !problem && <p role="status">Loading tasks…</p>
+        ) : !selected ? (
+          <EmptyState
+            title="No Approved Tasks"
+            action={
+              <Link className={buttonStyles.primary} to={pages}>
+                Open Dataset
+              </Link>
+            }
           >
-            <label htmlFor="review-task" className={fieldStyles}>
-              Task
-              <Select
-                id="review-task"
-                aria-label="Task"
-                value={selected.id}
-                onChange={(e) => setCaseId(e.target.value)}
-              >
-                {approved.map((each) => (
-                  <option key={each.id} value={each.id}>
-                    {caseLabel(each)}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <ModelField
-              name="Reviewer"
-              keys={keys}
-              models={models}
-              value={reviewer}
-              onChange={setReviewer}
-            />
-            <div className="space-y-3 border-t border-border pt-4">
-              <div className="flex items-center gap-1.5">
-                <h2 className="font-medium">Judges</h2>
-                <InfoTooltip label="The first judge matches comments to known bugs. Both judges separately check any unmatched comment against the code. A new bug only counts if both agree it’s real." />
+            Generate a batch and approve a task before running a review.
+          </EmptyState>
+        ) : !options ? (
+          !problem && <p role="status">Loading models…</p>
+        ) : !keys.length ? (
+          <EmptyState title="No Model API Keys" action={addKey && <AddReviewKey onAdd={addKey} />}>
+            {addKey
+              ? "One gateway key can cover the reviewer and both judges."
+              : "Ask a workspace admin to add a model API key."}
+          </EmptyState>
+        ) : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run();
+            }}
+          >
+            <fieldset
+              disabled={!!busy || starting || active || !jobs || !!statusError || !!startError}
+              aria-label="Run Review"
+              className="panel space-y-5 p-4"
+            >
+              <label htmlFor="review-task" className={fieldStyles}>
+                Task
+                <Select
+                  id="review-task"
+                  aria-label="Task"
+                  value={selected.id}
+                  onChange={(e) => setCaseId(e.target.value)}
+                >
+                  {approved.map((each) => (
+                    <option key={each.id} value={each.id}>
+                      {caseLabel(each)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <ModelField
+                name="Reviewer"
+                keys={keys}
+                models={models}
+                value={reviewer}
+                onChange={setReviewer}
+              />
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="font-medium">Judges</h2>
+                  <InfoTooltip label="The first judge matches comments to known bugs. Both judges separately check any unmatched comment against the code. A new bug only counts if both agree it’s real." />
+                </div>
+                <ModelField
+                  name="Claude Judge"
+                  keys={keys}
+                  models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "anthropic")}
+                  value={anthropic}
+                  onChange={setAnthropic}
+                />
+                <ModelField
+                  name="OpenAI Judge"
+                  keys={keys}
+                  models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "openai")}
+                  value={openai}
+                  onChange={setOpenai}
+                />
               </div>
-              <ModelField
-                name="Claude Judge"
-                keys={keys}
-                models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "anthropic")}
-                value={anthropic}
-                onChange={setAnthropic}
-              />
-              <ModelField
-                name="OpenAI Judge"
-                keys={keys}
-                models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "openai")}
-                value={openai}
-                onChange={setOpenai}
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              {addKey && <AddReviewKey onAdd={addKey} />}
-              <span className="flex items-center gap-2">
-                <Button type="submit" variant="primary" size="small" disabled={!ready || !!busy}>
-                  {starting ? "Starting…" : active ? "Reviewing…" : "Run Review"}
-                </Button>
-                <InfoTooltip label="The selected providers receive repository code and may charge for up to 13 requests. SelfBench checks workspace spend limits before each request." />
-              </span>
-            </div>
-          </fieldset>
-        </form>
-      )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                {addKey && <AddReviewKey onAdd={addKey} />}
+                <span className="flex items-center gap-2">
+                  <Button type="submit" variant="primary" size="small" disabled={!ready || !!busy}>
+                    {starting ? "Starting…" : active ? "Reviewing…" : "Run Review"}
+                  </Button>
+                  <InfoTooltip label="The selected providers receive repository code and may charge for up to 13 requests. SelfBench checks workspace spend limits before each request." />
+                </span>
+              </div>
+            </fieldset>
+          </form>
+        )}
+      </div>
     </PageContent>
   );
 }

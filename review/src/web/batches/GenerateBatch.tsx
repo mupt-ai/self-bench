@@ -1,4 +1,3 @@
-import { Layers } from "lucide-react";
 import React from "react";
 import { Link, useLocation } from "react-router";
 import {
@@ -9,11 +8,11 @@ import { FEATURE_TIER_PRS } from "../../../../src/contracts/feature-tiers";
 import { GenerationFields } from "../generation/GenerationFields";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
 import { cn } from "../primitives/cn";
-import { Dialog, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { InfoTooltip } from "../primitives/tooltip";
 import { Button, controlStyles, fieldStyles, Input } from "../primitives/ui";
 import { covered, setupCoverage } from "../setup/readiness";
 import { SetupCallout } from "../setup/SetupCallout";
+import { BatchSheet, GenerateBatchButton } from "./BatchSheet";
 import { BatchUnitPicker } from "./BatchUnitPicker";
 import {
   type BatchRepoId,
@@ -59,7 +58,6 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
   const [busy, setBusy] = React.useState(false);
   const [unconfirmed, setUnconfirmed] = React.useState(false);
   const submitting = React.useRef(false);
-  const closeButton = React.useRef<HTMLButtonElement>(null);
   const { org, fullName } = repoId;
   const focusKey = `selfbench-batch-focus:${org}:${fullName}`;
   const [focus, setFocus] = React.useState(() => storedFocus(focusKey));
@@ -113,142 +111,23 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
   };
   return (
     <>
-      <Button
-        type="button"
-        variant="primary"
-        aria-haspopup="dialog"
-        disabled={disabled}
+      <GenerateBatchButton
+        disabled={!!disabled}
         onClick={() => {
           setError(undefined);
           setUnconfirmed(false);
           setOpen(true);
         }}
-      >
-        <Layers className="size-4" aria-hidden="true" />
-        Generate Batch
-      </Button>
+      />
       {open && (
-        <Dialog
-          aria-labelledby="generate-batch-title"
-          size="large"
-          placement="right"
-          closedby="closerequest"
-          className="overflow-hidden max-sm:max-w-none max-sm:border-l-0"
-          initialFocus={closeButton}
+        <BatchSheet
+          fullName={fullName}
           busy={busy}
-          onDismiss={() => setOpen(false)}
-        >
-          <form
-            className="flex h-full min-w-0 flex-col [&>header]:shrink-0"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            <DialogHeader
-              title="Generate Batch"
-              titleId="generate-batch-title"
-              description={<span className="font-mono">{fullName}</span>}
-              onClose={() => setOpen(false)}
-              closeRef={closeButton}
-              busy={busy}
-            />
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-              <BatchUnitPicker unit={unit} disabled={busy} onChange={setUnit} />
-              <fieldset className="m-0 min-w-0 border-0 p-0" aria-label="Candidates">
-                <legend className="mb-4 flex items-center gap-1.5 text-sm font-medium">
-                  Candidates
-                  <InfoTooltip label={features ? `${TOTAL} ${FEATURE_TIERS}` : TOTAL} />
-                </legend>
-                <div className="grid grid-cols-3 gap-3">
-                  {(
-                    [
-                      { tier: "easy", label: "Easy" },
-                      { tier: "medium", label: "Medium" },
-                      { tier: "hard", label: "Hard" },
-                    ] as const
-                  ).map(({ tier, label }) => (
-                    <label key={tier} htmlFor={`batch-${tier}`} className={fieldStyles}>
-                      {label}
-                      <Input
-                        id={`batch-${tier}`}
-                        aria-label={`${label} Candidates`}
-                        type="number"
-                        min="0"
-                        max={MAX_CANDIDATES_PER_RUN}
-                        step="1"
-                        required
-                        value={Number.isNaN(counts[tier]) ? "" : counts[tier]}
-                        disabled={busy}
-                        onChange={(event) =>
-                          setCounts((current) => ({
-                            ...current,
-                            [tier]: event.target.valueAsNumber,
-                          }))
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <label htmlFor="batch-focus" className={cn(fieldStyles, "mt-8")}>
-                <span className="flex items-center gap-1.5">
-                  {features ? "Feature" : "Focus"}
-                  <InfoTooltip
-                    label={
-                      features
-                        ? "Optional. Describe the feature you want a task for; discovery searches the repository's whole history for the PRs that built it. Leave blank to have it find features in recent PRs."
-                        : "Optional. Describe the PRs discovery should pick. With a focus, it searches further back and may return fewer candidates."
-                    }
-                  />
-                </span>
-                <textarea
-                  id="batch-focus"
-                  aria-label={features ? "Feature" : "Focus"}
-                  rows={3}
-                  maxLength={MAX_FOCUS_LENGTH}
-                  placeholder={
-                    features
-                      ? "Session replay network recording: capturing requests, filtering, and showing them in the player"
-                      : "Complex Next.js features: App Router, server actions, middleware, caching"
-                  }
-                  className={cn(controlStyles, "h-auto resize-y py-2")}
-                  value={focus}
-                  disabled={busy}
-                  onChange={(event) => setFocus(event.target.value)}
-                />
-              </label>
-              <div className="mt-8">
-                {optionsError ? (
-                  <div role="alert" className="space-y-3 text-sm text-destructive">
-                    <p>{optionsError}</p>
-                    <Button type="button" onClick={reload}>
-                      Try Again
-                    </Button>
-                  </div>
-                ) : !options ? (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    Loading generation settings…
-                  </p>
-                ) : coverage && !covered(coverage) ? (
-                  <SetupCallout
-                    coverage={coverage}
-                    action="generate tasks"
-                    hint="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."
-                    onOpen={() => setOpen(false)}
-                  />
-                ) : (
-                  <GenerationFields
-                    value={settings}
-                    onChange={setSettings}
-                    options={options}
-                    disabled={busy}
-                    reviewSavedModels={reviewSavedModels ? confirmSavedModels : undefined}
-                  />
-                )}
-              </div>
-            </div>
-            <DialogFooter className="shrink-0 justify-between bg-card">
+          canGenerate={!unconfirmed && canGenerate}
+          onClose={() => setOpen(false)}
+          onGenerate={() => void submit()}
+          summary={
+            <>
               {error && (
                 <p className="w-full text-sm text-destructive" role="alert">
                   {error}
@@ -267,16 +146,103 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
                   ? `${counts.easy + counts.medium + counts.hard} Candidates`
                   : "Set Candidate Counts"}
               </span>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={busy || unconfirmed || !canGenerate}
-              >
-                {busy ? "Starting…" : "Generate"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Dialog>
+            </>
+          }
+        >
+          <BatchUnitPicker unit={unit} disabled={busy} onChange={setUnit} />
+          <fieldset className="m-0 min-w-0 border-0 p-0" aria-label="Candidates">
+            <legend className="mb-4 flex items-center gap-1.5 text-sm font-medium">
+              Candidates
+              <InfoTooltip label={features ? `${TOTAL} ${FEATURE_TIERS}` : TOTAL} />
+            </legend>
+            <div className="grid grid-cols-3 gap-3">
+              {(
+                [
+                  { tier: "easy", label: "Easy" },
+                  { tier: "medium", label: "Medium" },
+                  { tier: "hard", label: "Hard" },
+                ] as const
+              ).map(({ tier, label }) => (
+                <label key={tier} htmlFor={`batch-${tier}`} className={fieldStyles}>
+                  {label}
+                  <Input
+                    id={`batch-${tier}`}
+                    aria-label={`${label} Candidates`}
+                    type="number"
+                    min="0"
+                    max={MAX_CANDIDATES_PER_RUN}
+                    step="1"
+                    required
+                    value={Number.isNaN(counts[tier]) ? "" : counts[tier]}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setCounts((current) => ({
+                        ...current,
+                        [tier]: event.target.valueAsNumber,
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label htmlFor="batch-focus" className={cn(fieldStyles, "mt-8")}>
+            <span className="flex items-center gap-1.5">
+              {features ? "Feature" : "Focus"}
+              <InfoTooltip
+                label={
+                  features
+                    ? "Optional. Describe the feature you want a task for; discovery searches the repository's whole history for the PRs that built it. Leave blank to have it find features in recent PRs."
+                    : "Optional. Describe the PRs discovery should pick. With a focus, it searches further back and may return fewer candidates."
+                }
+              />
+            </span>
+            <textarea
+              id="batch-focus"
+              aria-label={features ? "Feature" : "Focus"}
+              rows={3}
+              maxLength={MAX_FOCUS_LENGTH}
+              placeholder={
+                features
+                  ? "Session replay network recording: capturing requests, filtering, and showing them in the player"
+                  : "Complex Next.js features: App Router, server actions, middleware, caching"
+              }
+              className={cn(controlStyles, "h-auto resize-y py-2")}
+              value={focus}
+              disabled={busy}
+              onChange={(event) => setFocus(event.target.value)}
+            />
+          </label>
+          <div className="mt-8">
+            {optionsError ? (
+              <div role="alert" className="space-y-3 text-sm text-destructive">
+                <p>{optionsError}</p>
+                <Button type="button" onClick={reload}>
+                  Try Again
+                </Button>
+              </div>
+            ) : !options ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                Loading generation settings…
+              </p>
+            ) : coverage && !covered(coverage) ? (
+              <SetupCallout
+                coverage={coverage}
+                action="generate tasks"
+                hint="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."
+                onOpen={() => setOpen(false)}
+              />
+            ) : (
+              <GenerationFields
+                value={settings}
+                onChange={setSettings}
+                options={options}
+                disabled={busy}
+                reviewSavedModels={reviewSavedModels ? confirmSavedModels : undefined}
+              />
+            )}
+          </div>
+        </BatchSheet>
       )}
     </>
   );
