@@ -1,41 +1,10 @@
-/* Keep heading text and deep links independent of decorative icons. */
-:where(.eyebrow, #page-title, #content :is(h2,h3)[id]:not(.not-prose), .toc-item a) {
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M5 3h14v18H5zM8 8h8M8 12h8M8 16h5'/%3E%3C/svg%3E");
-}
-.eyebrow::before, #sidebar a[href="/concepts/code-review"]:not(:has(svg,img))::before,
-#page-title::before, #content :is(h2,h3)[id]:not(.not-prose)::before, .toc-item a::before {
+/* Mint sometimes omits the review icon in the navigation. */
+:is(#sidebar, [role="dialog"]) a[href="/concepts/code-review"]:not(:has(svg, img))::before {
   content: '';
-  display: inline-block;
   flex: none;
-  width: 1em;
-  height: 1em;
-  margin-right: .45em;
-  vertical-align: -.12em;
-  align-self: flex-start;
-  margin-top: .18em;
+  width: 1rem;
+  height: 1rem;
+  margin-top: .125rem;
   background: currentColor;
-  mask: var(--mark) center / contain no-repeat;
-}
-#content :is(h2,h3)[id]:not(.not-prose)::before, #page-title::before { background: light-dark(#0f8064, #8fe3c0); }
-:is(#code-generation, .toc-item a[href$='#code-generation'], #routes, .toc-item a[href$='#routes']) {
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='m7 6-6 6 6 6M17 6l6 6-6 6M14 3l-4 18'/%3E%3C/svg%3E");
-}
-:is(#sidebar a[href="/concepts/code-review"], #code-review, .toc-item a[href$='#code-review'], #review-tasks, .toc-item a[href$='#review-tasks']) {
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='m16 16 6 6M6 10l3 3 5-6'/%3E%3C/svg%3E");
-}
-:is(#documentation, .toc-item a[href$='#documentation']) {
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15'/%3E%3C/svg%3E");
-}
-:is(#start-here, .toc-item a[href$='#start-here'], #next, .toc-item a[href$='#next']) {
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12h19m-8-8 8 8-8 8'/%3E%3C/svg%3E");
-}
-
-#sidebar a[href="/concepts/code-review"]:not(:has(svg,img))::before { margin-right: 0; }
-#page-title { display: flex; }
-#page-title::before { margin-top: .09em; }
-:is(#page-title, #read-public-results, #compare-two-settings, .toc-item a[href$='#read-public-results'], .toc-item a[href$='#compare-two-settings']) {
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M3 3v18h18M8 17v-6m5 6V4m5 13V8'/%3E%3C/svg%3E");
-}
-:is(#commands, #command-shape, #install-the-cli, .toc-item a[href$='#install-the-cli'], .toc-item a[href$='#commands'], .toc-item a[href$='#command-shape']) {
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='m3 5 7 7-7 7m9 0h10'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='m16 16 6 6M6 10l3 3 5-6'/%3E%3C/svg%3E") center / contain no-repeat;
 }

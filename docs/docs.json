@@ -42,12 +42,10 @@
             ],
             "icon": "book-open"
           }
-        ],
-        "icon": "book-open"
+        ]
       },
       {
         "tab": "API Reference",
-        "icon": "code",
         "groups": [
           {
             "group": "API",
@@ -76,7 +74,6 @@
       },
       {
         "tab": "CLI Reference",
-        "icon": "terminal",
         "groups": [
           {
             "group": "CLI",
@@ -219,8 +216,7 @@
     "links": [
       {
         "label": "GitHub",
-        "href": "https://github.com/mupt-ai/self-bench",
-        "icon": "github"
+        "href": "https://github.com/mupt-ai/self-bench"
       }
     ],
     "primary": {
