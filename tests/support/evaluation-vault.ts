@@ -144,9 +144,6 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
     async listForOrg(orgId) {
       return [...saved.values()].filter((record) => record.orgId === orgId);
     },
-    async countForOrg(orgId) {
-      return [...saved.values()].filter((record) => record.orgId === orgId).length;
-    },
     async updateInput(id, input, replacing) {
       const record = saved.get(id);
       const entry = record?.inputs.find((candidate) => candidate.id === input.id);
