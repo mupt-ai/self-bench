@@ -13,4 +13,8 @@ if [[ "$latest" == "$tag" && $(git rev-parse "$tag^{commit}") != "${GITHUB_SHA:?
   echo "$tag already points to another commit" >&2
   exit 1
 fi
+if [[ ${1:-} == --reserve && "$latest" != "$tag" ]]; then
+  gh api --method POST "repos/{owner}/{repo}/git/refs" \
+    -f ref="refs/tags/$tag" -f sha="${GITHUB_SHA:?}" --silent
+fi
 printf '%s\n' "$version"

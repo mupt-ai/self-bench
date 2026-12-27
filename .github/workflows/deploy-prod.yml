@@ -9,7 +9,7 @@ permissions:
 # displace a pending production run.
 concurrency:
   group: ${{ github.event.release.prerelease && github.run_id || 'production-release' }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   build-cli:
@@ -38,8 +38,26 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  deploy:
+  # Reserve the version before rollout, even if the subsequent CLI upload
+  # fails. A tag alone is invisible to installers, which list releases.
+  reserve-version:
     needs: build-cli
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reserve CLI Tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash infra/ci/cli-version.sh --reserve
+
+  deploy:
+    needs: reserve-version
     permissions:
       contents: read
       actions: read

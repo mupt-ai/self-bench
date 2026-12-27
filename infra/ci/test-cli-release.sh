@@ -16,12 +16,26 @@ cat > gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
 case "$1 $2" in
+  'api --method')
+    [[ "$*" == *"ref=refs/tags/cli-v0.4.10 -f sha=$GITHUB_SHA"* ]]
+    git tag cli-v0.4.10 "$GITHUB_SHA"
+    ;;
+  'api --paginate')
+    if [[ -e ../../draft ]]; then echo true; elif [[ -d ../../published ]]; then echo false; fi
+    ;;
+  'release upload')
+    [[ -e ../../draft && "$6" == --clobber ]]
+    cp "$4" "$5" ../../published/
+    ;;
+  'release edit')
+    [[ "$*" == *"--draft=false --prerelease --latest=false --verify-tag"* ]]
+    rm ../../draft
+    ;;
   'release create')
     [[ "$3" == cli-v0.4.10 && "$4" == self-bench.js && "$5" == self-bench.js.sha256 ]]
-    [[ "$*" == *"--target $GITHUB_SHA --prerelease --latest=false"* ]]
+    [[ "$*" == *"--verify-tag --prerelease --latest=false"* ]]
     mkdir ../../published
     cp "$4" "$5" ../../published/
-    git tag "$3"
     ;;
   'release download')
     [[ "$3" == cli-v0.4.10 && "$4" == --dir ]]
@@ -33,10 +47,18 @@ STUB
 chmod +x gh
 export PATH="$scratch:$PATH"
 (cd dist/cli && echo test > self-bench.js && shasum -a 256 self-bench.js > self-bench.js.sha256)
-bash infra/ci/publish-cli.sh
-bash infra/ci/publish-cli.sh
+bash infra/ci/cli-version.sh --reserve
+bash infra/ci/cli-version.sh --reserve
+# A failed upload must not allow an older rollout to proceed.
 if GITHUB_RUN_NUMBER=9 bash infra/ci/cli-version.sh; then exit 1; fi
 if GITHUB_SHA=wrong bash infra/ci/cli-version.sh; then exit 1; fi
+bash infra/ci/publish-cli.sh
+bash infra/ci/publish-cli.sh
+touch draft
+rm published/self-bench.js
+bash infra/ci/publish-cli.sh
+[[ ! -e draft ]]
+cmp dist/cli/self-bench.js published/self-bench.js
 echo changed > published/self-bench.js
 if bash infra/ci/publish-cli.sh; then exit 1; fi
 echo corrupt > dist/cli/self-bench.js
