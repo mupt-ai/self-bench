@@ -13,21 +13,26 @@ if [[ "$latest" == "$tag" && $(git rev-parse "$tag^{commit}") != "${GITHUB_SHA:?
   echo "$tag already points to another commit" >&2
   exit 1
 fi
-# A successful app rollout may have no CLI tag yet. Check production's
-# deployment history too, ignoring rejected, failed and in-progress runs.
+# An apply can change production even if it fails partway or later HTTPS
+# checks fail. Ignore jobs that never reached apply (e.g. rejected approvals).
 if [[ ${1:-} == --check-deployments ]]; then
   for ((page=1; ; page++)); do
     ids=$(gh api "repos/{owner}/{repo}/deployments?environment=prod&per_page=100&page=$page" --jq '.[].id')
     [[ -n "$ids" ]] || break
     for id in $ids; do
       url=$(gh api "repos/{owner}/{repo}/deployments/$id/statuses" \
-        --jq '[.[] | select(.state == "success")][0].log_url // empty')
-      [[ -n "$url" ]] || continue
-      [[ $url =~ /actions/runs/([0-9]+) ]] || exit 1
-      deployed=$(gh api "repos/{owner}/{repo}/actions/runs/${BASH_REMATCH[1]}" --jq '.run_number')
+        --jq '.[0].log_url // empty')
+      [[ $url =~ /actions/runs/([0-9]+)/job/([0-9]+) ]] || exit 1
+      run=${BASH_REMATCH[1]}
+      job=${BASH_REMATCH[2]}
+      # Keep the step name in sync with deploy-reusable.yml.
+      applied=$(gh api "repos/{owner}/{repo}/actions/jobs/$job" \
+        --jq 'any(.steps[]; .name == "Apply Terraform Plan" and .status != "queued" and .conclusion != "skipped")')
+      [[ "$applied" == true ]] || continue
+      deployed=$(gh api "repos/{owner}/{repo}/actions/runs/$run" --jq '.run_number')
       [[ $deployed =~ ^[0-9]+$ ]] || exit 1
       if (( deployed > GITHUB_RUN_NUMBER )); then
-        echo "Production already deployed run $deployed; refusing older run $GITHUB_RUN_NUMBER." >&2
+        echo "Production reached apply in run $deployed; refusing older run $GITHUB_RUN_NUMBER." >&2
         exit 1
       fi
       break 2

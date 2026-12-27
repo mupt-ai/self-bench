@@ -149,7 +149,7 @@ GitHub environment protection is the approval boundary. Terraform provides state
 
 ### Production Releases
 
-Publish one stable GitHub release to deploy the app and ship `sbench` from the same commit. Deploy Prod queues stable releases, builds and smoke-tests the CLI, and checks for newer successful deployments before rollout. After the production HTTPS checks pass, it publishes the binary and checksum as a `cli-v0.4.<run number>` prerelease for existing installers and `sbench update`. No separate tag push or package version edit is needed. The npm package is independent.
+Publish one stable GitHub release to deploy the app and ship `sbench` from the same commit. Deploy Prod queues stable releases, builds and smoke-tests the CLI, and checks whether a newer deployment reached Terraform apply before rollout. After the production HTTPS checks pass, it publishes the binary and checksum as a `cli-v0.4.<run number>` prerelease for existing installers and `sbench update`. No separate tag push or package version edit is needed. The npm package is independent.
 
 If only CLI publication fails, rerun the failed job to reuse the built artifact. To roll back after a newer release, publish a new stable release targeting the desired commit rather than retrying an older workflow.
 
