@@ -7,12 +7,17 @@ icon: "house"
 
 SelfBench turns completed work into coding tasks with tests, runs agents against them, and compares accuracy and cost. Use the app, [CLI](/cli/overview), or [API](/api/overview) for the same workflow.
 
-## What You Can Do
+## Code Generation
 
-- Build tasks from merged pull requests or descriptions, then review them before a run.
-- Compare models, harnesses, and configurations on approved tasks.
-- Run a public Harbor dataset or import a private one.
-- Inspect failures and publish selected results to selfbench.dev.
+Build coding tasks from merged pull requests or your own scenarios. Review and approve each task, then run agents against its tests to compare accuracy and cost. Start with [Run a Repo Benchmark](/guides/run-a-repo-benchmark), or explore the [generation workflow](/concepts/how-it-works).
+
+## Code Review
+
+Evaluate whether an agent catches defects in proposed code changes. Build private cases from historical fixes and applied review comments, inspect the evidence, and run reviewers against the cases. See [Code Review Benchmarks](/concepts/code-review).
+
+## Documentation
+
+Measure whether documentation helps an agent complete real tasks in another project. Connect the documentation repository, create consumer tasks, then compare agent outcomes with and without the docs. See [Documentation Review](/cli/build#documentation-review).
 
 ## How It Works
 
@@ -25,6 +30,6 @@ A repo benchmark uses a connected repository. A custom benchmark starts from you
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="/quickstart">Install the CLI and prepare your first benchmark.</Card>
   <Card title="Run a Repo Benchmark" icon="play" href="/guides/run-a-repo-benchmark">Build, review, run, and inspect tasks step by step.</Card>
-  <Card title="CLI Reference" icon="terminal" href="/cli/overview">Find commands, scopes, and output conventions.</Card>
   <Card title="API Reference" icon="code" href="/api/overview">Authenticate and find routes for each stage.</Card>
+  <Card title="CLI Reference" icon="terminal" href="/cli/overview">Find commands, scopes, and output conventions.</Card>
 </CardGroup>
