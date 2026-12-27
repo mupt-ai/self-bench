@@ -97,6 +97,11 @@ jobs:
           fetch-depth: 0
       - name: Verify Trusted Deploy Source and Runtime Settings
         run: bash infra/ci/verify-source.sh
+      - name: Reject Superseded Production Releases
+        if: inputs.target_environment == 'prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash infra/ci/cli-version.sh --check-deployments
       # The apply identity pushes the image, backs up the database and applies the plan.
       - name: Authenticate Apply Identity
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3

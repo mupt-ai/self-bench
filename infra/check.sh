@@ -7,6 +7,7 @@ export TF_IN_AUTOMATION=true
 terraform fmt -check -recursive infra/terraform
 bash -n infra/ci/verify-source.sh
 bash -n infra/ci/new-migrations.sh
+bash infra/ci/test-cli-release.sh
 
 # A setting that names no variable is only a warning to Terraform, so stale ones would pile up.
 # The deploy workflow supplies its own inputs, which would silently replace a committed copy.
