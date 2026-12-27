@@ -14,11 +14,12 @@ import { CodeReviewScope } from "../evaluation/useEvaluationScope";
 import { Notice, PageFrame } from "../primitives/ui";
 import { ScopeLayout } from "../shell/ScopeLayout";
 import { useOrg } from "../shell/SiteLayout";
+import type { DatasetRepository } from "../task/DatasetHeader";
 
 export const codeReviewPath = (fullName: string) => `/code-review/${fullName}`;
 
-type Data = { cases: ReviewCandidate[]; runs: ReviewRun[] };
-type Action = "generate" | "approve" | "reject" | "run";
+type Data = { cases: ReviewCandidate[]; runs: ReviewRun[]; runsTruncated?: boolean };
+type Action = "approve" | "reject" | "run";
 
 /**
  * A Code Review repository's cases and runs, shared by its Dataset, Run, and Results pages. The
@@ -27,6 +28,7 @@ type Action = "generate" | "approve" | "reject" | "run";
 interface CodeReview {
   /** The API its cases and runs are under. */
   base: string;
+  repository: DatasetRepository | undefined;
   data?: Data;
   reload(): Promise<void>;
   error: string;
@@ -52,15 +54,17 @@ export function CodeReviewLayout() {
 }
 
 function Connected({ org, repo }: { org: string; repo: string }) {
-  const [connected, setConnected] = useState(false);
+  const [connected, setConnected] = useState<DatasetRepository>();
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
     fetchConnectedRepos(org).then(
       (repos) => {
         if (!live) return;
-        if (repos.some((r) => r.codeReview && r.fullName.toLowerCase() === repo.toLowerCase()))
-          setConnected(true);
+        const found = repos.find(
+          (r) => r.codeReview && r.fullName.toLowerCase() === repo.toLowerCase(),
+        );
+        if (found) setConnected(found);
         else setError("This repository isn't connected to Code Review.");
       },
       (cause: Error) => live && setError(cause.message),
@@ -69,7 +73,7 @@ function Connected({ org, repo }: { org: string; repo: string }) {
       live = false;
     };
   }, [org, repo]);
-  if (connected) return <CodeReviewPages org={org} repo={repo} />;
+  if (connected) return <CodeReviewPages org={org} repo={repo} repository={connected} />;
   return (
     <PageFrame>
       {error ? (
@@ -84,14 +88,22 @@ function Connected({ org, repo }: { org: string; repo: string }) {
   );
 }
 
-export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
+export function CodeReviewPages({
+  org,
+  repo,
+  repository,
+}: {
+  org: string;
+  repo: string;
+  repository?: DatasetRepository;
+}) {
   const orgContext = useOrg();
   const viewingTask = useMatch("/code-review/:owner/:name/tasks/:taskId");
   const base = `${repoPath(org, repo)}/code-review`;
   const [data, setData] = useState<Data>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Action>();
-  // Replay, batch publication and decisions can reload concurrently. Keep the newest successful read.
+  // Batch approval and task decisions can reload concurrently. Keep the newest successful read.
   const version = useRef(0);
   const applied = useRef(0);
   // A fallback snapshot must not clear an error from a more recent refresh.
@@ -149,20 +161,13 @@ export function CodeReviewPages({ org, repo }: { org: string; repo: string }) {
     [base, refreshPage],
   );
   const review = useMemo(
-    () => ({ base, data, reload, error: error || loadError, busy, act }),
-    [base, data, reload, error, loadError, busy, act],
+    () => ({ base, repository, data, reload, error: error || loadError, busy, act }),
+    [base, repository, data, reload, error, loadError, busy, act],
   );
   return (
     <CodeReviewScope>
       <Context.Provider value={review}>
-        {viewingTask ? (
-          <Outlet context={orgContext} />
-        ) : (
-          <ScopeLayout
-            runsEnabled={false}
-            afterDataset={[{ path: "/batches", label: "Batch Generation" }]}
-          />
-        )}
+        {viewingTask ? <Outlet context={orgContext} /> : <ScopeLayout runsEnabled={false} />}
       </Context.Provider>
     </CodeReviewScope>
   );

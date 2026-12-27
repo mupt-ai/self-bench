@@ -1,13 +1,13 @@
 import { request as http, type IncomingMessage } from "node:http";
 import { request as https } from "node:https";
-import { buffer, json } from "node:stream/consumers";
+import { json } from "node:stream/consumers";
 import { Context } from "@temporalio/activity";
 import { z } from "zod";
+import { VALIDATION_BATCH_LIMIT } from "../../code-review/validation/contracts.js";
 import { signToken } from "../../lib/signed-token.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
-import type { Phase } from "../regressions/replay.js";
 import type { ReviewSourcePort } from "./port.js";
-import { DATASET_GRANT, type DatasetKey, type DiscoverySource } from "./types.js";
+import { DATASET_GRANT, type DatasetKey } from "./types.js";
 
 /** The activity's own deadline: its cancellation, or its start-to-close timeout, whichever is first. */
 function activitySignal() {
@@ -17,10 +17,6 @@ function activitySignal() {
 
 const gate = <T extends z.ZodType>(value: T) =>
   z.union([value, z.strictObject({ rejected: z.string().min(1).max(500) })]);
-const pulls = z.array(z.int().positive()).max(200);
-const candidates = z.array(z.custom<object>((v) => typeof v === "object" && v !== null)).max(50);
-const plan = z.custom<object>((v) => typeof v === "object" && v !== null);
-
 /**
  * The worker's side of the port: one POST per call to the API, carrying a grant that names the
  * dataset, the operation and the PR. Node's request, not fetch, so a slow GitHub history call can
@@ -51,33 +47,24 @@ export function reviewCallback(api: SandboxCallback): ReviewSourcePort {
     return res;
   }
   return {
-    async discover(key, source: DiscoverySource, scanLimit) {
-      const res = await json(await call(key, "discover", { source, scanLimit }));
-      const { numbers } = z.object({ numbers: pulls }).parse(res);
-      return numbers.slice(0, scanLimit);
+    async discover(key) {
+      const output = await json(await call(key, "discover", {}));
+      return z
+        .object({ numbers: z.array(z.int().positive()).max(VALIDATION_BATCH_LIMIT) })
+        .parse(output).numbers;
     },
-    async reconstruct(key, pull) {
-      const res = await json(await call(key, "reconstruct", { pull }));
-      const parsed = gate(z.object({ candidates })).parse(res);
-      return parsed as Awaited<ReturnType<ReviewSourcePort["reconstruct"]>>;
-    },
-    async trace(key, pull) {
-      const res = await json(await call(key, "trace", { pull }));
-      const parsed = gate(z.object({ plan })).parse(res);
-      return parsed as Awaited<ReturnType<ReviewSourcePort["trace"]>>;
-    },
-    async validate(key, pull) {
-      return gate(z.object({ ok: z.literal(true) })).parse(
-        await json(await call(key, "validate", { pull })),
+    async mine(key, pull) {
+      return gate(z.object({ original: z.int().positive() })).parse(
+        await json(await call(key, "mine", { pull })),
       );
     },
-    async archive(key, pull, phase: Phase) {
-      const res = await call(key, "archive", { pull, phase });
-      if (res.headers["content-type"] !== "application/gzip") {
-        res.destroy();
-        throw new Error("Invalid replay archive");
-      }
-      return buffer(res);
+    async generate(key, pull, fixes) {
+      return gate(
+        z.union([z.object({ ok: z.literal(true) }), z.object({ stopped: z.literal(true) })]),
+      ).parse(await json(await call(key, "generate", { pull, fixes })));
+    },
+    async authorizePublish(key) {
+      z.object({ ok: z.literal(true) }).parse(await json(await call(key, "authorize-publish", {})));
     },
   };
 }

@@ -49,14 +49,12 @@ export class GitHub {
     this.headers = apiHeaders(options.token ?? "");
     if (!options.token) delete this.headers.authorization;
   }
-  clear() {
-    this.cache.clear();
-  }
   async get<T>(path: string): Promise<T> {
     if (this.cache.has(path)) return this.cache.get(path) as T;
     const url = path.startsWith("/search/") ? path : `/repos/${this.options.repository}/${path}`;
     const response = await (this.options.fetchImpl ?? fetch)(this.root + url, {
       headers: this.headers,
+      redirect: "error",
       signal: AbortSignal.timeout(30000),
     });
     if (response.status === 404 || response.status === 422)

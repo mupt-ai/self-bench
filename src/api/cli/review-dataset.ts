@@ -4,21 +4,20 @@ import { type Noun, R } from "./help-spec.js";
 
 export const datasetHelp: Noun = {
   name: "dataset",
-  summary: "Collect and approve private review cases with Temporal",
+  summary: "Build and approve a private Validation Bench dataset",
   verbs: [
     {
       name: "start",
       args: R,
-      summary: "Discover historical review cases",
+      summary: "Mine fixes and reverts and verify pre-merge regressions",
       flags: [
+        ["--reviewer MODEL@CREDENTIAL", "choose three model vendors with saved API keys (repeat)"],
+        ["--limit N", "scan up to 20 follow-up PRs (default 10)"],
         [
-          "--source feedback|fix|incident|frozen",
-          "repeat to mix sources; defaults to feedback, or frozen with --pr",
+          "--max-cost-usd USD",
+          "stop before the next call at this budget; in-flight calls can exceed it",
         ],
-        ["--pr NUMBER", "nominate a PR for the frozen source (repeat up to 50 times)"],
-        ["--limit N", "check up to 200 PRs after deduplication (default 20)"],
-        ["--concurrency N", "parallel reconstruction jobs, 1–8 (default 2)"],
-        ["--verify", "require sandboxed pytest regression replay"],
+        ["--confirm-model-access", "allow selected model providers to receive repository code"],
       ],
     },
     { name: "status", args: R, summary: "Show progress and private evidence awaiting approval" },
@@ -41,11 +40,10 @@ export function datasetCommand([verb, ...args]: string[]) {
     args,
     verb === "start"
       ? {
-          source: many,
-          pr: many,
-          verify: { type: "boolean" },
+          reviewer: many,
           limit: { type: "string" },
-          concurrency: { type: "string" },
+          "max-cost-usd": { type: "string" },
+          "confirm-model-access": { type: "boolean" },
         }
       : verb === "decide"
         ? { accept: many, reject: many }
@@ -54,15 +52,27 @@ export function datasetCommand([verb, ...args]: string[]) {
   const base = `${repositoryPath(values)}/code-review/dataset`;
   if (verb === "status") return passthrough("GET", base);
   if (verb === "start") {
-    const pullNumbers = list(values, "pr").map(Number);
-    const sources = list(values, "source");
-    if (!sources.length) sources.push(pullNumbers.length ? "frozen" : "feedback");
+    const reviewers = list(values, "reviewer").map((value) => {
+      const [model, credentialId, ...extra] = value.split("@");
+      if (!model || !credentialId || extra.length)
+        throw new Error("Use --reviewer MODEL@CREDENTIAL.");
+      return { model, credentialId };
+    });
+    const maxCostUsd = Number(flag(values, "max-cost-usd"));
+    if (
+      reviewers.length !== 3 ||
+      !(maxCostUsd > 0) ||
+      !Number.isFinite(maxCostUsd) ||
+      values["confirm-model-access"] !== true
+    )
+      throw new Error(
+        "Specify three --reviewer selections, --max-cost-usd and --confirm-model-access.",
+      );
     return passthrough("POST", base, {
-      sources,
-      ...(pullNumbers.length ? { pullNumbers } : {}),
-      scanLimit: Number(flag(values, "limit") ?? 20),
-      concurrency: Number(flag(values, "concurrency") ?? 2),
-      verify: values.verify === true,
+      reviewers,
+      maxCostUsd,
+      scanLimit: Number(flag(values, "limit") ?? 10),
+      confirmModelAccess: true,
     });
   }
   const id = positional(positionals, 0, "RUN");

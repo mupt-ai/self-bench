@@ -278,11 +278,9 @@ export async function openSite(
         : {}),
     }),
     pullRequests: createPullRequestRoutes({
+      ...reviewClients(database.db, client, queue, generationVault, config.sandboxCallback),
       ...(gateway && { reviewGateway: gateway }),
-      ...(generationVault && {
-        suggestions: suggestionClient(database.db, client, queue),
-        ...reviewClients(client, queue, generationVault),
-      }),
+      ...(generationVault && { suggestions: suggestionClient(database.db, client, queue) }),
       config,
       auth,
       ...(generationVault ? { vault: generationVault } : {}),

@@ -1,17 +1,18 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import type { reviewRunClient } from "../../code-review/run/client.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import { managedOffer } from "../../contracts/config/managed.js";
 import { HOSTED_EXECUTION_BACKENDS } from "../../contracts/config/providers.js";
 import type { BillingStore } from "../../db/billing.js";
 import type { RepoStore } from "../../db/repos.js";
+import type { ReviewRunJobs } from "../../db/review-run-jobs.js";
 import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../gateway/catalog.js";
 import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
-import type { regressionClient } from "../../generation/regressions/client.js";
 import type { datasetClient } from "../../generation/review/client.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import type { suggestionClient } from "../../generation/suggestions/client.js";
@@ -59,9 +60,10 @@ export interface PullRequestRoutesOptions {
   readonly start: WorkflowStarter;
   readonly fetchImpl?: typeof fetch;
   readonly vault?: Vault;
+  readonly reviewRunArchive?: Pick<ReviewRunJobs, "recentResults">;
+  readonly reviewRuns?: ReturnType<typeof reviewRunClient>;
   readonly reviewGateway?: SelfBenchGatewayDeps;
   readonly billing?: BillingStore;
-  readonly regressions?: ReturnType<typeof regressionClient>;
   readonly datasets?: ReturnType<typeof datasetClient>;
   readonly suggestions?: ReturnType<typeof suggestionClient>;
   /** Where set, a browser's feedback must come from this origin (trustedMutation). */
