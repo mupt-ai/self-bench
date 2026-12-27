@@ -4,6 +4,7 @@ import { isRecord } from "../../lib/util.js";
 import type { TaskEnvironment } from "../../sandbox/task-env/types.js";
 import type { ParsedTask } from "./task-config.js";
 import { resolveVerifierEnv } from "./task-config.js";
+import { handOverAppScript } from "./verifier-ownership.js";
 
 export class VerifierTimeoutError extends Error {
   constructor(message: string) {
@@ -119,6 +120,7 @@ export async function runVerifier(options: RunVerifierOptions): Promise<Record<s
   });
   // In a sandbox shared with the agent, root's cache could be the agent's own.
   if (task.verifierMode === "separate") await env.exec(SHARE_PACKAGE_MANAGERS, { user: "root" });
+  await env.exec(handOverAppScript(), { user: "root" });
 
   await options.judgeWindow?.open();
   try {
