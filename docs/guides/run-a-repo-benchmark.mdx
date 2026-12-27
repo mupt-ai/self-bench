@@ -18,7 +18,7 @@ sbench repo connect "$repo"
 sbench repo pr list --repo "$repo"
 ```
 
-```python Code
+```python Python
 import json, os, uuid
 from urllib.request import Request, urlopen
 
@@ -48,7 +48,7 @@ Submit the PR once. Generation runs in the background.
 sbench task create --repo "$repo" --pr 482 --reasoning high
 ```
 
-```python Code
+```python Python
 call(f"/{repo}/tasks/from-pr", {
     "pr": 482,
     "generation": {"modelAccess": "managed", "sandbox": "managed", "reasoning": "high"},
@@ -65,7 +65,7 @@ Check for `needs_review`. If generation fails, inspect the failure before retryi
 sbench task list --repo "$repo"
 ```
 
-```python Code
+```python Python
 for task in call(f"/{repo}/tasks")["tasks"]:
     print(task.get("sourcePr"), task["runId"], task["taskId"], task["state"], task.get("reason"))
 ```
@@ -80,7 +80,7 @@ sbench task approve "$task" --repo "$repo"
 sbench run models --repo "$repo"
 ```
 
-```python Code
+```python Python
 task = "RUN_ID/TASK_ID"
 call(f"/{repo}/tasks/{task}/review", {"decision": "approve"}, "PUT")
 for model in call(f"/{repo}/evaluations/catalog")["models"]:
@@ -97,7 +97,7 @@ Replace `MODEL_ID` with a managed model that supports Pi. Keep the task filter t
 sbench run create --repo "$repo" --task "$task" --model MODEL_ID --harness pi
 ```
 
-```python Code
+```python Python
 run_id, task_id = task.split("/", 1)
 batch = str(uuid.uuid4())
 call(f"/{repo}/evaluations/batches", {
@@ -116,7 +116,7 @@ sbench run batch list --repo "$repo"
 sbench results --repo "$repo"
 ```
 
-```python Code
+```python Python
 print(call(f"/{repo}/evaluations/batches/{batch}"))
 print(call(f"/{repo}/evaluations/results")["configurations"])
 ```

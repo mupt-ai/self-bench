@@ -14,7 +14,7 @@ sbench login
 sbench results --repo acme/sdk
 ```
 
-```python Code
+```python Python
 import json, os
 from urllib.request import Request, urlopen
 
@@ -50,7 +50,7 @@ curl -fsS https://selfbench.dev/api/public/results | jq '
      scores: [.picks[].setting | {id, accuracy, costPerTaskUsd}]}'
 ```
 
-```python Code
+```python Python
 import json
 from urllib.request import urlopen
 
