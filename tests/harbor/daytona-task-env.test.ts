@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Daytona } from "@daytonaio/sdk";
 import { createDaytonaTaskEnvDriver, daytonaNetwork } from "../../src/sandbox/task-env/daytona.js";
 import type { NetworkPolicy, TaskImageSource } from "../../src/sandbox/task-env/index.js";
@@ -168,6 +171,19 @@ test("a command's script and secrets stay off the command line, and it runs as t
   expect(script).toContain("trial-key");
   expect(script).toContain("cd '/app'");
   expect(daytona.calls).not.toContain("end session");
+});
+
+test("a command that names no user runs as the image's own", async () => {
+  const contextDir = await mkdtemp(join(tmpdir(), "selfbench-daytona-"));
+  await writeFile(join(contextDir, "Dockerfile"), "FROM scratch\nUSER agent:staff\n");
+  const { dockerImage: _image, registryLogin: _login, ...built } = source;
+  const daytona = fakeDaytona();
+  const env = await daytona.start(undefined, { ...built, contextDir });
+  await env.exec("solve it");
+  await env.exec("set up", { user: "root" });
+  expect(daytona.commands[0]).toMatch(/id -nu \W*agent\W/);
+  expect(daytona.commands[1]).not.toContain("su -s");
+  await rm(contextDir, { recursive: true, force: true });
 });
 
 test("a dropped output stream is read again whole", async () => {

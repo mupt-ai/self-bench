@@ -106,18 +106,22 @@ async function withRegistry<T>(
   }
 }
 
-/** The image's own variables and folder, which a Daytona session doesn't promise to keep. */
+/** The image's own variables, folder, and user, which a Daytona session doesn't promise to keep. */
 async function imageDefaults(source: TaskImageSource, login: RegistryLogin | undefined) {
   if (source.dockerImage) {
     const config = await fetchImageConfig(source.dockerImage, login).catch(() => undefined);
-    return { profile: profileScript(imageEnv(config ?? {})), workdir: config?.WorkingDir };
+    return {
+      profile: profileScript(imageEnv(config ?? {})),
+      workdir: config?.WorkingDir,
+      user: config?.User,
+    };
   }
   const path = join(source.contextDir, "Dockerfile");
-  const [env, { workdir }] = await Promise.all([
+  const [env, { workdir, user }] = await Promise.all([
     dockerfileEnv(path).catch(() => ({})),
     readFile(path, "utf8").then(parseTaskDockerfile),
   ]);
-  return { profile: profileScript(env), workdir };
+  return { profile: profileScript(env), workdir, user };
 }
 
 /** Daytona refuses a sandbox past the account's totals, and throttles; either way a slot may free. */
@@ -240,11 +244,12 @@ function wrapDaytonaSandbox(
   client: Daytona,
   sandbox: Sandbox,
   source: TaskImageSource,
-  image: { profile: string; workdir: string | undefined },
+  image: Awaited<ReturnType<typeof imageDefaults>>,
   pollMs: number | undefined,
 ): TaskEnvironment {
   let closed = false;
-  const { defaultUser } = source;
+  // `USER` may name a group too.
+  const defaultUser = source.defaultUser ?? (image.user?.split(":")[0] || undefined);
   const workdir = source.workdir ?? image.workdir;
   const defaults = {
     profile: image.profile,
