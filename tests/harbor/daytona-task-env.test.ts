@@ -124,6 +124,8 @@ test("the task's image is pulled with a login that lasts only for the build", as
     ({ image }) => (image as { dockerfile: string }).dockerfile,
   );
   expect(new Set(dockerfiles).size).toBe(2);
+  // An image that ends as another user would run every command as it.
+  expect(dockerfiles[0]?.trimEnd()).toEndWith("USER root");
   expect(dockerfiles[0]).not.toContain("LABEL");
   expect(dockerfiles[1]).toContain(new Date().toISOString().slice(0, 10));
 });

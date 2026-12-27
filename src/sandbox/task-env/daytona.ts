@@ -148,11 +148,13 @@ export function createDaytonaTaskEnvDriver(
         const image = source.dockerImage
           ? Image.base(source.dockerImage)
           : Image.fromDockerfile(join(source.contextDir, "Dockerfile"));
-        return rebuild
-          ? image.dockerfileCommands([
-              `LABEL selfbench.rebuild="${new Date().toISOString().slice(0, 13)}"`,
-            ])
-          : image;
+        return image.dockerfileCommands([
+          // Daytona runs commands as the image's last USER, whatever user the sandbox asks for.
+          "USER root",
+          ...(rebuild
+            ? [`LABEL selfbench.rebuild="${new Date().toISOString().slice(0, 13)}"`]
+            : []),
+        ]);
       };
       const create = async (rebuild: boolean): Promise<Sandbox> => {
         const name = `sb-${label}-${crypto.randomUUID().slice(0, 8)}`;
