@@ -51,7 +51,7 @@ A harness with a subagent model runs each model as the orchestrator and the suba
 
 ## `run regrade`
 
-`run regrade ID` runs the verifier again on the files each trial's agent left; add `--trial N` (repeatable, a position in the run's trials) for some. By default trials grade against the task as the run started. `--current-task` grades them against the task's current version, after you replace its ground truth or judge, and moves them to that version. `--sandbox-credential` and `--judge-credential` grade with those credentials when the run's own were deleted; see [Grade Again](/api/evaluate#grade-again) for which tasks can be graded again.
+`run regrade ID` runs the verifier again on the files each trial's agent left; add `--trial N` (repeatable, a position in the run's trials) for some. By default trials grade against the task as the run started. `--current-task` grades them against the task's current version, after you replace its ground truth or judge, and moves them to that version. `--sandbox-credential` and `--judge-credential` grade with those credentials when the run's own were deleted, and a sandbox credential of another provider moves grading there; see [Grade Again](/api/evaluate#grade-again) for which tasks can be graded again.
 
 ```bash
 sbench run regrade EVALUATION_ID --import golf-bench/reviewed-77-coverage --current-task

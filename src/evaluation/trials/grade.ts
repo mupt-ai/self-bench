@@ -101,7 +101,8 @@ export async function gradeTrial(
         taskPath: ready.taskPath,
         trialsDir: join(ready.jobs, "solver"),
         trialName: "grade",
-        environment: run.sandbox,
+        // The provider this grade runs on, which a re-grade may have moved from the solver's.
+        environment: input.sandbox,
         verifierEnv: ready.verifierEnv,
         ...(ready.judgeWindow ? { judgeWindow: ready.judgeWindow } : {}),
         env: ready.child,
@@ -234,7 +235,11 @@ async function setUpGrading(
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
   const taskConfig = await readTaskConfig(taskPath).catch(refuseWithoutRetry);
-  const fit = checkResources(requestedResources(taskConfig), execution.sandboxLimits, run.sandbox);
+  const fit = checkResources(
+    requestedResources(taskConfig),
+    execution.sandboxLimits,
+    input.sandbox,
+  );
   if (fit.errors.length)
     throw refuseTrial(`This task ${fit.errors.join(", ")} (the sandbox credential's limits)`);
   if (task.registry && execution.judge && !options.gateway)
@@ -268,13 +273,13 @@ async function setUpGrading(
       )
     : { child: prepared.env, verifierEnv: [] };
   if ("refusal" in judged) throw refuseTrial(judged.refusal);
-  const pull = await startFromTaskImages(taskPath, task.images, run.sandbox, {
+  const pull = await startFromTaskImages(taskPath, task.images, input.sandbox, {
     env: options.env,
     ...(options.snapshotLink ? { callback: options.snapshotLink } : {}),
     ...(options.setupSignal ? { signal: options.setupSignal } : {}),
   });
   if (pull.SELFBENCH_REGISTRY_PASSWORD) secrets.push(pull.SELFBENCH_REGISTRY_PASSWORD);
-  const e2b = run.sandbox === "e2b" ? { SELFBENCH_E2B_TEMPLATES_PREPARED: "1" } : {};
+  const e2b = input.sandbox === "e2b" ? { SELFBENCH_E2B_TEMPLATES_PREPARED: "1" } : {};
   return {
     task,
     taskPath,
