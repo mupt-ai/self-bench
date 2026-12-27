@@ -11,9 +11,10 @@ export function handOverAppScript(testScriptPath = "/tests/test.sh"): string {
   return [
     `f=${shellQuote(testScriptPath)}`,
     `if [ -f "$f" ] && ! grep -qE 'chown -R verifier:verifier /app|^  find /app -user root ' "$f" && grep -q '^  kill_verifier_processes$' "$f"; then`,
-    "  t=$(mktemp)",
+    // Each step only after the last, so a failure never leaves the script cut short.
+    "  t=$(mktemp) &&",
     // Only what root owns: a service's files stay its own.
-    `  awk '/^  for protected_path in .*; do$/ { print "  find /app -user root -exec chown -h verifier:verifier {} +" } { print }' "$f" > "$t"`,
+    `  awk '/^  for protected_path in .*; do$/ { print "  find /app -user root -exec chown -h verifier:verifier {} +" } { print }' "$f" > "$t" &&`,
     // Written over in place, so the script keeps its mode.
     '  cat "$t" > "$f"',
     '  rm -f "$t"',
