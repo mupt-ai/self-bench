@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { count, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import type { EvaluationInput } from "../contracts/evaluation.js";
 import { type EvaluationScope, scopeOf, withBatchId } from "../contracts/evaluation-scope.js";
 import { BadRequestError } from "../lib/http-error.js";
@@ -48,13 +48,6 @@ export function createRunBatchStore(db: Database) {
     },
     async listForOrg(orgId: number): Promise<RunBatchRecord[]> {
       return (await db.select().from(runBatches).where(eq(runBatches.orgId, orgId))).map(record);
-    },
-    async countForOrg(orgId: number): Promise<number> {
-      const [total] = await db
-        .select({ value: count() })
-        .from(runBatches)
-        .where(eq(runBatches.orgId, orgId));
-      return total?.value ?? 0;
     },
     /**
      * Replaces the saved input of the evaluation `input.id`, the reservation its trials must

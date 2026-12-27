@@ -1,12 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { queueReviewPreview } from "../src/api/routes/review-previews.js";
-import { buildReviewDataset, reviewTaskFiles } from "../src/code-review/snapshot/harbor.js";
-import { extractRegularArchive } from "../src/lib/archive.js";
+import { reviewTaskFiles } from "../src/code-review/snapshot/harbor.js";
 
-test("review viewer shows the exported Harbor task without exposing archive bytes", async () => {
+test("legacy review cases still show private evidence but no runnable verifier", async () => {
   const point = { repository: "org/example", baseSha: "a".repeat(40), headSha: "b".repeat(40) };
   const snapshot = {
     point,
@@ -27,25 +23,10 @@ test("review viewer shows the exported Harbor task without exposing archive byte
       },
     ],
   };
-  const root = await mkdtemp(join(tmpdir(), "review-files-"));
-  try {
-    const archive = join(root, "dataset.tar.gz");
-    await writeFile(archive, await buildReviewDataset(seed, snapshot));
-    await extractRegularArchive(archive, root);
-    const slug = (await readdir(root)).find((name) => name.startsWith("review-"));
-    if (!slug) throw new Error("missing task");
-    const preview = await reviewTaskFiles(seed, snapshot);
-    expect(preview).toHaveLength(11);
-    for (const file of preview) {
-      const actual = await readFile(join(root, slug, file.path));
-      expect(file.sizeBytes).toBe(actual.length);
-      expect(file.text).toBe(
-        file.path === "environment/repo.tar.gz" ? undefined : actual.toString(),
-      );
-    }
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  const preview = await reviewTaskFiles(seed, snapshot);
+  expect(preview.map(({ path }) => path)).toEqual(["environment/review.diff", "tests/bugs.json"]);
+  expect(preview[0]?.text).toBe(snapshot.diff);
+  expect(preview[1]?.text && JSON.parse(preview[1].text)).toEqual(seed.bugs);
 });
 
 test("repeated task opens share the pending load and a failed preview releases the queue", async () => {

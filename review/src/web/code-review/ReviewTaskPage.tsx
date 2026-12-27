@@ -4,10 +4,9 @@ import type { TaskSource } from "../../sources/types";
 import type { TaskFiles } from "../../types";
 import { requestJson } from "../api";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
-import { cn } from "../primitives/cn";
 import { GitHubMark } from "../primitives/GitHubMark";
 import { pageGutter } from "../primitives/layout";
-import { Breadcrumbs, Button, buttonStyles, Notice, PageFrame } from "../primitives/ui";
+import { Breadcrumbs, Button, Notice, PageFrame } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { QueueNav } from "../task/QueueNav";
 import { RejectButton, useDecisionKeys } from "../task/ReviewBar";
@@ -17,6 +16,7 @@ import { TaskSkeleton } from "../task/TaskSkeleton";
 import { TaskView } from "../task/TaskView";
 import { CaseEvidence, caseLabel } from "./CaseRow";
 import { useCodeReview } from "./CodeReviewLayout";
+import { isCurrentReview } from "./protocol";
 
 export function ReviewTaskPage() {
   const { taskId = "" } = useParams();
@@ -41,7 +41,7 @@ export function ReviewTaskPage() {
   // Two quick presses of a shortcut land before `busy` re-renders; the ref drops the second.
   const deciding = useRef(false);
   const decide = (action: "approve" | "reject") => {
-    if (!entry || busy || deciding.current) return;
+    if (!entry || !isCurrentReview(entry) || busy || deciding.current) return;
     if (entry.state === (action === "approve" ? "accepted" : "rejected")) return;
     deciding.current = true;
     const body = action === "approve" ? { revision: entry.revision } : {};
@@ -51,7 +51,7 @@ export function ReviewTaskPage() {
   };
   const approve = () => decide("approve");
   const reject = () => decide("reject");
-  useDecisionKeys(!!entry, approve, reject);
+  useDecisionKeys(!!entry && isCurrentReview(entry), approve, reject);
   if (!data && !error)
     return <TaskSkeleton fullName={label} pages={back} parent={parent} taskId={taskId} />;
   if (!entry)
@@ -62,6 +62,7 @@ export function ReviewTaskPage() {
         </Notice>
       </PageFrame>
     );
+  const archived = !isCurrentReview(entry);
   const position = queue && queuePosition(queue, { taskId, runId: entry.headSha });
   return (
     <div className="grid h-full min-h-0 min-w-0 flex-none grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
@@ -101,18 +102,12 @@ export function ReviewTaskPage() {
             aria-label="Task Review"
           >
             <span role="status" className="mr-1 inline-flex">
-              <StateStamp state={entry.state} compact />
+              {archived ? "Archived Task" : <StateStamp state={entry.state} compact />}
             </span>
-            {entry.state === "accepted" && (
-              <a
-                className={cn(buttonStyles.secondary, "h-8 px-3 text-[13px]")}
-                href={`${base}/${entry.id}.tar.gz`}
-              >
-                Download Dataset
-              </a>
+            {!archived && entry.state !== "rejected" && (
+              <RejectButton disabled={!!busy} onClick={reject} />
             )}
-            {entry.state !== "rejected" && <RejectButton disabled={!!busy} onClick={reject} />}
-            {entry.state !== "accepted" && (
+            {!archived && entry.state !== "accepted" && (
               <Button
                 variant="primary"
                 size="small"

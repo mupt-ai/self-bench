@@ -1,16 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
-import { AddTasksLink } from "../generation/AddTasksLink";
 import { DropdownMenuItem } from "../primitives/dropdown-menu";
-import {
-  Button,
-  buttonStyles,
-  EmptyState,
-  Notice,
-  PageContent,
-  PageHeader,
-} from "../primitives/ui";
+import { Button, buttonStyles, EmptyState, Notice, PageContent } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { queueState } from "../task/review-queue";
 import { type Filter, TaskFilters } from "../task/TaskFilters";
@@ -18,16 +10,16 @@ import { TaskTable } from "../task/TaskList";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
 import { TaskRowActions } from "../task/TaskRowActions";
 import { taskKey } from "../task/task-deletion";
-import { AddReviewPrSheet } from "./AddReviewPrSheet";
-import { caseLabel, SOURCES } from "./CaseRow";
+import { caseLabel } from "./CaseRow";
 import { useCodeReview } from "./CodeReviewLayout";
-import { RegressionStatus } from "./RegressionStatus";
+import { isCurrentReview } from "./protocol";
+import { ReviewDataset } from "./ReviewDataset";
 
 const filters: Filter[] = ["all", "needs_review", "accepted", "rejected"];
-export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) {
+export function CodeReviewDatasetPage() {
   const { label, pages } = useEvaluationScope();
-  const { data, error, busy, base, act } = useCodeReview();
-  useDocumentTitle(`${adding ? "Add PRs" : "Dataset"} · ${label} · Code Review · SelfBench`);
+  const { data, error, busy, act } = useCodeReview();
+  useDocumentTitle(`Dataset · ${label} · Code Review · SelfBench`);
   const [params, setParams] = useSearchParams();
   const { state, search } = useLocation();
   const filter = filters.find((f) => f === params.get("state")) ?? "all";
@@ -39,13 +31,14 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
     else next.delete(key);
     setParams(next, { replace: true, state });
   }
-  const cases = data?.cases ?? [];
+  const cases = data?.cases.filter(isCurrentReview) ?? [];
+  const archived = data?.cases.filter((c) => !isCurrentReview(c)) ?? [];
   const counts = { all: cases.length, needs_review: 0, accepted: 0, rejected: 0 };
   for (const entry of cases) counts[entry.state]++;
   const visible = cases.filter(
     (c) =>
       (filter === "all" || filter === c.state) &&
-      `PR #${c.pullNumber} ${SOURCES[c.source]} ${c.headSha} ${c.bugs.map((b) => b.path).join(" ")}`
+      `PR #${c.pullNumber} ${c.headSha} ${c.bugs.map((b) => b.path).join(" ")}`
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
@@ -62,25 +55,8 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
   const back = pages + search;
   return (
     <PageContent>
-      <PageHeader
-        title="Dataset"
-        className="max-sm:flex-col max-sm:items-start"
-        description="Bugs this repository shipped or caught in review, for a reviewer to find again."
-      >
-        <AddTasksLink
-          pages={pages}
-          custom={false}
-          search={params.size ? `?${params}` : ""}
-          disabled={!!busy}
-        />
-      </PageHeader>
-      {error && data && !adding && <Notice className="mb-4">{error}</Notice>}
-      {typeof state?.report === "string" && (
-        <p role="status" className="mb-4 whitespace-pre-wrap text-sm text-muted-foreground">
-          {state.report}
-        </p>
-      )}
-      {!adding && <RegressionStatus />}
+      <ReviewDataset />
+      {error && data && <Notice className="mb-4">{error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">
         <TaskFilters
           filters={filters}
@@ -134,7 +110,7 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
                 busy={!!busy}
                 href={href}
                 name={({ entry }) => entry.bugs[0]?.path ?? caseLabel(entry)}
-                subtitle={({ entry }) => `${SOURCES[entry.source]} · ${entry.headSha.slice(0, 8)}`}
+                subtitle={({ entry }) => `PR #${entry.pullNumber}`}
                 heading="Bugs"
                 metric={({ entry }) =>
                   `${entry.bugs.length} ${entry.bugs.length === 1 ? "Bug" : "Bugs"}`
@@ -154,11 +130,7 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
                         View Task
                       </Link>
                     </DropdownMenuItem>
-                    {row.state === "accepted" ? (
-                      <DropdownMenuItem asChild>
-                        <a href={`${base}/${row.taskId}.tar.gz`}>Download Dataset</a>
-                      </DropdownMenuItem>
-                    ) : (
+                    {row.state !== "accepted" && (
                       <DropdownMenuItem
                         onSelect={() =>
                           void act("approve", { caseId: row.taskId, revision: row.entry.revision })
@@ -182,7 +154,7 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
               >
                 {cases.length
                   ? "Try another search or status."
-                  : "Add merged pull requests, then approve the cases to review."}
+                  : "Generate a batch and approve the pull requests you want to run."}
               </EmptyState>
             )}
             <p
@@ -195,7 +167,25 @@ export function CodeReviewDatasetPage({ adding = false }: { adding?: boolean }) 
           </>
         )}
       </section>
-      {adding && <AddReviewPrSheet />}
+      {archived.length > 0 && (
+        <details className="panel mt-4 text-sm">
+          <summary className="cursor-pointer px-4 py-3 font-medium">
+            Archived Tasks ({archived.length})
+          </summary>
+          <ul className="divide-y divide-border border-t border-border">
+            {archived.map((entry) => (
+              <li key={entry.id} className="px-4 py-2.5">
+                <Link
+                  className="wrap-anywhere hover:underline"
+                  to={`${pages}/tasks/${entry.id}${search}`}
+                >
+                  {caseLabel(entry)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </PageContent>
   );
 }

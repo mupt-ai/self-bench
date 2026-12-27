@@ -5,6 +5,7 @@ export * from "./evaluation-schema.js";
 export * from "./gateway-schema.js";
 export * from "./group-schema.js";
 export * from "./registry-grant-schema.js";
+export * from "./review-run-schema.js";
 export * from "./saved-harness-schema.js";
 export * from "./task-variant-schema.js";
 export * from "./workspace-schema.js";

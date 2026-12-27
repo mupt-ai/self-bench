@@ -115,3 +115,20 @@ export async function execInDaytona(
     throw error;
   }
 }
+
+const IMAGE_USER = "/tmp/.selfbench-image-user";
+
+/** The Dockerfile line that notes the user an image ends as, before it is made to end as root. */
+export const NOTE_IMAGE_USER = `RUN (id -un || id -u) > ${IMAGE_USER}`;
+
+/** The user NOTE_IMAGE_USER noted. A sandbox that can't say is deleted, not run as root. */
+export async function imageUser(sandbox: Sandbox): Promise<string> {
+  try {
+    const name = (await sandbox.fs.downloadFile(IMAGE_USER)).toString().trim();
+    if (name) return name;
+    throw new Error("the build noted none");
+  } catch (cause) {
+    await sandbox.delete().catch(() => undefined);
+    throw new Error("Could not read which user the task's image runs as on Daytona", { cause });
+  }
+}

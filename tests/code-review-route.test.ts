@@ -8,7 +8,7 @@ import { codeReviewRoute } from "../src/api/routes/code-review.js";
 import { codeReviewCountsRoute } from "../src/api/routes/code-review-counts.js";
 import type { PullRequestRoutesOptions } from "../src/api/routes/pull-requests.js";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
-import { reviewAttempt } from "../src/code-review/attempt.js";
+import { VALIDATIONBENCH_PROTOCOL } from "../src/code-review/scoring.js";
 import { reviewStore } from "../src/code-review/store.js";
 import type { User } from "../src/db/users.js";
 
@@ -37,41 +37,6 @@ test("review cases are versioned and require both workspace membership and live 
       ],
       provenance: [],
     });
-    const failed = await reviewAttempt(
-      { id: "failure", reviewer: "example", grader: "example" },
-      first,
-      { point: first, diff: "+old()", files: new Map(), modes: new Map() },
-      "agent",
-      async () => ({
-        costUsd: 0.001,
-        text: JSON.stringify({
-          findings: [
-            {
-              path: "index.ts",
-              line: 1,
-              mechanism: "bad call",
-              impact: "crash",
-              evidence: "old()",
-            },
-          ],
-        }),
-      }),
-      async () => ({ costUsd: 0.002, text: "private judge error" }),
-    );
-    expect(failed).toMatchObject({
-      score: null,
-      failure: "grading",
-      reviewCostUsd: 0.001,
-      gradingCostUsd: 0.002,
-    });
-    await store.saveRun(failed);
-    expect((await store.results()).runs).toEqual([failed]);
-    expect((await store.results()).counts).toMatchObject({
-      attempts: 1,
-      scored: 0,
-      gradingFailures: 1,
-    });
-    expect(JSON.stringify(failed)).not.toContain("private judge error");
     const revised = await store.saveCase({ ...first, confidence: "medium" });
     expect(first.id).not.toBe(revised.id);
     expect(await store.readCase(first.id)).toEqual(first);
@@ -84,6 +49,10 @@ test("review cases are versioned and require both workspace membership and live 
     let pause: (() => Promise<void>) | undefined;
     const options = {
       artifacts,
+      reviewRuns: {
+        jobs: { expire: async () => {}, read: async () => undefined },
+        dispatch: async () => {},
+      },
       publicUrl,
       auth: { githubApiUrl: "https://api.github.com" },
       users: {
@@ -143,19 +112,12 @@ test("review cases are versioned and require both workspace membership and live 
     listed = false;
     expect((await call()).status).toBe(409);
     listed = true;
-    expect((await call("/regression")).data.status).toBe("DISABLED");
-    expect((await call("/generate", { source: "regression" })).status).toBe(400);
     expect((await call()).data.cases).toHaveLength(2);
-    expect(
-      (await call("/generate", { source: "incident", pullNumbers: [3] })).data.rejected,
-    ).toHaveLength(1);
-    expect((await call("/generate", { source: "comment", token: "evil" })).status).toBe(400);
     expect((await call("/run", { caseId: first.id, seed: first })).status).toBe(400);
-    expect((await call("/generate", {}, "https://not-app.test")).status).toBe(403);
     const archive = `/${first.id}.tar.gz`;
-    expect((await call(archive)).status).toBe(409);
-    expect((await call("/approve", { caseId: first.id })).status).toBe(200);
-    expect((await store.states()).get(first.id)?.state).toBe("accepted");
+    expect((await call(archive)).status).toBe(410);
+    expect((await call("/approve", { caseId: first.id })).status).toBe(409);
+    expect((await store.states()).get(first.id)).toBeUndefined();
     expect((await store.states()).get(revised.id)).toBeUndefined();
     let counted = "";
     await codeReviewCountsRoute(
@@ -171,11 +133,38 @@ test("review cases are versioned and require both workspace membership and live 
     );
     // Only repositories on Code Review are counted.
     expect(JSON.parse(counted)).toEqual({
-      counts: { "org/repo": { cases: 2, needsReview: 1, approved: 1 } },
+      counts: { "org/repo": { cases: 2, needsReview: 2, approved: 0 } },
     });
-    expect((await call("/reject", { caseId: first.id })).status).toBe(200);
-    expect((await call(archive)).status).toBe(409);
-    const previous = (await store.states()).get(first.id)?.revision;
+    expect((await call("/reject", { caseId: first.id })).status).toBe(409);
+    expect((await call(archive)).status).toBe(410);
+    const credentialId = "8d6b2c4e-1f3a-4b5c-9d7e-0a1b2c3d4e5f";
+    const reviewer = { credentialId, model: "openai/gpt-6.2-sol" };
+    const judge = { credentialId, model: "claude-sonnet-5-5" };
+    const current = await store.saveCase({
+      ...first,
+      protocol: VALIDATIONBENCH_PROTOCOL,
+      bugs: first.bugs.map((bug) => ({ ...bug, severity: "P1" })),
+    });
+    const run = {
+      requestId: credentialId,
+      caseId: current.id,
+      reviewer,
+      novelJudges: [judge, reviewer],
+      confirmSpend: true,
+    };
+    expect((await call("/run", run)).status).toBe(409); // approval required
+    await call("/approve", { caseId: current.id });
+    expect((await call("/run", { ...run, maxCostUsd: 0 })).status).toBe(400);
+    expect((await call("/run", { ...run, confirmSpend: false })).status).toBe(400);
+    expect((await call("/run", { ...run, context: "diff" })).status).toBe(400);
+    expect((await call("/run", { ...run, novelJudges: [judge, judge] })).data.error).toContain(
+      "one Anthropic",
+    );
+
+    expect((await call("/run", { ...run, caseId: first.id })).status).toBe(409); // excluded
+    expect((await call("/run", run, "https://not-app.test")).status).toBe(403);
+    expect((await call("/reject", { caseId: current.id })).status).toBe(200);
+    const previous = (await store.states()).get(current.id)?.revision;
     const waiting = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     pause = () => {
@@ -183,18 +172,21 @@ test("review cases are versioned and require both workspace membership and live 
       waiting.resolve();
       return resume.promise;
     };
-    const delayed = call("/approve", { caseId: first.id, revision: previous });
+    const delayed = call("/approve", { caseId: current.id, revision: previous });
     await waiting.promise;
-    expect((await call("/reject", { caseId: first.id })).status).toBe(200);
+    expect((await call("/reject", { caseId: current.id })).status).toBe(200);
     resume.resolve();
     expect((await delayed).status).toBe(409);
-    expect((await store.states()).get(first.id)?.state).toBe("rejected");
-    expect(await store.counts()).toEqual({ cases: 1, needsReview: 1, approved: 0 });
-    const latest = (await reviewStore(artifacts, 7, 8).states()).get(first.id)?.revision;
+    expect((await store.states()).get(current.id)?.state).toBe("rejected");
+    expect(await store.counts()).toEqual({ cases: 2, needsReview: 2, approved: 0 });
+    const latest = (await store.states()).get(current.id)?.revision;
     expect(latest).not.toBe(previous);
-    expect((await call("/approve", { caseId: first.id })).status).toBe(409);
-    expect((await call("/approve", { caseId: first.id, revision: latest })).status).toBe(200);
-    expect((await store.states()).get(first.id)?.state).toBe("accepted");
+    expect((await call("/approve", { caseId: current.id })).status).toBe(409);
+    expect((await call("/approve", { caseId: current.id, revision: latest })).status).toBe(200);
+    expect((await store.states()).get(current.id)?.state).toBe("accepted");
+    expect((await call("/run", { ...run, caseId: first.id })).data.error).toContain(
+      "no valid ValidationBench answer key",
+    );
     allowed = false;
     expect((await call()).status).toBe(403);
     member = false;

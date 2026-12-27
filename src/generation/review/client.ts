@@ -13,7 +13,7 @@ import {
   type DatasetResult,
   datasetPhase,
   decideDataset,
-  selfBenchCodeReviewDatasetWorkflow,
+  selfBenchValidationBenchDatasetWorkflow,
 } from "../../workflows/code-review/generate-dataset.js";
 import { versionedCases } from "./cases.js";
 import { checkDecision } from "./decision.js";
@@ -21,12 +21,19 @@ import { DATASET_TTL_MS, datasetJob } from "./job.js";
 import type { DatasetDecision, DatasetKey, DatasetScope } from "./types.js";
 
 /** One dataset run per repository at a time, so the workflow ID names the repository only. */
-const datasetWorkflowId = (orgId: number, repoId: number) => `review-dataset-${orgId}-${repoId}`;
+const datasetWorkflowId = (orgId: number, repoId: number) =>
+  `review-dataset-vb1-${orgId}-${repoId}`;
 
 /** What a person sees of the repository's dataset run. */
 export type DatasetStatus =
   | { status: "IDLE" }
-  | { status: "RUNNING"; id: string; total: number; completed: number }
+  | {
+      status: "RUNNING";
+      id: string;
+      phase: "discovery" | "mining" | "verification";
+      total: number;
+      completed: number;
+    }
   | { status: "AWAITING_APPROVAL"; id: string; cases: ReviewCase[] }
   | {
       status: "COMPLETED";
@@ -51,7 +58,7 @@ type Owner = Member & { repoId: number };
 export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
   const handle = (orgId: number, repoId: number) =>
     client.workflow.getHandle(datasetWorkflowId(orgId, repoId));
-  /** The run's phase and candidate IDs, or undefined when no run is alive. */
+  /** The V1 workflow ID is separate so retired jobs cannot block the new protocol. */
   async function livePhase(orgId: number, repoId: number): Promise<DatasetPhase | undefined> {
     try {
       const { status } = await handle(orgId, repoId).describe();
@@ -67,7 +74,8 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
     const record = await datasetJob(vault, { ...owner, id } as DatasetKey)
       .read()
       .catch(() => undefined);
-    if (!record) return { ok: false, code: 404, error: "Dataset run not found." };
+    if (record?.value.scope.protocol !== "validationbench-v1")
+      return { ok: false, code: 404, error: "Dataset run not found." };
     const live = await livePhase(owner.orgId, owner.repoId);
     if (!live || live.run !== id || live.phase !== "awaiting")
       return { ok: false, code: 409, error: "This dataset run is not awaiting a decision." };
@@ -80,7 +88,7 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
     const record = await job.read().catch(() => undefined);
     if (!record) return [];
     const rows = await job.readPulls(live.kept);
-    return versionedCases(record.value.scope.repository, record.value.scope.verify, rows);
+    return versionedCases(rows);
   }
   return {
     /**
@@ -100,7 +108,7 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
         expires: Date.now() + DATASET_TTL_MS,
       });
       try {
-        await client.workflow.start(selfBenchCodeReviewDatasetWorkflow, {
+        await client.workflow.start(selfBenchValidationBenchDatasetWorkflow, {
           workflowId: datasetWorkflowId(owner.orgId, owner.repoId),
           taskQueue,
           args: [key],
@@ -126,13 +134,27 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
           const cases = await ownerCases(owner, live);
           return { status: "AWAITING_APPROVAL", id: live.run, cases };
         }
+        if (live && live.phase !== "closed")
+          return {
+            status: "RUNNING",
+            id: live.run,
+            phase: live.phase,
+            total: live.total,
+            completed: live.completed,
+          };
         if (live)
-          return { status: "RUNNING", id: live.run, total: live.total, completed: live.completed };
+          return {
+            status: "RUNNING",
+            id: live.run,
+            phase: "verification",
+            total: live.total,
+            completed: live.completed,
+          };
         const { status, runId } = await handle(orgId, repoId).describe();
         if (status.name !== "COMPLETED")
           return { status: status.name === "FAILED" ? "FAILED" : "IDLE" };
         const result = await client.workflow
-          .getHandle<typeof selfBenchCodeReviewDatasetWorkflow>(
+          .getHandle<typeof selfBenchValidationBenchDatasetWorkflow>(
             datasetWorkflowId(orgId, repoId),
             runId,
           )

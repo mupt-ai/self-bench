@@ -3,47 +3,34 @@ import {
   condition,
   defineQuery,
   defineSignal,
-  executeChild,
   isCancellation,
   proxyActivities,
   setHandler,
-  workflowInfo,
 } from "@temporalio/workflow";
 import type { reviewDatasetActivities } from "../../generation/review/activities.js";
 import { checkDecision } from "../../generation/review/decision.js";
 import { type DatasetSummary, summarizeOutcomes } from "../../generation/review/outcomes.js";
-import { rankPulls } from "../../generation/review/ranking.js";
 import type {
   CaseRef,
   DatasetDecision,
   DatasetKey,
-  DiscoverySource,
   PullOutcome,
 } from "../../generation/review/types.js";
 import { record, task } from "../shared/activity-options.js";
-import { runWithConcurrency } from "../shared/concurrency.js";
-import { selfBenchCodeReviewCaseWorkflow } from "./reconstruct-case.js";
 
-/** A person's decision on one run's candidate cases. `run` names the run it answers. */
 export const decideDataset =
   defineSignal<[{ run: string; decision: DatasetDecision }]>("decideDataset");
-/** Ends a run without publishing anything. `run` names the run it answers. */
 export const cancelDataset = defineSignal<[{ run: string }]>("cancelDataset");
-/** Where the run is, and the candidate cases a person may decide on. Not kept in history. */
 export const datasetPhase = defineQuery<DatasetPhase>("datasetPhase");
 
-/** `scanning` until the candidates exist, `awaiting` for a decision, `closed` once it ends. */
 export interface DatasetPhase {
   run: string;
-  phase: "scanning" | "awaiting" | "closed";
+  phase: "discovery" | "mining" | "verification" | "awaiting" | "closed";
   cases: CaseRef[];
   kept: number[];
   total: number;
   completed: number;
 }
-
-/** How long a person has to decide before the run's candidates are dropped. */
-const DECISION_WINDOW = "7 days";
 
 export type DatasetResult =
   | ({ run: string; status: "empty" | "cancelled" | "expired" } & DatasetSummary)
@@ -56,108 +43,93 @@ export type DatasetResult =
     } & DatasetSummary);
 
 type Activities = ReturnType<typeof reviewDatasetActivities>;
-const dataset = proxyActivities<Activities["workflows"]>(record({ attempts: 3 }));
 
-interface RunState {
-  phase: DatasetPhase["phase"];
-  cases: CaseRef[];
-  kept: number[];
-  total: number;
-  completed: number;
-  decision?: DatasetDecision;
-  cancelled: boolean;
-}
-
-/**
- * Generates one repository's review dataset. The scope is frozen first; every enabled source is
- * discovered in parallel; PRs are deduplicated and ranked; each runs as a bounded child that
- * reconstructs its evidence and, when verifying, its causality and replay. Nothing is published
- * until a person sends `decideDataset` for this run, naming case IDs from `datasetPhase`. The first
- * decision or cancellation wins. Candidates, rubrics and plans live in the owner's records; this
- * history holds only IDs, counts and gate reasons.
- */
-export async function selfBenchCodeReviewDatasetWorkflow(key: DatasetKey): Promise<DatasetResult> {
-  const github = proxyActivities<Activities["workflows"]>(
-    task({ timeout: "5 minutes", attempts: 2 }),
-  );
-  const state = listenForDecisions(key);
-  const checked: number[] = [];
-  try {
-    const { settings } = await dataset.freezeScope(key);
-    const found = await Promise.all(
-      settings.sources.map(
-        async (source) => [source, await github.discoverPulls(key, source)] as const,
-      ),
-    );
-    const bySource: Partial<Record<DiscoverySource, number[]>> = {};
-    for (const [source, numbers] of found) bySource[source] = numbers;
-    checked.push(...rankPulls(bySource, settings.scanLimit));
-    state.total = checked.length;
-    const outcomes: PullOutcome[] = [];
-    await runWithConcurrency(checked, settings.concurrency, async (pull, index) => {
-      outcomes[index] = await checkPull(key, pull, settings.verify);
-      state.completed++;
-    });
-    const summary = summarizeOutcomes(outcomes);
-    const kept = outcomes.flatMap((o) => (o.status === "candidate" ? [o.pull] : []));
-    state.kept = kept;
-    if (!kept.length) return { run: key.id, status: "empty", ...summary };
-    state.cases = await dataset.listCases(key, kept);
-    state.phase = "awaiting";
-    await condition(() => state.decision !== undefined || state.cancelled, DECISION_WINDOW);
-    state.phase = "closed";
-    const decision = state.decision;
-    if (decision) {
-      const { published, declined, refused } = await dataset.publishCases(key, kept, decision);
-      return { run: key.id, status: "published", published, declined, refused, ...summary };
-    }
-    return { run: key.id, status: state.cancelled ? "cancelled" : "expired", ...summary };
-  } finally {
-    state.phase = "closed";
-    // Runs on cancellation too: the candidates must not outlive the run.
-    await CancellationScope.nonCancellable(() => dataset.clearDataset(key, checked));
-  }
-}
-
-/** One PR's child. A child that fails for an infrastructure reason is `failed`, not `rejected`. */
-async function checkPull(key: DatasetKey, pull: number, verify: boolean): Promise<PullOutcome> {
-  try {
-    return await executeChild(selfBenchCodeReviewCaseWorkflow, {
-      workflowId: `${workflowInfo().workflowId}/${key.id}/pulls/${pull}`,
-      args: [key, pull, verify],
-    });
-  } catch (error) {
-    if (isCancellation(error)) throw error;
-    return { pull, status: "failed" };
-  }
-}
-
-function listenForDecisions(key: DatasetKey) {
-  const state: RunState = {
-    phase: "scanning",
+/** The only generation workflow: follow-up discovery, causal review at the original point, and human approval. */
+export async function selfBenchValidationBenchDatasetWorkflow(
+  key: DatasetKey,
+): Promise<DatasetResult> {
+  const github = proxyActivities<Activities>(task({ timeout: "5 minutes", attempts: 2 }));
+  const paid = proxyActivities<Activities>(task({ timeout: "35 minutes", attempts: 1 }));
+  const records = proxyActivities<Activities>(record({ attempts: 3 }));
+  const state: DatasetPhase = {
+    run: key.id,
+    phase: "discovery",
     cases: [],
     kept: [],
-    completed: 0,
     total: 0,
-    cancelled: false,
+    completed: 0,
   };
-  setHandler(datasetPhase, () => ({
-    run: key.id,
-    phase: state.phase,
-    cases: state.cases,
-    kept: state.kept,
-    completed: state.completed,
-    total: state.total,
-  }));
-  setHandler(decideDataset, ({ run, decision }) => {
-    // Early, stale or contradictory decisions are ignored: nobody can have seen the cases yet.
-    if (run !== key.id || state.phase !== "awaiting" || state.decision || state.cancelled) return;
-    if (checkDecision(state.cases, decision)) return;
-    state.decision = decision;
+  let decision: DatasetDecision | undefined;
+  let cancelled = false;
+  setHandler(datasetPhase, () => state);
+  setHandler(decideDataset, ({ run, decision: answer }) => {
+    if (
+      run === key.id &&
+      state.phase === "awaiting" &&
+      !decision &&
+      !cancelled &&
+      !checkDecision(state.cases, answer)
+    )
+      decision = answer;
   });
   setHandler(cancelDataset, ({ run }) => {
-    if (run !== key.id || state.phase !== "awaiting" || state.decision) return;
-    state.cancelled = true;
+    if (run === key.id && state.phase === "awaiting" && !decision) cancelled = true;
   });
-  return state;
+  const touched = new Set<number>();
+  try {
+    const leads = await github.discoverFollowups(key);
+    Object.assign(state, { phase: "mining", total: leads.length, completed: 0 });
+    const outcomes: PullOutcome[] = [];
+    const originals = new Map<number, number[]>();
+    for (const pull of leads) {
+      touched.add(pull);
+      try {
+        const result = await github.mineFollowup(key, pull);
+        if ("rejected" in result)
+          outcomes.push({ pull, status: "rejected", reason: result.rejected });
+        else originals.set(result.original, [...(originals.get(result.original) ?? []), pull]);
+      } catch (error) {
+        if (isCancellation(error)) throw error;
+        outcomes.push({ pull, status: "failed" });
+      }
+      state.completed++;
+    }
+    Object.assign(state, { phase: "verification", total: originals.size, completed: 0 });
+    let stopped = false;
+    for (const [pull, fixes] of originals) {
+      if (!stopped) {
+        touched.add(pull);
+        try {
+          const result = await paid.generateValidationCase(key, pull, fixes);
+          if ("ok" in result) outcomes.push({ pull, status: "candidate" });
+          else if ("rejected" in result)
+            outcomes.push({ pull, status: "rejected", reason: result.rejected });
+          else stopped = true;
+        } catch (error) {
+          if (isCancellation(error)) throw error;
+          // Do not start more paid work if cost/access/outcome of this call is unknown.
+          stopped = true;
+        }
+      }
+      if (stopped) outcomes.push({ pull, status: "failed" });
+      state.completed++;
+    }
+    const summary = {
+      ...summarizeOutcomes(outcomes),
+      scanned: leads.length,
+      ...(stopped && { stopped: true }),
+    };
+    state.kept = outcomes.flatMap((o) => (o.status === "candidate" ? [o.pull] : []));
+    if (!state.kept.length) return { run: key.id, status: "empty", ...summary };
+    state.cases = await records.listCases(key, state.kept);
+    state.phase = "awaiting";
+    await condition(() => decision !== undefined || cancelled, "7 days");
+    state.phase = "closed";
+    if (!decision) return { run: key.id, status: cancelled ? "cancelled" : "expired", ...summary };
+    const result = await records.publishCases(key, state.kept, decision);
+    return { run: key.id, status: "published", ...summary, ...result };
+  } finally {
+    state.phase = "closed";
+    await CancellationScope.nonCancellable(() => records.clearDataset(key, [...touched]));
+  }
 }

@@ -3,15 +3,17 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import type { ReviewDecision } from "../db/tasks.js";
 import { canonicalJson, sha256 } from "../lib/hash.js";
 import { attemptCounts } from "./counts.js";
-import type { ReviewScore } from "./grading/index.js";
+import type { LegacyReviewScore } from "./grading/index.js";
+import type { ValidationBenchScore } from "./grading/validationbench.js";
 import type { ReviewCase } from "./history/index.js";
 import type { ReviewContext } from "./runner.js";
+import type { VALIDATIONBENCH_PROTOCOL } from "./scoring.js";
 
 export interface ReviewCandidate extends ReviewCase {
   revision: string;
   state: "needs_review" | "accepted" | "rejected";
 }
-export type ReviewRun = {
+interface RunIdentity {
   id: string;
   caseId: string;
   createdAt: string;
@@ -20,10 +22,22 @@ export type ReviewRun = {
   context: ReviewContext;
   gradingCostUsd: number | null;
   durationMs: number;
-} & (
-  | { score: ReviewScore }
-  | { score: null; failure: "grading" | "review"; latencyMs: number; reviewCostUsd: number | null }
-);
+}
+type RunOutcome<Score, Failure> =
+  | { score: Score }
+  | { score: null; failure: Failure; latencyMs: number; reviewCostUsd: number | null };
+export type ValidationBenchRun = RunIdentity & {
+  protocol: typeof VALIDATIONBENCH_PROTOCOL;
+  novelJudges: [string, string];
+  /** Optional caller-specified limit, in addition to workspace limits. */
+  budgetUsd?: number;
+  totalCostUsd?: number | null;
+} & RunOutcome<ValidationBenchScore, "grading" | "review" | "invalid_response">;
+type LegacyReviewRun = RunIdentity & { protocol?: never } & RunOutcome<
+    LegacyReviewScore,
+    "grading" | "review"
+  >;
+export type ReviewRun = ValidationBenchRun | LegacyReviewRun;
 
 /** A case's version ID: a content address over the whole case, so an edited case is a new one. */
 export const caseVersionId = (seed: ReviewCase) => sha256(canonicalJson(seed));
@@ -42,13 +56,14 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
       .filter((e) => e.key.endsWith(".json"))
       .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
     const rows: T[] = [];
-    for (let i = 0; i < Math.min(entries.length, 100); i += 10) {
+    const page = entries.slice(0, 100);
+    for (let i = 0; i < page.length; i += 10) {
       const batch = await Promise.all(
-        entries.slice(i, i + 10).map((e) => get<T>(e.key.slice(root.length + 1, -5))),
+        page.slice(i, i + 10).map((e) => get<T>(e.key.slice(root.length + 1, -5))),
       );
       for (const row of batch) if (row) rows.push(row);
     }
-    return rows;
+    return { rows, truncated: entries.length > page.length };
   }
   // Exclusions win concurrent edits, independent of process clocks, auth delays
   // and write order. An approval must acknowledge every observed exclusion.
@@ -117,12 +132,15 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
       }
       return counts;
     },
-    async results() {
-      const [rows, runs, status] = await Promise.all([
+    async results(recent?: { runs: ReviewRun[]; truncated: boolean }) {
+      const [{ rows }, archived, status] = await Promise.all([
         list<ReviewCase>("cases"),
         list<ReviewRun>("runs"),
         states(),
       ]);
+      const all = [...(recent?.runs ?? []), ...archived.rows];
+      const runsTruncated = !!recent?.truncated || archived.truncated || all.length > 100;
+      const runs = all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100);
       // A recent run can refer to a case outside the latest page of candidates.
       const missing = [...new Set(runs.map((r) => r.caseId))].filter(
         (id) => !rows.some((c) => c.id === id),
@@ -137,7 +155,12 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
         ...c,
         ...(status.get(c.id) ?? { state: "needs_review", revision: "initial" }),
       }));
-      return { cases, runs, counts: attemptCounts(runs) };
+      return {
+        cases,
+        runs,
+        runsTruncated,
+        counts: attemptCounts(runs),
+      };
     },
   };
 }

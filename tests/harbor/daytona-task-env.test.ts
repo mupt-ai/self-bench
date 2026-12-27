@@ -22,6 +22,7 @@ function fakeDaytona(
     streamDrops?: boolean;
     slowSession?: Promise<void>;
     refuseNetwork?: boolean;
+    imageUser?: string | Error;
   } = {},
 ) {
   const calls: string[] = [];
@@ -38,7 +39,10 @@ function fakeDaytona(
     id: "sbx-1",
     fs: {
       uploadFile: async (bytes: Buffer, path: string) => void files.set(path, String(bytes)),
-      downloadFile: async () => Promise.reject(new Error("not found")),
+      downloadFile: async () => {
+        if (over.imageUser instanceof Error) throw over.imageUser;
+        return Buffer.from(over.imageUser ?? "root");
+      },
       deleteFile: async (path: string) => void files.delete(path),
     },
     process: {
@@ -124,6 +128,8 @@ test("the task's image is pulled with a login that lasts only for the build", as
     ({ image }) => (image as { dockerfile: string }).dockerfile,
   );
   expect(new Set(dockerfiles).size).toBe(2);
+  // An image that ends as another user would run every command as it.
+  expect(dockerfiles[0]?.trimEnd()).toEndWith("USER root");
   expect(dockerfiles[0]).not.toContain("LABEL");
   expect(dockerfiles[1]).toContain(new Date().toISOString().slice(0, 10));
 });
@@ -166,6 +172,20 @@ test("a command's script and secrets stay off the command line, and it runs as t
   expect(script).toContain("trial-key");
   expect(script).toContain("cd '/app'");
   expect(daytona.calls).not.toContain("end session");
+});
+
+test("a command that names no user runs as the image's own, or the task's", async () => {
+  const daytona = fakeDaytona({ imageUser: "agent\n" });
+  const env = await daytona.start();
+  await env.exec("solve it");
+  await env.exec("set up", { user: "root" });
+  await (await daytona.start(undefined, { ...source, defaultUser: "root" })).exec("solve it");
+  expect(daytona.commands[0]).toMatch(/id -nu \W*agent\W/);
+  for (const command of daytona.commands.slice(1)) expect(command).not.toContain("su -s");
+
+  const unreadable = fakeDaytona({ imageUser: new Error("not found") });
+  await expect(unreadable.start()).rejects.toThrow("which user");
+  expect(unreadable.calls).toContain("delete sandbox");
 });
 
 test("a dropped output stream is read again whole", async () => {

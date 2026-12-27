@@ -1,4 +1,4 @@
-import { GitBranch, History, LockKeyhole } from "lucide-react";
+import { History } from "lucide-react";
 import React from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isEvalName } from "../../../../src/contracts/evals";
@@ -9,16 +9,10 @@ import { GenerateBatch } from "../batches/GenerateBatch";
 import { batchPath } from "../batches/presentation";
 import { AddTasksLink } from "../generation/AddTasksLink";
 import { repoPagePath, useRepoParams } from "../paths";
-import {
-  Button,
-  buttonStyles,
-  EmptyState,
-  Notice,
-  PageContent,
-  PageHeader,
-} from "../primitives/ui";
+import { Button, buttonStyles, EmptyState, Notice, PageContent } from "../primitives/ui";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
+import { DatasetHeader } from "../task/DatasetHeader";
 import { ReviewTaskList } from "../task/ReviewTaskList";
 import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
@@ -164,27 +158,7 @@ function RepoTasksPage() {
 
   return (
     <PageContent>
-      <PageHeader
-        title="Dataset"
-        className="max-sm:flex-col max-sm:items-start"
-        description={
-          repo &&
-          !evalScope && (
-            <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              <span className="inline-flex items-center gap-1.5">
-                <GitBranch className="size-3.5" aria-hidden="true" />
-                <span className="font-mono">{repo.defaultBranch}</span>
-              </span>
-              {repo.private && (
-                <span className="inline-flex items-center gap-1.5">
-                  <LockKeyhole className="size-3.5" aria-hidden="true" />
-                  Private
-                </span>
-              )}
-            </span>
-          )
-        }
-      >
+      <DatasetHeader repo={evalScope ? null : repo}>
         <AddTasksLink
           pages={repoPagePath(fullName)}
           custom={evalScope}
@@ -215,7 +189,7 @@ function RepoTasksPage() {
             />
           </>
         )}
-      </PageHeader>
+      </DatasetHeader>
       {!evalScope && <ActiveBatches />}
       {error && tasks !== null && <Notice className="mb-4">{error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">

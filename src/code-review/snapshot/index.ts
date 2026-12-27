@@ -24,7 +24,7 @@ const decode = (bytes: Buffer) =>
 
 // No checkout, archive attributes (export-subst/export-ignore), smudge filters,
 // replace refs, hooks, local configuration or credentials from the caller.
-type Options = { token?: string; localRepo?: string };
+type Options = { token?: string; localRepo?: string; signal?: AbortSignal };
 export function materializeReviewSnapshot(point: Point, options: Options = {}) {
   return withReviewSnapshot(point, options, async (snapshot) => {
     const files = new Map<string, Buffer>();
@@ -83,6 +83,7 @@ export async function withReviewSnapshot<T>(
           encoding: "buffer",
           timeout: fetch ? 300000 : 120000,
           maxBuffer,
+          ...(options.signal && { signal: options.signal }),
         },
         (error, out) => {
           // Do not include git diagnostics, object contents or authentication headers in logs.
@@ -158,6 +159,8 @@ export async function withReviewSnapshot<T>(
     const diff = decode(
       await git(
         [
+          "-c",
+          "core.quotePath=false",
           "diff",
           "--no-color",
           "--no-textconv",
@@ -180,4 +183,3 @@ export async function withReviewSnapshot<T>(
     await rm(cwd, { recursive: true, force: true });
   }
 }
-export { buildReviewDataset } from "./harbor.js";

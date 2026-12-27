@@ -1,12 +1,15 @@
+import { reviewRunAccessClient } from "../code-review/run/access-client.js";
+import { reviewRunActivities } from "../code-review/run/activities.js";
 import { createBatchStore } from "../db/batches.js";
+import { createReviewRunJobs } from "../db/review-run-jobs.js";
 import { createRunStore } from "../db/runs.js";
 import { createTaskStore } from "../db/tasks.js";
 import { createUsageStore } from "../db/usage.js";
+import { gatewayDependencies } from "../gateway/serve.js";
 import type { WorkerActivitiesByQueue, WorkerContext } from "../temporal/worker-context.js";
 import { createBatchActivities } from "./batches/activities.js";
 import { taskImageBuilder } from "./images/builder.js";
 import { createActivities } from "./pipeline/activities.js";
-import { regressionActivities } from "./regressions/activities.js";
 import { reviewDatasetActivities } from "./review/activities.js";
 import { reviewCallback } from "./review/callback.js";
 import { suggestionActivities } from "./suggestions/activities.js";
@@ -19,7 +22,6 @@ import { taskImageWorkerActivities } from "./tasks/task-images-activity.js";
  */
 export function generationWorkerActivities(context: WorkerContext): WorkerActivitiesByQueue {
   const { config, artifacts, db, vault, dariLink, sandboxApi } = context;
-  const { verifyReviewFix, ...regressions } = regressionActivities(context);
   // Its GitHub reads go through the API, which alone holds the member's token.
   const datasets =
     vault && sandboxApi
@@ -41,13 +43,22 @@ export function generationWorkerActivities(context: WorkerContext): WorkerActivi
   return {
     workflows: {
       ...generation,
-      ...regressions,
-      ...datasets?.workflows,
+      ...datasets,
+      ...(db &&
+        vault &&
+        sandboxApi &&
+        reviewRunActivities({
+          jobs: createReviewRunJobs(db),
+          artifacts,
+          gateway: gatewayDependencies(db, vault, sandboxApi.secret),
+          access: reviewRunAccessClient(sandboxApi),
+          stopping: context.stopping,
+        })),
       ...suggestionActivities(context, usage),
       ...recordActivities(context, usage),
       ...taskImages,
     },
-    harbor: { verifyReviewFix, verifyCompiled, ...datasets?.harbor, ...rebuilds },
+    harbor: { verifyCompiled, ...rebuilds },
   };
 }
 

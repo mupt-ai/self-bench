@@ -2,6 +2,8 @@ import type { PullOutcome } from "./types.js";
 
 export interface DatasetSummary {
   scanned: number;
+  /** The budget/access guard or an uncertain paid call stopped further inference. */
+  stopped?: boolean;
   /** PRs whose evidence passed the gates. */
   candidates: number;
   /** A gate said the PR does not qualify. Deterministic; re-running gives the same answer. */

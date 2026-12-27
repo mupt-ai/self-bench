@@ -5135,19 +5135,42 @@
                     "cases": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/CodeReviewCandidate"
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "state",
+                          "revision"
+                        ]
                       }
                     },
                     "runs": {
                       "type": "array",
                       "items": {
-                        "oneOf": [
-                          {
-                            "$ref": "#/components/schemas/CodeReviewScoredRun"
+                        "type": "object",
+                        "properties": {
+                          "caseId": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
                           },
-                          {
-                            "$ref": "#/components/schemas/CodeReviewFailedRun"
+                          "createdAt": {
+                            "type": "string"
                           }
+                        },
+                        "required": [
+                          "caseId",
+                          "createdAt"
                         ]
                       }
                     },
@@ -5176,7 +5199,8 @@
                         "gradingFailures",
                         "reviewFailures",
                         "invalidResponses"
-                      ]
+                      ],
+                      "description": "Archived attempts only."
                     }
                   },
                   "required": [
@@ -5213,258 +5237,6 @@
           }
         },
         "description": "Returns the latest 100 private cases and 100 runs, plus older cases referenced by those runs. Repository operations require current GitHub access.",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/org"
-          },
-          {
-            "$ref": "#/components/parameters/owner"
-          },
-          {
-            "$ref": "#/components/parameters/name"
-          }
-        ]
-      }
-    },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/generate": {
-      "post": {
-        "tags": [
-          "Code Review"
-        ],
-        "operationId": "generateCodeReviewCases",
-        "summary": "Generate Code Review Cases",
-        "responses": {
-          "200": {
-            "description": "Static scan completed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "cases": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/CodeReviewCase"
-                      }
-                    },
-                    "rejected": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "pullNumber": {
-                            "type": "integer"
-                          },
-                          "reason": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "pullNumber",
-                          "reason"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "cases",
-                    "rejected"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/AuthenticationRequired401"
-          },
-          "403": {
-            "$ref": "#/components/responses/GithubAccessOrRequestOriginCheckFailed403"
-          },
-          "404": {
-            "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
-          },
-          "409": {
-            "description": "Connect a GitHub.com repository to Code Review first. A regression replay may already be active.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
-          },
-          "429": {
-            "$ref": "#/components/responses/AnotherOperationIsRunningTryAgainShortly429"
-          },
-          "202": {
-            "description": "Regression replay started.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "RUNNING"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "description": "Omit pullNumbers for ranked discovery. Nominate fixes for incident or regression, reviewed PRs for comment. Both combines static sources. Regression starts asynchronous pytest replay; poll /regression. Review the evidence before approval.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "source": {
-                    "type": "string",
-                    "enum": [
-                      "incident",
-                      "comment",
-                      "both",
-                      "regression"
-                    ]
-                  },
-                  "pullNumbers": {
-                    "type": "array",
-                    "items": {
-                      "type": "integer",
-                      "minimum": 1
-                    },
-                    "minItems": 1,
-                    "maxItems": 10
-                  }
-                },
-                "required": [
-                  "source"
-                ],
-                "additionalProperties": false
-              },
-              "example": {
-                "source": "incident",
-                "pullNumbers": [
-                  482
-                ]
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/org"
-          },
-          {
-            "$ref": "#/components/parameters/owner"
-          },
-          {
-            "$ref": "#/components/parameters/name"
-          }
-        ]
-      }
-    },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/regression": {
-      "get": {
-        "tags": [
-          "Code Review"
-        ],
-        "operationId": "getCodeReviewRegression",
-        "summary": "Get Regression Replay Status",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "description": "DISABLED, IDLE or the latest Temporal workflow status."
-                    },
-                    "cases": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[a-f0-9]{64}$"
-                          }
-                        },
-                        "required": [
-                          "id"
-                        ]
-                      }
-                    },
-                    "rejected": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "pullNumber": {
-                            "type": "integer"
-                          },
-                          "reason": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "pullNumber",
-                          "reason"
-                        ]
-                      }
-                    },
-                    "failed": {
-                      "type": "array",
-                      "items": {
-                        "type": "integer"
-                      }
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                },
-                "example": {
-                  "status": "COMPLETED",
-                  "cases": [
-                    {
-                      "id": "abababababababababababababababababababababababababababababababab"
-                    }
-                  ],
-                  "rejected": [],
-                  "failed": []
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/AuthenticationRequired401"
-          },
-          "403": {
-            "$ref": "#/components/responses/GithubAccessOrRequestOriginCheckFailed403"
-          },
-          "404": {
-            "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
-          },
-          "409": {
-            "$ref": "#/components/responses/ConnectAGithubComRepositoryToCodeReviewFirst409"
-          }
-        },
-        "description": "Completed replays include case IDs, rejected PRs with reasons and PRs that failed to process. Completion does not approve the cases.",
         "parameters": [
           {
             "$ref": "#/components/parameters/org"
@@ -5676,12 +5448,20 @@
         "operationId": "runCodeReviewCase",
         "summary": "Run a Code Review Case",
         "responses": {
-          "200": {
+          "202": {
             "description": "Success.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CodeReviewScoredRun"
+                  "type": "object",
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/ReviewJob"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ]
                 }
               }
             }
@@ -5708,34 +5488,11 @@
           "400": {
             "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
           },
-          "429": {
-            "$ref": "#/components/responses/AnotherOperationIsRunningTryAgainShortly429"
-          },
-          "502": {
-            "description": "The reviewer or judge failed. The attempt was saved without a score.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "error"
-                  ]
-                }
-              }
-            }
+          "503": {
+            "description": "Start uncertain. Retry with the same request ID."
           }
         },
-        "description": "Waits for review and grading. Use saved API keys and supported non-search models. The judge receives private evidence. Both calls may incur charges. Check results before retrying a timeout.",
+        "description": "Choose one Claude and one OpenAI judge. Poll the returned job ID. If the start is uncertain, reuse the request ID and identical settings. A call in progress may exceed the budget.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5743,49 +5500,131 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
                   "caseId": {
                     "type": "string",
                     "pattern": "^[a-f0-9]{64}$"
                   },
-                  "context": {
-                    "type": "string",
-                    "enum": [
-                      "diff",
-                      "files",
-                      "agent",
-                      "agent-plus"
-                    ]
-                  },
                   "reviewer": {
                     "$ref": "#/components/schemas/CodeReviewModel"
                   },
-                  "grader": {
-                    "$ref": "#/components/schemas/CodeReviewModel"
+                  "novelJudges": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/CodeReviewModel"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "maxCostUsd": {
+                    "type": "number",
+                    "exclusiveMinimum": true,
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "confirmSpend": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   }
                 },
                 "required": [
+                  "requestId",
                   "caseId",
-                  "context",
                   "reviewer",
-                  "grader"
+                  "novelJudges",
+                  "confirmSpend"
                 ],
                 "additionalProperties": false
               },
               "example": {
+                "requestId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
                 "caseId": "abababababababababababababababababababababababababababababababab",
-                "context": "agent",
                 "reviewer": {
                   "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
-                  "model": "openai/gpt-4.1"
+                  "model": "google/gemini-2.5-pro"
                 },
-                "grader": {
-                  "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
-                  "model": "openai/gpt-4.1-mini"
+                "novelJudges": [
+                  {
+                    "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
+                    "model": "anthropic/claude-sonnet-5-6"
+                  },
+                  {
+                    "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
+                    "model": "openai/gpt-5"
+                  }
+                ],
+                "maxCostUsd": 5,
+                "confirmSpend": true
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/name"
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Code Review"
+        ],
+        "operationId": "listReviewJobs",
+        "summary": "List Review Jobs",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReviewJob"
+                      }
+                    }
+                  },
+                  "required": [
+                    "runs"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired401"
+          },
+          "403": {
+            "$ref": "#/components/responses/GithubAccessOrRequestOriginCheckFailed403"
+          },
+          "404": {
+            "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
+          },
+          "409": {
+            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
           }
         },
+        "description": "Your recent jobs, newest first, without saved attempts.",
         "parameters": [
           {
             "$ref": "#/components/parameters/org"
@@ -5884,76 +5723,6 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/{caseId}.tar.gz": {
-      "get": {
-        "tags": [
-          "Code Review"
-        ],
-        "operationId": "exportCodeReviewCase",
-        "summary": "Export a Code Review Case",
-        "responses": {
-          "200": {
-            "description": "Private .tar.gz archive.",
-            "content": {
-              "application/gzip": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            },
-            "headers": {
-              "X-Content-Sha256": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "SHA-256 of the archive."
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/AuthenticationRequired401"
-          },
-          "403": {
-            "$ref": "#/components/responses/GithubAccessOrRequestOriginCheckFailed403"
-          },
-          "404": {
-            "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
-          },
-          "409": {
-            "description": "Connect a GitHub.com repository to Code Review first. The case must be approved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
-          },
-          "429": {
-            "$ref": "#/components/responses/AnotherOperationIsRunningTryAgainShortly429"
-          }
-        },
-        "description": "Keep the approved Harbor archive private. It contains solution evidence. Use the full 64-character lowercase hexadecimal case ID.",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/org"
-          },
-          {
-            "$ref": "#/components/parameters/owner"
-          },
-          {
-            "$ref": "#/components/parameters/name"
-          },
-          {
-            "$ref": "#/components/parameters/caseId"
-          }
-        ]
-      }
-    },
     "/api/orgs/{org}/repos/{owner}/{name}/code-review/dataset": {
       "get": {
         "tags": [
@@ -5996,6 +5765,14 @@
                           "type": "string",
                           "format": "uuid"
                         },
+                        "phase": {
+                          "type": "string",
+                          "enum": [
+                            "discovery",
+                            "mining",
+                            "verification"
+                          ]
+                        },
                         "total": {
                           "type": "integer"
                         },
@@ -6006,6 +5783,7 @@
                       "required": [
                         "status",
                         "id",
+                        "phase",
                         "total",
                         "completed"
                       ]
@@ -6026,7 +5804,16 @@
                         "cases": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/CodeReviewCase"
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
                           }
                         }
                       },
@@ -6050,63 +5837,10 @@
                           "format": "uuid"
                         },
                         "outcome": {
-                          "type": "string",
-                          "enum": [
-                            "published",
-                            "empty",
-                            "cancelled",
-                            "expired"
-                          ]
+                          "type": "string"
                         },
                         "summary": {
-                          "type": "object",
-                          "properties": {
-                            "scanned": {
-                              "type": "integer"
-                            },
-                            "candidates": {
-                              "type": "integer"
-                            },
-                            "rejected": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "pull": {
-                                    "type": "integer"
-                                  },
-                                  "reason": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "pull",
-                                  "reason"
-                                ]
-                              }
-                            },
-                            "failed": {
-                              "type": "array",
-                              "items": {
-                                "type": "integer"
-                              }
-                            },
-                            "published": {
-                              "type": "integer"
-                            },
-                            "declined": {
-                              "type": "integer"
-                            },
-                            "refused": {
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "scanned",
-                            "candidates",
-                            "rejected",
-                            "failed"
-                          ]
+                          "type": "object"
                         }
                       },
                       "required": [
@@ -6121,7 +5855,8 @@
                 "example": {
                   "status": "RUNNING",
                   "id": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
-                  "total": 40,
+                  "phase": "verification",
+                  "total": 15,
                   "completed": 12
                 }
               }
@@ -6212,7 +5947,7 @@
             "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
           }
         },
-        "description": "Only frozen accepts PR nominations and requires at least one. Set verify to require pytest replay instead of static reconstruction. Only one active dataset run is allowed per repository.",
+        "description": "Scan merged fixes and reverts. Choose three reviewers from distinct vendors. Providers receive repository code. A call in progress may exceed the budget.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6220,60 +5955,57 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "sources": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "feedback",
-                        "fix",
-                        "incident",
-                        "frozen"
-                      ]
-                    },
-                    "minItems": 1,
-                    "maxItems": 4,
-                    "uniqueItems": true
-                  },
-                  "pullNumbers": {
-                    "type": "array",
-                    "items": {
-                      "type": "integer",
-                      "minimum": 1
-                    },
-                    "maxItems": 50,
-                    "uniqueItems": true
-                  },
                   "scanLimit": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 200
+                    "maximum": 20
                   },
-                  "concurrency": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 8
+                  "reviewers": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/CodeReviewModel"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
                   },
-                  "verify": {
-                    "type": "boolean"
+                  "maxCostUsd": {
+                    "type": "number",
+                    "exclusiveMinimum": true,
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "confirmModelAccess": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   }
                 },
                 "required": [
-                  "sources",
                   "scanLimit",
-                  "concurrency",
-                  "verify"
+                  "reviewers",
+                  "confirmModelAccess"
                 ],
                 "additionalProperties": false
               },
               "example": {
-                "sources": [
-                  "feedback",
-                  "fix"
+                "scanLimit": 5,
+                "reviewers": [
+                  {
+                    "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
+                    "model": "anthropic/claude-sonnet-5-6"
+                  },
+                  {
+                    "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
+                    "model": "openai/gpt-5"
+                  },
+                  {
+                    "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
+                    "model": "google/gemini-2.5-pro"
+                  }
                 ],
-                "scanLimit": 40,
-                "concurrency": 2,
-                "verify": false
+                "maxCostUsd": 5,
+                "confirmModelAccess": true
               }
             }
           }
@@ -6341,7 +6073,7 @@
             "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
           }
         },
-        "description": "The owner must place every proposed case ID in exactly one list. Only accepted versions enter the private case store. The JSON body may not exceed 800,000 bytes.",
+        "description": "Include each proposed case exactly once. Only the starter can decide.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6360,7 +6092,7 @@
                       "pattern": "^[a-f0-9]{64}$"
                     },
                     "uniqueItems": true,
-                    "maxItems": 10000
+                    "maxItems": 20
                   },
                   "reject": {
                     "type": "array",
@@ -6369,7 +6101,7 @@
                       "pattern": "^[a-f0-9]{64}$"
                     },
                     "uniqueItems": true,
-                    "maxItems": 10000
+                    "maxItems": 20
                   }
                 },
                 "required": [
@@ -10826,6 +10558,75 @@
           }
         ]
       }
+    },
+    "/api/orgs/{org}/repos/{owner}/{name}/code-review/run/{runId}": {
+      "get": {
+        "tags": [
+          "Code Review"
+        ],
+        "operationId": "getReviewJob",
+        "summary": "Get a Review Job",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/ReviewJob"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired401"
+          },
+          "403": {
+            "$ref": "#/components/responses/GithubAccessOrRequestOriginCheckFailed403"
+          },
+          "404": {
+            "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
+          },
+          "409": {
+            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "A completed job includes the saved attempt.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -12491,462 +12292,6 @@
           "id",
           "feedback",
           "createdAt"
-        ]
-      },
-      "CodeReviewCase": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "repository": {
-            "type": "string"
-          },
-          "baseSha": {
-            "type": "string"
-          },
-          "headSha": {
-            "type": "string"
-          },
-          "bugs": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "path": {
-                  "type": "string"
-                },
-                "line": {
-                  "type": "integer"
-                },
-                "mechanism": {
-                  "type": "string"
-                },
-                "impact": {
-                  "type": "string"
-                },
-                "evidence": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "path",
-                "line",
-                "mechanism",
-                "impact",
-                "evidence"
-              ]
-            }
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "incident",
-              "comment",
-              "mixed"
-            ]
-          },
-          "pullNumber": {
-            "type": "integer"
-          },
-          "confidence": {
-            "type": "string",
-            "enum": [
-              "high",
-              "medium"
-            ]
-          },
-          "provenance": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "fixPullNumber": {
-                  "type": "integer"
-                },
-                "fixSha": {
-                  "type": "string"
-                },
-                "method": {
-                  "type": "string",
-                  "enum": [
-                    "explicit",
-                    "line-history",
-                    "suggestion",
-                    "replacement",
-                    "szz-pytest"
-                  ]
-                },
-                "commentId": {
-                  "type": "integer"
-                },
-                "reviewId": {
-                  "type": "integer"
-                },
-                "submittedAt": {
-                  "type": "string"
-                },
-                "reviewer": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string"
-                    },
-                    "login": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "login"
-                  ]
-                },
-                "regression": {
-                  "type": "object",
-                  "properties": {
-                    "blamedSha": {
-                      "type": "string"
-                    },
-                    "parentSha": {
-                      "type": "string"
-                    },
-                    "image": {
-                      "type": "string"
-                    },
-                    "tests": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "testDigest": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "blamedSha",
-                    "parentSha",
-                    "image",
-                    "tests",
-                    "testDigest"
-                  ]
-                }
-              },
-              "required": [
-                "fixPullNumber",
-                "fixSha",
-                "method"
-              ]
-            }
-          }
-        },
-        "required": [
-          "id",
-          "repository",
-          "baseSha",
-          "headSha",
-          "bugs",
-          "source",
-          "pullNumber",
-          "confidence",
-          "provenance"
-        ]
-      },
-      "CodeReviewCandidate": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/CodeReviewCase"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "revision": {
-                "type": "string",
-                "pattern": "^(initial|[a-f0-9]{64})$"
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "needs_review",
-                  "accepted",
-                  "rejected"
-                ]
-              }
-            },
-            "required": [
-              "revision",
-              "state"
-            ]
-          }
-        ]
-      },
-      "CodeReviewScore": {
-        "type": "object",
-        "properties": {
-          "protocol": {
-            "type": "string",
-            "enum": [
-              "review-spans-v2"
-            ]
-          },
-          "valid": {
-            "type": "boolean"
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string"
-                },
-                "line": {
-                  "type": "integer"
-                },
-                "mechanism": {
-                  "type": "string"
-                },
-                "impact": {
-                  "type": "string"
-                },
-                "evidence": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "path",
-                "line",
-                "mechanism",
-                "impact",
-                "evidence"
-              ]
-            }
-          },
-          "decisions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "finding": {
-                  "type": "integer"
-                },
-                "verdict": {
-                  "type": "string",
-                  "enum": [
-                    "hit",
-                    "near_miss",
-                    "novel",
-                    "false_positive",
-                    "unjudged",
-                    "duplicate"
-                  ]
-                },
-                "bugId": {
-                  "type": "string",
-                  "nullable": true
-                },
-                "span": {
-                  "type": "string"
-                },
-                "quote": {
-                  "type": "string"
-                },
-                "reason": {
-                  "type": "string"
-                },
-                "code": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "finding",
-                "verdict",
-                "bugId",
-                "span",
-                "quote",
-                "reason"
-              ]
-            }
-          },
-          "matched": {
-            "type": "integer"
-          },
-          "total": {
-            "type": "integer"
-          },
-          "recall": {
-            "type": "number"
-          },
-          "confirmedFalsePositives": {
-            "type": "integer"
-          },
-          "novel": {
-            "type": "integer"
-          },
-          "unjudged": {
-            "type": "integer"
-          },
-          "duplicates": {
-            "type": "integer"
-          },
-          "nearMisses": {
-            "type": "integer"
-          },
-          "costUsd": {
-            "type": "number",
-            "nullable": true
-          },
-          "latencyMs": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "protocol",
-          "valid",
-          "findings",
-          "decisions",
-          "matched",
-          "total",
-          "recall",
-          "confirmedFalsePositives",
-          "novel",
-          "unjudged",
-          "duplicates",
-          "nearMisses",
-          "costUsd",
-          "latencyMs"
-        ]
-      },
-      "CodeReviewScoredRun": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "caseId": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "reviewer": {
-            "type": "string"
-          },
-          "grader": {
-            "type": "string"
-          },
-          "context": {
-            "type": "string",
-            "enum": [
-              "diff",
-              "files",
-              "agent",
-              "agent-plus"
-            ]
-          },
-          "gradingCostUsd": {
-            "type": "number",
-            "nullable": true
-          },
-          "durationMs": {
-            "type": "number"
-          },
-          "score": {
-            "$ref": "#/components/schemas/CodeReviewScore"
-          }
-        },
-        "required": [
-          "id",
-          "caseId",
-          "createdAt",
-          "reviewer",
-          "grader",
-          "context",
-          "gradingCostUsd",
-          "durationMs",
-          "score"
-        ]
-      },
-      "CodeReviewFailedRun": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "caseId": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "reviewer": {
-            "type": "string"
-          },
-          "grader": {
-            "type": "string"
-          },
-          "context": {
-            "type": "string",
-            "enum": [
-              "diff",
-              "files",
-              "agent",
-              "agent-plus"
-            ]
-          },
-          "gradingCostUsd": {
-            "type": "number",
-            "nullable": true
-          },
-          "durationMs": {
-            "type": "number"
-          },
-          "score": {
-            "type": "object",
-            "nullable": true,
-            "enum": [
-              null
-            ]
-          },
-          "failure": {
-            "type": "string",
-            "enum": [
-              "grading",
-              "review"
-            ]
-          },
-          "latencyMs": {
-            "type": "number"
-          },
-          "reviewCostUsd": {
-            "type": "number",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "caseId",
-          "createdAt",
-          "reviewer",
-          "grader",
-          "context",
-          "gradingCostUsd",
-          "durationMs",
-          "score",
-          "failure",
-          "latencyMs",
-          "reviewCostUsd"
         ]
       },
       "CodeReviewModel": {
@@ -15327,6 +14672,38 @@
         },
         "required": [
           "error"
+        ]
+      },
+      "ReviewJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          },
+          "totalCostUsd": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status"
         ]
       }
     },

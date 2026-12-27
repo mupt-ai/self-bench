@@ -3,7 +3,7 @@ import { dirname, join } from "node:path/posix";
 import { Daytona, DaytonaRateLimitError, Image, type Sandbox } from "@daytonaio/sdk";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
 import { hideLinks } from "../registry-grant.js";
-import { execInDaytona } from "./daytona-exec.js";
+import { execInDaytona, imageUser, NOTE_IMAGE_USER } from "./daytona-exec.js";
 import { parseTaskDockerfile } from "./dockerfile.js";
 import { dockerfileEnv, fetchImageConfig } from "./registry-config.js";
 import { downloadDirectoryViaTar, uploadDirectoryViaTar } from "./tar-transfer.js";
@@ -148,11 +148,15 @@ export function createDaytonaTaskEnvDriver(
         const image = source.dockerImage
           ? Image.base(source.dockerImage)
           : Image.fromDockerfile(join(source.contextDir, "Dockerfile"));
-        return rebuild
-          ? image.dockerfileCommands([
-              `LABEL selfbench.rebuild="${new Date().toISOString().slice(0, 13)}"`,
-            ])
-          : image;
+        return image.dockerfileCommands([
+          // Daytona runs commands as the image's last USER, whatever user the sandbox asks for. That
+          // user is kept for commands that name none, unless the task sets one.
+          ...(source.defaultUser ? [] : [NOTE_IMAGE_USER]),
+          "USER root",
+          ...(rebuild
+            ? [`LABEL selfbench.rebuild="${new Date().toISOString().slice(0, 13)}"`]
+            : []),
+        ]);
       };
       const create = async (rebuild: boolean): Promise<Sandbox> => {
         const name = `sb-${label}-${crypto.randomUUID().slice(0, 8)}`;
@@ -229,7 +233,8 @@ export function createDaytonaTaskEnvDriver(
         login && source.dockerImage
           ? await withRegistry(source.dockerImage, login, env, options.fetch ?? fetch, start)
           : await start();
-      return wrapDaytonaSandbox(client, sandbox, source, defaults, options.pollMs);
+      const run = { ...source, defaultUser: source.defaultUser ?? (await imageUser(sandbox)) };
+      return wrapDaytonaSandbox(client, sandbox, run, defaults, options.pollMs);
     },
   };
 }
@@ -238,7 +243,7 @@ function wrapDaytonaSandbox(
   client: Daytona,
   sandbox: Sandbox,
   source: TaskImageSource,
-  image: { profile: string; workdir: string | undefined },
+  image: Awaited<ReturnType<typeof imageDefaults>>,
   pollMs: number | undefined,
 ): TaskEnvironment {
   let closed = false;

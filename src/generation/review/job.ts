@@ -5,9 +5,8 @@ import type { DatasetJob, DatasetKey, PullRecord } from "./types.js";
 export const DATASET_TTL_MS = 15 * 24 * 3600 * 1000;
 
 /**
- * A run's private records in the owner's member vault: one job record (scope and freeze state) and
- * one record per PR. Each PR's child is the only writer of its record, so parallel PRs never
- * contend for a version.
+ * One private job record (frozen scope and inference claims), with one member-vault record
+ * for each follow-up lead and original PR candidate.
  */
 export function datasetJob(vault: Vault, key: DatasetKey) {
   const use = vault.memberRecords;
@@ -21,12 +20,45 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
       if (!row || row.value.expires < Date.now()) throw new Error("Expired review dataset");
       return row;
     },
-    async writeJob(job: DatasetJob, version: number) {
-      await use(key, (r) => r.write(root, job, version));
+    async rememberDiscovery(numbers: number[]) {
+      return use(key, async (r) => {
+        const row = await r.read<DatasetJob>(root);
+        if (!row || row.value.expires < Date.now()) throw new Error("Expired review dataset");
+        if (row.value.discovered) return row.value.discovered;
+        await r.write(root, { ...row.value, discovered: numbers }, row.version);
+        return numbers;
+      });
     },
-    /** Applies `change` to one PR's record and saves it; sequential per PR by construction. */
+    async claimInference(pull: number) {
+      return use(key, async (r) => {
+        const row = await r.read<DatasetJob>(root);
+        if (
+          !row ||
+          row.value.expires < Date.now() ||
+          row.value.halted ||
+          row.value.startedPulls?.includes(pull)
+        )
+          return false;
+        await r.write(
+          root,
+          { ...row.value, startedPulls: [...(row.value.startedPulls ?? []), pull] },
+          row.version,
+        );
+        return true;
+      });
+    },
+    async haltInference() {
+      await use(key, async (r) => {
+        const row = await r.read<DatasetJob>(root);
+        if (row && !row.value.halted)
+          await r.write(root, { ...row.value, halted: true }, row.version);
+      });
+    },
+    /** Refuse orphan writes after workflow cleanup, even if an API callback outlived its activity. */
     async updatePull(pull: number, change: (record: PullRecord) => PullRecord) {
       await use(key, async (r) => {
+        const active = await r.read<DatasetJob>(root);
+        if (!active || active.value.expires < Date.now()) throw new Error("Expired review dataset");
         const row = await r.read<PullRecord>(pullPath(pull));
         await r.write(pullPath(pull), change(row?.value ?? {}), row?.version ?? 0);
       });

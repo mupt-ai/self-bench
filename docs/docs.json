@@ -161,17 +161,16 @@
             "pages": [
               "GET /api/orgs/{org}/code-review-counts",
               "GET /api/orgs/{org}/repos/{owner}/{name}/code-review",
-              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/generate",
-              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/regression",
               "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/approve",
               "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/reject",
               "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/run",
               "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/{caseId}/files",
-              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/{caseId}.tar.gz",
               "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset",
               "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset",
               "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/decide",
-              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/cancel"
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/cancel",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/run",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/run/{runId}"
             ]
           },
           {
@@ -419,6 +418,18 @@
     {
       "source": "/api/conditions",
       "destination": "/api/harnesses"
+    },
+    {
+      "source": "/api-reference/code-review/generate-code-review-cases",
+      "destination": "/api-reference/code-review/start-a-review-dataset"
+    },
+    {
+      "source": "/api-reference/code-review/get-regression-replay-status",
+      "destination": "/api-reference/code-review/get-review-dataset-status"
+    },
+    {
+      "source": "/api-reference/code-review/export-a-code-review-case",
+      "destination": "/api-reference/code-review/preview-code-review-task-files"
     }
   ],
   "appearance": {

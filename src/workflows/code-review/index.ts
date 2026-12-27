@@ -1,5 +1,4 @@
 /** Explicit registry of every code-review workflow. */
 
-export { selfBenchCodeReviewDatasetWorkflow } from "./generate-dataset.js";
-export { selfBenchCodeReviewCaseWorkflow } from "./reconstruct-case.js";
-export { selfBenchReviewRegressionWorkflow } from "./replay-regression.js";
+export { selfBenchValidationBenchDatasetWorkflow } from "./generate-dataset.js";
+export { selfBenchValidationBenchReviewWorkflow } from "./run-review.js";

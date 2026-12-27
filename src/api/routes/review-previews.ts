@@ -1,6 +1,4 @@
-import type { reviewTaskFiles } from "../../code-review/snapshot/harbor.js";
-
-type Preview = ReturnType<typeof reviewTaskFiles>;
+type Preview = Promise<{ path: string; text?: string; sizeBytes: number }[]>;
 const pending = new Map<number, Map<string, Preview>>();
 
 /** Share a repeated open, and serialize distinct snapshots to bound memory per workspace. */

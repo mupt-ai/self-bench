@@ -166,7 +166,7 @@ export const EVALUATE: Group = {
           flags: [
             ["--trial N", "only this trial index (repeatable)"],
             ["--current-task", "grade against the current task version"],
-            ["--sandbox-credential ID", "use a different sandbox credential"],
+            ["--sandbox-credential ID", "grade with a different sandbox credential or provider"],
             ["--judge-credential ID", "use a different judge credential"],
           ],
         },
