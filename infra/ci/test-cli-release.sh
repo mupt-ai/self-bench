@@ -41,18 +41,22 @@ case "$1 $2" in
     [[ "$3" == cli-v0.4.10 && "$4" == --dir ]]
     cp ../../published/* "$5/"
     ;;
+  'api repos/{owner}/{repo}/deployments?'*) printf '2\n1\n' ;;
+  'api repos/{owner}/{repo}/deployments/2/statuses') exit 0 ;;
+  'api repos/{owner}/{repo}/deployments/1/statuses') echo https://github.com/test/repo/actions/runs/42/job/1 ;;
+  'api repos/{owner}/{repo}/actions/runs/42') echo 10 ;;
   *) exit 1 ;;
 esac
 STUB
 chmod +x gh
 export PATH="$scratch:$PATH"
 (cd dist/cli && echo test > self-bench.js && shasum -a 256 self-bench.js > self-bench.js.sha256)
-bash infra/ci/cli-version.sh --reserve
-bash infra/ci/cli-version.sh --reserve
 # A failed upload must not allow an older rollout to proceed.
+if GITHUB_RUN_NUMBER=9 bash infra/ci/cli-version.sh --check-deployments; then exit 1; fi
+if GITHUB_RUN_NUMBER=9 bash infra/ci/publish-cli.sh; then exit 1; fi
+bash infra/ci/publish-cli.sh
 if GITHUB_RUN_NUMBER=9 bash infra/ci/cli-version.sh; then exit 1; fi
 if GITHUB_SHA=wrong bash infra/ci/cli-version.sh; then exit 1; fi
-bash infra/ci/publish-cli.sh
 bash infra/ci/publish-cli.sh
 touch draft
 rm published/self-bench.js

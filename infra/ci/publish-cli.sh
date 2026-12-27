@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CLI_VERSION=$(bash infra/ci/cli-version.sh)
+CLI_VERSION=$(bash infra/ci/cli-version.sh --check-deployments)
 cd dist/cli
 sha256sum -c self-bench.js.sha256
 tag="cli-v${CLI_VERSION:?}"
-git show-ref --verify --quiet "refs/tags/$tag"
+if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+  gh api --method POST "repos/{owner}/{repo}/git/refs" \
+    -f ref="refs/tags/$tag" -f sha="${GITHUB_SHA:?}" --silent
+fi
 # Look up drafts explicitly: an interrupted upload can leave a release with
 # only some assets. Only replace assets while it is still our unpublished draft.
 state=$(gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
