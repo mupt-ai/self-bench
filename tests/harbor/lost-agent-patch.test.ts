@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { classifyTrialFailure } from "../../src/evaluation/failure-classifier.js";
 import { runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
@@ -73,7 +74,9 @@ test("an agent stopped at its time limit is still scored on what it left", async
 const patch = "/opt/selfbench/agent.patch";
 const base = "/opt/selfbench/agent-base";
 
-async function collectTrial(mode: "missing" | "partial" | "dropped" | "broken" | "retry") {
+async function collectTrial(
+  mode: "missing" | "partial" | "dropped" | "broken" | "retry" | "deadline" | "truncated",
+) {
   const root = await mkdtemp(join(tmpdir(), "sb-collect-"));
   try {
     const task = join(root, "task");
@@ -94,6 +97,13 @@ command = "save-patch"
       onExec(command, _, files) {
         if (command !== "save-patch") return;
         if (mode === "dropped") throw new Error("fetch failed");
+        if (mode === "deadline" || mode === "truncated") {
+          if (mode === "truncated") {
+            files.set(patch, Buffer.from("partial"));
+            files.set(base, Buffer.from("setup\nsnapshot\n"));
+          }
+          return { stdout: "", stderr: "", exitCode: 124 };
+        }
         if (mode === "broken") return { stdout: "", stderr: "git failed", exitCode: 1 };
         if (mode === "partial" || mode === "retry") files.set(patch, Buffer.from("diff"));
         if (mode === "retry") files.set(base, Buffer.from("setup\nsnapshot\n"));
@@ -130,15 +140,31 @@ command = "save-patch"
   }
 }
 
-test.each(["missing", "partial", "dropped"] as const)(
+test.each(["missing", "partial", "dropped", "deadline"] as const)(
   "a responsive sandbox cannot turn lost outputs into a zero (%s)",
   async (mode) => {
-    expect((await collectTrial(mode)).error).toMatchObject({
+    const { error } = await collectTrial(mode);
+    expect(error).toMatchObject({
       exception_type: "Error",
       exception_message: expect.stringContaining(mode === "partial" ? "agent-base" : "agent.patch"),
     });
+    const message = (error as { exception_message: string }).exception_message;
+    expect(
+      classifyTrialFailure({
+        outcome: "failed",
+        phase: "solve",
+        solverStarted: true,
+        error: message,
+      }),
+    ).toBe("task_failure");
   },
 );
+
+test("a timed-out collector can leave a truncated patch", async () => {
+  expect((await collectTrial("truncated")).error).toMatchObject({
+    exception_message: "Solver output collection was interrupted",
+  });
+});
 
 test("retry a missing file read without rerunning collect commands", async () => {
   expect(await collectTrial("retry")).toEqual({ error: null, reads: 2 });

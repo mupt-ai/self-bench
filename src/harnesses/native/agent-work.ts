@@ -78,7 +78,9 @@ export async function saveAgentWork(
       interrupted = true;
       options.onLog("Artifact collection command did not return an exit status");
     } else if (result.exitCode !== 0) {
-      rejected = true;
+      // Docker reports a command deadline as 124 rather than throwing.
+      if (result.exitCode === 124) interrupted = true;
+      else rejected = true;
       options.onLog(`Artifact collection command exited with status ${result.exitCode}`);
     }
   }
@@ -90,7 +92,8 @@ export async function saveAgentWork(
   const missing = verifierInputs.find(
     (path) => task.artifactPaths.includes(path) && !saved?.has(path),
   );
-  if (!missing) return;
+  // The collector can be interrupted mid-write, leaving a truncated patch.
+  if (!missing) return interrupted ? "Solver output collection was interrupted" : undefined;
   options.onLog(`Missing required solver output: ${missing}`);
   const alive = await env.exec("true", { timeoutMs: 60_000 }).then(
     (result) => result.exitCode === 0,
@@ -100,5 +103,5 @@ export async function saveAgentWork(
   // Git can reject an agent-damaged repository. Preserve that scored failure, but
   // a successful liveness probe cannot prove a transfer or command succeeded.
   if (rejected && !interrupted && saved) return;
-  return `Sandbox output unavailable: ${missing} was not saved (${interrupted ? "collect command interrupted" : "artifact transfer failed"})`;
+  return `Solver output missing: ${missing} was not saved (${interrupted ? "collect command interrupted" : "artifact transfer failed"})`;
 }
