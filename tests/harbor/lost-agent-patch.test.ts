@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyTrialFailure } from "../../src/evaluation/failure-classifier.js";
-import { saveAgentWork } from "../../src/harnesses/native/agent-work.js";
+import { collectArtifacts, saveAgentWork } from "../../src/harnesses/native/agent-work.js";
 import { runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
@@ -131,4 +131,24 @@ test("retry a missing file read without rerunning collect commands", async () =>
 
 test("a collector exiting nonzero in a live sandbox still goes to grading", async () => {
   expect(await collect(1, {})).toBeUndefined();
+});
+
+test("a missing verifier input does not discard later files or the manifest", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-manifest-"));
+  try {
+    const env = await createFakeTaskEnv({ files: { [base]: "tree" } })
+      .factory("e2b")
+      .start({
+        source: { contextDir: root, taskName: "t", resources: {}, buildTimeoutSec: 60 },
+        network: { mode: "no-network" },
+        env: {},
+      });
+    expect(await collectArtifacts(env, [patch, base], root)).toBe(patch);
+    expect(await Bun.file(join(root, base)).text()).toBe("tree");
+    expect(await Bun.file(join(root, "manifest.json")).json()).toEqual([
+      { path: base, host_path: base.slice(1) },
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

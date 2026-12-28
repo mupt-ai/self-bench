@@ -1,10 +1,11 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
-import { join, posix, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import type { TaskEnvironment } from "../../sandbox/task-env/index.js";
 import type { ParsedTask } from "./task-config.js";
 
-const AGENT_PATCH = "/opt/selfbench/agent.patch";
-const AGENT_BASE = "/opt/selfbench/agent-base";
+function isVerifierInput(path: string) {
+  return path === "/opt/selfbench/agent.patch" || path === "/opt/selfbench/agent-base";
+}
 
 function safeArtifactRelPath(remotePath: string): string | undefined {
   const normalized = remotePath.replace(/\\/g, "/");
@@ -21,6 +22,7 @@ export async function collectArtifacts(
   localArtifactsDir: string,
 ): Promise<string | undefined> {
   const baseDir = resolve(localArtifactsDir);
+  let missing: string | undefined;
   const manifest: Array<{ path: string; host_path: string }> = [];
   for (const remotePath of artifactPaths) {
     if (remotePath === "/logs/artifacts") {
@@ -31,24 +33,25 @@ export async function collectArtifacts(
     if (!rel) continue;
     const localTarget = resolve(baseDir, rel);
     if (!localTarget.startsWith(`${baseDir}${sep}`)) continue;
+    // Retry only the transfer, never the task's collect command. Empty patches are valid.
+    const required = isVerifierInput(remotePath);
     const read = () => env.readFile(remotePath).catch(() => undefined);
-    let bytes = await read();
-    if (bytes === undefined && (remotePath === AGENT_PATCH || remotePath === AGENT_BASE)) {
-      // Retry only the transfer, never the task's collect command. Empty patches are valid.
-      bytes = await read();
-      if (bytes === undefined) return remotePath;
-    }
+    const bytes = (await read()) ?? (required ? await read() : undefined);
     if (bytes !== undefined) {
-      await mkdir(join(localTarget, ".."), { recursive: true });
+      await mkdir(dirname(localTarget), { recursive: true });
       await writeFile(localTarget, bytes);
-      manifest.push({ path: remotePath, host_path: rel });
+    } else if (required) {
+      missing ??= remotePath;
+      continue;
     } else {
       await env.downloadDir(remotePath, localTarget).catch(() => undefined);
       const children = await readdir(localTarget).catch(() => []);
-      if (children.length > 0) manifest.push({ path: remotePath, host_path: posix.normalize(rel) });
+      if (!children.length) continue;
     }
+    manifest.push({ path: remotePath, host_path: rel });
   }
   await writeFile(join(baseDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  return missing;
 }
 
 /** Return a collection error instead of grading an incomplete solver archive. */
@@ -63,7 +66,7 @@ export async function saveAgentWork(
     readonly onLog: (message: string) => void;
   },
 ): Promise<string | undefined> {
-  const needsPatch = paths.includes(AGENT_PATCH);
+  const needsPatch = paths.some(isVerifierInput);
   let status: "ok" | "rejected" | "interrupted" = "ok";
   for (const collect of options.collect) {
     const result = await env
@@ -87,7 +90,7 @@ export async function saveAgentWork(
   if (status === "interrupted") return "Solver output collection was interrupted";
   try {
     const missing = await collectArtifacts(env, paths, options.artifactsDir);
-    if (!missing || !needsPatch) return;
+    if (!missing) return;
     if (status === "ok") return `Solver output missing: ${missing} was not saved`;
   } catch {
     return needsPatch ? "Could not save the solver archive" : undefined;
