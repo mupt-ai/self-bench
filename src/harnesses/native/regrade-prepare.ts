@@ -1,5 +1,5 @@
-import { access, cp, mkdir, readdir, stat, writeFile } from "node:fs/promises";
-import { join, posix, resolve, sep } from "node:path";
+import { access, cp, mkdir, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import {
   defaultTaskEnvFactory,
@@ -21,8 +21,6 @@ import { preparePi } from "./agents/pi-bootstrap.js";
 import { type AgentRunContext, runMuseCodeAgent, runPiAgent } from "./agents/pi-muse.js";
 import { loadTask, type ParsedTask, resolveVerifierNetwork } from "./task-config.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
-
-const AGENT_PATCH = "/opt/selfbench/agent.patch";
 
 export class AgentTimeoutError extends Error {
   constructor(message: string) {
@@ -207,78 +205,6 @@ export async function dispatchAgent(
     default:
       throw new Error(`Unsupported agent: ${agent}`);
   }
-}
-
-function safeArtifactRelPath(remotePath: string): string | undefined {
-  const normalized = remotePath.replace(/\\/g, "/");
-  if (normalized.includes("\0")) return undefined;
-  const segments = normalized.split("/").filter((s) => s.length > 0 && s !== ".");
-  if (segments.length === 0 || segments.some((s) => s === "..")) return undefined;
-  return segments.join("/");
-}
-
-export async function collectArtifacts(
-  env: TaskEnvironment,
-  artifactPaths: readonly string[],
-  localArtifactsDir: string,
-): Promise<void> {
-  const baseDir = resolve(localArtifactsDir);
-  const manifest: Array<{ path: string; host_path: string }> = [];
-  for (const remotePath of artifactPaths) {
-    if (remotePath === "/logs/artifacts") {
-      await env.downloadDir("/logs/artifacts", baseDir).catch(() => undefined);
-      continue;
-    }
-    const rel = safeArtifactRelPath(remotePath);
-    if (!rel) continue;
-    const localTarget = resolve(baseDir, rel);
-    if (!localTarget.startsWith(`${baseDir}${sep}`)) continue;
-    const bytes = await env.readFile(remotePath);
-    if (bytes !== undefined) {
-      await mkdir(join(localTarget, ".."), { recursive: true });
-      await writeFile(localTarget, bytes);
-      manifest.push({ path: remotePath, host_path: rel });
-    } else {
-      await env.downloadDir(remotePath, localTarget).catch(() => undefined);
-      const children = await readdir(localTarget).catch(() => []);
-      if (children.length > 0) manifest.push({ path: remotePath, host_path: posix.normalize(rel) });
-    }
-  }
-  await writeFile(join(baseDir, "manifest.json"), JSON.stringify(manifest, null, 2));
-}
-
-/**
- * Saves what the agent left: its logs, and its changes as the task's commands collect them. True
- * when its patch is missing because the sandbox stopped answering, so there is nothing to grade.
- */
-export async function saveAgentWork(
-  env: TaskEnvironment,
-  task: ParsedTask,
-  options: {
-    readonly collect: ParsedTask["verifierCollect"];
-    readonly agentDir: string;
-    readonly artifactsDir: string;
-    readonly signal?: AbortSignal;
-  },
-): Promise<boolean> {
-  for (const collect of options.collect) {
-    await env
-      .exec(collect.command, {
-        ...(collect.user ? { user: collect.user } : {}),
-        timeoutMs: collect.timeoutSec * 1000,
-        ...(options.signal ? { signal: options.signal } : {}),
-      })
-      .catch(() => undefined);
-  }
-  await env.downloadDir("/logs/agent", options.agentDir).catch(() => undefined);
-  await collectArtifacts(env, task.artifactPaths, options.artifactsDir).catch(() => undefined);
-  if (!task.artifactPaths.includes(AGENT_PATCH)) return false;
-  const patch = await stat(join(options.artifactsDir, AGENT_PATCH)).catch(() => undefined);
-  if (patch?.isFile()) return false;
-  return await env.exec("true", { timeoutMs: 60_000 }).then(
-    (result) => result.exitCode !== 0, // `docker exec` in a stopped container
-    () => true,
-  );
 }
 
 export function formatTrialException(error: unknown): {

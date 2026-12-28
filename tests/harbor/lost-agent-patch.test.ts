@@ -69,3 +69,81 @@ test.each(["throws", "stopped"] as const)(
 test("an agent stopped at its time limit is still scored on what it left", async () => {
   expect(await timedOutTrial("answers")).toMatchObject({ exception_type: "AgentTimeoutError" });
 });
+
+const patch = "/opt/selfbench/agent.patch";
+const base = "/opt/selfbench/agent-base";
+
+async function collectTrial(mode: "missing" | "partial" | "dropped" | "broken" | "retry") {
+  const root = await mkdtemp(join(tmpdir(), "sb-collect-"));
+  try {
+    const task = join(root, "task");
+    await Bun.write(
+      join(task, "task.toml"),
+      `artifacts = ["${patch}", "${base}"]
+[verifier]
+environment_mode = "separate"
+[[verifier.collect]]
+command = "save-patch"
+`,
+    );
+    await Bun.write(join(task, "instruction.md"), "Fix it.\n");
+    await Bun.write(join(task, "environment", "Dockerfile"), "FROM ubuntu:24.04\n");
+    await Bun.write(join(task, "tests", "Dockerfile"), "FROM ubuntu:24.04\n");
+    await Bun.write(join(task, "tests", "test.sh"), "#!/bin/bash\n");
+    const fake = createFakeTaskEnv({
+      onExec(command, _, files) {
+        if (command !== "save-patch") return;
+        if (mode === "dropped") throw new Error("fetch failed");
+        if (mode === "broken") return { stdout: "", stderr: "git failed", exitCode: 1 };
+        if (mode === "partial" || mode === "retry") files.set(patch, Buffer.from("diff"));
+        if (mode === "retry") files.set(base, Buffer.from("setup\nsnapshot\n"));
+      },
+    });
+    const driver = fake.factory("e2b");
+    let reads = 0;
+    const { result } = await runNativeTrial({
+      taskPath: task,
+      jobsPath: join(root, "jobs"),
+      jobName: "solver",
+      environment: "e2b",
+      agent: "nop",
+      disableVerification: true,
+      env: {},
+      taskEnvFactory: () => ({
+        ...driver,
+        async start(options) {
+          const env = await driver.start(options);
+          return {
+            ...env,
+            async readFile(path) {
+              if (mode === "retry" && path === patch && ++reads === 1) return undefined;
+              return env.readFile(path);
+            },
+          };
+        },
+      }),
+    });
+    expect(fake.starts[0]?.execs.filter((e) => e.command === "save-patch")).toHaveLength(1);
+    return { error: result.exception_info, reads };
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test.each(["missing", "partial", "dropped"] as const)(
+  "a responsive sandbox cannot turn lost outputs into a zero (%s)",
+  async (mode) => {
+    expect((await collectTrial(mode)).error).toMatchObject({
+      exception_type: "Error",
+      exception_message: expect.stringContaining(mode === "partial" ? "agent-base" : "agent.patch"),
+    });
+  },
+);
+
+test("retry a missing file read without rerunning collect commands", async () => {
+  expect(await collectTrial("retry")).toEqual({ error: null, reads: 2 });
+});
+
+test("a collector exiting nonzero in a live sandbox still goes to grading", async () => {
+  expect((await collectTrial("broken")).error).toBeNull();
+});

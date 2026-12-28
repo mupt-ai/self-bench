@@ -154,3 +154,9 @@ export function createFakeTaskEnv(behavior: FakeTaskEnvBehavior = {}): {
 
   return { factory, starts, prepares };
 }
+
+/** Outputs of a generated task's git collection command in the solver sandbox. */
+export function seedAgentPatch(files: Map<string, Buffer>, patch: string) {
+  files.set("/opt/selfbench/agent.patch", Buffer.from(patch));
+  files.set("/opt/selfbench/agent-base", Buffer.from("setup\nsnapshot\n"));
+}

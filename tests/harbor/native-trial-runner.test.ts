@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyTrialFailure } from "../../src/evaluation/failure-classifier.js";
-import { collectArtifacts } from "../../src/harnesses/native/regrade-prepare.js";
+import { collectArtifacts } from "../../src/harnesses/native/agent-work.js";
 import {
   resolveAgentNetwork,
   resolveVerifierEnv,

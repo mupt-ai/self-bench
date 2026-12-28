@@ -15,7 +15,7 @@ import { resultsBySetting } from "../src/public/release-results.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
-import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { createFakeTaskEnv, seedAgentPatch } from "./support/fake-task-env.js";
 
 const separateToml = taskToml({
   taskId: "rubric-task",
@@ -48,6 +48,7 @@ test("scalar and rubric contract parses weighted criteria, accepts [0,1] eligibi
           Buffer.from(JSON.stringify({ reward: 0, patch_applied: 1, setup_completed: 1 })),
         );
       } else {
+        seedAgentPatch(files, "");
         files.set(
           "/logs/agent/trajectory.json",
           Buffer.from(
