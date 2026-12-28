@@ -1,6 +1,7 @@
 import { access, cp, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
+import { isTransportFailure } from "../../lib/transport.js";
 import {
   defaultTaskEnvFactory,
   type TaskEnvFactory,
@@ -17,8 +18,8 @@ import {
   runSmokeAgent,
 } from "./agents/contract-gates.js";
 import { runMiniSweAgent, runTerminus2Agent } from "./agents/miniswe-terminus.js";
-import { preparePi } from "./agents/pi-bootstrap.js";
-import { type AgentRunContext, runMuseCodeAgent, runPiAgent } from "./agents/pi-muse.js";
+import { PiWorkerInstallError, preparePi } from "./agents/pi-bootstrap.js";
+import { type AgentRunContext, preparePiCommand, runMuseCodeAgent } from "./agents/pi-muse.js";
 import { loadTask, type ParsedTask, resolveVerifierNetwork } from "./task-config.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
 
@@ -154,25 +155,73 @@ export async function prepareNativeImages(options: {
   return lines.join("\n");
 }
 
-export async function dispatchAgent(
-  agent: string,
-  ctx: AgentRunContext,
-  task: ParsedTask,
-): Promise<Record<string, unknown> | undefined> {
+export class PiSetupError extends Error {
+  override name = "PiSetupError";
+}
+
+async function prepareLogs(ctx: AgentRunContext) {
   // As in Harbor, any user may write logs: a task may run its agent as one that can't create /logs.
   await execChecked(
     ctx.env,
     "mkdir -p /logs/agent /logs/artifacts && chmod 777 /logs/agent /logs/artifacts",
     { user: "root", ...(ctx.signal ? { signal: ctx.signal } : {}), label: "prepare log folders" },
   );
+}
+
+// Retry only preparation, never the command: a dropped response to --print may already have cost money.
+async function stagePi(
+  ctx: AgentRunContext,
+  dariCapture: boolean,
+  replace?: () => Promise<TaskEnvironment>,
+): Promise<() => Promise<void>> {
+  // A dead E2B connection needs a new sandbox, not another npm install on the same one.
+  const retryInstall = replace ? (error: unknown) => !isTransportFailure(error) : undefined;
+  let step = "preparing log folders";
+  const prepare = async (attempt: AgentRunContext) => {
+    attempt.signal?.throwIfAborted();
+    step = "preparing log folders";
+    await prepareLogs(attempt);
+    step = "installing the runtime";
+    const entry = await preparePi(attempt, retryInstall);
+    step = "configuring the agent";
+    const launch = await preparePiCommand(attempt, entry, { dariCapture });
+    attempt.signal?.throwIfAborted();
+    return launch;
+  };
+  try {
+    return await prepare(ctx).catch(async (error) => {
+      if (
+        !replace ||
+        ctx.signal?.aborted ||
+        error instanceof PiWorkerInstallError ||
+        !isTransportFailure(error)
+      )
+        throw error;
+      ctx.onLog?.(
+        `Pi setup failed while ${step} (${String(error)}); retrying once in a fresh sandbox`,
+      );
+      step = "replacing the sandbox";
+      return prepare({ ...ctx, env: await replace() });
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new PiSetupError(`Pi setup failed while ${step}: ${message}`);
+  }
+}
+
+export async function dispatchAgent(
+  agent: string,
+  ctx: AgentRunContext,
+  task: ParsedTask,
+  replace?: () => Promise<TaskEnvironment>,
+): Promise<Record<string, unknown> | undefined> {
+  if (["pi", "harbor_gateway:GatewayPi", "harbor_agents:DariPi"].includes(agent)) {
+    const launch = await stagePi(ctx, agent === "harbor_agents:DariPi", replace);
+    await launch();
+    return undefined;
+  }
+  await prepareLogs(ctx);
   switch (agent) {
-    case "pi":
-    case "harbor_gateway:GatewayPi":
-      await runPiAgent(ctx, await preparePi(ctx));
-      return undefined;
-    case "harbor_agents:DariPi":
-      await runPiAgent(ctx, await preparePi(ctx), { dariCapture: true });
-      return undefined;
     case "codex":
     case "harbor_gateway:GatewayCodex":
       await runCodexAgent(ctx, task.mcpServers);

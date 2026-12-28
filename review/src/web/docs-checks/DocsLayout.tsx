@@ -2,11 +2,13 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { fetchConnectedRepos } from "../api";
 import { EvaluationPage } from "../evaluation/EvaluationPage";
+import { useRepoRuns } from "../evaluation/RepoRuns";
 import { DocsContext, useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { TaskPage } from "../pages/TaskPage";
 import { buttonStyles, EmptyState, Notice, PageFrame, PageHeader } from "../primitives/ui";
 import { ScopeLayout } from "../shell/ScopeLayout";
 import { useOrg } from "../shell/SiteLayout";
+import { DocsComparison } from "./DocsComparison";
 import { useDocsTasks } from "./Tasks";
 
 const TaskContext = createContext<ReturnType<typeof useDocsTasks> | null>(null);
@@ -88,7 +90,13 @@ export function DocsScope({ org, dataset }: { org: string; dataset: string }) {
 export function DocsResults() {
   const data = useDocsData();
   const { pages } = useEvaluationScope();
-  if (data.exists) return <EvaluationPage />;
+  const { runs } = useRepoRuns();
+  if (data.exists)
+    return (
+      <EvaluationPage>
+        <DocsComparison runs={runs} />
+      </EvaluationPage>
+    );
   return (
     <>
       <PageHeader title="Results" />

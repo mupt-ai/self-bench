@@ -7,8 +7,8 @@ import { runCodexAgent } from "../../src/harnesses/native/agents/codex.js";
 import { runMiniSweAgent } from "../../src/harnesses/native/agents/miniswe-terminus.js";
 import {
   type AgentRunContext,
+  preparePiCommand,
   runMuseCodeAgent,
-  runPiAgent,
 } from "../../src/harnesses/native/agents/pi-muse.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
@@ -19,7 +19,7 @@ const AGENTS: ReadonlyArray<
   ["codex", "codex exec", (ctx) => runCodexAgent(ctx)],
   ["muse", "muse exec", runMuseCodeAgent],
   ["mini-swe-agent", "mini-swe-agent.trajectory.json", runMiniSweAgent],
-  ["pi", "pi --print", (ctx) => runPiAgent(ctx, "pi")],
+  ["pi", "pi --print", async (ctx) => (await preparePiCommand(ctx, "pi"))()],
 ];
 
 /** Runs the agent's own command line in bash, with the agent replaced by a script that exits. */

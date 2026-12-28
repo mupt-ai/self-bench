@@ -17,4 +17,38 @@ Results count each configuration's latest scored result on each counted task: a 
 
 ## Documentation Scores
 
-Look up the GitHub repo’s `docsDataset` in the workspace repository list. Use that dataset’s owner and name for the results request. See [Read the Results](/guides/test-documentation#read-the-results) for a working example.
+Use `docsDataset` for documentation scores. The source repo’s results describe code generation instead. This example uses a read key and the workspace login.
+
+<CodeGroup>
+```bash CLI
+sbench docs results --repo acme/sdk --json | jq '.configurations[] | {name, passed, scored, passRate}'
+```
+
+```python Python
+import json, os
+from urllib.request import Request, urlopen
+
+org = os.environ["SELFBENCH_ORG"]
+key = os.environ["SELFBENCH_API_KEY"]
+base = f"https://app.selfbench.dev/api/orgs/{org}/repos"
+
+def read(path):
+    req = Request(base + path, headers={"X-API-Key": key})
+    return json.load(urlopen(req))
+
+repos = read("")["repos"]
+dataset = next((r.get("docsDataset") for r in repos
+                if r["kind"] == "github" and r["fullName"].lower() == "acme/sdk"), None)
+if not dataset:
+    raise SystemExit("Connect the repo with sbench docs connect first.")
+if not any(r["kind"] == "eval" and r["fullName"] == dataset for r in repos):
+    raise SystemExit("Add a task with sbench docs add first.")
+
+report = read(f"/{dataset}/evaluations/results")
+for row in report["configurations"]:
+    rate = f"{row['passRate']}%" if row["scored"] else "unscored"
+    print(row["name"], f"{row['passed']}/{row['scored']}", rate)
+```
+</CodeGroup>
+
+These are the latest scores across runs. To compare a single PR, use [Read the Results](/guides/test-documentation#read-the-results).

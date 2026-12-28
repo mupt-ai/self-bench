@@ -7,6 +7,7 @@ import { apiOrigin, requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath, type Values } from "./args.js";
 import { readDocs } from "./docs-github.js";
 import { reviewIdeas, startSuggestions } from "./docs-ideas.js";
+import { docsResults } from "./docs-results.js";
 import { docsGeneration, docsSandbox } from "./docs-run-settings.js";
 import { resultsCommand } from "./evaluations.js";
 import { GENERATION } from "./generation.js";
@@ -36,6 +37,7 @@ const review = [
   "results",
 ];
 function options(action: string) {
+  if (action === "results") return { batch: text };
   if (action === "revise")
     return { ...GENERATION, feedback: text, "feedback-file": text, draft: text };
   if (action === "suggestions")
@@ -144,7 +146,10 @@ export async function docsCommand(args: string[]) {
   }
   if (review.includes(action)) {
     const scope = ["--org", workspace, "--repo", dataset, ...(values.json ? ["--json"] : [])];
-    if (action === "results") return resultsCommand(scope);
+    if (action === "results") {
+      const batch = flag(values, "batch");
+      return batch === undefined ? resultsCommand(scope) : docsResults(values, target, batch);
+    }
     const taskFlags = Object.entries(values).flatMap(([name, value]) =>
       typeof value === "string" && !["org", "repo", "group", "public", "custom"].includes(name)
         ? [`--${name}=${value}`]

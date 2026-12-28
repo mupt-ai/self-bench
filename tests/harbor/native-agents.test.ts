@@ -12,7 +12,7 @@ import {
   runSmokeAgent,
 } from "../../src/harnesses/native/agents/contract-gates.js";
 import { runMiniSweAgent } from "../../src/harnesses/native/agents/miniswe-terminus.js";
-import { runMuseCodeAgent, runPiAgent } from "../../src/harnesses/native/agents/pi-muse.js";
+import { preparePiCommand, runMuseCodeAgent } from "../../src/harnesses/native/agents/pi-muse.js";
 import { buildMuseTrajectory } from "../../src/harnesses/native/muse-trajectory.js";
 import { isParentCodexRollout } from "../../src/harnesses/native/trajectories.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
@@ -125,14 +125,14 @@ describe("native agent adapters", () => {
     expect(claudeExec?.command).toContain("--append-system-prompt");
   });
 
-  test("runPiAgent writes custom models.json, adds -- guard, and supports Dari capture", async () => {
+  test("preparePiCommand writes custom models.json, adds -- guard, and supports Dari capture", async () => {
     const fake = createFakeTaskEnv();
     const env = await fake.factory("modal").start({
       source: { contextDir: "/tmp", taskName: "t", resources: {}, buildTimeoutSec: 60 },
       network: { mode: "public" },
       env: {},
     });
-    await runPiAgent(
+    const launch = await preparePiCommand(
       {
         env,
         instruction: "--leading-dash prompt",
@@ -146,9 +146,9 @@ describe("native agent adapters", () => {
       "pi",
       { dariCapture: true },
     );
-    const modelsJson = JSON.parse(
-      fake.starts[0]?.writes.get("/tmp/harbor-pi-agent/models.json")?.toString("utf8") ?? "{}",
-    );
+    await launch();
+    const config = fake.starts[0]?.writes.get("/tmp/harbor-pi-agent/models.json");
+    const modelsJson = JSON.parse(config?.toString() ?? "{}");
     expect(modelsJson.providers["harbor-endpoint"].models[0].contextWindow).toBe(128000);
     const asRoot = fake.starts[0]?.execs.filter((e) => e.options.user === "root");
     expect(asRoot?.map((e) => e.command)).toEqual([

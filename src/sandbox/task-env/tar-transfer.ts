@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { gunzip, gzipSync } from "node:zlib";
 import { extract, pack } from "tar-stream";
+import { isTransportFailure } from "../../lib/transport.js";
 import { shellQuote } from "../../lib/util.js";
 import type { TaskEnvironment } from "./types.js";
 
@@ -148,21 +149,43 @@ async function extractTar(tar: Buffer, localDir: string, maxBytes: number): Prom
   });
 }
 
-/** Uploads a local directory into `remoteDir` via a single temp tarball + `tar -xzf`. */
+/** Large runtime archives can exceed a single E2B request's time budget. Transfer in order,
+ * retrying only the dropped part. Never replay the extraction or any agent command. */
 export async function uploadDirectoryViaTar(
   env: Pick<TaskEnvironment, "writeFile" | "exec">,
   localDir: string,
   remoteDir: string,
+  options?: { partBytes: number; onLog?: (line: string) => void },
 ): Promise<void> {
   const archive = await packDirectoryTarGz(localDir);
-  const remoteTar = `/tmp/.selfbench-up-${crypto.randomUUID()}.tar.gz`;
-  await env.writeFile(remoteTar, archive);
-  const res = await env.exec(
-    `mkdir -p ${shellQuote(remoteDir)} && tar -xzf ${shellQuote(remoteTar)} -C ${shellQuote(remoteDir)} && rm -f ${shellQuote(remoteTar)}`,
-    { user: "root" },
-  );
-  if (res.exitCode !== 0) {
-    throw new Error(`Failed to extract upload into ${remoteDir}: ${res.stderr || res.stdout}`);
+  const prefix = `/tmp/.selfbench-up-${crypto.randomUUID()}`;
+  const size = options?.partBytes ?? archive.length;
+  if (!Number.isSafeInteger(size) || size <= 0) throw new Error("Invalid upload part size");
+  const parts: string[] = [];
+  try {
+    for (let offset = 0; offset < archive.length; offset += size) {
+      const path = `${prefix}.${parts.length}`;
+      parts.push(path);
+      const bytes = archive.subarray(offset, offset + size);
+      await env.writeFile(path, bytes).catch(async (error) => {
+        if (!options || !isTransportFailure(error)) throw error;
+        options.onLog?.(`Sandbox upload interrupted at byte ${offset}; retrying this part`);
+        await env.writeFile(path, bytes);
+      });
+    }
+    const files = parts.map(shellQuote).join(" ");
+    const extract = parts.length === 1 ? `tar -xzf ${files}` : `cat ${files} | tar -xzf -`;
+    const res = await env.exec(
+      `mkdir -p ${shellQuote(remoteDir)} && ${extract} -C ${shellQuote(remoteDir)} && rm -f ${files}`,
+      { user: "root" },
+    );
+    if (res.exitCode !== 0)
+      throw new Error(`Failed to extract upload into ${remoteDir}: ${res.stderr || res.stdout}`);
+  } catch (error) {
+    await env
+      .exec(`rm -f ${parts.map(shellQuote).join(" ")}`, { user: "root", timeoutMs: 5000 })
+      .catch(() => undefined);
+    throw error;
   }
 }
 

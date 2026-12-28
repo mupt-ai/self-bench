@@ -110,11 +110,14 @@ sbench docs show --repo acme/sdk RUN_ID/TASK_ID
 sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
 sbench docs run --repo acme/sdk --model gpt-6.1-sol
 sbench docs results --repo acme/sdk
+sbench docs results --repo acme/sdk --batch BATCH_ID --json
 ```
 
 Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files with `docs pull --repo acme/sdk RUN_ID/TASK_ID` or request changes with `docs revise --repo acme/sdk RUN_ID/TASK_ID --feedback "Describe the expected result"`. Use `docs reject`, `docs unreview` or `docs cancel` with the same ID. `docs list` shows connected repositories. `docs disconnect acme/sdk` removes the Documentation Review connection without changing Code Generation.
 
 `docs run` compares all approved tasks with and without docs. Add `--pr 17` to compare the PR's merge base and head instead. Keep the command running while SelfBench builds the environments. `--model` selects the evaluation model; `--author-model` selects the generation model. For a saved custom endpoint use `--custom-model MODEL_ID --credential CREDENTIAL_ID` instead of `--model`.
+
+Use the `id` from `docs run` as `BATCH_ID` to compare only that batch. `tasks` shows which tasks improved, regressed, stayed unchanged or were inconclusive. Both pass counts use the same `paired` denominator. Only tasks with eligible grades on both sides count. Omit `--batch` for dataset-wide results.
 
 `docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **Batch Generation** in the repository’s Documentation Review.
 
@@ -130,11 +133,11 @@ sbench docs suggestions --repo acme/sdk JOB_ID --pick 1,3
 
 `docs suggest`, `docs add`, `docs run` and `docs workflow` ask which files or folders to use. Search by package name, move with the arrow keys, toggle with Tab, select all matching files with Ctrl+A and confirm with Enter. Nothing is preselected. A folder includes everything inside it.
 
-Pass `--paths packages/sdk/README.md,packages/sdk/docs` or `--paths @files.txt` (one path per line) to skip the picker. Select up to 4,096 files, 1 MB each and 12 MB total. A selected path can have up to 240 characters. GitHub’s tree and request limits apply. Suggestions read the complete archive in the sandbox. Up to eight batches of 32,000 characters share space across readable files, sampling the beginning and end of longer files when needed. A final model call may combine ideas. Job details report sampling and skipped binary or empty files. Manual tasks use the full archive. Running a comparison still requires the encoded environment script to fit 64 KB.
+Pass `--paths packages/sdk/README.md,packages/sdk/docs` or `--paths @files.txt` (one path per line) to skip the picker. Select up to 4,096 files, 1 MB each and 12 MB total. A selected path can have up to 240 characters. GitHub’s tree and request limits apply. Suggestions read the complete archive in the sandbox. Up to eight batches of 32,000 characters share space across readable files, sampling the beginning and end of longer files when needed. A final model call may combine ideas. Job details report sampling and skipped binary or empty files. Manual tasks use the full archive.
 
 Passing `--paths` skips the picker. This is required for CI, `--json` and redirected input or output. The CLI reads GitHub directly and shares the selected files with SelfBench. For private repositories set `GH_TOKEN` or `GITHUB_TOKEN` with read access to the repository and its pull requests. On GitHub Enterprise Server, set `GITHUB_API_URL` to your trusted deployment API (for example `https://git.example.com/api/v3`) and use `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` instead. Only include files intended for the task author and agents.
 
-For optional GitHub automation, save a SelfBench API key as the `SELFBENCH_API_KEY` Actions secret. Generate and commit the workflow below. It captures the currently approved tasks and a catalog model. Regenerate it to change the selection. Without `--json`, `docs workflow` prints YAML even when piped.
+To run Dari Docs on pull requests, save a SelfBench API key as the `SELFBENCH_API_KEY` Actions secret. Generate and commit the workflow below. It captures the currently approved tasks and a catalog model. Regenerate it to change the selection. Without `--json`, `docs workflow` prints YAML even when piped.
 
 ```bash
 mkdir -p .github/workflows

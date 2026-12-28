@@ -1,8 +1,8 @@
 import { docsPaths } from "../contracts/docs-checks.js";
 import { environmentGeneration, type Plan, settings } from "./docs-checks.js";
 
-// Pin the runner revision that separates the source repository from the scenario dataset.
-const runner = "a49ebd1350d379d773640237583aed5032175e51";
+// Pin the runner that sends full snapshots to Documentation Review.
+const runner = "c57ee8faaf400e48457fef544ec57361389af1c6";
 export function workflow(plan: Plan, apiUrl: string) {
   const config = {
     apiUrl,

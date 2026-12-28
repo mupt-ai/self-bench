@@ -83,8 +83,13 @@ function piSpec(requested: unknown): { name: string; version: string } {
   return { name, version };
 }
 
+export class PiWorkerInstallError extends Error {}
+
 /** Stages a runtime from the worker, without giving the task sandbox package registry egress. */
-export async function preparePi(ctx: AgentRunContext): Promise<string> {
+export async function preparePi(
+  ctx: AgentRunContext,
+  retryIf?: (error: unknown) => boolean,
+): Promise<string> {
   const { name, version } = piSpec(ctx.kwargs.version);
   const commandOptions = ctx.signal ? { signal: ctx.signal } : {};
   const platform = await execChecked(
@@ -110,94 +115,94 @@ export async function preparePi(ctx: AgentRunContext): Promise<string> {
   const nodeRoot = `node-v${NODE_VERSION}-linux-${arch}`;
   const remote = `/tmp/selfbench-pi-${randomUUID()}`;
 
+  // Worker-side curl and npm failures must back off locally, not replace a healthy sandbox.
+  const install = async (root: string) => {
+    const stage = join(root, "pi");
+    await mkdir(join(stage, "bin"), { recursive: true });
+    const archive = join(root, "node.tar.gz");
+    await runCommand(
+      "curl",
+      ["-fsS", "--proto", "=https", "-o", archive, `${dist}/v${NODE_VERSION}/${nodeRoot}.tar.gz`],
+      { ...commandOptions, timeoutMs: 90_000 },
+    );
+    if (
+      createHash("sha256")
+        .update(await readFile(archive))
+        .digest("hex") !== NODE_SHA256[arch]
+    ) {
+      throw new Error(`Node ${NODE_VERSION} checksum mismatch for ${arch}`);
+    }
+    await runCommand(
+      "tar",
+      ["-xzf", archive, "-C", join(stage, "bin"), "--strip-components=2", `${nodeRoot}/bin/node`],
+      commandOptions,
+    );
+    if (musl)
+      await stageMuslLibraries(
+        root,
+        stage,
+        arch === "arm64-musl" ? "aarch64" : "x86_64",
+        commandOptions,
+      );
+    // Take npm's integrity checks, but do not run dependency scripts or load the worker's npm config.
+    await writeFile(join(stage, "package.json"), '{"private":true}\n');
+    await runCommand(
+      "npm",
+      [
+        "install",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--omit=dev",
+        "--save-exact",
+        "--registry=https://registry.npmjs.org",
+        "--strict-ssl=true",
+        "--os=linux",
+        `--cpu=${arch.replace(/-musl$/, "")}`,
+        `--libc=${musl ? "musl" : "glibc"}`,
+        `${name}@${version}`,
+      ],
+      {
+        ...commandOptions,
+        cwd: stage,
+        timeoutMs: 120_000,
+        env: {
+          PATH: process.env.PATH,
+          HOME: root,
+          npm_config_userconfig: join(root, "user.npmrc"),
+          npm_config_globalconfig: join(root, "global.npmrc"),
+        },
+      },
+    );
+    const manifest = JSON.parse(
+      await readFile(join(stage, "node_modules", name, "package.json"), "utf8"),
+    );
+    const cli: unknown = manifest.bin?.pi;
+    if (typeof cli !== "string" || !cli.startsWith("dist/") || cli.split("/").includes("..")) {
+      throw new Error("Installed Pi package does not declare a CLI");
+    }
+    return { stage, cli };
+  };
+
   let cliPath = "";
   await retryInstall(
     async () => {
       cliPath = await withTemporaryDirectory("sb-pi-", async (root) => {
-        const stage = join(root, "pi");
-        await mkdir(join(stage, "bin"), { recursive: true });
-        const archive = join(root, "node.tar.gz");
-        await runCommand(
-          "curl",
-          [
-            "-fsS",
-            "--proto",
-            "=https",
-            "-o",
-            archive,
-            `${dist}/v${NODE_VERSION}/${nodeRoot}.tar.gz`,
-          ],
-          { ...commandOptions, timeoutMs: 90_000 },
-        );
-        if (
-          createHash("sha256")
-            .update(await readFile(archive))
-            .digest("hex") !== NODE_SHA256[arch]
-        ) {
-          throw new Error(`Node ${NODE_VERSION} checksum mismatch for ${arch}`);
-        }
-        await runCommand(
-          "tar",
-          [
-            "-xzf",
-            archive,
-            "-C",
-            join(stage, "bin"),
-            "--strip-components=2",
-            `${nodeRoot}/bin/node`,
-          ],
-          commandOptions,
-        );
-        if (musl)
-          await stageMuslLibraries(
-            root,
-            stage,
-            arch === "arm64-musl" ? "aarch64" : "x86_64",
-            commandOptions,
-          );
-        // Take npm's integrity checks, but do not run dependency scripts or load the worker's npm config.
-        await writeFile(join(stage, "package.json"), '{"private":true}\n');
-        await runCommand(
-          "npm",
-          [
-            "install",
-            "--ignore-scripts",
-            "--no-audit",
-            "--no-fund",
-            "--omit=dev",
-            "--save-exact",
-            "--registry=https://registry.npmjs.org",
-            "--strict-ssl=true",
-            "--os=linux",
-            `--cpu=${arch.replace(/-musl$/, "")}`,
-            `--libc=${musl ? "musl" : "glibc"}`,
-            `${name}@${version}`,
-          ],
-          {
-            ...commandOptions,
-            cwd: stage,
-            timeoutMs: 120_000,
-            env: {
-              PATH: process.env.PATH,
-              HOME: root,
-              npm_config_userconfig: join(root, "user.npmrc"),
-              npm_config_globalconfig: join(root, "global.npmrc"),
-            },
-          },
-        );
-        const manifest = JSON.parse(
-          await readFile(join(stage, "node_modules", name, "package.json"), "utf8"),
-        );
-        const cli: unknown = manifest.bin?.pi;
-        if (typeof cli !== "string" || !cli.startsWith("dist/") || cli.split("/").includes("..")) {
-          throw new Error("Installed Pi package does not declare a CLI");
-        }
+        const { stage, cli } = await install(root).catch((error) => {
+          throw new PiWorkerInstallError(`Worker install: ${String(error)}`);
+        });
         ctx.signal?.throwIfAborted();
         await ctx.env.uploadDir(stage, remote);
         return cli;
       });
     },
-    { ...commandOptions, ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
+    {
+      ...commandOptions,
+      ...(retryIf
+        ? { retryIf: (error: unknown) => error instanceof PiWorkerInstallError || retryIf(error) }
+        : {}),
+      ...(ctx.onLog ? { onLog: ctx.onLog } : {}),
+    },
   );
 
   const entry = `${shellQuote(`${remote}/bin/node`)} ${shellQuote(`${remote}/node_modules/${name}/${cliPath}`)}`;
