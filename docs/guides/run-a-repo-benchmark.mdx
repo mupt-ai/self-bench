@@ -1,0 +1,160 @@
+---
+title: "Run a Repo Benchmark"
+description: "Let SelfBench pick merged pull requests, build a batch of tasks, and test an agent on the ones you approve."
+icon: "play"
+---
+
+Use one shell or Python session throughout. [Install sbench](/cli/overview#install-the-cli) or set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a write key from **Settings → API Keys**. Replace `acme/sdk` with your repository.
+
+## Connect and Build
+
+Choose a repo SelfBench can access on GitHub. Skip the connect step if it’s already in **Code Generation**.
+
+<CodeGroup>
+```bash CLI
+sbench login
+repo=acme/sdk
+sbench repo connect "$repo"
+```
+
+```python Python
+import json, os, uuid
+from urllib.request import Request, urlopen
+
+base = f"https://app.selfbench.dev/api/orgs/{os.environ['SELFBENCH_ORG']}/repos"
+repo = "acme/sdk"
+
+def call(path, body=None, method=None):
+    headers = {"X-API-Key": os.environ["SELFBENCH_API_KEY"],
+               "Content-Type": "application/json"}
+    data = json.dumps(body).encode() if body is not None else None
+    req = Request(base + path, data=data, headers=headers, method=method)
+    with urlopen(req) as response:
+        return json.loads(response.read() or b"null")
+
+call("", {"fullName": repo, "list": "pr-benchmarks"})  # Connect
+```
+</CodeGroup>
+
+## Start a Task Batch
+
+Ask for one easy and two medium candidates. SelfBench selects merged PRs and writes hidden tests for each. Fewer than three tasks may pass verification.
+
+<Warning>Generating tasks and running agents use managed models and sandboxes and can incur charges.</Warning>
+
+<CodeGroup>
+```bash CLI
+sbench repo batch create --repo "$repo" --easy 1 --medium 2 --hard 0 --reasoning high
+```
+
+```python Python
+build = call(f"/{repo}/batches", {
+    "candidateCounts": {"easy": 1, "medium": 2, "hard": 0},
+    "generation": {"modelAccess": "managed", "sandbox": "managed", "reasoning": "high"},
+})["runId"]
+print(build)
+```
+</CodeGroup>
+
+Already have a specific PR in mind? [Build a single task instead](#use-a-specific-pr).
+
+## Review Tasks
+
+Use the returned batch ID, including `batch-`. Repeat these checks as tasks reach `needs_review`. Don’t start another batch to check progress.
+
+<CodeGroup>
+```bash CLI
+build=BATCH_ID
+sbench repo batch show "$build" --repo "$repo"
+sbench task list --repo "$repo"
+```
+
+```python Python
+print(call(f"/{repo}/batches/{build}")["phase"])
+for task in call(f"/{repo}/tasks")["tasks"]:
+    if task["runId"] == build:
+        print(task["taskId"], task["state"])
+```
+</CodeGroup>
+
+In **Dataset**, check that each task’s tests reward the requested behavior without requiring a particular implementation. This example uses two tasks. Replace `TASK_ID_1` and `TASK_ID_2` with the IDs you want to approve.
+
+<CodeGroup>
+```bash CLI
+first="$build/TASK_ID_1"
+second="$build/TASK_ID_2"
+sbench task approve "$first" --repo "$repo"
+sbench task approve "$second" --repo "$repo"
+sbench run models --repo "$repo"
+```
+
+```python Python
+task_ids = ["TASK_ID_1", "TASK_ID_2"]
+for task_id in task_ids:
+    call(f"/{repo}/tasks/{build}/{task_id}/review", {"decision": "approve"}, "PUT")
+for model in call(f"/{repo}/evaluations/catalog")["models"]:
+    print(model["id"], model["label"])
+```
+</CodeGroup>
+
+## Run and Inspect
+
+Replace `MODEL_ID` with a managed model that supports Pi. This evaluation runs only the selected tasks. Omitting the task filter includes **all approved tasks in the repo**.
+
+<CodeGroup>
+```bash CLI
+sbench run create --repo "$repo" --task "$first" --task "$second" \
+  --model MODEL_ID --harness pi --skip-completed
+```
+
+```python Python
+batch = str(uuid.uuid4())  # Generate once.
+print("Evaluation batch ID:", batch)
+result = call(f"/{repo}/evaluations/batches", {
+    "id": batch, "skipCompleted": True,
+    "sandbox": "managed", "sandboxCredentialId": "managed-sandbox",
+    "models": [{"catalogId": "MODEL_ID", "credentialId": "managed-model", "harnesses": ["pi"]}],
+    "tasks": [{"runId": build, "taskId": t} for t in task_ids],
+})
+if result.get("submissionError"):
+    print(result["submissionError"])
+```
+</CodeGroup>
+
+If the connection drops, check progress before retrying. For `submissionError`, [resume the same batch](/api-reference/evaluation/resume-an-evaluation-batch) instead of creating a new one. Failed tests count toward the score. Sandbox errors don’t.
+
+<CodeGroup>
+```bash CLI
+sbench run batch list --repo "$repo"
+sbench results --repo "$repo"
+```
+
+```python Python
+print(call(f"/{repo}/evaluations/batches/{batch}"))
+print(call(f"/{repo}/evaluations/results")["configurations"])
+```
+</CodeGroup>
+
+## Publish
+
+Results stay private until you publish. For eligible public repos, open **Public Results** to choose what to share.
+
+## Use a Specific PR
+
+To reproduce a known fix, skip batch discovery and replace `482` with the merged PR number.
+
+<CodeGroup>
+```bash CLI
+sbench task create --repo "$repo" --pr 482 --reasoning high
+```
+
+```python Python
+task = call(f"/{repo}/tasks/from-pr", {
+    "pr": 482,
+    "generation": {"modelAccess": "managed", "sandbox": "managed", "reasoning": "high"},
+})["task"]
+print(f"{task['runId']}/{task['taskId']}")
+```
+</CodeGroup>
+
+Review the task in **Dataset**. For the evaluation, pass just its `RUN_ID/TASK_ID` with `--task` or one entry in `tasks`.

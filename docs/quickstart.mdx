@@ -1,42 +1,80 @@
 ---
 title: "Quickstart"
-description: "Install the CLI, connect a repository, and run your first evaluation."
-icon: "bolt"
+description: "Compare pass rates and costs without starting a new run."
+icon: "rocket"
 ---
 
-## 1. Install the CLI
+## Read Public Results
 
-Needs Node.js 22 or later.
+No login needed. Use `curl` and `jq` or Python 3 to read a published benchmark.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/mupt-ai/self-bench/main/scripts/install-cli.sh | sh
-sbench login
+<CodeGroup>
+```bash CLI
+curl -fsS https://selfbench.dev/api/public/results | jq '
+  first(.cards[] | select(.picks | length > 0))
+  | {repo: .repository.fullName, publisher: .publisher.login,
+     scores: [.picks[].setting
+       | {id, accuracy, costPerTaskUsd: (if .costedTasks == 0 then null else .costPerTaskUsd end)}]}'
 ```
 
-The installer puts `sbench` in `~/.local/bin`, and says so if that folder isn't on your `PATH`. Run `sbench update` to upgrade, or re-run the installer and set `SELFBENCH_CLI_VERSION=0.3.15` to pin a version. If you installed with npm before, run `npm uninstall -g sbench` so the new copy runs. `login` opens your browser to approve the CLI and pick a workspace.
+```python Python
+import json
+from urllib.request import urlopen
 
-## 2. Connect Credentials
+url = "https://selfbench.dev/api/public/results"
+cards = json.load(urlopen(url))["cards"]
+card = next((c for c in cards if c["picks"]), None)
+if not card:
+    raise SystemExit("No highlighted results yet.")
+print(card["repository"]["fullName"], card["publisher"]["login"])
+for pick in card["picks"]:
+    s = pick["setting"]
+    print(s["id"], s["accuracy"], None if s.get("costedTasks") == 0 else s.get("costPerTaskUsd"))
+```
+</CodeGroup>
 
-Workspace admins connect a model and a sandbox under **Credentials**, or with `sbench workspace credential add`. See [Credentials](/concepts/credentials).
+## Compare Two Settings
 
-## 3. Run It
+Compare settings on the same tasks. A missing cost is unknown, not zero. For example:
 
-Each step works in the app or the CLI. Use the same repository name, `acme/app`, throughout.
+| Setting | Accuracy | Model Cost per Task |
+| --- | ---: | ---: |
+| A | 70% | $0.02 |
+| B | 80% | $0.05 |
 
-| Step | In the app | With the CLI |
-| --- | --- | --- |
-| Connect a repository | **Repositories → Code Generation → Connect a Repository** | `sbench repo connect acme/app` |
-| Generate tasks | **Batch Generation** | `sbench repo batch create --repo acme/app --easy 2 --medium 4 --hard 2` |
-| Review | **Dataset**: inspect, approve, reject | `sbench task list --repo acme/app --state needs_review`, then `task approve TASK --repo acme/app` |
-| Give feedback | **Feedback** on a task | `sbench task feedback TASK_URL "…"`, with the task's page address |
-| Evaluate | **Run** | `sbench run create --repo acme/app --model gpt-6.1-sol --harness pi` |
-| Read results | **Results** | `sbench results --repo acme/app` |
-| Explain or audit | **Explain Failure**, **Audit Task** | `sbench task explain TASK --repo acme/app --wait` |
-| Publish | **Releases** (public repositories) | `sbench release preview --repo acme/app`, then `release publish` |
+On 100 tasks, B solves 10 more for $3 more, or **$0.30 per extra solve**.
 
-`TASK` is the `RUN_ID/TASK_ID` that `task list` prints. Tasks are approved before they can be evaluated, and `run create` runs every approved task unless you name some. For the full command list, see [CLI](/cli/overview).
+## Read Repo Results
+
+[Install sbench](/cli/overview#install-the-cli) or use a read key from **Settings → API Keys**. Replace `acme/sdk` with a repo that has completed runs.
+
+<CodeGroup>
+```bash CLI
+sbench login
+sbench results --repo acme/sdk
+```
+
+```python Python
+import json, os
+from urllib.request import Request, urlopen
+
+# Set SELFBENCH_ORG and a read key from Settings → API Keys.
+org = os.environ["SELFBENCH_ORG"]
+url = f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/evaluations/results"
+req = Request(url, headers={"X-API-Key": os.environ["SELFBENCH_API_KEY"]})
+for row in json.load(urlopen(req))["configurations"]:
+    print(row["name"], row["passRate"], row.get("costPerTaskUsd"))
+```
+</CodeGroup>
 
 ## Next
 
-- [How It Works](/concepts/how-it-works): the pipeline, difficulty tiers, and what agents see.
-- [Public Results API](/api/public): read released results without a key.
+<a id="2-connect-credentials" />
+<a id="3-run-it" />
+
+<a id="1-install-the-cli" />
+
+<CardGroup cols={2}>
+  <Card title="Run a Repo Benchmark" icon="play" href="/guides/run-a-repo-benchmark">Generate a batch of tasks and score an agent.</Card>
+  <Card title="Install the CLI" icon="terminal" href="/cli/overview#install-the-cli">Set up sbench and sign in.</Card>
+</CardGroup>

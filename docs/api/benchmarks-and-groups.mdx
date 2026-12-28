@@ -7,27 +7,11 @@ icon: "layer-group"
 
 Public Harbor datasets, private imports, and groups are [scopes](/api/overview#conventions) for evaluation and results. Private imports have no release route. CLI: [Public Benchmarks and Groups](/cli/benchmarks-and-groups).
 
-| Method | Route | Does |
-| --- | --- | --- |
-| `GET`, `POST` | `/api/orgs/{org}/benchmarks` | List workspace Harbor datasets (including private imports), or add a registry dataset |
-| `GET`, `DELETE` | `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}` | Read or remove one |
-| `GET` | `…/benchmarks/{dataset-org}/{dataset}/tasks` · `…/benchmarks/{dataset-org}/{dataset}/task-files?task=ID` | List frozen tasks or read one task’s files |
-| `GET` | `…/benchmarks/registry` | List registry datasets to choose from |
-| `GET` | `/api/orgs/{org}/benchmark-imports` | List only private Harbor imports |
-| `GET`, `DELETE` | `…/benchmark-imports/{dataset-org}/{dataset}` | Read or remove only a private import |
-| `POST` | `/api/orgs/{org}/benchmarks/import` | Import a private Harbor dataset (.tar.gz, chunked) |
-| `PUT` | `…/{dataset-org}/{dataset}/tasks/{taskId}` | Replace one task of a private import (.tar.gz, chunked) |
-| `GET`, `POST` | `/api/orgs/{org}/groups` | List or create groups |
-| `GET`, `PUT`, `DELETE` | `/api/orgs/{org}/groups/{slug}` | Read, edit, or delete one |
-
 The `benchmark-imports/{dataset-org}/{dataset}` scope also serves `/tasks`, `/task-files`, task replacements, and `/evaluations` routes. It returns `404` for registry datasets even when they share the requested name. Existing `/benchmarks` routes remain available to existing clients; imported rows have `ref: ":private"`.
 
 ## Request Bodies
 
-| Route | Body |
-| --- | --- |
-| `POST /api/orgs/{org}/benchmarks` | `{ reference: "org/name" or "org/name@ref" }`; without `@ref`, `latest` |
-| `POST /api/orgs/{org}/groups` | `{ name, slug, description?, repositoryIds }` |
+[List benchmarks](/api-reference/benchmarks/list-benchmarks) or [create a group](/api-reference/groups/create-a-repository-group) to compare several repositories together.
 
 ## Replace a Task
 

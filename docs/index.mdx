@@ -1,30 +1,31 @@
 ---
-title: "SelfBench"
-description: "Coding-agent benchmarks built from your repositories, your own task descriptions, or public datasets."
-icon: "house"
+title: "Benchmark Coding Agents"
+sidebarTitle: "Introduction"
+description: "Use SelfBench to compare coding agents on the same tasks from your codebase, measuring accuracy, cost, and speed."
+icon: "hand-wave"
 ---
 
-SelfBench turns your work into verified coding tasks, runs coding agents on them, and compares accuracy with cost. Use the app, the [CLI](/cli/overview), or the [API](/api/overview) for the same loop.
+<a id="how-it-works" />
 
-| Benchmark | Its Tasks | CLI Flag |
-| --- | --- | --- |
-| Repo Benchmark | Mined from a connected repository's merged PRs | `--repo OWNER/NAME` |
-| Custom Benchmark | Custom tasks you describe, with no repository behind them | `--custom NAME` |
-| Public Benchmark | A Harbor registry dataset, such as Terminal-Bench | `--public ORG/NAME` |
+## What You Can Test
 
-| Stage | Does | CLI | API |
-| --- | --- | --- | --- |
-| Build | Generate tasks from merged PRs, or write a custom task from a description | `repo batch create`, `task create` | `…/batches`, `…/tasks/from-pr`, `…/tasks/from-scenario` |
-| Review | Give feedback, then approve or reject each task | `task feedback`, `task approve` | `…/tasks/{runId}/{taskId}/feedback`, `…/steering`, `…/review` |
-| Evaluate | Run models and harnesses on approved tasks | `run create` | `…/evaluations/batches` |
-| Inspect | Scores, failure explanations, fairness audits | `results`, `task explain`, `task audit` | `…/evaluations/results`, `…/explain`, `…/audit` |
-| Publish | Release aggregate results on selfbench.dev | `release publish` | `…/releases` |
+<CardGroup cols={3}>
+  <Card title="Code Generation" icon="play" href="/guides/run-a-repo-benchmark">
+    <span id="code-generation">Build a batch of tasks from merged pull requests.</span>
+  </Card>
+  <Card title="Code Review" icon="code-pull-request" href="/concepts/code-review">
+    <span id="code-review">See which reviewers catch known bugs in past pull requests.</span>
+  </Card>
+  <Card title="Documentation" icon="book-open" href="/guides/test-documentation">
+    <span id="documentation">Run tasks with and without your docs to see where they help.</span>
+  </Card>
+</CardGroup>
 
-To fix a task, copy its page address from the app and tell it what is wrong. [`task feedback`](/cli/review#feedback) steers the task while it is being written, or revises it once it is done:
+## Start Here
 
-```bash
-sbench task feedback https://app.selfbench.dev/repos/acme/app/tasks/6f1c2e9a/fix-invoice-rounding \
-  "The hidden test pins the error message; check the status code instead."
-```
-
-Start with the [Quickstart](/quickstart), or read [How It Works](/concepts/how-it-works) for the pipeline.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">Explore public scores without a key.</Card>
+  <Card title="How It Works" icon="shapes" href="/concepts/how-it-works">Learn how tasks are verified and scored.</Card>
+  <Card title="API Reference" icon="code" href="/api/overview">Create tasks, start runs, and fetch results over HTTP.</Card>
+  <Card title="CLI Reference" icon="terminal" href="/cli/overview">Run benchmarks from your terminal.</Card>
+</CardGroup>

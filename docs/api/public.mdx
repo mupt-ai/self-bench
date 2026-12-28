@@ -4,19 +4,14 @@ description: "Read released results on selfbench.dev without a key."
 icon: "chart-scatter"
 ---
 
-Read the aggregate results shown on [selfbench.dev](https://selfbench.dev). No key required.
-
-| Method | Route | Returns |
-| --- | --- | --- |
-| `GET` | `/api/public/results` | `{ cards }`: one card per released repository and publisher, newest first, with `picks` and `frontier` |
-| `GET` | `/api/public/results/{owner}/{name}` | `{ lines }`: the current release for each publisher; `404` if none |
-| `GET` | `/api/public/results/evals/{org}/{name}` | The same for a public benchmark |
-| `GET` | `/api/public/groups/{publisher}/{slug}` | `{ group }`: a group of repositories scored together, with its `settings` and `frontier`; `404` if none |
+[List public results](/api-reference/public-results/list-public-results) or [read one repository’s results](/api-reference/public-results/get-repository-results) without a key.
 
 ```bash
 curl https://selfbench.dev/api/public/results/earendil-works/pi
 ```
 
-`accuracy` is a percentage; `costPerTaskUsd` is model API USD per task. `frontier` lists setting IDs on the cost-accuracy frontier. Responses carry an `ETag` and a 10-second shared cache. Excess requests get `429` with `Retry-After`. The older `/api/public/directory` and `/api/public/repos/{owner}/{name}` paths still work. A page on any site can read these routes, a `404` or `429` included, so it can tell a withdrawn release from a failed request.
+`accuracy` is a percentage; `costPerTaskUsd` is model API USD per task. If `costedTasks` is `0`, cost is unknown, not free.
 
-Per-task trial results are never public. For authenticated access, see the [API](/api/overview).
+`frontier` lists setting IDs on the cost-accuracy frontier. Responses carry an `ETag` and a 10-second shared cache. Excess requests get `429` with `Retry-After`. The older `/api/public/directory` and `/api/public/repos/{owner}/{name}` paths still work. A page on any site can read these routes, a `404` or `429` included, so it can tell a withdrawn release from a failed request.
+
+Publishers can also choose to publish tasks and, separately, per-task pass or fail, grading, and redacted transcripts. See [Publish](/cli/publish) before sharing these. For authenticated access, see the [API](/api/overview).

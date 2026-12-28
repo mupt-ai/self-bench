@@ -7,27 +7,9 @@ icon: "play"
 
 CLI: [Evaluate](/cli/evaluate).
 
-| Method | Route | Does |
-| --- | --- | --- |
-| `GET` | `{scope}/evaluations/catalog` | Models, sandboxes, and each harness's options (`harnessOptions`) |
-| `GET` | `{scope}/evaluations/options` | Tasks a batch can run; any judge variables |
-| `GET`, `POST` | `{scope}/evaluations/batches` | List batches, or start runs as one |
-| `GET` | `{scope}/evaluations/batches/{id}` | A batch's progress |
-| `POST` | `…/batches/{id}/resume` · `/cancel` | Resume or stop a batch |
-| `POST` | `…/{id}/resume` | Resume a blocked evaluation without starting a new run |
-| `GET` | `{scope}/evaluations` · `/{id}` | Evaluations, with every trial |
-| `GET` | `{scope}/evaluations/{id}/artifacts?name=…` | A file a trial's agent left |
-| `POST` | `{scope}/evaluations/{id}/cancel` · `/delete` | Stop or delete one |
-| `POST` | `{scope}/evaluations/{id}/regrade` | [Grade trials again](#grade-again) without running the model |
-| `POST` | `{scope}/evaluations/{id}/costs` | Fill in the costs a finished run on a private Codex subscription lacks, at list price, from the token totals in its logs. Answers `{ filled, skipped }`, positions in the run's `trials`; scores and existing costs never change |
-| `PUT` | `{scope}/evaluations/{id}/trials/{index}/output` | [Import the output](#import-output) of a finished trial that saved none |
-| `POST` | `{scope}/evaluations/purge` | [Delete the files of hidden results](#purge-hidden-results); dry run unless `?apply=true` |
-
 ## Request Body
 
-| Route | Body |
-| --- | --- |
-| `POST {scope}/evaluations/batches` | `{ id (UUID you generate; retries never start twice), models: [{ catalogId, credentialId, harnesses, thinking?, harness? }] (≤12), sandbox, sandboxCredentialId, tasks?: [{ runId, taskId }], skipCompleted?, judgeCredentialId?, harnesses?: [id] (≤4), environments?: [id] (≤4), baseline? }` |
+[Choose a model](/api-reference/evaluation/get-the-evaluation-catalog) and [start a batch](/api-reference/evaluation/start-an-evaluation-batch). Set `tasks` to limit the run to selected tasks.
 
 `credentialId` in a model choice is a saved credential's ID, a private account's ID from `privateAccounts` (a key needs `subscriptions`), or `managed-model`. `models[].harnesses` are `pi`, `codex`, `claude-code`, `mini-swe-agent`, `terminus-2`, or `muse-code`. `thinking` is `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`.
 

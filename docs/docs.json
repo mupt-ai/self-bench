@@ -4,31 +4,291 @@
   "name": "SelfBench",
   "colors": {
     "primary": "#0F9D76",
-    "light": "#0F9D76",
-    "dark": "#29C79B"
+    "light": "#8FE3C0",
+    "dark": "#0F9D76"
   },
   "favicon": "/favicon.svg",
   "logo": {
-    "light": "/logo.svg",
-    "dark": "/logo.svg"
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg",
+    "href": "https://selfbench.dev"
   },
   "navigation": {
     "tabs": [
       {
-        "tab": "Docs",
+        "tab": "Documentation",
         "groups": [
           {
             "group": "Get Started",
-            "pages": ["index", "quickstart"]
+            "pages": [
+              "index",
+              "quickstart",
+              "concepts/how-it-works"
+            ]
           },
           {
-            "group": "Concepts",
-            "pages": ["concepts/how-it-works", "concepts/code-review", "concepts/credentials", "concepts/self-hosting"]
+            "group": "Guides",
+            "pages": [
+              "guides/run-a-repo-benchmark",
+              "concepts/code-review",
+              "guides/test-documentation"
+            ]
+          },
+          {
+            "group": "Setup",
+            "pages": [
+              "concepts/credentials",
+              "concepts/self-hosting"
+            ]
           }
         ]
       },
       {
-        "tab": "Reference",
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "API",
+            "pages": [
+              "api/overview"
+            ]
+          },
+          {
+            "group": "Public Results",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/public/results",
+              "GET /api/public/results/{owner}/{name}",
+              "GET /api/public/results/evals/{org}/{name}",
+              "GET /api/public/groups/{publisher}/{slug}"
+            ]
+          },
+          {
+            "group": "Account",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/me",
+              "GET /api/api-keys",
+              "DELETE /api/api-keys/{id}"
+            ]
+          },
+          {
+            "group": "Repositories",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/repos",
+              "POST /api/orgs/{org}/repos",
+              "GET /api/orgs/{org}/repos/{owner}/{name}",
+              "PATCH /api/orgs/{org}/repos/{owner}/{name}",
+              "DELETE /api/orgs/{org}/repos/{owner}/{name}",
+              "GET /api/orgs/{org}/evals",
+              "POST /api/orgs/{org}/evals"
+            ]
+          },
+          {
+            "group": "Build Tasks",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/repos/{owner}/{name}/generation-options",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/pull-requests",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/batches",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/batches",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/batches/{runId}",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/batches/{runId}/cancel",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/tasks/from-pr",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/tasks/from-scenario"
+            ]
+          },
+          {
+            "group": "Review Tasks",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/task-counts",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/tasks",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}",
+              "DELETE /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}",
+              "PUT /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/draft",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/artifacts",
+              "PUT /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/review",
+              "DELETE /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/review",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/feedback",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/cancel",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/steering",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/steering",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/task-limits",
+              "PATCH /api/orgs/{org}/repos/{owner}/{name}/task-limits"
+            ]
+          },
+          {
+            "group": "Evaluation",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/catalog",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/options",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/batches",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/batches",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}/resume",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}/cancel",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/resume",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/cancel",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/delete",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/artifacts",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/regrade",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/costs",
+              "PUT /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/output",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/purge"
+            ]
+          },
+          {
+            "group": "Results",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/results",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/explain",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/explain",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/audit",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/audit",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/summaries",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/summaries"
+            ]
+          },
+          {
+            "group": "Code Review",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/code-review-counts",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/approve",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/reject",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/run",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/{caseId}/files",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/decide",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/cancel",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/run",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/run/{runId}"
+            ]
+          },
+          {
+            "group": "Publishing",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/repos/{owner}/{name}/releases/preview",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/releases",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/releases/unpublish",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/exports",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/exports",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}/download",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}/revoke"
+            ]
+          },
+          {
+            "group": "Benchmarks",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/benchmarks/registry",
+              "POST /api/orgs/{org}/benchmarks",
+              "GET /api/orgs/{org}/benchmarks",
+              "POST /api/orgs/{org}/benchmarks/import",
+              "GET /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}",
+              "DELETE /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}",
+              "GET /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks",
+              "GET /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/task-files",
+              "PUT /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks/{taskId}",
+              "GET /api/orgs/{org}/benchmark-imports",
+              "GET /api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}",
+              "DELETE /api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}",
+              "GET /api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/tasks",
+              "GET /api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/task-files",
+              "PUT /api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/tasks/{taskId}"
+            ]
+          },
+          {
+            "group": "Groups",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/groups",
+              "POST /api/orgs/{org}/groups",
+              "GET /api/orgs/{org}/groups/{slug}",
+              "PUT /api/orgs/{org}/groups/{slug}",
+              "DELETE /api/orgs/{org}/groups/{slug}"
+            ]
+          },
+          {
+            "group": "Harnesses",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/harnesses",
+              "POST /api/orgs/{org}/harnesses",
+              "GET /api/orgs/{org}/harnesses/{id}",
+              "PUT /api/orgs/{org}/harnesses/{id}",
+              "DELETE /api/orgs/{org}/harnesses/{id}",
+              "GET /api/orgs/{org}/harnesses/models"
+            ]
+          },
+          {
+            "group": "Repo Variants",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/repos/{owner}/{name}/environments",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/environments",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/environments/docs",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/environments/{id}",
+              "DELETE /api/orgs/{org}/repos/{owner}/{name}/environments/{id}",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/environments/{id}/build"
+            ]
+          },
+          {
+            "group": "Workspaces",
+            "openapi": "openapi.json",
+            "pages": [
+              "POST /api/orgs",
+              "GET /api/orgs/{org}/members",
+              "GET /api/orgs/{org}/invites",
+              "POST /api/orgs/{org}/invites",
+              "POST /api/orgs/{org}/members/{login}/role",
+              "POST /api/orgs/{org}/members/{login}/delete",
+              "POST /api/orgs/{org}/invites/{id}/delete",
+              "POST /api/orgs/{org}/github",
+              "POST /api/orgs/{org}/settings"
+            ]
+          },
+          {
+            "group": "Credentials",
+            "openapi": "openapi.json",
+            "pages": [
+              "GET /api/orgs/{org}/credentials",
+              "POST /api/orgs/{org}/credentials",
+              "GET /api/orgs/{org}/subscriptions/limits",
+              "POST /api/orgs/{org}/credentials/{id}/update",
+              "POST /api/orgs/{org}/credentials/{id}/delete"
+            ]
+          },
+          {
+            "group": "Usage Notes",
+            "hidden": true,
+            "pages": [
+              "api/account",
+              "api/build",
+              "api/review",
+              "api/environments",
+              "api/harnesses",
+              "api/evaluate",
+              "api/inspect",
+              "api/publish",
+              "api/benchmarks-and-groups",
+              "api/public"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "CLI",
         "groups": [
           {
             "group": "CLI",
@@ -45,57 +305,168 @@
               "cli/benchmarks-and-groups",
               "cli/operator"
             ]
-          },
-          {
-            "group": "API",
-            "pages": [
-              "api/overview",
-              "api/account",
-              "api/build",
-              "api/review",
-              "api/environments",
-              "api/harnesses",
-              "api/evaluate",
-              "api/inspect",
-              "api/publish",
-              "api/benchmarks-and-groups"
-            ]
-          },
-          {
-            "group": "Public Results",
-            "pages": ["api/public"]
           }
         ]
       }
     ]
   },
   "redirects": [
-    { "source": "/cli", "destination": "/cli/overview" },
-    { "source": "/cli/commands", "destination": "/cli/overview" },
-    { "source": "/api", "destination": "/api/overview" },
-    { "source": "/public-api", "destination": "/api/public" },
-    { "source": "/guides/generate-tasks", "destination": "/concepts/how-it-works" },
-    { "source": "/guides/author-scenarios", "destination": "/concepts/how-it-works" },
-    { "source": "/guides/run-evaluations", "destination": "/concepts/credentials" },
-    { "source": "/guides/inspect-results", "destination": "/api/inspect" },
-    { "source": "/guides/publish-results", "destination": "/quickstart" },
-    { "source": "/concepts/task-generation", "destination": "/concepts/how-it-works" },
-    { "source": "/api-reference/overview", "destination": "/api/public" },
-    { "source": "/api-reference/list-results", "destination": "/api/public" },
-    { "source": "/api-reference/repository-results", "destination": "/api/public" },
-    { "source": "/api-reference/workspace", "destination": "/api/account" },
-    { "source": "/api-reference/api-keys", "destination": "/api/account" },
-    { "source": "/api-reference/repositories", "destination": "/api/build" },
-    { "source": "/api-reference/create-batch", "destination": "/api/build" },
-    { "source": "/api-reference/create-scenario", "destination": "/api/build" },
-    { "source": "/api-reference/tasks", "destination": "/api/review" },
-    { "source": "/api-reference/list-tasks", "destination": "/api/review" },
-    { "source": "/api-reference/create-comparison", "destination": "/api/evaluate" },
-    { "source": "/api-reference/results", "destination": "/api/inspect" },
-    { "source": "/api-reference/failure-analysis", "destination": "/api/inspect" },
-    { "source": "/api-reference/create-benchmark", "destination": "/api/benchmarks-and-groups" },
-    { "source": "/api-reference/publish-release", "destination": "/api/publish" },
-    { "source": "/cli/conditions", "destination": "/cli/harnesses" },
-    { "source": "/api/conditions", "destination": "/api/harnesses" }
-  ]
+    {
+      "source": "/cli",
+      "destination": "/cli/overview"
+    },
+    {
+      "source": "/cli/commands",
+      "destination": "/cli/overview"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/overview"
+    },
+    {
+      "source": "/public-api",
+      "destination": "/api/public"
+    },
+    {
+      "source": "/guides/generate-tasks",
+      "destination": "/concepts/how-it-works"
+    },
+    {
+      "source": "/guides/author-scenarios",
+      "destination": "/concepts/how-it-works"
+    },
+    {
+      "source": "/guides/run-evaluations",
+      "destination": "/concepts/credentials"
+    },
+    {
+      "source": "/guides/inspect-results",
+      "destination": "/api/inspect"
+    },
+    {
+      "source": "/guides/publish-results",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/concepts/task-generation",
+      "destination": "/concepts/how-it-works"
+    },
+    {
+      "source": "/api-reference/overview",
+      "destination": "/api/overview"
+    },
+    {
+      "source": "/api-reference/list-results",
+      "destination": "/api-reference/public-results/list-public-results"
+    },
+    {
+      "source": "/api-reference/repository-results",
+      "destination": "/api-reference/public-results/get-repository-results"
+    },
+    {
+      "source": "/api-reference/workspace",
+      "destination": "/api-reference/account/get-current-account"
+    },
+    {
+      "source": "/api-reference/api-keys",
+      "destination": "/api-reference/account/list-api-keys"
+    },
+    {
+      "source": "/api-reference/repositories",
+      "destination": "/api-reference/repositories/list-repositories-and-benchmarks"
+    },
+    {
+      "source": "/api-reference/create-batch",
+      "destination": "/api-reference/build-tasks/start-a-task-batch"
+    },
+    {
+      "source": "/api-reference/create-scenario",
+      "destination": "/api-reference/build-tasks/build-a-task-from-a-scenario"
+    },
+    {
+      "source": "/api-reference/tasks",
+      "destination": "/api-reference/review-tasks/list-tasks"
+    },
+    {
+      "source": "/api-reference/list-tasks",
+      "destination": "/api-reference/review-tasks/list-tasks"
+    },
+    {
+      "source": "/api-reference/create-comparison",
+      "destination": "/api-reference/evaluation/start-an-evaluation-batch"
+    },
+    {
+      "source": "/api-reference/results",
+      "destination": "/api-reference/results/get-evaluation-results"
+    },
+    {
+      "source": "/api-reference/failure-analysis",
+      "destination": "/api-reference/results/explain-a-failed-trial"
+    },
+    {
+      "source": "/api-reference/create-benchmark",
+      "destination": "/api-reference/benchmarks/add-a-registry-benchmark"
+    },
+    {
+      "source": "/api-reference/publish-release",
+      "destination": "/api-reference/publishing/publish-results"
+    },
+    {
+      "source": "/cli/conditions",
+      "destination": "/cli/harnesses"
+    },
+    {
+      "source": "/api/conditions",
+      "destination": "/api/harnesses"
+    },
+    {
+      "source": "/api-reference/code-review/generate-code-review-cases",
+      "destination": "/api-reference/code-review/start-a-review-dataset"
+    },
+    {
+      "source": "/api-reference/code-review/get-regression-replay-status",
+      "destination": "/api-reference/code-review/get-review-dataset-status"
+    },
+    {
+      "source": "/api-reference/code-review/export-a-code-review-case",
+      "destination": "/api-reference/code-review/preview-code-review-task-files"
+    }
+  ],
+  "appearance": {
+    "default": "dark"
+  },
+  "fonts": {
+    "family": "Geist"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/mupt-ai/self-bench"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Console",
+      "href": "https://app.selfbench.dev"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/mupt-ai/self-bench",
+      "website": "https://selfbench.dev"
+    }
+  },
+  "api": {
+    "playground": {
+      "display": "simple"
+    },
+    "examples": {
+      "languages": [
+        "curl",
+        "python",
+        "javascript"
+      ]
+    }
+  }
 }

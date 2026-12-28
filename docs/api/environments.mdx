@@ -7,16 +7,8 @@ icon: "box"
 
 A repo variant (called an environment in the API) runs one script in every approved task's image and builds each task with the change. Pass its `id` in `environments` when you [start a batch](/api/evaluate#harnesses-and-environments), alone or with each [saved harness](/api/harnesses) picked.
 
-| Method | Route | Does |
-| --- | --- | --- |
-| `GET`, `POST` | `{repo}/environments` | List environments, or create one and build every approved task in it |
-| `GET`, `DELETE` | `{repo}/environments/{id}` | One environment with each task's check, or delete it |
-| `POST` | `{repo}/environments/{id}/build` | Build the approved tasks it lacks or that failed |
-
 ## Request Body
 
-| Route | Body |
-| --- | --- |
-| `POST {repo}/environments` | `{ environment: { name, script }, generation }` |
+[Create a variant](/api-reference/repo-variants/create-a-repo-variant) to apply the same setup script to every approved task.
 
 `script` is Bash of at most 64 KB, run in `/app` as the image is built, before the agent starts: `"rm -f AGENTS.md CLAUDE.md\npnpm add next@15.5.0"`. It stops at the first command that fails, and that task's build fails with it.

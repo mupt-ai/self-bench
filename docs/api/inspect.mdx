@@ -7,19 +7,14 @@ icon: "chart-line"
 
 CLI: [Inspect Results](/cli/inspect).
 
-| Method | Route | Does |
-| --- | --- | --- |
-| `GET` | `{scope}/evaluations/results` | Scores, and each task's results |
-| `GET`, `POST` | `{scope}/evaluations/{id}/explain` | Explain a failed trial |
-| `GET`, `POST` | `{scope}/evaluations/audit` | Audit a task's fairness |
-| `GET`, `POST` | `{scope}/evaluations/summaries` | Model summaries |
+Results count each configuration's latest scored result on each counted task: a repo or custom benchmark's accepted tasks, or a public benchmark's tasks. Errors, cancellations, and trials still running don't count.
 
-Use `GET {scope}/evaluations/results` for scores rather than adding up trials. Results count each configuration's latest scored result on each counted task: a repo or custom benchmark's accepted tasks, or a public benchmark's tasks. Errors, cancellations, and trials still running don't count.
+<a id="request-bodies" />
 
-## Request Bodies
+## Inspect a Task
 
-| Route | Body |
-| --- | --- |
-| `POST {scope}/evaluations/{id}/explain` | `{ runId, taskId, harness, explanation? }` |
-| `POST {scope}/evaluations/audit` | `{ runId, taskId, audit: { credentialId, model } }` |
-| `POST {scope}/evaluations/summaries` | `{ configurations: [keys] (≤12), summary: { credentialId, model } }` |
+[Get evaluation results](/api-reference/results/get-evaluation-results) to compare pass rates and model costs. Filter by `runId` and `taskId` together to inspect one task.
+
+## Documentation Scores
+
+Look up the GitHub repo’s `docsDataset` in the workspace repository list. Use that dataset’s owner and name for the results request. See [Read the Results](/guides/test-documentation#read-the-results) for a working example.

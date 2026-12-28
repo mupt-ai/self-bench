@@ -1,6 +1,7 @@
 ---
 title: "Code Review Benchmarks"
 description: "Measure how well a reviewer catches real bugs in your repository's pull requests."
+icon: "code-pull-request"
 ---
 
 Open **Repositories → Code Review** and connect a GitHub.com repository. Its **Dataset**, **Run**, and **Results** are private to the workspace and separate from Code Generation and Documentation Review. You need workspace membership and current GitHub access. Code Review uses the [Validation Bench methodology](https://validationbench.com/#launch-post) on your own repository.
@@ -13,6 +14,28 @@ Open **Repositories → Code Review** and connect a GitHub.com repository. Its *
 4. **Dataset** shows progress as it finds, traces, and checks the pull requests. You can leave and return later. When the batch asks for approval, open **View Evidence** to see the reported behavior, what changed, and how it was checked. Approve or exclude each task, then **Save Decisions**. Only the approved versions enter your dataset. The person who started the batch has seven days to decide.
 
 A pull request that could not be checked is not the same as one that did not qualify. See **Batch Summary** for the difference. Discarding a batch does not undo provider charges.
+
+## Check Batch Progress
+
+<CodeGroup>
+```bash CLI
+sbench review dataset status --repo acme/sdk --json
+```
+
+```python Python
+import json, os, urllib.request
+
+org = os.environ["SELFBENCH_ORG"]
+request = urllib.request.Request(
+    f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/code-review/dataset",
+    headers={"Authorization": f"Bearer {os.environ['SELFBENCH_API_KEY']}"},
+)
+with urllib.request.urlopen(request) as response:
+    print(json.load(response)["status"])
+```
+</CodeGroup>
+
+When the status is `AWAITING_APPROVAL`, inspect the evidence before saving decisions.
 
 ## Run a Review
 
