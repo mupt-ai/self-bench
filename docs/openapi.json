@@ -11958,6 +11958,7 @@
             "type": "string"
           },
           "docsDataset": {
+            "description": "Full name of the Documentation Review dataset. Use this instead of the source repository name for evaluation results. The dataset may not exist until the first task is added.",
             "type": "string"
           },
           "connectedBy": {

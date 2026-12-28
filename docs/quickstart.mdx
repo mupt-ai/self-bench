@@ -13,7 +13,8 @@ No login needed. Use `curl` and `jq` or Python 3 to read a published benchmark.
 curl -fsS https://selfbench.dev/api/public/results | jq '
   first(.cards[] | select(.picks | length > 0))
   | {repo: .repository.fullName, publisher: .publisher.login,
-     scores: [.picks[].setting | {id, accuracy, costPerTaskUsd}]}'
+     scores: [.picks[].setting
+       | {id, accuracy, costPerTaskUsd: (if .costedTasks == 0 then null else .costPerTaskUsd end)}]}'
 ```
 
 ```python Python
@@ -28,7 +29,7 @@ if not card:
 print(card["repository"]["fullName"], card["publisher"]["login"])
 for pick in card["picks"]:
     s = pick["setting"]
-    print(s["id"], s["accuracy"], s.get("costPerTaskUsd"))
+    print(s["id"], s["accuracy"], None if s.get("costedTasks") == 0 else s.get("costPerTaskUsd"))
 ```
 </CodeGroup>
 
@@ -74,6 +75,6 @@ for row in json.load(urlopen(req))["configurations"]:
 <a id="1-install-the-cli" />
 
 <CardGroup cols={2}>
-  <Card title="Run a Repo Benchmark" href="/guides/run-a-repo-benchmark">Generate a batch of tasks and score an agent.</Card>
-  <Card title="Install the CLI" href="/cli/overview#install-the-cli">Set up sbench and sign in.</Card>
+  <Card title="Run a Repo Benchmark" icon="play" href="/guides/run-a-repo-benchmark">Generate a batch of tasks and score an agent.</Card>
+  <Card title="Install the CLI" icon="terminal" href="/cli/overview#install-the-cli">Set up sbench and sign in.</Card>
 </CardGroup>

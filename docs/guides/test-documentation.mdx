@@ -1,6 +1,6 @@
 ---
 title: "Test Your Documentation"
-description: "Run the same task twice, changing only whether the agent gets the README."
+description: "Check whether a docs change helps agents complete a task with your SDK."
 icon: "book-open"
 ---
 
@@ -8,13 +8,13 @@ icon: "book-open"
 
 ## Write a Consumer Task
 
-Replace `acme/sdk` with your repository. Ask for a file you can check, not a particular SDK call. Generating a task can incur charges.
+Suppose PR #42 adds a pagination example to your README. Give the agent a goal without telling it how to fetch the next page. Replace `acme/sdk` with your repo. Generating and running tasks can incur charges.
 
 <CodeGroup>
 ```bash CLI
 sbench docs connect acme/sdk
 sbench docs add --repo acme/sdk --paths README.md \
-  "Export all 101 invoice IDs to invoices.csv, one per line."
+  "Export every project ID to projects.csv, one per line."
 ```
 
 ```python Python
@@ -25,14 +25,14 @@ run(["sbench", "docs", "connect", repo], check=True)
 run([
     "sbench", "docs", "add", "--repo", repo,
     "--paths", "README.md",
-    "Export all 101 invoice IDs to invoices.csv, one per line.",
+    "Export every project ID to projects.csv, one per line.",
 ], check=True)
 ```
 </CodeGroup>
 
 ## Review the Task
 
-Use the ID from `docs tasks` once the task reaches `needs_review`. Check that the test compares all 101 IDs, not just the row count. A duplicate can hide a missing invoice.
+Use the ID from `docs tasks` once the task reaches `needs_review`. Check that the fixture spans multiple pages and the test checks every ID exactly once.
 
 <CodeGroup>
 ```bash CLI
@@ -48,18 +48,23 @@ tasks = subprocess.check_output([
 ])
 for task in json.loads(tasks)["tasks"]:
     if task["state"] == "needs_review":
-        print(f"{task['runId']}/{task['taskId']}")
+        ref = f"{task['runId']}/{task['taskId']}"
+        subprocess.run(["sbench", "docs", "show", "--repo", "acme/sdk", ref], check=True)
 ```
 </CodeGroup>
 
-## Compare With and Without Docs
+<a id="compare-with-and-without-docs" />
 
-`docs run` runs **all approved tasks** in this dataset and can incur charges. Replace `MODEL_ID` with a model available in your workspace. Keep the terminal open while the environments build.
+## Compare Before and After a PR
+
+`--pr 42` runs **all approved tasks** against the README at the PR’s merge base and at its head. Omit `--pr 42` to compare the default branch’s README against no docs instead.
+
+Replace `MODEL_ID` with a workspace model. Keep the terminal open until `docs run` submits the batch. Trials finish separately.
 
 <CodeGroup>
 ```bash CLI
 sbench docs approve --repo acme/sdk RUN_ID/TASK_ID
-sbench docs run --repo acme/sdk --paths README.md --model MODEL_ID
+sbench docs run --repo acme/sdk --pr 42 --paths README.md --model MODEL_ID
 ```
 
 ```python Python
@@ -69,17 +74,17 @@ def docs(action, *args):
     run(["sbench", "docs", action, "--repo", "acme/sdk", *args], check=True)
 
 docs("approve", "RUN_ID/TASK_ID")
-docs("run", "--paths", "README.md", "--model", "MODEL_ID")
+docs("run", "--pr", "42", "--paths", "README.md", "--model", "MODEL_ID")
 ```
 </CodeGroup>
 
 ## Read the Results
 
-When both trials finish, compare pass rates. For Python, set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a read key.
+The CLI finds the docs dataset for you. In Python, use the repo’s `docsDataset` instead of `acme/sdk` to read documentation scores, not code generation scores. Set `SELFBENCH_ORG` to your workspace login and `SELFBENCH_API_KEY` to a read key.
 
 <CodeGroup>
 ```bash CLI
-sbench docs results --repo acme/sdk
+sbench docs results --repo acme/sdk --json | jq '.configurations[] | {name, passed, scored, passRate}'
 ```
 
 ```python Python
@@ -94,19 +99,28 @@ def read(path):
     req = Request(base + path, headers={"X-API-Key": key})
     return json.load(urlopen(req))
 
-repo = next(r for r in read("")["repos"]
-            if r["fullName"] == "acme/sdk")
-dataset = repo["docsDataset"]
+repos = read("")["repos"]
+dataset = next((r.get("docsDataset") for r in repos
+                if r["kind"] == "github" and r["fullName"].lower() == "acme/sdk"), None)
+if not dataset:
+    raise SystemExit("Connect the repo with sbench docs connect first.")
+if not any(r["kind"] == "eval" and r["fullName"] == dataset for r in repos):
+    raise SystemExit("Add a task with sbench docs add first.")
+
 report = read(f"/{dataset}/evaluations/results")
 for row in report["configurations"]:
-    print(row["name"], row["passRate"])
+    rate = f"{row['passRate']}%" if row["scored"] else "unscored"
+    print(row["name"], f"{row['passed']}/{row['scored']}", rate)
 ```
 </CodeGroup>
 
-For the invoice task, check the exported files:
+## Check What Changed
 
-| Without Docs | With Docs | What to Check |
+A tie can hide a regression. For example, both versions score **1/2** here:
+
+| Task | Before | After |
 | --- | --- | --- |
-| 100 IDs | 101 IDs | Which example helped the agent fetch page two? |
-| 100 IDs | 100 IDs | Does the README show how to follow the next cursor? |
-| 101 IDs | 101 IDs | Can an agent solve this task from the SDK alone? |
+| Export every project ID | Fail | Pass |
+| Filter archived projects | Pass | Fail |
+
+Check `taskResults` in the [results response](/api-reference/results/get-evaluation-results). Match tasks by `runId` and `taskId`, then match each result’s `configuration` to the configuration `key`. Compare only tasks scored on both sides. A missing score is not a failed test.
