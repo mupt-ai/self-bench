@@ -12,7 +12,7 @@ import { taskToml } from "../src/generation/task/render.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
-import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { createFakeTaskEnv, seedAgentPatch } from "./support/fake-task-env.js";
 
 const separateToml = taskToml({
   taskId: "decoupled-task",
@@ -33,7 +33,7 @@ test("a re-grade against the current task grades with its files and moves the tr
     onStart: (opts, files) => {
       if (opts.source.taskName.endsWith("-verifier"))
         files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
-      else files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+      else seedAgentPatch(files, SAMPLE_PATCH);
     },
   });
   const options = { env: {}, vault, gateway: testGateway(), taskEnvFactory: fake.factory };

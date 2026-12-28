@@ -10,13 +10,13 @@ import {
   type TaskEnvironment,
 } from "../../sandbox/task-env/index.js";
 import { parseAgentArgs } from "./agent-setup.js";
+import { saveAgentWork } from "./agent-work.js";
 import { SmokeCheckFailed } from "./agents/contract-gates.js";
 import {
   AgentTimeoutError,
   dispatchAgent,
   formatTrialException,
   type NativeTrialOutcome,
-  saveAgentWork,
 } from "./regrade-prepare.js";
 import { resolveSetupNetwork } from "./setup-network.js";
 import {
@@ -128,7 +128,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       onLog: log,
     });
 
-    let lost = false;
+    let collectionError: string | undefined;
     const agentStart = new Date().toISOString();
     const agentTimeoutMs = Math.max(1000, task.agentTimeoutSec * 1000);
     const agentTimeoutSignal = AbortSignal.timeout(agentTimeoutMs);
@@ -188,16 +188,17 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       agentTiming = { started_at: agentStart, finished_at: new Date().toISOString() };
       // A failed install leaves the network open: limit it before running the task's commands.
       await restrictNetwork().catch(() => undefined);
-      lost = await saveAgentWork(agentEnv, task, {
+      collectionError = await saveAgentWork(agentEnv, task.artifactPaths, {
+        onLog: log,
         collect: network === agentNetwork ? task.verifierCollect : [],
         agentDir,
         artifactsDir,
         ...(options.signal ? { signal: options.signal } : {}),
       });
     }
-    if (lost) {
+    if (collectionError) {
       exceptionInfo = undefined; // Even at the agent's time limit, there is nothing to score.
-      throw new Error("The sandbox stopped answering before the agent's changes were saved");
+      throw new Error(collectionError);
     }
 
     agentMetrics = await finalizeAgentLogs(options.agent, agentDir, options.model).catch(

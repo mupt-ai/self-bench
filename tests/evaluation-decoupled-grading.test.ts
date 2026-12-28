@@ -16,7 +16,7 @@ import { VerifierTimeoutError } from "../src/harnesses/native/verifier.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
-import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { createFakeTaskEnv, seedAgentPatch } from "./support/fake-task-env.js";
 
 const separateToml = taskToml({
   taskId: "decoupled-task",
@@ -42,8 +42,7 @@ test("separate-verifier trial decouples solve from grade, persists agent.patch, 
           Buffer.from(JSON.stringify({ reward: 1, patch_applied: 1 })),
         );
       } else {
-        files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
-        files.set("/logs/artifacts/opt/selfbench/agent-base", Buffer.from("tree1\ntree2\n"));
+        seedAgentPatch(files, SAMPLE_PATCH);
       }
     },
     onExec: async (cmd, _opts, _files, record) => {
@@ -95,7 +94,7 @@ test("verifier crash preserves solver artifacts so re-grade succeeds without re-
         files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
       } else {
         solveCalls += 1;
-        files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+        seedAgentPatch(files, SAMPLE_PATCH);
       }
     },
   });
@@ -157,7 +156,7 @@ test("a grade that finishes after its solver archive was purged leaves the trial
     onStart: (opts, files) => {
       if (opts.source.taskName.endsWith("-verifier"))
         files.set("/logs/verifier/reward.txt", Buffer.from("1\n"));
-      else files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+      else seedAgentPatch(files, SAMPLE_PATCH);
     },
     onExec: async (cmd) => {
       // A purge (purgeTrials) commits while the verifier runs.
@@ -182,7 +181,7 @@ test("verifier timeout during regrade records reward 0 and verifierTimedOut", as
   const fake = createFakeTaskEnv({
     onStart: (opts, files) => {
       if (!opts.source.taskName.endsWith("-verifier")) {
-        files.set("/logs/artifacts/opt/selfbench/agent.patch", Buffer.from(SAMPLE_PATCH));
+        seedAgentPatch(files, SAMPLE_PATCH);
       }
     },
     onExec: (cmd) => {
@@ -283,4 +282,16 @@ test("regrade route dispatches regradable trials and rejects trials without solv
   expect(after.status).toBe(202);
   expect(after.body).toEqual({ id: input.id, trials: [0] });
   expect(started).toEqual([[0]]);
+});
+
+test("a lost patch leaves an unscored failure, not a regradable zero", async () => {
+  const { store, input, vault } = await runnerFixture(separateToml);
+  const fake = createFakeTaskEnv();
+  await runEvaluation(store, input, { env: {}, vault, taskEnvFactory: fake.factory });
+  const trial = (await getEvaluation(store, input, input.id))?.trials[0];
+  expect(fake.starts).toHaveLength(1);
+  expect(trial?.status).toBe("failed");
+  expect(trial?.error).toContain("agent.patch");
+  expect(trial?.solverArchiveKey).toBeUndefined();
+  expect(trial?.rewards.reward).toBeUndefined();
 });
