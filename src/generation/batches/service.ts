@@ -34,7 +34,7 @@ export class RunNotFoundError extends Error {
  * workflow, however, may still be starting. Never cache a transport error. */
 function batchActivity(client: Client) {
   const checks = new Map<string, { until: number; result: Promise<boolean> }>();
-  return (id: string, createdAt: string) => {
+  return (id: string) => {
     const cached = checks.get(id);
     if (cached && cached.until > Date.now()) return cached.result;
     checks.delete(id);
@@ -44,8 +44,10 @@ function batchActivity(client: Client) {
       result: batchWorkflowStatus(client, id).then(
         (status) => {
           const running = status === "RUNNING";
-          const starting = !status && Date.now() - Date.parse(createdAt) < BATCH_START_GRACE_MS;
-          check.until = Date.now() + (running || starting ? 3000 : BATCH_LIFETIME_MS);
+          const closed =
+            status &&
+            ["COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"].includes(status);
+          check.until = status ? Date.now() + (closed ? BATCH_LIFETIME_MS : 3000) : 0;
           return running;
         },
         (error) => {

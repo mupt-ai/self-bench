@@ -44,7 +44,7 @@ const settingsSchema = z
 export interface ConnectedRepoRoutesOptions {
   readonly config: Pick<AuthConfig, "githubApiUrl">;
   readonly db: Database;
-  readonly batches: { isRunning(id: string, createdAt: string): Promise<boolean> };
+  readonly batches: { isRunning(id: string): Promise<boolean> };
   readonly users: UserStore;
   readonly repos: RepoStore;
   readonly fetchImpl?: typeof fetch;
@@ -87,8 +87,7 @@ export function createConnectedRepoRoutes(
         const live = await settleWithLimit(
           jobs,
           BATCH_RPC_CONCURRENCY,
-          async (job) =>
-            job.kind !== "generation" || options.batches.isRunning(job.id, job.createdAt),
+          async (job) => job.kind !== "generation" || options.batches.isRunning(job.id),
         );
         const verified = jobs.filter((_, i) => live[i]?.status === "fulfilled" && live[i].value);
         sendJson(response, 200, {
