@@ -273,7 +273,10 @@ function wrapE2BSandbox(
       }
     },
     async uploadDir(localDir: string, remoteDir: string): Promise<void> {
-      await uploadDirectoryViaTar(self, localDir, remoteDir);
+      await uploadDirectoryViaTar(self, localDir, remoteDir, {
+        partBytes: 8 * 1024 * 1024,
+        ...(onLog ? { onLog } : {}),
+      });
     },
     async downloadDir(
       remoteDir: string,

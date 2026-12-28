@@ -40,12 +40,12 @@ function dariCaptureAssetPath(): string {
   return fileURLToPath(new URL("../../../evaluation/cost/dari/capture.cjs", import.meta.url));
 }
 
-/** Runs Pi (`GatewayPi` or `DariPi`) inside the task environment. */
-export async function runPiAgent(
+/** Prepare without starting inference. Only the returned command can spend. */
+export async function preparePiCommand(
   ctx: AgentRunContext,
   entry: string,
   options: { readonly dariCapture?: boolean } = {},
-): Promise<void> {
+): Promise<() => Promise<void>> {
   const { provider: rawProvider, modelId } = splitModel(ctx.model);
   const baseUrl = ctx.processEnv.OPENAI_BASE_URL?.trim() || ctx.processEnv.OPENAI_API_BASE?.trim();
   const apiKey = ctx.processEnv.OPENAI_API_KEY?.trim();
@@ -116,24 +116,26 @@ export async function runPiAgent(
   }
   const flagStr = flags.length > 0 ? `${flags.join(" ")} ` : "";
 
-  await execChecked(
-    ctx.env,
-    [
-      "mkdir -p /logs/agent/pi/sessions;",
-      `${piEnvPrefix}${entry} --print --mode json --session-dir /logs/agent/pi/sessions`,
-      `--provider ${shellQuote(provider)} --model ${shellQuote(modelId)}`,
-      `${flagStr}-- ${shellQuote(ctx.instruction)}`,
-      `2>&1 </dev/null | grep -v '"type":"message_update"' | stdbuf -oL tee /logs/agent/pi.txt`,
-    ].join(" "),
-    {
-      env: runEnv,
-      timeoutMs: ctx.timeoutMs,
-      ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
-      ...(ctx.signal ? { signal: ctx.signal } : {}),
-      ...(ctx.onOutput ? { onOutput: ctx.onOutput } : {}),
-      label: "pi",
-    },
-  );
+  return async () => {
+    await execChecked(
+      ctx.env,
+      [
+        "mkdir -p /logs/agent/pi/sessions;",
+        `${piEnvPrefix}${entry} --print --mode json --session-dir /logs/agent/pi/sessions`,
+        `--provider ${shellQuote(provider)} --model ${shellQuote(modelId)}`,
+        `${flagStr}-- ${shellQuote(ctx.instruction)}`,
+        `2>&1 </dev/null | grep -v '"type":"message_update"' | stdbuf -oL tee /logs/agent/pi.txt`,
+      ].join(" "),
+      {
+        env: runEnv,
+        timeoutMs: ctx.timeoutMs,
+        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+        ...(ctx.onOutput ? { onOutput: ctx.onOutput } : {}),
+        label: "pi",
+      },
+    );
+  };
 }
 
 /** Runs Muse Code (`SelfBenchMuseCode`) inside the task environment. */

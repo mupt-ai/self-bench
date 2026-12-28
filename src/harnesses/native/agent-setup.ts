@@ -13,7 +13,12 @@ const INSTALL_BACKOFF_MS = 15_000;
  */
 export async function retryInstall(
   work: () => Promise<void>,
-  options: { signal?: AbortSignal; backoffMs?: number; onLog?: (line: string) => void } = {},
+  options: {
+    retryIf?: (error: unknown) => boolean;
+    signal?: AbortSignal;
+    backoffMs?: number;
+    onLog?: (line: string) => void;
+  } = {},
 ): Promise<void> {
   const backoff = options.backoffMs ?? INSTALL_BACKOFF_MS;
   for (let attempt = 1; attempt <= INSTALL_ATTEMPTS; attempt += 1) {
@@ -21,7 +26,12 @@ export async function retryInstall(
       await work();
       return;
     } catch (error) {
-      if (attempt === INSTALL_ATTEMPTS || options.signal?.aborted) throw error;
+      if (
+        attempt === INSTALL_ATTEMPTS ||
+        options.signal?.aborted ||
+        options.retryIf?.(error) === false
+      )
+        throw error;
       const delay = backoff * attempt;
       options.onLog?.(
         `Agent install attempt ${attempt} failed (${error instanceof Error ? error.message : String(error)}); retrying in ${Math.round(delay / 1000)}s`,

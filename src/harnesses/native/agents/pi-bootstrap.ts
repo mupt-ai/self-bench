@@ -84,7 +84,10 @@ function piSpec(requested: unknown): { name: string; version: string } {
 }
 
 /** Stages a runtime from the worker, without giving the task sandbox package registry egress. */
-export async function preparePi(ctx: AgentRunContext): Promise<string> {
+export async function preparePi(
+  ctx: AgentRunContext,
+  retryIf?: (error: unknown) => boolean,
+): Promise<string> {
   const { name, version } = piSpec(ctx.kwargs.version);
   const commandOptions = ctx.signal ? { signal: ctx.signal } : {};
   const platform = await execChecked(
@@ -197,7 +200,11 @@ export async function preparePi(ctx: AgentRunContext): Promise<string> {
         return cli;
       });
     },
-    { ...commandOptions, ...(ctx.onLog ? { onLog: ctx.onLog } : {}) },
+    {
+      ...commandOptions,
+      ...(retryIf ? { retryIf } : {}),
+      ...(ctx.onLog ? { onLog: ctx.onLog } : {}),
+    },
   );
 
   const entry = `${shellQuote(`${remote}/bin/node`)} ${shellQuote(`${remote}/node_modules/${name}/${cliPath}`)}`;

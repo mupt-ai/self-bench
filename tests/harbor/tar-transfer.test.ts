@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { pack } from "tar-stream";
-import { downloadDirectoryViaTar, extractTarGz } from "../../src/sandbox/task-env/tar-transfer.js";
+import {
+  downloadDirectoryViaTar,
+  extractTarGz,
+  uploadDirectoryViaTar,
+} from "../../src/sandbox/task-env/tar-transfer.js";
 
 test("queued extractions still run after corrupt and oversized downloads", async () => {
   const root = await mkdtemp(join(tmpdir(), "sb-extract-"));
@@ -59,4 +63,47 @@ test("sandbox downloads limit buffered reads and return permits on failure", asy
   expect(results.every((r) => r.status === "rejected" && r.reason.message === "read failed")).toBe(
     true,
   );
+});
+
+test("an interrupted runtime upload retries just the lost chunk and extracts once", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-upload-"));
+  const paths: string[] = [];
+  const logs: string[] = [];
+  const commands: string[] = [];
+  const input = join(root, "source");
+  const output = join(root, "agent runtime");
+  const data = crypto.getRandomValues(new Uint8Array(32000));
+  await Bun.write(join(input, "runtime"), data);
+  const env = {
+    async writeFile(path: string, content: Buffer | string) {
+      paths.push(path);
+      await Bun.write(path, content);
+      // Dropped acknowledgement: a retry must overwrite, not append.
+      if (paths.length === 2) throw new TypeError("fetch failed");
+    },
+    async exec(command: string) {
+      commands.push(command);
+      const result = Bun.spawnSync(["bash", "-c", command]);
+      return {
+        stdout: result.stdout.toString(),
+        stderr: result.stderr.toString(),
+        exitCode: result.exitCode,
+      };
+    },
+  };
+  try {
+    await uploadDirectoryViaTar(env, input, output, {
+      partBytes: 2048,
+      onLog: (line) => logs.push(line),
+    });
+    expect(paths.length).toBeGreaterThan(10);
+    expect(paths[1]).toEqual(paths[2]);
+    expect(new Set(paths).size).toBe(paths.length - 1);
+    expect(logs).toHaveLength(1);
+    expect(commands).toHaveLength(1);
+    expect((await readFile(join(output, "runtime"))).equals(data)).toBe(true);
+    for (const path of paths) expect(await Bun.file(path).exists()).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

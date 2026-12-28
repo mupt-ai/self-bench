@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
@@ -17,6 +17,7 @@ import {
   dispatchAgent,
   formatTrialException,
   type NativeTrialOutcome,
+  PiSetupError,
 } from "./regrade-prepare.js";
 import { resolveSetupNetwork } from "./setup-network.js";
 import {
@@ -26,6 +27,7 @@ import {
   resolveVerifierNetwork,
 } from "./task-config.js";
 import { type AgentMetrics, finalizeAgentLogs } from "./trajectories.js";
+import { saveTrialResult } from "./trial-result.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
 
 export {
@@ -120,13 +122,15 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
   try {
     if (isReviewTask(task.config) && !["terminus-2", "nop"].includes(options.agent))
       throw new Error("Use Terminus 2 for code review tasks: the solver sandbox has no network.");
-    agentEnv = await driver.start({
-      source: task.agentSource,
-      network,
-      env: options.env,
-      ...(options.signal ? { signal: options.signal } : {}),
-      onLog: log,
-    });
+    const start = (signal?: AbortSignal) =>
+      driver.start({
+        source: task.agentSource,
+        network,
+        env: options.env,
+        ...(signal ? { signal } : {}),
+        onLog: log,
+      });
+    agentEnv = await start(options.signal);
 
     let collectionError: string | undefined;
     const agentStart = new Date().toISOString();
@@ -158,10 +162,22 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
           onLog: log,
         },
         task,
+        options.environment === "e2b"
+          ? async () => {
+              await agentEnv?.close();
+              agentSignal.throwIfAborted();
+              agentEnv = await start(agentSignal);
+              return agentEnv;
+            }
+          : undefined,
       );
       if (network !== agentNetwork)
         throw new Error(`${options.agent} ran before its network was limited`);
     } catch (error) {
+      if (error instanceof PiSetupError) {
+        exceptionInfo = formatTrialException(error);
+        throw error;
+      }
       if (error instanceof SmokeCheckFailed) {
         agentMetadata = error.metadata;
         exceptionInfo = {
@@ -188,13 +204,14 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       agentTiming = { started_at: agentStart, finished_at: new Date().toISOString() };
       // A failed install leaves the network open: limit it before running the task's commands.
       await restrictNetwork().catch(() => undefined);
-      collectionError = await saveAgentWork(agentEnv, task.artifactPaths, {
-        onLog: log,
-        collect: network === agentNetwork ? task.verifierCollect : [],
-        agentDir,
-        artifactsDir,
-        ...(options.signal ? { signal: options.signal } : {}),
-      });
+      if (exceptionInfo?.exception_type !== "PiSetupError")
+        collectionError = await saveAgentWork(agentEnv, task.artifactPaths, {
+          onLog: log,
+          collect: network === agentNetwork ? task.verifierCollect : [],
+          agentDir,
+          artifactsDir,
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
     }
     if (collectionError) {
       exceptionInfo = undefined; // Even at the agent's time limit, there is nothing to score.
@@ -264,36 +281,15 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
     await verifierEnv?.close().catch(() => undefined);
   }
 
-  const finishedAt = new Date().toISOString();
-  const trialResult: Record<string, unknown> = {
+  return saveTrialResult(options.jobName, trialDir, jobDir, logLines, {
     trial_name: trialName,
     task_name: task.name,
     started_at: startedAt,
-    finished_at: finishedAt,
+    finished_at: new Date().toISOString(),
     ...(agentTiming ? { agent_execution: agentTiming } : {}),
     ...(verifierTiming ? { verifier: verifierTiming } : {}),
-    agent_result: {
-      ...agentMetrics,
-      ...(agentMetadata ? { metadata: agentMetadata } : {}),
-    },
+    agent_result: { ...agentMetrics, ...(agentMetadata ? { metadata: agentMetadata } : {}) },
     verifier_result: verifierRewards ? { rewards: verifierRewards } : null,
     exception_info: exceptionInfo ?? null,
-  };
-
-  await writeFile(join(trialDir, "trial.log"), logLines.join("\n"));
-  await writeFile(join(trialDir, "result.json"), JSON.stringify(trialResult, null, 2));
-  await writeFile(
-    join(jobDir, "result.json"),
-    JSON.stringify(
-      {
-        job_name: options.jobName,
-        started_at: startedAt,
-        finished_at: finishedAt,
-        trial_results: [trialResult],
-      },
-      null,
-      2,
-    ),
-  );
-  return { trialDir, result: trialResult };
+  });
 }
