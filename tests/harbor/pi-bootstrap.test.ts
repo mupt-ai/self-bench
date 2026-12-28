@@ -47,7 +47,7 @@ test("Pi preparation stops before npm on a blocked or corrupt Node download", as
       `#!/bin/bash
 while [ "$#" -gt 0 ] && [ "$1" != -o ]; do shift; done
 [ "$#" -ge 2 ] || exit 99
-if [ "$MODE" = blocked ]; then echo 'network blocked' >&2; exit 35; fi
+if [ "$MODE" = blocked ]; then echo 'network blocked ETIMEDOUT' >&2; exit 35; fi
 printf corrupt > "$2"
 `,
       { mode: 0o755 },
@@ -67,7 +67,7 @@ try {
     },
     kwargs: {}, timeoutMs: 1000, signal: cancel.signal,
     onLog(line) { console.log(line); cancel.abort(); },
-  });
+  }, () => false);
   process.exitCode = 99;
 } catch (error) {
   if (!cancel.signal.aborted) throw error;

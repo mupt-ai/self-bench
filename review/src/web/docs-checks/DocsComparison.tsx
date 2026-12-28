@@ -57,7 +57,7 @@ function comparisons(runs: readonly EvaluationRun[]) {
       before,
       after,
       baseline,
-      label: `${pr ? `PR #${pr}` : baseline ? "With Docs" : "Dari Docs"} · ${first.modelLabel} · ${harnessLabel(harness)} · ${momentLabel(first.createdAt)} · ${key.slice(0, 8)}`,
+      label: `${pr ? `PR #${pr}` : baseline ? "With Docs" : "Dari Docs"} · ${key.slice(0, 8)} · ${first.modelLabel} · ${harnessLabel(harness)} · ${momentLabel(first.createdAt)}`,
     });
   }
   return batches;
@@ -110,7 +110,10 @@ export function DocsComparison({ runs }: { runs: readonly EvaluationRun[] }) {
           : "No paired scores yet"}{" "}
         · {tasks.length - paired} inconclusive
       </p>
-      <DataTable aria-label="Task Comparison">
+      <DataTable
+        aria-label="Task Comparison"
+        className="max-sm:block max-sm:[&_thead]:block max-sm:[&_tbody]:block max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-3 max-sm:[&_th:first-child]:sr-only max-sm:[&_td:first-child]:col-span-3 max-sm:[&_td:first-child]:pb-0 max-sm:[&_td:not(:first-child)]:border-0 max-sm:[&_td]:px-2 max-sm:[&_th]:px-2"
+      >
         <thead>
           <tr>
             <th>Task</th>

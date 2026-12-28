@@ -18,7 +18,7 @@ import {
   runSmokeAgent,
 } from "./agents/contract-gates.js";
 import { runMiniSweAgent, runTerminus2Agent } from "./agents/miniswe-terminus.js";
-import { preparePi } from "./agents/pi-bootstrap.js";
+import { PiWorkerInstallError, preparePi } from "./agents/pi-bootstrap.js";
 import { type AgentRunContext, preparePiCommand, runMuseCodeAgent } from "./agents/pi-muse.js";
 import { loadTask, type ParsedTask, resolveVerifierNetwork } from "./task-config.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
@@ -190,7 +190,13 @@ async function stagePi(
   };
   try {
     return await prepare(ctx).catch(async (error) => {
-      if (!replace || ctx.signal?.aborted || !isTransportFailure(error)) throw error;
+      if (
+        !replace ||
+        ctx.signal?.aborted ||
+        error instanceof PiWorkerInstallError ||
+        !isTransportFailure(error)
+      )
+        throw error;
       ctx.onLog?.(
         `Pi setup failed while ${step} (${String(error)}); retrying once in a fresh sandbox`,
       );
