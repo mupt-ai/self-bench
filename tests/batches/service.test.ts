@@ -21,7 +21,7 @@ afterEach(async () => {
 
 /** A service over a real database and a Temporal client that knows one batch workflow. */
 async function service() {
-  const workflow: { status?: string; startError?: Error } = {};
+  const workflow: { status?: string; startError?: Error; checks: number } = { checks: 0 };
   const database = await testDatabase();
   cleanups.push(() => database.close());
   const directory = await mkdtemp(join(tmpdir(), "batch-service-"));
@@ -46,6 +46,7 @@ async function service() {
       },
       getHandle: (workflowId: string) => ({
         describe: async () => {
+          workflow.checks++;
           if (!workflow.status) throw missing(workflowId);
           return { status: { name: workflow.status } };
         },
@@ -141,4 +142,17 @@ test("a read settles a batch whose workflow closed or never started without reco
     phase: "failed",
     error: "Batch workflow never started. Start another batch.",
   });
+});
+
+test("activity shares checks and remembers terminated workflows across polls", async () => {
+  const now = new Date().toISOString();
+  const { workflow, batches } = await service();
+  workflow.status = "TERMINATED";
+  expect(
+    await Promise.all([batches.isRunning("closed", now), batches.isRunning("closed", now)]),
+  ).toEqual([false, false]);
+  expect(await batches.isRunning("closed", now)).toBe(false);
+  expect(workflow.checks).toBe(1);
+  workflow.status = "RUNNING";
+  expect(await batches.isRunning("current", now)).toBe(true);
 });

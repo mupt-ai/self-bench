@@ -152,6 +152,7 @@ export interface AuthServer {
 }
 
 export interface AuthServerOptions {
+  readonly batchRunning?: (id: string) => Promise<boolean>;
   readonly vault?: import("../../src/db/vault.js").Vault;
   readonly config?: AuthConfig;
   readonly fetchImpl?: typeof fetch;
@@ -193,7 +194,7 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
     },
   });
   const github = createGitHubRepoRoutes({ config, users, fetchImpl });
-  const batches = { isRunning: async () => true };
+  const batches = { isRunning: options.batchRunning ?? (async () => true) };
   const { db } = database;
   const connected = createConnectedRepoRoutes({ db, config, users, repos, fetchImpl, batches });
   const taskRoutes = options.artifacts

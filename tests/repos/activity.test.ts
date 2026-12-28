@@ -1,11 +1,26 @@
 import { expect, test } from "bun:test";
-import { evaluations, orgs, repos, trials } from "../../src/db/schema.js";
+import {
+  evaluations,
+  generationBatches,
+  orgs,
+  repoRuns,
+  repos,
+  trials,
+} from "../../src/db/schema.js";
 import { signedIn } from "../support/sign-in.js";
 import { fakeGitHub, startAuthServer, testAuthConfig } from "../support/site-fixture.js";
+import { run as request } from "../support/workflow-fixture.js";
 
 test("workspace activity shows only running trials, with progress and no secrets", async () => {
   const hub = fakeGitHub({ orgs: ["acme"], repos: [{ full_name: "acme/project" }] });
-  const site = await startAuthServer({ config: testAuthConfig, fetchImpl: hub.fetch });
+  const site = await startAuthServer({
+    config: testAuthConfig,
+    fetchImpl: hub.fetch,
+    batchRunning: async (id) => {
+      if (id === "unknown") throw new Error("unavailable");
+      return id !== "closed";
+    },
+  });
   try {
     const headers = await signedIn(site);
     const path = "/api/orgs/acme/activity";
@@ -71,19 +86,42 @@ test("workspace activity shows only running trials, with progress and no secrets
     await run({}, false);
     expect((await site.request("/api/orgs/other/activity", { headers })).status).toBe(404);
     const response = await site.request(path, { headers });
-    expect(await response.json()).toEqual([
-      {
-        kind: "evaluation",
-        id,
-        name: "acme/project",
-        scope: "repo",
-        model: "Example",
-        active: 1,
-        done: 2,
-        total: 4,
-        createdAt: createdAt.toISOString(),
-      },
-    ]);
+    expect(await response.json()).toEqual({
+      incomplete: false,
+      jobs: [
+        {
+          kind: "evaluation",
+          id,
+          name: "acme/project",
+          scope: "repo",
+          model: "Example",
+          active: 1,
+          done: 2,
+          total: 4,
+          createdAt: createdAt.toISOString(),
+        },
+      ],
+    });
+    for (const runId of ["closed", "unknown", "expired", "live"]) {
+      await db.insert(repoRuns).values({ repoId, runId, attachedBy: repo.connectedBy });
+      await db.insert(generationBatches).values({
+        runId,
+        createdAt: runId === "expired" ? new Date(0) : createdAt,
+        state: {
+          run: { ...request, runId },
+          taskQueue: "generation",
+          phase: "authoring",
+          shards: [],
+          candidates: [],
+        },
+      });
+    }
+    const partial = (await (await site.request(path, { headers })).json()) as {
+      jobs: { id: string }[];
+      incomplete: boolean;
+    };
+    expect(partial.incomplete).toBe(true);
+    expect(partial.jobs.map((job) => job.id).sort()).toEqual([id, "live"].sort());
   } finally {
     await site.stop();
   }

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import type { RunningJob } from "../../../../src/contracts/activity";
+import type { ActivityFeed } from "../../../../src/contracts/activity";
 import { requestJson } from "../api";
-export type Activity = RunningJob[] | "error" | undefined;
+
+export type Activity = ActivityFeed | "error" | undefined;
 
 /** One poll for the Running Now page and both sidebars. */
 export function useActivity(org: string): Activity {
-  const [snapshot, setSnapshot] = useState<{ org: string; jobs: Activity }>();
+  const [snapshot, setSnapshot] = useState<{ org: string; activity: Activity }>();
   useEffect(() => {
     let timer: number | undefined;
     let pending: AbortController | undefined;
@@ -15,17 +16,18 @@ export function useActivity(org: string): Activity {
       if (document.hidden) return;
       pending = new AbortController();
       const { signal } = pending;
-      requestJson<RunningJob[]>(`/api/orgs/${encodeURIComponent(org)}/activity`, { signal })
-        .then((jobs) => {
+      requestJson<ActivityFeed>(`/api/orgs/${encodeURIComponent(org)}/activity`, { signal })
+        .then((activity) => {
           if (!signal.aborted)
             setSnapshot((previous) =>
-              previous?.org === org && JSON.stringify(previous.jobs) === JSON.stringify(jobs)
+              previous?.org === org &&
+              JSON.stringify(previous.activity) === JSON.stringify(activity)
                 ? previous
-                : { org, jobs },
+                : { org, activity },
             );
         })
         .catch(() => {
-          if (!signal.aborted) setSnapshot({ org, jobs: "error" });
+          if (!signal.aborted) setSnapshot({ org, activity: "error" });
         })
         .finally(() => {
           if (!signal.aborted) timer = window.setTimeout(refresh, 5000);
@@ -39,5 +41,5 @@ export function useActivity(org: string): Activity {
       pending?.abort();
     };
   }, [org]);
-  return snapshot?.org === org ? snapshot.jobs : undefined;
+  return snapshot?.org === org ? snapshot.activity : undefined;
 }

@@ -20,3 +20,7 @@ export const MAX_FOCUS_LENGTH = 1000;
 
 /** Batch status: Temporal RPCs one read of a running batch keeps in flight. */
 export const BATCH_RPC_CONCURRENCY = 8;
+
+/** Maximum generation workflow lifetime, excluding startup grace. */
+export const BATCH_LIFETIME_MS = 15 * 24 * 60 * 60_000;
+export const BATCH_START_GRACE_MS = 5 * 60_000;

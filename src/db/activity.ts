@@ -1,5 +1,6 @@
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { RunningJob } from "../contracts/activity.js";
+import { BATCH_LIFETIME_MS, BATCH_START_GRACE_MS } from "../contracts/config/execution-limits.js";
 import type { Database } from "./client.js";
 import { docsDatasetName } from "./repos.js";
 import {
@@ -65,6 +66,7 @@ export async function runningJobs(
       .where(
         and(
           eq(repos.orgId, orgId),
+          gt(batches.createdAt, new Date(Date.now() - BATCH_LIFETIME_MS - BATCH_START_GRACE_MS)),
           sql`${phase} in ('preparing','discovering','authoring','exporting','cancelling')`,
         ),
       ),

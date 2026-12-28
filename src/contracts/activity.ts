@@ -14,3 +14,9 @@ export type RunningJob = { id: string; name: string; createdAt: string } & (
     }
   | { kind: "review" }
 );
+
+export interface ActivityFeed {
+  jobs: RunningJob[];
+  /** One or more generation workflows couldn't be verified. */
+  incomplete: boolean;
+}

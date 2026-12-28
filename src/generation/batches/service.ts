@@ -5,6 +5,10 @@ import {
 } from "@temporalio/client";
 import { WorkflowIdReusePolicy } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import {
+  BATCH_LIFETIME_MS,
+  BATCH_START_GRACE_MS,
+} from "../../contracts/config/execution-limits.js";
 import type { RunRequest } from "../../contracts/index.js";
 import { createBatchStore } from "../../db/batches.js";
 import type { Database } from "../../db/client.js";
@@ -26,8 +30,34 @@ export class RunNotFoundError extends Error {
   }
 }
 
-/** A batch whose workflow is still missing this long after it was accepted never started. */
-const START_GRACE_MS = 5 * 60_000;
+/** Share activity checks across tabs. Closed IDs cannot be reused; a missing
+ * workflow, however, may still be starting. Never cache a transport error. */
+function batchActivity(client: Client) {
+  const checks = new Map<string, { until: number; result: Promise<boolean> }>();
+  return (id: string, createdAt: string) => {
+    const cached = checks.get(id);
+    if (cached && cached.until > Date.now()) return cached.result;
+    checks.delete(id);
+    if (checks.size >= 4096) checks.delete(checks.keys().next().value ?? "");
+    const check = {
+      until: Infinity,
+      result: batchWorkflowStatus(client, id).then(
+        (status) => {
+          const running = status === "RUNNING";
+          const starting = !status && Date.now() - Date.parse(createdAt) < BATCH_START_GRACE_MS;
+          check.until = Date.now() + (running || starting ? 3000 : BATCH_LIFETIME_MS);
+          return running;
+        },
+        (error) => {
+          if (checks.get(id) === check) checks.delete(id);
+          throw error;
+        },
+      ),
+    };
+    checks.set(id, check);
+    return check.result;
+  };
+}
 
 /** Starts, reads and cancels batches; each batch runs as its own selfBenchBatchWorkflow. */
 export function createGenerationBatches(
@@ -46,7 +76,7 @@ export function createGenerationBatches(
     if (isFinished(batch.phase)) return batch;
     const status = await batchWorkflowStatus(client, batch.run.runId).catch(() => "RUNNING");
     if (status === "RUNNING") return batch;
-    if (!status && Date.now() - (batch.acceptedAt ?? 0) < START_GRACE_MS) return batch;
+    if (!status && Date.now() - (batch.acceptedAt ?? 0) < BATCH_START_GRACE_MS) return batch;
     const abandoned = structuredClone(batch);
     abandon(abandoned, status);
     return abandoned;
@@ -70,14 +100,14 @@ export function createGenerationBatches(
           workflowId: run.runId,
           taskQueue,
           args: [run.runId],
-          workflowExecutionTimeout: "15 days",
+          workflowExecutionTimeout: BATCH_LIFETIME_MS,
           workflowIdReusePolicy: WorkflowIdReusePolicy.REJECT_DUPLICATE,
         });
       } catch (error) {
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
       }
     },
-    isRunning: async (id: string) => (await batchWorkflowStatus(client, id)) === "RUNNING",
+    isRunning: batchActivity(client),
     list: () => store.list(),
     read: (runId: string) => store.read(runId),
     async status(runId: string): Promise<BatchStatus> {

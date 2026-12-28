@@ -4,10 +4,10 @@ import { MemoryRouter } from "react-router";
 import type { RunningJob } from "../../../../src/contracts/activity";
 import { RunningNow } from "./RunningNowPage";
 
-function render(jobs: RunningJob[] | "error" | undefined) {
+function render(jobs: RunningJob[] | "error" | undefined, incomplete = false) {
   return renderToStaticMarkup(
     <MemoryRouter>
-      <RunningNow jobs={jobs} />
+      <RunningNow activity={Array.isArray(jobs) ? { jobs, incomplete } : jobs} />
     </MemoryRouter>,
   );
 }
@@ -54,4 +54,11 @@ test("loading and failed requests are not reported as idle", () => {
   expect(idle).toContain("No Active Jobs");
   expect(idle).toContain('href="/repos"');
   expect(idle).toContain('href="/public"');
+});
+
+test("partial activity keeps verified runs and never claims the workspace is idle", () => {
+  const html = render([evaluation], true);
+  expect(html).toContain("Example Model");
+  expect(html).toContain("Some generation batches couldn’t be checked.");
+  expect(render([], true)).not.toContain("No Active Jobs");
 });

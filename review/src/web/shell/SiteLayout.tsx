@@ -14,7 +14,7 @@ import { UserMenu } from "./UserMenu";
 import { type Activity, useActivity } from "./useActivity";
 
 export interface OrgContext {
-  jobs?: Activity;
+  activity?: Activity;
   org: SiteOrg;
   orgs: SiteOrg[];
 }
@@ -38,9 +38,9 @@ export function SiteLayout({
   const navigate = useNavigate();
   const location = useLocation();
   const [org, setOrg] = React.useState(() => defaultOrg(orgs));
-  const jobs = useActivity(org.login);
+  const activity = useActivity(org.login);
   const setup = useSetupStatusSource(org.login, managedOffering);
-  const runningCount = Array.isArray(jobs) ? jobs.length : undefined;
+  const runningCount = activity && activity !== "error" ? activity.jobs.length : undefined;
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
     try {
@@ -152,7 +152,7 @@ export function SiteLayout({
             </div>
           </header>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-            <Outlet context={{ org, orgs, jobs } satisfies OrgContext} key={org.login} />
+            <Outlet context={{ org, orgs, activity } satisfies OrgContext} key={org.login} />
           </div>
         </SidebarInset>
         {menuOpen && (
