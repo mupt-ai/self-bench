@@ -11,7 +11,7 @@ const INSTALL_BACKOFF_MS = 15_000;
  * Retries transient agent installation failures (e.g., npm/GitHub/curl blips),
  * matching `RetriesInstall` from the former Harbor bridge.
  */
-export async function retryInstall(
+async function retryInstall(
   work: () => Promise<void>,
   options: {
     retryIf?: (error: unknown) => boolean;
@@ -50,16 +50,20 @@ const RESTRICT_BACKOFF_MS = 500;
 export async function installAgent(
   ctx: Pick<AgentRunContext, "signal" | "onLog" | "restrictNetwork">,
   install: () => Promise<void>,
-  options: { backoffMs?: number } = {},
+  options: { backoffMs?: number; retryIf?: (error: unknown) => boolean } = {},
 ): Promise<void> {
   const shared = {
     ...(ctx.signal ? { signal: ctx.signal } : {}),
     ...(ctx.onLog ? { onLog: ctx.onLog } : {}),
+    ...(options.retryIf ? { retryIf: options.retryIf } : {}),
   };
   await retryInstall(install, { ...options, ...shared });
   if (ctx.restrictNetwork)
     await retryInstall(ctx.restrictNetwork, { backoffMs: RESTRICT_BACKOFF_MS, ...shared });
 }
+
+/** Thrown when a command ran inside a healthy sandbox and exited non-zero. */
+export class CommandExitError extends Error {}
 
 /**
  * Runs an agent command and throws when exitCode !== 0 (unless `allowFailure` is set). As in
@@ -74,7 +78,7 @@ export async function execChecked(
   const result = await env.exec(`set -o pipefail; ${command}`, options);
   if (!options.allowFailure && result.exitCode !== 0) {
     const detail = (result.stderr || result.stdout).trim().slice(-2000);
-    throw new Error(
+    throw new CommandExitError(
       `${options.label ?? "Command"} exited ${result.exitCode}${detail ? `: ${detail}` : ""}`,
     );
   }

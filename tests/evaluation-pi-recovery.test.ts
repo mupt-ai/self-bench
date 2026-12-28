@@ -5,12 +5,9 @@ import { taskToml } from "../src/generation/task/render.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { createFakeTaskEnv, seedAgentPatch } from "./support/fake-task-env.js";
-import { stubPiBootstrap } from "./support/stub-pi-bootstrap.js";
-
-stubPiBootstrap();
 
 // Exercise the workflow, Postgres store, native runner, solver archive, and separate verifier.
-// Only the sandbox, model gateway and npm bootstrap are stand-ins.
+// Only the sandbox and model gateway are stand-ins.
 async function check(fault: "once" | "persistent" | "paid" | "permanent") {
   const { store, input, vault } = await runnerFixture(
     taskToml({
