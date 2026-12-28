@@ -144,7 +144,7 @@ test("a read settles a batch whose workflow closed or never started without reco
   });
 });
 
-test("activity shares checks and remembers terminated workflows across polls", async () => {
+test("activity shares checks and remembers closed workflows across polls", async () => {
   const { workflow, batches } = await service();
   workflow.status = "TERMINATED";
   expect(await Promise.all([batches.isRunning("closed"), batches.isRunning("closed")])).toEqual([
@@ -152,7 +152,10 @@ test("activity shares checks and remembers terminated workflows across polls", a
     false,
   ]);
   expect(await batches.isRunning("closed")).toBe(false);
-  expect(workflow.checks).toBe(1);
+  workflow.status = "CANCELLED";
+  expect(await batches.isRunning("cancelled")).toBe(false);
+  expect(await batches.isRunning("cancelled")).toBe(false);
+  expect(workflow.checks).toBe(2);
   workflow.status = "RUNNING";
   expect(await batches.isRunning("current")).toBe(true);
 });

@@ -1,4 +1,8 @@
-import { type Client, WorkflowNotFoundError } from "@temporalio/client";
+import {
+  type Client,
+  type WorkflowExecutionStatusName,
+  WorkflowNotFoundError,
+} from "@temporalio/client";
 import { BATCH_RPC_CONCURRENCY } from "../../contracts/config/execution-limits.js";
 import { settleWithLimit } from "../../lib/util.js";
 import { activityDetail } from "./activity.js";
@@ -45,7 +49,7 @@ export function batchObserver(client: Client) {
 export async function batchWorkflowStatus(
   client: Client,
   runId: string,
-): Promise<string | undefined> {
+): Promise<WorkflowExecutionStatusName | undefined> {
   try {
     const description = await client.connection.withDeadline(Date.now() + 10_000, () =>
       client.workflow.getHandle(runId).describe(),

@@ -1,6 +1,7 @@
 import {
   type Client,
   WorkflowExecutionAlreadyStartedError,
+  type WorkflowExecutionStatusName,
   WorkflowNotFoundError,
 } from "@temporalio/client";
 import { WorkflowIdReusePolicy } from "@temporalio/common";
@@ -33,6 +34,13 @@ export class RunNotFoundError extends Error {
 /** Share activity checks across tabs. Closed IDs cannot be reused; a missing
  * workflow, however, may still be starting. Never cache a transport error. */
 function batchActivity(client: Client) {
+  const terminal = new Set<WorkflowExecutionStatusName>([
+    "COMPLETED",
+    "FAILED",
+    "CANCELLED",
+    "TERMINATED",
+    "TIMED_OUT",
+  ]);
   const checks = new Map<string, { until: number; result: Promise<boolean> }>();
   return (id: string) => {
     const cached = checks.get(id);
@@ -43,12 +51,12 @@ function batchActivity(client: Client) {
       until: Infinity,
       result: batchWorkflowStatus(client, id).then(
         (status) => {
-          const running = status === "RUNNING";
-          const closed =
-            status &&
-            ["COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"].includes(status);
-          check.until = status ? Date.now() + (closed ? BATCH_LIFETIME_MS : 3000) : 0;
-          return running;
+          if (!status) {
+            check.until = 0;
+            return false;
+          }
+          check.until = Date.now() + (terminal.has(status) ? BATCH_LIFETIME_MS : 3000);
+          return status === "RUNNING";
         },
         (error) => {
           if (checks.get(id) === check) checks.delete(id);
