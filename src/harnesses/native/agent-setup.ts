@@ -62,6 +62,9 @@ export async function installAgent(
     await retryInstall(ctx.restrictNetwork, { backoffMs: RESTRICT_BACKOFF_MS, ...shared });
 }
 
+/** Thrown when a command ran inside a healthy sandbox and exited non-zero. */
+export class CommandExitError extends Error {}
+
 /**
  * Runs an agent command and throws when exitCode !== 0 (unless `allowFailure` is set). As in
  * Harbor, a pipeline fails with its agent: piped into `tee`, a failed agent would otherwise exit 0
@@ -75,7 +78,7 @@ export async function execChecked(
   const result = await env.exec(`set -o pipefail; ${command}`, options);
   if (!options.allowFailure && result.exitCode !== 0) {
     const detail = (result.stderr || result.stdout).trim().slice(-2000);
-    throw new Error(
+    throw new CommandExitError(
       `${options.label ?? "Command"} exited ${result.exitCode}${detail ? `: ${detail}` : ""}`,
     );
   }

@@ -1,11 +1,4 @@
-import { shellQuote } from "../../../lib/util.js";
-import {
-  ensureSystemDeps,
-  execChecked,
-  installAgent,
-  npmGlobalInstall,
-  nvmNodeInstallSnippet,
-} from "../agent-setup.js";
+import { ensureSystemDeps, execChecked, installAgent, npmGlobalInstall } from "../agent-setup.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 function piSpec(requested: unknown): { name: string; version: string } {
@@ -22,35 +15,53 @@ function piSpec(requested: unknown): { name: string; version: string } {
   return { name, version };
 }
 
-/** Installs Pi inside the task sandbox (as in Harbor / Codex), then limits network egress. */
+/**
+ * Installs Node 22 + Pi system-wide as root inside the task sandbox (works for both Alpine/musl
+ * and Debian/Ubuntu, whether the agent runs as root, an explicit `agentUser`, or an image's
+ * non-root default user), symlinks `node` and `pi` into `/usr/local/bin`, and limits network egress.
+ */
 export async function preparePi(
   ctx: AgentRunContext,
   retryIf?: (error: unknown) => boolean,
 ): Promise<string> {
   const { name, version } = piSpec(ctx.kwargs.version);
   const spec = `${name}@${version}`;
-  const nvmHome = ctx.agentUser
-    ? `$(awk -F: -v u=${shellQuote(ctx.agentUser)} '$1==u{print $6}' /etc/passwd)`
-    : "$HOME";
+  const nodeSetup = [
+    "if ldd --version 2>&1 | grep -qi musl || [ -f /etc/alpine-release ]; then",
+    "  if ! command -v npm >/dev/null 2>&1; then apk add --no-cache nodejs npm; fi;",
+    "else",
+    '  export NVM_DIR="/usr/local/nvm";',
+    '  mkdir -p "$NVM_DIR" && chmod a+rX "$NVM_DIR";',
+    '  if [ ! -s "$NVM_DIR/nvm.sh" ]; then',
+    "    curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | PROFILE=/dev/null bash;",
+    "  fi;",
+    '  . "$NVM_DIR/nvm.sh";',
+    "  nvm install 22 && nvm alias default 22;",
+    "fi",
+  ].join(" ");
+  const linkBins = [
+    "mkdir -p /usr/local/bin",
+    'for bin in node pi; do P="$(command -v "$bin" 2>/dev/null || true)"; if [ -n "$P" ] && [ "$P" != "/usr/local/bin/$bin" ]; then ln -sf "$P" "/usr/local/bin/$bin"; fi; done',
+  ].join(" && ");
+
   await installAgent(
     ctx,
     async () => {
       await ensureSystemDeps(ctx.env, ["curl", "bash", "ca-certificates", "ripgrep"], ctx.signal);
       await execChecked(
         ctx.env,
-        `set -euo pipefail; ${nvmNodeInstallSnippet()} && ${npmGlobalInstall(spec)} && pi --version`,
+        `set -euo pipefail; umask 022; ${nodeSetup} && ${npmGlobalInstall(spec)} && ${linkBins}`,
         {
-          ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+          user: "root",
           ...(ctx.signal ? { signal: ctx.signal } : {}),
           label: "install pi",
         },
       );
-      await ctx.env
-        .exec(
-          `H="${nvmHome}"; if [ -s "$H/.nvm/nvm.sh" ]; then export NVM_DIR="$H/.nvm"; . "$NVM_DIR/nvm.sh"; fi; for bin in node pi; do P="$(command -v "$bin" 2>/dev/null || true)"; if [ -n "$P" ] && [ "$P" != "/usr/local/bin/$bin" ]; then ln -sf "$P" "/usr/local/bin/$bin"; fi; done`,
-          { user: "root" },
-        )
-        .catch(() => undefined);
+      await execChecked(ctx.env, "pi --version", {
+        ...(ctx.agentUser ? { user: ctx.agentUser } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+        label: "verify pi",
+      });
     },
     retryIf ? { retryIf } : {},
   );
