@@ -80,7 +80,7 @@ export async function sendReviewAsset(
   head = "",
 ): Promise<void> {
   const relativePath = pathname === "/" ? "index.html" : pathname.slice(1);
-  const root = resolve(projectRoot(import.meta.url), "dist/review");
+  const root = resolve(projectRoot(import.meta.url), "dist/app");
   const path = resolve(root, relativePath);
   if (path !== root && !path.startsWith(`${root}${sep}`)) {
     sendJson(response, 400, { error: "invalid asset path" });

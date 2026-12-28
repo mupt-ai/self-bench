@@ -3,7 +3,7 @@ import { posthogHost } from "../lib/telemetry/posthog.js";
 import { escapeAttribute } from "./http.js";
 
 /**
- * What the app and selfbench.dev need to start Sentry and PostHog (`review/src/telemetry.ts`),
+ * What the app and selfbench.dev need to start Sentry and PostHog (`frontend/shared/lib/telemetry.ts`),
  * as a tag the server adds to each page's head. Read at runtime so one image serves dev and
  * prod. Empty when neither is configured. Both values are public by design: a browser DSN and
  * a PostHog project key only allow sending events.

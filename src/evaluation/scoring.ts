@@ -7,7 +7,7 @@ import type { EvaluationRun, EvaluationTrial } from "./types.js";
 
 /**
  * Single source of truth for trial outcomes, latest-attempt selection, and fixed-cohort scoring.
- * Both public releases (`src/public/`) and the app's Results page / chart (`review/src/web/evaluation/`)
+ * Both public releases (`src/public/`) and the app's Results page / chart (`frontend/app/evaluation/`)
  * compute scores through this module so accuracy, cost, time, coverage, and drill-down attempts never disagree.
  */
 

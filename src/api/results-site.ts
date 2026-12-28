@@ -20,7 +20,7 @@ export interface ResultsSiteOptions {
   appUrl: string;
   /** Whether search engines may index the site: true for prod, false for dev. */
   indexable: boolean;
-  /** The built public site, `dist/public-site`. */
+  /** The built public site, `dist/site`. */
   root: string;
   /** The public API, whose snapshot of released lines also decides each page's status. */
   publicRoutes: PublicReleaseRoutes;

@@ -7,7 +7,7 @@ import { sendReviewAsset } from "../src/api/http.js";
 
 // A file of this test's own in the app's build folder, which may not have been built.
 const name = `asset-test-${process.pid}.js`;
-const assets = resolve(import.meta.dir, "../dist/review/assets");
+const assets = resolve(import.meta.dir, "../dist/app/assets");
 const script = "export const benchmark = 1;\n".repeat(200);
 let server: Server;
 let base: string;

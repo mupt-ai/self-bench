@@ -1,0 +1,215 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "../shared/styles/palette.css";
+@import "./fonts/fonts.css";
+@import "../shared/styles/frame.css";
+@import "./page-text.css";
+@import "./mobile/mobile.css";
+
+/* The Vite root is this folder, which Tailwind scans by itself; shared components are outside it. */
+@source "../shared";
+
+/* Same token names as the app's theme.css, so shared components render in both palettes. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-fg);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-accent: var(--accent);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-fg);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-fg);
+  --color-destructive: var(--bad-fg);
+  --color-destructive-background: var(--bad);
+  --color-destructive-foreground: hsl(0 0% 98%);
+  --color-success: var(--ok);
+  --color-warning: var(--warn-fg);
+  --color-sidebar: var(--background);
+  --color-sidebar-foreground: var(--foreground);
+  --color-sidebar-accent: var(--accent);
+  --color-sidebar-accent-foreground: var(--foreground);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-ring: var(--brand);
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+}
+
+/* Light text on dark grounds renders heavier than dark on light; greyscale smoothing evens it. */
+:root[data-theme="dark"] body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Dark mode dims logos and casts them toward the ink blue, so white marks stop glaring. */
+:root[data-theme="dark"] img.avatar {
+  filter: url(#ink-cast);
+}
+
+/*
+ * A repository card's hover state, also forced on the snapshot taken during a page transition
+ * through `data-active` (set by holdHover in effects/marks.ts). Hover counts only where the
+ * pointer can hover: a tap on a phone leaves :hover stuck on, which would pop the preview open.
+ */
+@custom-variant card-on {
+  @media (hover: hover) {
+    &:where(.group:hover *) {
+      @slot;
+    }
+  }
+  &:where(.group:focus-visible *, .group[data-active] *) {
+    @slot;
+  }
+}
+
+/* The page colour sits on html so the water canvas can draw between it and the content. */
+html {
+  background: var(--background);
+  /*
+   * The window scrolls the page; its scrollbar is the right ruler line (RulerScrollbar), or
+   * the browser's own where there are no rulers.
+   */
+  scrollbar-width: none;
+  @variant rulerless {
+    scrollbar-width: auto;
+  }
+  /*
+   * The header and footer are pinned over the page (PublicLayout), so what shows of it is the
+   * band between them: focus, find-in-page, and scrollIntoView bring things into that band,
+   * not under the header or footer. Keep in step with their heights.
+   */
+  scroll-padding-top: var(--bar-top);
+  scroll-padding-bottom: var(--bar-bottom);
+}
+
+/*
+ * The repository page's layout switch (RepoPage): its blocks glide from where they were to
+ * where they go. Each is named only while it switches (data-morphing on the page), and each
+ * shows as it will be, already drawn at its new size, with no cross-fade, so nothing appears
+ * twice or drifts apart from the block it belongs to. The rest of the page does not move.
+ */
+[data-morphing] [data-morph="title"] {
+  view-transition-name: repo-title;
+}
+[data-morphing] [data-morph="toggle"] {
+  view-transition-name: layout-toggle;
+}
+[data-morphing] [data-morph="chart"] {
+  view-transition-name: results-chart;
+}
+[data-morphing] [data-morph="table"] {
+  view-transition-name: results-table;
+}
+[data-morphing] [data-morph="lines"] {
+  view-transition-name: repo-lines;
+}
+/*
+ * The switching blocks are drawn above the whole page, pinned header and footer included, so
+ * the page itself stays out of the switch, drawn live beneath them, and the blocks show only
+ * between the header and the footer, passing under both as the page does when it scrolls.
+ */
+:root[data-morph-to] {
+  view-transition-name: none;
+}
+:root[data-morph-to]::view-transition {
+  mask-image: linear-gradient(
+    transparent var(--bar-top),
+    black var(--bar-top) calc(100% - var(--bar-bottom)),
+    transparent calc(100% - var(--bar-bottom))
+  );
+}
+::view-transition-group(repo-title),
+::view-transition-group(layout-toggle),
+::view-transition-group(results-chart),
+::view-transition-group(results-table),
+::view-transition-group(repo-lines) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-old(repo-title),
+::view-transition-old(layout-toggle),
+::view-transition-old(results-chart),
+::view-transition-old(results-table),
+::view-transition-old(repo-lines) {
+  animation: none;
+  opacity: 0;
+}
+/* The chart and the table scale as a whole on their way, keeping their proportions. */
+::view-transition-new(results-chart),
+::view-transition-new(results-table) {
+  animation: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left top;
+}
+/*
+ * Into the stacked layout the chart and the table grow, and taller for their width than they
+ * were. Fitted whole into their old boxes they would first shrink, then grow; instead they keep
+ * their height from the start and uncover their new width as their boxes widen.
+ */
+:root[data-morph-to="stacked"]::view-transition-new(results-chart),
+:root[data-morph-to="stacked"]::view-transition-new(results-table) {
+  object-fit: cover;
+}
+/* The title, the switch and the other benchmarks keep their size and only move. */
+::view-transition-new(repo-title),
+::view-transition-new(layout-toggle),
+::view-transition-new(repo-lines) {
+  animation: none;
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+
+/* The /pitchforks easter egg: villagers bob as they walk; torch flames flicker. */
+@keyframes mob-bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes mob-flame {
+  50% {
+    opacity: 0.55;
+    transform: translateY(1px);
+  }
+}
+.mob-bob {
+  animation: mob-bob 320ms steps(1) infinite;
+}
+.mob-flame {
+  animation: mob-flame 180ms steps(1) infinite;
+  filter: drop-shadow(0 0 2px #f97316) drop-shadow(0 0 5px rgb(249 115 22 / 0.55));
+}
+/*
+ * A shout: pops in at the speaker, then drifts up a little and fades where it was said. It
+ * stays low, behind the passing mob, to keep clear of the headline just above the bar.
+ */
+@keyframes mob-shout {
+  0% {
+    opacity: 0;
+    transform: translate(-30%, 3px);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-30%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-30%, -5px);
+  }
+}
+.mob-shout {
+  animation: mob-shout 1500ms ease-out forwards;
+}

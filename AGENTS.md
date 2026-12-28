@@ -14,7 +14,7 @@
 ## Helper Text Goes in Tooltips
 
 - Page headers are the exception. A main page's header stays short, a few words, and its description sits under it as plain text, with no tooltip.
-- Everywhere else, don't put explanatory helper text, hints, or disclaimers under fields, section headings, or buttons (for example "Leave blank for no limit." or "Provider charges apply."). Put it in an `InfoTooltip` (`review/src/web/primitives/tooltip.tsx`) next to the label, heading, or control it explains: `<span className="flex items-center gap-1.5">Label <InfoTooltip label="…" /></span>`.
+- Everywhere else, don't put explanatory helper text, hints, or disclaimers under fields, section headings, or buttons (for example "Leave blank for no limit." or "Provider charges apply."). Put it in an `InfoTooltip` (`frontend/shared/ui/tooltip.tsx`) next to the label, heading, or control it explains: `<span className="flex items-center gap-1.5">Label <InfoTooltip label="…" /></span>`.
 - When the tooltip sits inside a `<label>`, give the control an `aria-label` matching the visible label so its accessible name doesn't swallow the tooltip text. Next to a heading, put the tooltip beside the `<h2>`, not inside it; in a `<legend>`, give the fieldset an `aria-label`.
 - Keep inline only what the user must see without hovering: a page header's description, errors, live status ("Loading…", "Saving…"), empty states, a confirmation dialog's statement of what the action does, and one-time warnings such as an API key secret shown only once.
 
@@ -23,9 +23,14 @@
 - Every model vendor has one color and one display name, in `VENDOR_COLORS` and `VENDOR_NAMES` in `src/public/vendors.ts`. Both results charts (the selfbench.dev repository page and the app's Results page), the public tables, and the link preview images the server draws use them, so a vendor looks the same everywhere.
 - When a new vendor becomes available, whether through a new direct provider or through a gateway in `@mupt-ai/dari-gateway/models` (whose model names start with the vendor, as in `z-ai/glm-5.3`), add it to both. Vendors are keyed as OpenRouter spells them; a gateway that spells one differently maps it in its `vendorAliases`. An unlisted vendor falls back to the grey that Custom uses and to its raw id. Pick a hue that stays distinct from the other vendors in both light and dark mode.
 
+## Frontend Layout
+
+- `frontend/app/` is the signed-in app, `frontend/site/` is the public selfbench.dev site, and `frontend/shared/` is what both use. `frontend/public/` holds their static files.
+- The app and the site never import each other, and `shared/` imports from neither (`scripts/check-boundaries.ts`). When both need something, move it to `shared/`.
+
 ## Public Site
 
-- Work under `review/src/public-site/` (selfbench.dev) also follows `review/src/public-site/AGENTS.md`: how pages adapt to phones, and when and how to run the phone checks.
+- Work under `frontend/site/` (selfbench.dev) also follows `frontend/site/AGENTS.md`: how pages adapt to phones, and when and how to run the phone checks.
 - Any change to what a selfbench.dev page shows, or a new page, also follows "selfbench.dev for Search Engines" below.
 
 ## selfbench.dev for Search Engines
@@ -84,7 +89,7 @@ All of it is built from the released lines on every request, so a release or wit
 
 ## Site Icons
 
-- The app and selfbench.dev share one set of icons in `review/public/`, the static folder of both builds, served from the site root:
+- The app and selfbench.dev share one set of icons in `frontend/public/`, the static folder of both builds, served from the site root:
   - `dari-logo.svg`: the mark, and the SVG tab icon.
   - `favicon.ico`: the mark at 48, 32 and 16px, for tabs and search results.
   - `icon-192.png`: the mark with a white ring (a 32-unit white stroke on its circle), on transparency.
