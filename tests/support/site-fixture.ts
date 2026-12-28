@@ -193,7 +193,9 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
     },
   });
   const github = createGitHubRepoRoutes({ config, users, fetchImpl });
-  const connected = createConnectedRepoRoutes({ config, users, repos, fetchImpl });
+  const batches = { isRunning: async () => true };
+  const { db } = database;
+  const connected = createConnectedRepoRoutes({ db, config, users, repos, fetchImpl, batches });
   const taskRoutes = options.artifacts
     ? createTaskRoutes({
         users,

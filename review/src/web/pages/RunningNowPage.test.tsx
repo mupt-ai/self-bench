@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import type { RunningJob } from "../../../../src/contracts/activity";
+import { RunningNow } from "./RunningNowPage";
+
+function render(jobs: RunningJob[] | "error" | undefined) {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <RunningNow jobs={jobs} />
+    </MemoryRouter>,
+  );
+}
+const job = { id: "run-id", name: "org/repo", createdAt: "2026-12-28T00:00:00Z" };
+const evaluation = {
+  ...job,
+  kind: "evaluation",
+  model: "Example Model",
+  scope: "repo",
+  active: 2,
+  done: 3,
+  total: 8,
+} as const;
+
+test("Running Now links to each live job and shows trial counts and generation phases", () => {
+  const html = render([
+    evaluation,
+    { ...job, id: "batch-123", kind: "generation", phase: "authoring" },
+    { ...job, kind: "review" },
+  ]);
+  expect(html).toContain('href="/repos/org/repo/results?run=run-id"');
+  expect(html).toContain("Example Model");
+  expect(html).toContain("3/8 done");
+  expect(html).toContain('href="/repos/org/repo/batches/batch-123"');
+  expect(html).toContain("Generating Tasks · Batch 123");
+  expect(html).toContain('href="/code-review/org/repo/run"');
+  expect(html).toContain("3 jobs · 2 active trials");
+});
+
+test("evaluation links follow the scope and reveal the exact run", () => {
+  for (const [entry, base] of [
+    [{ ...evaluation, scope: "public" }, "/public/org/repo"],
+    [{ ...evaluation, scope: "docs" }, "/docs-checks/org/repo"],
+    [{ ...evaluation, scope: "group", slug: "team" }, "/groups/team"],
+    [{ ...evaluation, name: "evals/custom-set" }, "/custom/custom-set"],
+  ] as const)
+    expect(render([entry])).toContain(`href="${base}/results?run=run-id"`);
+});
+
+test("loading and failed requests are not reported as idle", () => {
+  expect(render(undefined)).toContain("Checking activity…");
+  expect(render("error")).toContain("Couldn’t load activity.");
+  const idle = render([]);
+  expect(idle).toContain("No Active Jobs");
+  expect(idle).toContain('href="/repos"');
+  expect(idle).toContain('href="/public"');
+});

@@ -77,6 +77,7 @@ export function createGenerationBatches(
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
       }
     },
+    isRunning: async (id: string) => (await batchWorkflowStatus(client, id)) === "RUNNING",
     list: () => store.list(),
     read: (runId: string) => store.read(runId),
     async status(runId: string): Promise<BatchStatus> {

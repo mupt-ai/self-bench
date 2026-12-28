@@ -57,6 +57,9 @@ export const evaluations = pgTable(
     index("evaluations_repo_created").on(table.repoId, table.createdAt),
     index("evaluations_benchmark_created").on(table.benchmarkId, table.createdAt),
     index("evaluations_group_created").on(table.groupId, table.createdAt),
+    index("evaluations_running")
+      .on(table.id)
+      .where(sql`${table.status} = 'running' and ${table.deletedAt} is null`),
     index("evaluations_batch").on(table.batchId),
     check(
       "evaluations_scope",

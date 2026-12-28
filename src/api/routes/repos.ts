@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { BATCH_RPC_CONCURRENCY } from "../../contracts/config/execution-limits.js";
+import { canRelease } from "../../contracts/config/release.js";
 import {
   customEvals,
   EVAL_OWNER,
@@ -9,6 +11,8 @@ import {
   MAX_EVAL_NAME_LENGTH,
 } from "../../contracts/evals.js";
 import { isRepoList, onList, REPO_LISTS, type RepoListFlags } from "../../contracts/repo-lists.js";
+import { runningJobs } from "../../db/activity.js";
+import type { Database } from "../../db/client.js";
 import {
   type ConnectedRepo,
   docsDatasetName,
@@ -17,6 +21,7 @@ import {
 } from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
 import { track } from "../../lib/telemetry/posthog.js";
+import { settleWithLimit } from "../../lib/util.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import type { AuthConfig } from "../auth/config.js";
 import { tenantFor } from "../auth/tenant.js";
@@ -25,6 +30,7 @@ import { lookupRepo } from "./github-repos.js";
 
 const ORG = "([A-Za-z0-9_.-]+)";
 const REPO = "([A-Za-z0-9_.-]+)";
+const activityRoute = new RegExp(`^/api/orgs/${ORG}/activity$`);
 const listRoute = new RegExp(`^/api/orgs/${ORG}/repos$`);
 const evalsRoute = new RegExp(`^/api/orgs/${ORG}/evals$`);
 const evalSchema = z.strictObject({ name: z.string().trim().min(1).max(MAX_EVAL_NAME_LENGTH) });
@@ -37,6 +43,8 @@ const settingsSchema = z
 
 export interface ConnectedRepoRoutesOptions {
   readonly config: Pick<AuthConfig, "githubApiUrl">;
+  readonly db: Database;
+  readonly batches: { isRunning(id: string): Promise<boolean> };
   readonly users: UserStore;
   readonly repos: RepoStore;
   readonly fetchImpl?: typeof fetch;
@@ -64,11 +72,29 @@ export function createConnectedRepoRoutes(
       const list = listRoute.exec(url.pathname);
       const item = itemRoute.exec(url.pathname);
       const evals = evalsRoute.exec(url.pathname);
-      const orgLogin = list?.[1] ?? item?.[1] ?? evals?.[1];
+      const activity = request.method === "GET" ? activityRoute.exec(url.pathname) : null;
+      const orgLogin = activity?.[1] ?? list?.[1] ?? item?.[1] ?? evals?.[1];
       if (!orgLogin) return false;
       const tenant = await tenantFor(users, user, orgLogin);
       if (!tenant) {
         sendJson(response, 404, { error: "unknown organization" });
+        return true;
+      }
+      if (activity) {
+        response.setHeader("Cache-Control", "private, no-store");
+        const jobs = await runningJobs(options.db, tenant.id, user.id, canRelease(tenant));
+        // Terminated workflows leave their last unfinished phase in the batch record.
+        const live = await settleWithLimit(
+          jobs,
+          BATCH_RPC_CONCURRENCY,
+          async (job) => job.kind !== "generation" || options.batches.isRunning(job.id),
+        );
+        const verified = jobs.filter((_, index) => {
+          const result = live[index];
+          if (result?.status === "rejected") throw result.reason;
+          return result?.value;
+        });
+        sendJson(response, 200, verified);
         return true;
       }
       if ((list || evals) && request.method === "GET") {

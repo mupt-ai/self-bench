@@ -1,17 +1,4 @@
-import {
-  BookOpen,
-  CreditCard,
-  FolderGit2,
-  Gauge,
-  KeyRound,
-  LockKeyhole,
-  type LucideIcon,
-  Rocket,
-  Send,
-  SlidersHorizontal,
-  Users,
-  X,
-} from "lucide-react";
+import { Rocket, X } from "lucide-react";
 import React from "react";
 import { Link, useLocation } from "react-router";
 import { AppLockup } from "../primitives/Lockup";
@@ -28,6 +15,7 @@ import { InfoTooltip } from "../primitives/tooltip";
 import { Button } from "../primitives/ui";
 import { useModalDialog } from "../primitives/useModalDialog";
 import type { SiteOrg, SiteUser } from "../session";
+import { sectionsOf } from "./navigation";
 import { SidebarOrgPicker } from "./SidebarOrgPicker";
 
 interface SidebarProps {
@@ -37,6 +25,7 @@ interface SidebarProps {
   onSelect: (org: SiteOrg) => void;
   onSignOut: () => Promise<void>;
   onNavigate?: () => void;
+  runningCount?: number;
   collapsed?: boolean;
   /** Show the Billing page, which only exists with the managed offering. */
   billing: boolean;
@@ -44,111 +33,12 @@ interface SidebarProps {
   onSetup?: () => void;
 }
 
-/** One page in the sidebar: where it goes, and which paths mark it as the page you are on. */
-interface NavItem {
-  label: string;
-  to: string;
-  icon: LucideIcon;
-  active: (pathname: string) => boolean;
-  /** Opens another site in a new tab instead of a page of the app. */
-  external?: boolean;
-}
-
-/** SelfBench's documentation, a separate Mintlify site (docs/). */
-const DOCS_URL = "https://docs.selfbench.dev";
-
-/** The sidebar's sections, in order: benchmarks, agents and what they run with, the workspace, help. */
-function sectionsOf(billing: boolean, releases: boolean): { label: string; items: NavItem[] }[] {
-  return [
-    {
-      label: "Benchmarks",
-      items: [
-        {
-          // Repositories, mined from coding repos.
-          label: "Repositories",
-          to: "/repos",
-          icon: FolderGit2,
-          active: (path) =>
-            path.startsWith("/repos") || /^\/(?:docs-checks|code-review)(?:\/|$)/.test(path),
-        },
-        {
-          label: "Harbor Benchmarks",
-          to: "/public",
-          icon: Gauge,
-          active: (path) => path.startsWith("/public") || path.startsWith("/custom"),
-        },
-      ],
-    },
-    {
-      label: "Agents",
-      items: [
-        {
-          // Saved changes to an agent, which any repository's or benchmark's runs pick.
-          label: "Harnesses",
-          to: "/harnesses",
-          icon: SlidersHorizontal,
-          active: (path) => path.startsWith("/harnesses"),
-        },
-        {
-          // The model keys, subscriptions, sandboxes, and endpoints agents run on.
-          label: "Credentials",
-          to: "/settings/credentials",
-          icon: LockKeyhole,
-          active: (path) => path.startsWith("/settings/credentials"),
-        },
-      ],
-    },
-    {
-      label: "Workspace",
-      items: [
-        {
-          label: "Members",
-          to: "/settings/members",
-          icon: Users,
-          active: (path) => path.startsWith("/settings/members"),
-        },
-        {
-          label: "API Keys",
-          to: "/settings/api-keys",
-          icon: KeyRound,
-          active: (path) => path.startsWith("/settings/api-keys"),
-        },
-        // Groups of repositories, released to selfbench.dev: only a workspace that may release has them.
-        ...(releases
-          ? [
-              {
-                label: "Release",
-                to: "/releases",
-                icon: Send,
-                active: (path: string) =>
-                  path.startsWith("/releases") || path.startsWith("/groups"),
-              },
-            ]
-          : []),
-        ...(billing
-          ? [
-              {
-                label: "Billing",
-                to: "/settings/billing",
-                icon: CreditCard,
-                active: (path: string) => path.startsWith("/settings/billing"),
-              },
-            ]
-          : []),
-      ],
-    },
-    {
-      label: "Help",
-      items: [{ label: "Docs", to: DOCS_URL, icon: BookOpen, active: () => false, external: true }],
-    },
-  ];
-}
-
 export function SiteSidebar({
   org,
   orgs,
   onSelect,
   onNavigate,
+  runningCount,
   collapsed = false,
   billing,
   onSetup,
@@ -186,7 +76,7 @@ export function SiteSidebar({
               </SidebarMenu>
             </SidebarGroup>
           )}
-          {sectionsOf(billing, org.canRelease === true).map((section, index) => {
+          {sectionsOf(billing, org.canRelease === true, runningCount).map((section, index) => {
             const heading = `sidebar-section-${section.label.toLowerCase()}`;
             return (
               <SidebarGroup
@@ -213,7 +103,10 @@ export function SiteSidebar({
                   <SidebarMenu>
                     {section.items.map((item) => (
                       <SidebarMenuItem key={item.to}>
-                        <NavTooltip collapsed={collapsed} label={item.label}>
+                        <NavTooltip
+                          collapsed={collapsed}
+                          label={item.count ? `${item.label}: ${item.count}` : item.label}
+                        >
                           <SidebarMenuButton asChild isActive={item.active(pathname)}>
                             {item.external ? (
                               <a
@@ -227,9 +120,26 @@ export function SiteSidebar({
                                 {!collapsed && <span>{item.label}</span>}
                               </a>
                             ) : (
-                              <Link to={item.to} onClick={onNavigate} aria-label={item.label}>
+                              <Link
+                                to={item.to}
+                                onClick={onNavigate}
+                                aria-label={
+                                  item.count ? `${item.label}: ${item.count}` : item.label
+                                }
+                              >
                                 <item.icon />
                                 {!collapsed && <span>{item.label}</span>}
+                                {!!item.count &&
+                                  (collapsed ? (
+                                    <span
+                                      aria-hidden="true"
+                                      className="absolute right-1 top-1 size-1.5 rounded-full bg-brand"
+                                    />
+                                  ) : (
+                                    <span className="ml-auto rounded-sm bg-brand/10 px-1.5 text-xs font-medium tabular-nums text-brand">
+                                      {item.count}
+                                    </span>
+                                  ))}
                               </Link>
                             )}
                           </SidebarMenuButton>

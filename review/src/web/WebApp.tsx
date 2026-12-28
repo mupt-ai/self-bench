@@ -34,6 +34,7 @@ import { EvalsPage } from "./pages/EvalsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RepoPage } from "./pages/RepoPage";
 import { ReposPage } from "./pages/ReposPage";
+import { RunningNowPage } from "./pages/RunningNowPage";
 import { TaskPage } from "./pages/TaskPage";
 import { ErrorBoundary } from "./primitives/ErrorBoundary";
 import { SiteSkeleton } from "./primitives/LoadingSkeleton";
@@ -100,6 +101,7 @@ export function WebApp() {
                 <Route path="/demo/run" element={<DemoRunPage />} />
                 <Route element={<RequireUser />}>
                   <Route index element={<Navigate to="/repos" replace />} />
+                  <Route path="running" element={<RunningNowPage />} />
                   <Route path="repos" element={<ReposPage />} />
                   <Route path="docs-checks" element={<ReposPage view="docs" />} />
                   <Route path="docs-checks/:owner/:name" element={<DocsLayout />}>

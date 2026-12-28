@@ -228,7 +228,7 @@ export async function openSite(
           }),
         }
       : {}),
-    repos: createConnectedRepoRoutes({ config: auth, users, repos }),
+    repos: createConnectedRepoRoutes({ db: database.db, config: auth, users, repos, batches }),
     runArtifacts: createRepoRunArtifactRoutes({ users, repos, runs, tasks, artifacts }),
     batches: createBatchRoutes({
       config,
