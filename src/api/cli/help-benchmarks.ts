@@ -96,7 +96,12 @@ export const BENCHMARKS: Group = {
             ["--custom-model ID", "use a custom endpoint with --credential instead of --model"],
           ],
         },
-        { name: "results", args: R, summary: "Show docs results" },
+        {
+          name: "results",
+          args: R,
+          summary: "Show docs results",
+          flags: [["--batch ID", "compare paired task outcomes from one docs run"]],
+        },
         {
           name: "workflow",
           args: `${R} --model ID`,
