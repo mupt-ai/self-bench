@@ -188,7 +188,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       agentTiming = { started_at: agentStart, finished_at: new Date().toISOString() };
       // A failed install leaves the network open: limit it before running the task's commands.
       await restrictNetwork().catch(() => undefined);
-      collectionError = await saveAgentWork(agentEnv, task, {
+      collectionError = await saveAgentWork(agentEnv, task.artifactPaths, {
         onLog: log,
         collect: network === agentNetwork ? task.verifierCollect : [],
         agentDir,

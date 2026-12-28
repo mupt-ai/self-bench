@@ -4,7 +4,7 @@ import type { TaskEnvironment } from "../../sandbox/task-env/index.js";
 import type { ParsedTask } from "./task-config.js";
 
 const AGENT_PATCH = "/opt/selfbench/agent.patch";
-const verifierInputs = [AGENT_PATCH, "/opt/selfbench/agent-base"];
+const AGENT_BASE = "/opt/selfbench/agent-base";
 
 function safeArtifactRelPath(remotePath: string): string | undefined {
   const normalized = remotePath.replace(/\\/g, "/");
@@ -14,12 +14,12 @@ function safeArtifactRelPath(remotePath: string): string | undefined {
   return segments.join("/");
 }
 
+/** Return the first required file we could not save. Other artifacts are optional. */
 export async function collectArtifacts(
   env: TaskEnvironment,
   artifactPaths: readonly string[],
   localArtifactsDir: string,
-): Promise<Set<string>> {
-  const saved = new Set<string>();
+): Promise<string | undefined> {
   const baseDir = resolve(localArtifactsDir);
   const manifest: Array<{ path: string; host_path: string }> = [];
   for (const remotePath of artifactPaths) {
@@ -31,31 +31,30 @@ export async function collectArtifacts(
     if (!rel) continue;
     const localTarget = resolve(baseDir, rel);
     if (!localTarget.startsWith(`${baseDir}${sep}`)) continue;
-    // Some drivers return undefined for transport errors as well as absent files.
-    // Retry only the read: a task's collect command need not be idempotent.
-    const required = verifierInputs.includes(remotePath);
-    let bytes = await env.readFile(remotePath).catch(() => undefined);
-    if (required && bytes === undefined)
-      bytes = await env.readFile(remotePath).catch(() => undefined);
+    const read = () => env.readFile(remotePath).catch(() => undefined);
+    let bytes = await read();
+    if (bytes === undefined && (remotePath === AGENT_PATCH || remotePath === AGENT_BASE)) {
+      // Retry only the transfer, never the task's collect command. Empty patches are valid.
+      bytes = await read();
+      if (bytes === undefined) return remotePath;
+    }
     if (bytes !== undefined) {
       await mkdir(join(localTarget, ".."), { recursive: true });
       await writeFile(localTarget, bytes);
-      saved.add(remotePath);
       manifest.push({ path: remotePath, host_path: rel });
-    } else if (!required) {
+    } else {
       await env.downloadDir(remotePath, localTarget).catch(() => undefined);
       const children = await readdir(localTarget).catch(() => []);
       if (children.length > 0) manifest.push({ path: remotePath, host_path: posix.normalize(rel) });
     }
   }
   await writeFile(join(baseDir, "manifest.json"), JSON.stringify(manifest, null, 2));
-  return saved;
 }
 
 /** Return a collection error instead of grading an incomplete solver archive. */
 export async function saveAgentWork(
   env: TaskEnvironment,
-  task: ParsedTask,
+  paths: readonly string[],
   options: {
     readonly collect: ParsedTask["verifierCollect"];
     readonly agentDir: string;
@@ -64,8 +63,8 @@ export async function saveAgentWork(
     readonly onLog: (message: string) => void;
   },
 ): Promise<string | undefined> {
-  let rejected = false;
-  let interrupted = false;
+  const needsPatch = paths.includes(AGENT_PATCH);
+  let status: "ok" | "rejected" | "interrupted" = "ok";
   for (const collect of options.collect) {
     const result = await env
       .exec(collect.command, {
@@ -74,34 +73,29 @@ export async function saveAgentWork(
         ...(options.signal ? { signal: options.signal } : {}),
       })
       .catch(() => undefined);
-    if (!result) {
-      interrupted = true;
-      options.onLog("Artifact collection command did not return an exit status");
-    } else if (result.exitCode !== 0) {
-      // Docker reports a command deadline as 124 rather than throwing.
-      if (result.exitCode === 124) interrupted = true;
-      else rejected = true;
-      options.onLog(`Artifact collection command exited with status ${result.exitCode}`);
+    if (result?.exitCode === 0) continue;
+    options.onLog(`Artifact collection failed: ${result?.exitCode ?? "no exit status"}`);
+    if (!needsPatch) continue;
+    // A timeout (124 on Docker) may leave a truncated patch, even if both files exist.
+    if (!result || result.exitCode === 124) {
+      status = "interrupted";
+      break;
     }
+    status = "rejected";
   }
   await env.downloadDir("/logs/agent", options.agentDir).catch(() => undefined);
-  const saved = await collectArtifacts(env, task.artifactPaths, options.artifactsDir).catch(
-    () => undefined,
-  );
-  if (!task.artifactPaths.includes(AGENT_PATCH)) return;
-  const missing = verifierInputs.find(
-    (path) => task.artifactPaths.includes(path) && !saved?.has(path),
-  );
-  // The collector can be interrupted mid-write, leaving a truncated patch.
-  if (!missing) return interrupted ? "Solver output collection was interrupted" : undefined;
-  options.onLog(`Missing required solver output: ${missing}`);
-  const alive = await env.exec("true", { timeoutMs: 60_000 }).then(
-    (result) => result.exitCode === 0,
-    () => false,
-  );
-  if (!alive) return "The sandbox stopped answering before the agent's changes were saved";
-  // Git can reject an agent-damaged repository. Preserve that scored failure, but
-  // a successful liveness probe cannot prove a transfer or command succeeded.
-  if (rejected && !interrupted && saved) return;
-  return `Solver output missing: ${missing} was not saved (${interrupted ? "collect command interrupted" : "artifact transfer failed"})`;
+  if (status === "interrupted") return "Solver output collection was interrupted";
+  try {
+    const missing = await collectArtifacts(env, paths, options.artifactsDir);
+    if (!missing || !needsPatch) return;
+    if (status === "ok") return `Solver output missing: ${missing} was not saved`;
+  } catch {
+    return needsPatch ? "Could not save the solver archive" : undefined;
+  }
+
+  // A live sandbox can reject Git collection because the agent broke its repo.
+  // Only that case should go to grading with a missing patch.
+  const probe = await env.exec("true", { timeoutMs: 60_000 }).catch(() => undefined);
+  if (probe?.exitCode !== 0)
+    return "The sandbox stopped answering before the agent's changes were saved";
 }
