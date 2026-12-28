@@ -11,7 +11,7 @@ const INSTALL_BACKOFF_MS = 15_000;
  * Retries transient agent installation failures (e.g., npm/GitHub/curl blips),
  * matching `RetriesInstall` from the former Harbor bridge.
  */
-export async function retryInstall(
+async function retryInstall(
   work: () => Promise<void>,
   options: {
     retryIf?: (error: unknown) => boolean;
@@ -50,11 +50,12 @@ const RESTRICT_BACKOFF_MS = 500;
 export async function installAgent(
   ctx: Pick<AgentRunContext, "signal" | "onLog" | "restrictNetwork">,
   install: () => Promise<void>,
-  options: { backoffMs?: number } = {},
+  options: { backoffMs?: number; retryIf?: (error: unknown) => boolean } = {},
 ): Promise<void> {
   const shared = {
     ...(ctx.signal ? { signal: ctx.signal } : {}),
     ...(ctx.onLog ? { onLog: ctx.onLog } : {}),
+    ...(options.retryIf ? { retryIf: options.retryIf } : {}),
   };
   await retryInstall(install, { ...options, ...shared });
   if (ctx.restrictNetwork)

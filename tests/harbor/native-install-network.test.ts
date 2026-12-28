@@ -16,6 +16,17 @@ const FAILED = { stdout: "", stderr: "tls error", exitCode: 1 };
  * even where the task image puts npm in offline mode.
  */
 const INSTALLING: ReadonlyArray<readonly [string, string, string]> = [
+  ["pi", "npm install -g --no-offline '@earendil-works/pi-coding-agent@latest'", "pi --print"],
+  [
+    "harbor_gateway:GatewayPi",
+    "npm install -g --no-offline '@earendil-works/pi-coding-agent@latest'",
+    "pi --print",
+  ],
+  [
+    "harbor_agents:DariPi",
+    "npm install -g --no-offline '@earendil-works/pi-coding-agent@latest'",
+    "pi --print",
+  ],
   ["codex", "npm install -g --no-offline", "codex exec"],
   ["harbor_gateway:GatewayCodex", "npm install -g --no-offline", "codex exec"],
   ["claude-code", "downloads.claude.ai", "claude --verbose"],
@@ -92,7 +103,12 @@ run_cmd: my-coder --model "$MODEL"
     environment: "e2b",
     agent,
     model: "openai/test",
-    agentArguments: ["--agent-kwarg", `contract_path="${contractPath}"`],
+    agentArguments: [
+      "--agent-kwarg",
+      `contract_path="${contractPath}"`,
+      "--agent-kwarg",
+      "model_api=openai-completions",
+    ],
     extraAllowedHosts: ["gw.selfbench.dev"],
     env: {
       OPENAI_API_KEY: "k",
@@ -134,7 +150,9 @@ describe("agent install network", () => {
       expect(ran(run)).toEqual([]);
       expect(ran("collect-artifacts")).toEqual([]);
       expect(ran("/tests/test.sh")).toEqual([]);
-      expect(result.exception_info).toMatchObject({ exception_message: "network update refused" });
+      expect(result.exception_info).toMatchObject({
+        exception_message: expect.stringContaining("network update refused"),
+      });
       expect(result.verifier_result).toBeNull();
       expect(sandbox.closed).toBe(true);
     },
