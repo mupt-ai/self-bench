@@ -1,8 +1,8 @@
 <p align="center">
   <a href="https://selfbench.dev">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="review/public/icon-192.png">
-      <img src="review/public/dari-logo.svg" alt="SelfBench" width="72">
+      <source media="(prefers-color-scheme: dark)" srcset="frontend/public/icon-192.png">
+      <img src="frontend/public/dari-logo.svg" alt="SelfBench" width="72">
     </picture>
   </a>
 </p>

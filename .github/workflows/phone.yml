@@ -1,25 +1,25 @@
 name: Phone
 
-# The public site's phone checks (review/src/public-site/AGENTS.md), on Chrome: the runner's
+# The public site's phone checks (frontend/site/AGENTS.md), on Chrome: the runner's
 # own install, so no browser is downloaded. WebKit runs locally. Only when the site changes.
 on:
   push:
     branches: [main]
     paths:
-      - "review/src/public-site/**"
-      - "review/public-site/**"
-      - "review/playwright.phone.config.ts"
-      - "review/vite.public.config.ts"
+      - "frontend/site/**"
+      - "frontend/shared/**"
+      - "frontend/playwright.phone.config.ts"
+      - "frontend/vite.site.config.ts"
       - "src/public/release-types.ts"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/phone.yml"
   pull_request:
     paths:
-      - "review/src/public-site/**"
-      - "review/public-site/**"
-      - "review/playwright.phone.config.ts"
-      - "review/vite.public.config.ts"
+      - "frontend/site/**"
+      - "frontend/shared/**"
+      - "frontend/playwright.phone.config.ts"
+      - "frontend/vite.site.config.ts"
       - "src/public/release-types.ts"
       - "package.json"
       - "bun.lock"

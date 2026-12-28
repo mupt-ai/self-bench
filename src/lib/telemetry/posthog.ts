@@ -51,7 +51,7 @@ export function initAnalytics(
 }
 
 /**
- * The same person the browser identifies (`review/src/telemetry.ts`): GitHub ids survive a
+ * The same person the browser identifies (`frontend/shared/lib/telemetry.ts`): GitHub ids survive a
  * rename, logins do not.
  */
 function distinctIdFor(githubId: number): string {

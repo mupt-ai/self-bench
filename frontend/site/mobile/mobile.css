@@ -1,0 +1,33 @@
+/*
+ * The mobile adaptor. Pages are written once, for any size; this folder is everything that
+ * adapts them to phones and touch screens, so a change to a page needs no mobile twin:
+ *
+ * - Space: the frame's measurements are narrowed for compact screens (in ../frame.css, which
+ *   the app's sign-in page shares), and the header, footer, rulers, and page padding follow
+ *   without any page knowing.
+ * - Input: a finger is not a mouse. Hover-only styles use Tailwind's `hover:`, which already
+ *   applies only where the pointer can hover; `touch:` styles apply to a finger; `hit` grows a
+ *   small control's tap area on touch; inputs never drop below 16px on touch, or iOS zooms in
+ *   when they take focus.
+ * - Tables: AdaptiveTable turns one column list into a table or a stack of cards, by the room
+ *   it has.
+ * - Behaviour: device.ts asks the input questions from scripts, with the same media queries.
+ */
+
+/* compact:, touch: and hit, which the app's shared components use too. */
+@import "../../shared/styles/variants.css";
+
+@media (pointer: coarse) {
+  /* iOS zooms the page into any field smaller than 16px when it takes focus. */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Headings that wrap, which on a phone is most of them, break into lines of even length. */
+h1,
+h2 {
+  text-wrap: balance;
+}

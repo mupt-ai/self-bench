@@ -59,7 +59,7 @@ await Promise.all(
   ),
 );
 await Promise.all(
-  ["generation/pipeline/prompts", "evaluation/summaries/prompts"].map((path) =>
+  ["generation/pipeline/prompts", "evaluation/summaries/prompts", "api/fonts"].map((path) =>
     cp(join(root, "src", path), join(outputDirectory, path), { recursive: true }),
   ),
 );

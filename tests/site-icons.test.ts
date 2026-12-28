@@ -13,14 +13,14 @@ const iconsOf = (page: string) =>
   ].map((match) => match[1] ?? "");
 
 test("the app and selfbench.dev link the same icons, and both can serve every one", () => {
-  const icons = iconsOf("review/index.html");
-  expect(iconsOf("review/public-site/index.html")).toEqual(icons);
+  const icons = iconsOf("frontend/app/index.html");
+  expect(iconsOf("frontend/site/index.html")).toEqual(icons);
   // Browsers and crawlers ask for these two at the root without reading the page.
   expect(icons).toContain("/favicon.ico");
   expect(icons).toContain("/apple-touch-icon.png");
   for (const icon of icons) {
     // In the static folder both builds copy, and served by the app without sign-in.
-    expect(existsSync(repository(`review/public${icon}`))).toBe(true);
+    expect(existsSync(repository(`frontend/public${icon}`))).toBe(true);
     expect(isReviewAssetPath(icon)).toBe(true);
   }
 });
