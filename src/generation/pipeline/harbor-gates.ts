@@ -9,11 +9,11 @@ import type {
   TaskImages,
   VerifyReport,
 } from "../../contracts/index.js";
-import type { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
-import type { HarborJobResult } from "../../harnesses/harbor/results.js";
+import type { HarborJobResult } from "../../harbor/runner/results.js";
+import type { TaskEnvFactory } from "../../harbor/sandboxes/types.js";
+import type { startFromTaskImages } from "../../harbor/tasks/registry-pull.js";
 import { tail } from "../../lib/util.js";
 import { unpackTask } from "../../sandbox/remote-gate.js";
-import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import type { ImageBuild, TaskImageBuilder } from "../images/builder.js";
 import type { HarborLiveRun } from "./harbor-live.js";
 import { harborRun } from "./harbor-run.js";

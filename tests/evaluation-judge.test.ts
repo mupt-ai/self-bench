@@ -9,8 +9,8 @@ import {
   hostVariableRefusal,
   hostVariables,
   judgeNeeds,
-} from "../src/harnesses/harbor/host-variables.js";
-import { resolveVerifierEnv } from "../src/harnesses/native/task-config.js";
+} from "../src/harbor/tasks/host-variables.js";
+import { resolveVerifierEnv } from "../src/harbor/tasks/task-config.js";
 import { credentialedInput } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 

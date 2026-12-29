@@ -3,14 +3,15 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyTrialFailure } from "../../src/evaluation/failure-classifier.js";
-import { collectArtifacts } from "../../src/harnesses/native/agent-work.js";
+import { collectArtifacts } from "../../src/harbor/runner/agent-work.js";
+import { runNativeRegrade } from "../../src/harbor/runner/regrade.js";
+import { runNativeTrial } from "../../src/harbor/runner/trial-runner.js";
+import { parseVerifierRewards } from "../../src/harbor/runner/verifier.js";
 import {
   resolveAgentNetwork,
   resolveVerifierEnv,
   resolveVerifierNetwork,
-} from "../../src/harnesses/native/task-config.js";
-import { runNativeRegrade, runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
-import { parseVerifierRewards } from "../../src/harnesses/native/verifier.js";
+} from "../../src/harbor/tasks/task-config.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 async function writeTask(dir: string, separate = false): Promise<void> {

@@ -6,8 +6,8 @@ import { registryReference } from "../../src/contracts/harbor-registry.js";
 import {
   checkRegistryTask,
   downloadRegistryTasks,
-} from "../../src/harnesses/harbor/registry-tasks.js";
-import { UnsafeHarborTaskError } from "../../src/harnesses/harbor/task-safety.js";
+} from "../../src/harbor/registry/registry-tasks.js";
+import { UnsafeHarborTaskError } from "../../src/harbor/tasks/task-safety.js";
 import { fakeHarborRegistry, harborTaskToml, publishedTask } from "../support/harbor-registry.js";
 
 const roots: string[] = [];

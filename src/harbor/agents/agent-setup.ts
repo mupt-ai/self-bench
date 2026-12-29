@@ -1,8 +1,8 @@
 import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
-import type { ExecOptions, ExecResult, TaskEnvironment } from "../../sandbox/task-env/types.js";
-import type { AgentRunContext } from "./agents/pi-muse.js";
+import type { ExecOptions, ExecResult, TaskEnvironment } from "../sandboxes/types.js";
+import type { AgentRunContext } from "./pi-muse.js";
 
 const INSTALL_ATTEMPTS = 3;
 const INSTALL_BACKOFF_MS = 15_000;

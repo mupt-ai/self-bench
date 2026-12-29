@@ -5,8 +5,8 @@
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runNativeTrial } from "../src/harnesses/native/trial-runner.js";
-import { defaultTaskEnvFactory, type TaskEnvFactory } from "../src/sandbox/task-env/index.js";
+import { runNativeTrial } from "../src/harbor/runner/trial-runner.js";
+import { defaultTaskEnvFactory, type TaskEnvFactory } from "../src/harbor/sandboxes/index.js";
 
 const count = Number(process.argv[2]);
 const mib = Number(process.argv[3] ?? 16);

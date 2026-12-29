@@ -4,18 +4,18 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import { executionEnvironment } from "../../contracts/config/execution-environment.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import type { TaskImages } from "../../contracts/index.js";
-import { authoredImageBuildFailure } from "../../harnesses/harbor/image-build.js";
-import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import {
   type HarborJobResult,
   harborInfrastructureError,
   readHarborJobResult,
-} from "../../harnesses/harbor/results.js";
-import { prepareHarborRun, refuseWithoutRetry } from "../../harnesses/harbor/task-safety.js";
-import { runNativeTrial } from "../../harnesses/native/trial-runner.js";
+} from "../../harbor/runner/results.js";
+import { runNativeTrial } from "../../harbor/runner/trial-runner.js";
+import { authoredImageBuildFailure } from "../../harbor/sandboxes/image-build.js";
+import type { TaskEnvFactory } from "../../harbor/sandboxes/types.js";
+import { startFromTaskImages } from "../../harbor/tasks/registry-pull.js";
+import { prepareHarborRun, refuseWithoutRetry } from "../../harbor/tasks/task-safety.js";
 import { SandboxCapacityError } from "../../sandbox/contracts.js";
 import { providerEnvironment } from "../../sandbox/provider-environment.js";
-import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import { type HarborLiveRun, harborLiveFeed, providerSecrets } from "./harbor-live.js";
 import { activityAttempt } from "./helpers.js";
 import { smokeResult } from "./smoke-result.js";

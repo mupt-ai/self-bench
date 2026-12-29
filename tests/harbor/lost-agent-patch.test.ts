@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyTrialFailure } from "../../src/evaluation/failure-classifier.js";
-import { collectArtifacts, saveAgentWork } from "../../src/harnesses/native/agent-work.js";
-import { runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
+import { collectArtifacts, saveAgentWork } from "../../src/harbor/runner/agent-work.js";
+import { runNativeTrial } from "../../src/harbor/runner/trial-runner.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 /** Runs an agent past its time limit, in a sandbox that then does or doesn't still answer. */

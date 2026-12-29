@@ -18,6 +18,22 @@ const rules = [
     why: "evaluations run without generation; move what both need to one of these folders or to contracts/ or lib/",
   },
   {
+    from: ["harbor"],
+    never: [
+      "evaluation",
+      "generation",
+      "workflows",
+      "temporal",
+      "api",
+      "db",
+      "gateway",
+      "harnesses",
+      "public",
+      "artifacts",
+    ],
+    why: "harbor/ is our own runner for Harbor tasks and knows nothing of who runs them; pass what it needs in",
+  },
+  {
     from: ["generation", "workflows/coding", "workflows/code-review", "gateway"],
     never: ["evaluation", "workflows/evaluation"],
     why: "generation runs without evaluation; keep shared model routing in gateway/",

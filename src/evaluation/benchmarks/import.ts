@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { MAX_REGISTRY_TASKS, REGISTRY_REFERENCE } from "../../contracts/harbor-registry.js";
 import type { BenchmarkStore } from "../../db/benchmarks.js";
-import { UnsafeHarborTaskError } from "../../harnesses/harbor/task-safety.js";
+import { UnsafeHarborTaskError } from "../../harbor/tasks/task-safety.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { freezeHarborTask } from "../frozen-tasks.js";
 import { indexDataset } from "./import-archive.js";

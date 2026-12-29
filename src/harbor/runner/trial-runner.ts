@@ -4,40 +4,29 @@ import { isDeepStrictEqual } from "node:util";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import type { TrialAction, TrialActivity } from "../../contracts/trial-activity.js";
 import { SandboxCapacityError } from "../../sandbox/contracts.js";
+import { parseAgentArgs } from "../agents/agent-setup.js";
+import { SmokeCheckFailed } from "../agents/contract-gates.js";
+import { AgentTimeoutError, dispatchAgent, PiSetupError } from "../agents/dispatch.js";
+import { type AgentMetrics, finalizeAgentLogs } from "../agents/trajectories.js";
 import {
   defaultTaskEnvFactory,
   type NetworkPolicy,
   type TaskEnvFactory,
   type TaskEnvironment,
-} from "../../sandbox/task-env/index.js";
-import { rollingLog } from "../../sandbox/task-env/output.js";
-import { parseAgentArgs } from "./agent-setup.js";
-import { saveAgentWork } from "./agent-work.js";
-import { SmokeCheckFailed } from "./agents/contract-gates.js";
-import {
-  AgentTimeoutError,
-  dispatchAgent,
-  formatTrialException,
-  type NativeTrialOutcome,
-  PiSetupError,
-} from "./regrade-prepare.js";
-import { resolveSetupNetwork } from "./setup-network.js";
+} from "../sandboxes/index.js";
+import { rollingLog } from "../sandboxes/output.js";
 import {
   isReviewTask,
   loadTask,
   resolveAgentNetwork,
   resolveVerifierNetwork,
-} from "./task-config.js";
-import { type AgentMetrics, finalizeAgentLogs } from "./trajectories.js";
+} from "../tasks/task-config.js";
+import { saveAgentWork } from "./agent-work.js";
+import type { NativeTrialOutcome } from "./regrade.js";
+import { resolveSetupNetwork } from "./setup-network.js";
+import { formatTrialException } from "./trial-exception.js";
 import { saveTrialResult } from "./trial-result.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
-
-export {
-  AgentTimeoutError,
-  type NativeTrialOutcome,
-  prepareNativeImages,
-  runNativeRegrade,
-} from "./regrade-prepare.js";
 
 export interface NativeTrialOptions {
   readonly taskPath: string;

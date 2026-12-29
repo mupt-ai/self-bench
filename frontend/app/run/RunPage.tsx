@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import type { EvaluationSandboxChoice } from "../../../src/contracts/evaluation";
 import { evaluationTaskKey } from "../../../src/contracts/evaluation";
 import type { CatalogModel } from "../../../src/gateway/catalog";
-import type { JudgeNeeds } from "../../../src/harnesses/harbor/host-variables";
+import type { JudgeNeeds } from "../../../src/harbor/tasks/host-variables";
 import {
   type EvaluationOptions,
   evaluationRequest,

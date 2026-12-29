@@ -3,11 +3,7 @@ import { basename, join } from "node:path";
 import { parse } from "smol-toml";
 import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
 import { isRecord } from "../../lib/util.js";
-import type {
-  NetworkPolicy,
-  TaskImageSource,
-  TaskResources,
-} from "../../sandbox/task-env/types.js";
+import type { NetworkPolicy, TaskImageSource, TaskResources } from "../sandboxes/types.js";
 
 const DEFAULT_BUILD_TIMEOUT_SEC = 600;
 const DEFAULT_VERIFIER_TIMEOUT_SEC = 600;

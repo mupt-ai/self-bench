@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAndPinAgentContract } from "../../src/evaluation/agent-contract.js";
-import { installAgent } from "../../src/harnesses/native/agent-setup.js";
-import { runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
+import { installAgent } from "../../src/harbor/agents/agent-setup.js";
+import { runNativeTrial } from "../../src/harbor/runner/trial-runner.js";
 import { createFakeTaskEnv, type FakeTaskEnvBehavior } from "../support/fake-task-env.js";
 
 const PUBLIC = { mode: "public" } as const;

@@ -3,18 +3,18 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pinAgentContract } from "../../src/evaluation/agent-contract.js";
-import { runClaudeCodeAgent } from "../../src/harnesses/native/agents/claude-code.js";
-import { buildCodexConfig, runCodexAgent } from "../../src/harnesses/native/agents/codex.js";
+import { runClaudeCodeAgent } from "../../src/harbor/agents/claude-code.js";
+import { buildCodexConfig, runCodexAgent } from "../../src/harbor/agents/codex.js";
 import {
   loadVerifiedContract,
   runContractAgent,
   runOracleAgent,
   runSmokeAgent,
-} from "../../src/harnesses/native/agents/contract-gates.js";
-import { runMiniSweAgent } from "../../src/harnesses/native/agents/miniswe-terminus.js";
-import { preparePiCommand, runMuseCodeAgent } from "../../src/harnesses/native/agents/pi-muse.js";
-import { buildMuseTrajectory } from "../../src/harnesses/native/muse-trajectory.js";
-import { isParentCodexRollout } from "../../src/harnesses/native/trajectories.js";
+} from "../../src/harbor/agents/contract-gates.js";
+import { runMiniSweAgent } from "../../src/harbor/agents/miniswe-terminus.js";
+import { buildMuseTrajectory } from "../../src/harbor/agents/muse-trajectory.js";
+import { preparePiCommand, runMuseCodeAgent } from "../../src/harbor/agents/pi-muse.js";
+import { isParentCodexRollout } from "../../src/harbor/agents/trajectories.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 describe("native agent adapters", () => {

@@ -2,13 +2,13 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ArtifactStore } from "../artifacts/index.js";
-import { startFromTaskImages } from "../harnesses/harbor/registry-pull.js";
+import { prepareNativeImages } from "../harbor/runner/prepare-images.js";
+import { startFromTaskImages } from "../harbor/tasks/registry-pull.js";
 import {
   assertHostSafePublishedTask,
   assertHostSafeTask,
   readTaskConfig,
-} from "../harnesses/harbor/task-safety.js";
-import { prepareNativeImages } from "../harnesses/native/trial-runner.js";
+} from "../harbor/tasks/task-safety.js";
 import { checkResources, requestedResources } from "../sandbox/resources.js";
 import { credentialExecution } from "./execution.js";
 import { unpackTrialTask } from "./task-bundle.js";

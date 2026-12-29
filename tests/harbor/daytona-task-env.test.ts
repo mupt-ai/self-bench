@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { type Daytona, DaytonaRateLimitError } from "@daytonaio/sdk";
+import { createDaytonaTaskEnvDriver, daytonaNetwork } from "../../src/harbor/sandboxes/daytona.js";
+import type { NetworkPolicy, TaskImageSource } from "../../src/harbor/sandboxes/index.js";
 import { SandboxCapacityError } from "../../src/sandbox/contracts.js";
-import { createDaytonaTaskEnvDriver, daytonaNetwork } from "../../src/sandbox/task-env/daytona.js";
-import type { NetworkPolicy, TaskImageSource } from "../../src/sandbox/task-env/index.js";
 
 const LOGIN = { host: "reg.test", username: "grant", password: "secret-grant" };
 const SITES: NetworkPolicy = { mode: "allowlist", allowedHosts: ["gw.test", "gw.test"] };

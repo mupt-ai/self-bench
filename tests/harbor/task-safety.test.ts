@@ -4,10 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { taskToml } from "../../src/generation/task/render.js";
-import {
-  assertHostSafeTask,
-  UnsafeHarborTaskError,
-} from "../../src/harnesses/harbor/task-safety.js";
+import { assertHostSafeTask, UnsafeHarborTaskError } from "../../src/harbor/tasks/task-safety.js";
 
 const roots: string[] = [];
 afterEach(async () => {

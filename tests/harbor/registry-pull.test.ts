@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import type { TaskImages } from "../../src/contracts/index.js";
-import { startFromTaskImages } from "../../src/harnesses/harbor/registry-pull.js";
+import { startFromTaskImages } from "../../src/harbor/tasks/registry-pull.js";
 import {
   LINK_PASSWORD,
   readImageLink,

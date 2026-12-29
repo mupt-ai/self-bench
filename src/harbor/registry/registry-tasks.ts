@@ -6,9 +6,9 @@ import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
 import { registryReference } from "../../contracts/harbor-registry.js";
 import { isRecord } from "../../lib/util.js";
 import { type ResourceRequest, requestedResources } from "../../sandbox/resources.js";
-import { extractTarGz } from "../../sandbox/task-env/tar-transfer.js";
-import { type JudgeNeeds, judgeNeeds } from "./host-variables.js";
-import { assertHostSafePublishedTask, UnsafeHarborTaskError } from "./task-safety.js";
+import { extractTarGz } from "../sandboxes/tar-transfer.js";
+import { type JudgeNeeds, judgeNeeds } from "../tasks/host-variables.js";
+import { assertHostSafePublishedTask, UnsafeHarborTaskError } from "../tasks/task-safety.js";
 
 /** One downloaded registry task: its package name, content digest, and directory. */
 export interface RegistryTask {

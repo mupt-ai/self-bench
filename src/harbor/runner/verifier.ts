@@ -1,9 +1,9 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isRecord } from "../../lib/util.js";
-import type { TaskEnvironment } from "../../sandbox/task-env/types.js";
-import type { ParsedTask } from "./task-config.js";
-import { resolveVerifierEnv } from "./task-config.js";
+import type { TaskEnvironment } from "../sandboxes/types.js";
+import type { ParsedTask } from "../tasks/task-config.js";
+import { resolveVerifierEnv } from "../tasks/task-config.js";
 import { handOverAppScript } from "./verifier-ownership.js";
 
 export class VerifierTimeoutError extends Error {

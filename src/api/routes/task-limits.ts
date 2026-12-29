@@ -14,7 +14,7 @@ import {
 import type { RepoStore } from "../../db/repos.js";
 import type { TaskRecord, TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
-import { limitsOf, tomlWithLimits } from "../../harnesses/harbor/task-limits.js";
+import { limitsOf, tomlWithLimits } from "../../harbor/tasks/task-limits.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { errorMessage } from "../../lib/util.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";

@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type { TrialAction } from "../../../contracts/trial-activity.js";
-import { isRecord, shellQuote } from "../../../lib/util.js";
-import type { TaskEnvironment } from "../../../sandbox/task-env/types.js";
-import { ensureSystemDeps, execChecked, installAgent, uploadSkills } from "../agent-setup.js";
+import type { TrialAction } from "../../contracts/trial-activity.js";
+import { isRecord, shellQuote } from "../../lib/util.js";
+import type { TaskEnvironment } from "../sandboxes/types.js";
+import { ensureSystemDeps, execChecked, installAgent, uploadSkills } from "./agent-setup.js";
 
 const REMOTE_PI_CONFIG_DIR = "/tmp/harbor-pi-agent";
 const REMOTE_DARI_CAPTURE = "/logs/agent/dari_capture.cjs";
@@ -35,9 +35,9 @@ function splitModel(model: string | undefined): { provider: string; modelId: str
 }
 
 function dariCaptureAssetPath(): string {
-  // Packaged builds ship capture.cjs beside dist/harnesses/native/dari_capture.cjs;
+  // Packaged builds ship capture.cjs beside dist/harbor/dari_capture.cjs;
   // source runs read directly from src/evaluation/cost/dari/capture.cjs.
-  return fileURLToPath(new URL("../../../evaluation/cost/dari/capture.cjs", import.meta.url));
+  return fileURLToPath(new URL("../../evaluation/cost/dari/capture.cjs", import.meta.url));
 }
 
 /** Prepare without starting inference. Only the returned command can spend. */

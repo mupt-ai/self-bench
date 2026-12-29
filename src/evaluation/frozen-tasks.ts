@@ -9,7 +9,7 @@ import { TASK_LIMITS } from "../contracts/task.js";
 import { editedResources } from "../contracts/task-limits.js";
 import { runnable } from "../db/task-record.js";
 import type { TaskStore } from "../db/tasks.js";
-import { checkRegistryTask, downloadRegistryTasks } from "../harnesses/harbor/registry-tasks.js";
+import { checkRegistryTask, downloadRegistryTasks } from "../harbor/registry/registry-tasks.js";
 import { extractRegularArchive } from "../lib/archive.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { runCommand } from "../lib/process.js";

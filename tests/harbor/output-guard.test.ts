@@ -6,8 +6,8 @@ import {
   guardHarborOutput,
   HarborOutputLimitError,
   readBoundedText,
-} from "../../src/harnesses/harbor/output-guard.js";
-import { readHarborJobResult } from "../../src/harnesses/harbor/results.js";
+} from "../../src/harbor/runner/output-guard.js";
+import { readHarborJobResult } from "../../src/harbor/runner/results.js";
 
 const roots: string[] = [];
 afterEach(async () => {

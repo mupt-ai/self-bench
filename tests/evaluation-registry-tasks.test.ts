@@ -12,7 +12,7 @@ import {
   saveEvaluation,
 } from "../src/evaluation/store.js";
 import { unpackTrialTask } from "../src/evaluation/task-bundle.js";
-import { prepareHarborRun } from "../src/harnesses/harbor/task-safety.js";
+import { prepareHarborRun } from "../src/harbor/tasks/task-safety.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { fakeHarborRegistry, harborTaskToml, publishedTask } from "./support/harbor-registry.js";

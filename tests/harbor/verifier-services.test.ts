@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ParsedTask } from "../../src/harnesses/native/task-config.js";
-import { runVerifier } from "../../src/harnesses/native/verifier.js";
-import type { TaskEnvironment } from "../../src/sandbox/task-env/index.js";
+import { runVerifier } from "../../src/harbor/runner/verifier.js";
+import type { TaskEnvironment } from "../../src/harbor/sandboxes/index.js";
+import type { ParsedTask } from "../../src/harbor/tasks/task-config.js";
 
 test("grading ends with the tests, even if a service they started keeps running", async () => {
   const root = await mkdtemp(join(tmpdir(), "verifier-services-"));

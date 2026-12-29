@@ -1,4 +1,4 @@
-import { ensureSystemDeps, execChecked, installAgent, npmGlobalInstall } from "../agent-setup.js";
+import { ensureSystemDeps, execChecked, installAgent, npmGlobalInstall } from "./agent-setup.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 function piSpec(requested: unknown): { name: string; version: string } {

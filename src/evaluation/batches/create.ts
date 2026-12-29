@@ -11,7 +11,7 @@ import type { CredentialInfo } from "../../db/credentials.js";
 import type { RunBatchRecord } from "../../db/run-batches.js";
 import type { Vault } from "../../db/vault.js";
 import { spendCapUsdSchema } from "../../gateway/spend-cap.js";
-import { mergeJudgeNeeds } from "../../harnesses/harbor/host-variables.js";
+import { mergeJudgeNeeds } from "../../harbor/tasks/host-variables.js";
 import { BadRequestError } from "../../lib/http-error.js";
 import type { EvaluationDataset } from "../dataset.js";
 import { getEvaluation, requireEvaluations } from "../store.js";

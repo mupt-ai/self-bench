@@ -6,14 +6,14 @@ import { trialTimeouts } from "../../contracts/agent-limit.js";
 import type { TrialGuardOutcome } from "../../contracts/evaluation-guard.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
 import { gatewayConnection } from "../../gateway/connection.js";
-import { hostVariables } from "../../harnesses/harbor/host-variables.js";
-import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
+import { runNativeRegrade } from "../../harbor/runner/regrade.js";
+import { hostVariables } from "../../harbor/tasks/host-variables.js";
+import { startFromTaskImages } from "../../harbor/tasks/registry-pull.js";
 import {
   prepareHarborRun,
   readTaskConfig,
   refuseWithoutRetry,
-} from "../../harnesses/harbor/task-safety.js";
-import { runNativeRegrade } from "../../harnesses/native/trial-runner.js";
+} from "../../harbor/tasks/task-safety.js";
 import { runCommand } from "../../lib/process.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";

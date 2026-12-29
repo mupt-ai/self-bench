@@ -1,5 +1,5 @@
-import { shellQuote } from "../../../lib/util.js";
-import { ensureSystemDeps, execChecked, installAgent } from "../agent-setup.js";
+import { shellQuote } from "../../lib/util.js";
+import { ensureSystemDeps, execChecked, installAgent } from "./agent-setup.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 const MINI_SWE_PYTHON = "3.12";

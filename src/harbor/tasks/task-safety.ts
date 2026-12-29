@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { ApplicationFailure } from "@temporalio/common";
 import { parse, stringify } from "smol-toml";
 import { isRecord } from "../../lib/util.js";
-import { hostVariableRefusal } from "./host-variables.js";
 import {
   guardHarborOutput,
   type HarborOutputGuard,
   HarborOutputLimitError,
-} from "./output-guard.js";
+} from "../runner/output-guard.js";
+import { hostVariableRefusal } from "./host-variables.js";
 import { invalidSite, withLimits, withPackageMirrors } from "./task-limits.js";
 
 /**

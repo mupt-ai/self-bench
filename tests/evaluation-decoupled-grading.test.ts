@@ -12,7 +12,7 @@ import { gradeTrial } from "../src/evaluation/trials/grade.js";
 import { executeTrial } from "../src/evaluation/trials/runner.js";
 import { evaluationWorkerActivities } from "../src/evaluation/worker.js";
 import { taskToml } from "../src/generation/task/render.js";
-import { VerifierTimeoutError } from "../src/harnesses/native/verifier.js";
+import { VerifierTimeoutError } from "../src/harbor/runner/verifier.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";

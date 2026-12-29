@@ -1,5 +1,5 @@
-import type { TrialAction } from "../../../contracts/trial-activity.js";
-import { isRecord } from "../../../lib/util.js";
+import type { TrialAction } from "../../contracts/trial-activity.js";
+import { isRecord } from "../../lib/util.js";
 
 const ACTIONS = new Map<string, TrialAction>([
   ["item.started:command_execution", "command"],

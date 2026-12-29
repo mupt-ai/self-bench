@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { authoredImageBuildFailure } from "../../src/harnesses/harbor/image-build.js";
+import { authoredImageBuildFailure } from "../../src/harbor/sandboxes/image-build.js";
 
 test("a Dockerfile step that fails is handed to the author with its build log", () => {
   const message =

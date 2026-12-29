@@ -3,7 +3,7 @@ import type { ArtifactStore } from "../../artifacts/index.js";
 import { type TrialMinutes, trialTimeouts } from "../../contracts/agent-limit.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { TrialJudge } from "../../gateway/trial-key.js";
-import type { JudgeWindow } from "../../harnesses/native/verifier.js";
+import type { JudgeWindow } from "../../harbor/runner/verifier.js";
 import { requireEvaluations } from "../store.js";
 
 /**

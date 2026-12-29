@@ -7,7 +7,7 @@ import { judgeCredential } from "../../evaluation/batches/create.js";
 import { batchSandbox } from "../../evaluation/batches/sandbox.js";
 import type { EvaluationInput } from "../../evaluation/types.js";
 import { accounts, embedded } from "../../gateway/subscriptions/accounts.js";
-import { mergeJudgeNeeds } from "../../harnesses/harbor/host-variables.js";
+import { mergeJudgeNeeds } from "../../harbor/tasks/host-variables.js";
 import { BadRequestError } from "../../lib/http-error.js";
 
 /** The credentials a re-grade may name in place of the ones its run saved. */

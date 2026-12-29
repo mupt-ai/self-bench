@@ -2,14 +2,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { type GatewayConnection, gatewayConnection } from "../../gateway/connection.js";
-import { hostVariables } from "../../harnesses/harbor/host-variables.js";
-import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
+import { hostVariables } from "../../harbor/tasks/host-variables.js";
+import { startFromTaskImages } from "../../harbor/tasks/registry-pull.js";
 import {
   prepareHarborRun,
   publicAgentNetwork,
   readTaskConfig,
   refuseWithoutRetry,
-} from "../../harnesses/harbor/task-safety.js";
+} from "../../harbor/tasks/task-safety.js";
 import type { runCommand } from "../../lib/process.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";

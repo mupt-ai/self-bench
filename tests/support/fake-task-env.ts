@@ -10,7 +10,7 @@ import type {
   TaskEnvFactory,
   TaskEnvironment,
   TaskImageSource,
-} from "../../src/sandbox/task-env/types.js";
+} from "../../src/harbor/sandboxes/types.js";
 
 interface RecordedExec {
   readonly command: string;

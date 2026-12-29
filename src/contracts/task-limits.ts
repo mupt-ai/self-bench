@@ -20,7 +20,7 @@ export interface TaskLimits {
 /**
  * The limits a person has changed on a task. They are kept on its row, not in its bundle, which
  * can be hundreds of MB, and are written into its task.toml wherever that is read
- * (harnesses/harbor/task-limits.ts).
+ * (harbor/tasks/task-limits.ts).
  */
 export type TaskLimitEdits = Partial<TaskLimits> & {
   /**
