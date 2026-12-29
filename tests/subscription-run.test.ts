@@ -6,7 +6,6 @@ import { getEvaluation } from "../src/evaluation/store.js";
 import { servedModelCost } from "../src/gateway/live-catalog.js";
 import { selfBenchGateway } from "../src/gateway/serve.js";
 import { createGatewayUsageStore } from "../src/gateway/usage-store.js";
-import { CLAUDE } from "./support/dari-link.js";
 import { evaluationEnv, evaluationServer } from "./support/evaluation-fixture.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
@@ -38,7 +37,7 @@ for (const harness of ["codex", "claude-code"] as const)
       site.request(path, { method: "POST", body: JSON.stringify(body) }, user);
     const path = "/api/orgs/avyay/subscriptions";
     const codex = harness === "codex";
-    const model = codex ? "openai/gpt-6-luna" : CLAUDE;
+    const model = codex ? "openai/gpt-6-luna" : "anthropic/claude-sonnet-5-5";
     const kind = codex ? "openai_codex" : "anthropic_claude_code";
     const original = globalThis.fetch;
     const queue: Response[] = [];

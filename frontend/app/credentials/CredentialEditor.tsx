@@ -36,7 +36,8 @@ export function CredentialEditor({
 }) {
   const [draft, setDraft] = React.useState<CredentialDraft>({
     name: previous ? `${previous.name} replacement`.slice(0, 80) : "",
-    kind: previous?.kind ?? kind,
+    // A private subscription or retired connection is never replaced here.
+    kind: previous && previous.kind !== "dari-link" ? previous.kind : kind,
     auth: "api-key",
     value: "",
     endpoint: previous?.endpoint,

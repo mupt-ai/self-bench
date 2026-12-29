@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { linkModelsOf } from "../gateway/dari-link/connection.js";
 import type { DariLinkModels } from "../gateway/dari-link/models.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { type ResourceLimits, savedResourceLimits } from "../sandbox/resources.js";
@@ -37,7 +36,7 @@ export interface CredentialInfo {
   resourceLimits?: ResourceLimits;
   /** A custom endpoint's saved model IDs. */
   models?: string[];
-  /** What a Dari connection serves, as its grant last said; read, never typed. */
+  /** What a private subscription's plan serves; read, never typed. */
   linkModels?: DariLinkModels;
   subscription?: "openai_codex" | "anthropic_claude_code";
   /** A model API key's last four characters and fingerprint, to tell keys apart unopened. */
@@ -65,7 +64,6 @@ export function createCredentialStore(db: Database, key: string) {
     ...(row.models?.length ? { models: row.models } : {}),
     ...(row.keyLast4 ? { last4: row.keyLast4 } : {}),
     ...(row.keyFingerprint ? { fingerprint: row.keyFingerprint } : {}),
-    ...linked(row),
   });
   const open = (row: typeof credentials.$inferSelect): CredentialSecret | undefined => {
     if (!row.secret) return undefined;
@@ -76,18 +74,6 @@ export function createCredentialStore(db: Database, key: string) {
     } catch {
       throw new RecordStoreError(503, "Encrypted credential integrity check failed");
     }
-  };
-  /** A Dari connection's models, from its sealed grant: never stored apart from it. */
-  const linked = (row: typeof credentials.$inferSelect) => {
-    if (row.auth !== "dari-link") return {};
-    // An unreadable connection lists without models rather than failing every credential.
-    let models: ReturnType<typeof linkModelsOf>;
-    try {
-      models = linkModelsOf(open(row)?.value);
-    } catch {
-      return {};
-    }
-    return models ? { linkModels: models } : {};
   };
   const live = (orgId: number, id: string) =>
     and(eq(credentials.orgId, orgId), eq(credentials.id, id), isNull(credentials.deletedAt));
@@ -208,17 +194,6 @@ export function createCredentialStore(db: Database, key: string) {
         .where(live(orgId, id))
         .returning({ id: credentials.id });
       if (!renamed) throw new BadRequestError("Credential not found");
-    },
-    /** Swaps a Dari Link connection's value under a row lock: `change` returns it, or undefined. */
-    async renew(orgId: number, id: string, change: (value?: string) => string | undefined) {
-      return db.transaction(async (tx) => {
-        const [row] = await tx.select().from(credentials).where(live(orgId, id)).for("update");
-        const value = row && change(open(row)?.value);
-        const secret = value === undefined ? undefined : seal(id, { value });
-        if (!secret) return false;
-        await tx.update(credentials).set({ secret }).where(live(orgId, id));
-        return true;
-      });
     },
     /** Soft delete: the row stays for history, the secret is erased. */
     async remove(orgId: number, id: string): Promise<void> {

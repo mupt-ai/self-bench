@@ -7,7 +7,6 @@ import { workerProcessSettings, workerTarget } from "../contracts/config/worker.
 import { openDatabase } from "../db/client.js";
 import { withEvaluationStore } from "../db/evaluations.js";
 import { createVault } from "../db/vault.js";
-import { dariLinkApp, dariLinkGrants } from "../gateway/dari-link/link.js";
 import { keepGatewaysFresh } from "../gateway/live-catalog.js";
 import { closeSentry, initSentry } from "../lib/telemetry/sentry.js";
 import { checkSandboxBackends } from "../sandbox/index.js";
@@ -42,7 +41,6 @@ const vault =
     ? createVault(database.db, process.env.SELFBENCH_EVAL_CREDENTIAL_KEY)
     : undefined;
 const rawArtifacts = createArtifactStore(config.artifact);
-const dariLink = vault ? dariLinkGrants(vault.credentials, dariLinkApp(process.env)) : undefined;
 const { secret, url } = config.sandboxCallback ?? {};
 // A stopping worker (SIGTERM on a preemption, scale-in or rollout) stops polling at once through
 // Temporal's handler, installed with the connection, and lets in-flight activities finish for
@@ -55,7 +53,6 @@ const context: WorkerContext = {
   artifacts: database ? withEvaluationStore(rawArtifacts, database.db) : rawArtifacts,
   ...(database ? { db: database.db } : {}),
   ...(vault ? { vault } : {}),
-  ...(dariLink ? { dariLink } : {}),
   ...(secret && url ? { sandboxApi: { secret, url } } : {}),
   stopping: stopping.signal,
 };

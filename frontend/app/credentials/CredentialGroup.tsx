@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react";
-import type React from "react";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import { Button, SectionHeader } from "../../shared/ui/ui";
 import { Skeleton } from "../primitives/LoadingSkeleton";
@@ -17,7 +16,6 @@ export function CredentialGroup({
   onEdit,
   onReplace,
   onDelete,
-  detail,
 }: {
   title: string;
   credentials: CredentialInfo[];
@@ -31,8 +29,6 @@ export function CredentialGroup({
   onEdit?(credential: CredentialInfo): void;
   onReplace?(credential: CredentialInfo): void;
   onDelete(credential: CredentialInfo): void;
-  /** More about a credential, under its row: a Dari connection's plans. */
-  detail?(credential: CredentialInfo): React.ReactNode;
 }) {
   return (
     <section className="min-w-0" aria-label={title}>
@@ -105,7 +101,6 @@ export function CredentialGroup({
                   />
                 )}
               </div>
-              {detail?.(credential)}
             </li>
           ))}
         </ul>

@@ -9,19 +9,12 @@ import { SetupDialog } from "./SetupDialog";
 
 const claude: CredentialInfo = {
   id: "claude",
-  name: "Dari · a@example.com",
+  name: "Claude",
   kind: "dari-link",
-  auth: "dari-link",
+  auth: "claude-login",
+  subscription: "anthropic_claude_code",
   createdAt: "",
   linkModels: { models: [{ id: "anthropic/claude-opus-5-5", only: "claude-code" }], prefixes: [] },
-};
-const chatgpt: CredentialInfo = {
-  id: "chatgpt",
-  name: "Dari · b@example.com",
-  kind: "dari-link",
-  auth: "dari-link",
-  createdAt: "",
-  linkModels: { models: [{ id: "openai/gpt-6-astra" }], prefixes: [] },
 };
 const modal: CredentialInfo = {
   id: "modal",
@@ -126,7 +119,6 @@ test("setup offers a shared key and links to private subscriptions", async () =>
   await render([]);
   expect(heading()).toBe("Connect Your Models");
   expect(button("Connect OpenAI")).toBeDefined();
-  expect(button("Connect with Dari")).toBeUndefined();
   expect(container.querySelector("a")?.getAttribute("href")).toBe("/settings/credentials");
   expect(button("Skip for Now")).toBeDefined();
 });
@@ -147,7 +139,6 @@ test("an API key saves straight to SelfBench, without Dari, and moves on to sand
 
 test("without private subscriptions on the deployment, the first step offers API keys alone", async () => {
   await render([], true, false);
-  expect(button("Connect with Dari")).toBeUndefined();
   expect(button("Connect OpenAI")).toBeDefined();
   expect(container.querySelector("a")).toBeNull();
 });
@@ -183,17 +174,9 @@ test("an OpenAI API key alone, with a sandbox, is ready to generate and evaluate
   expect(heading()).toBe("You're Set");
 });
 
-test("a ChatGPT plan connected with Dari, and a sandbox, is ready to generate and evaluate", async () => {
-  await render([chatgpt, modal]);
-  expect(heading()).toBe("You're Set");
-  expect(container.textContent).not.toContain("Needs a model");
-  expect(container.textContent).toContain("Ready.");
-});
-
 test("members see what is missing and who can connect it, without connect actions", async () => {
   await render([], false);
   expect(heading()).toBe("Setup Needs an Admin");
-  expect(button("Connect with Dari")).toBeUndefined();
   await click("Done");
   expect(onClose).toHaveBeenCalledTimes(1);
 });

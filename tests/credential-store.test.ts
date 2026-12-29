@@ -184,29 +184,6 @@ test("saved model IDs must be ones a batch accepts", () => {
   ).toBe(true);
 });
 
-test("renew changes a secret from the value stored when it runs, and leaves it on undefined", async () => {
-  const database = await testDatabase();
-  try {
-    const { credentials: store } = createVault(database.db, key);
-    const draft = { name: "Model", kind: "openai", auth: "api-key", value: "0" } as const;
-    const { id } = await store.create(1, draft, {});
-    // Each change sees the one before it, even when they start together.
-    await Promise.all(
-      Array.from({ length: 5 }, () =>
-        store.renew(1, id, (value) => String(Number(value ?? "0") + 1)),
-      ),
-    );
-    expect(await store.secret(1, id)).toEqual({ value: "5" });
-    await store.renew(1, id, () => undefined);
-    expect(await store.secret(1, id)).toEqual({ value: "5" });
-    // Another org's row is never handed over.
-    await store.renew(2, id, () => "taken");
-    expect(await store.secret(1, id)).toEqual({ value: "5" });
-  } finally {
-    await database.close();
-  }
-});
-
 test("a Dari credential's router id, none for the default router", () => {
   expect(dariRouterId(undefined)).toBeUndefined();
   expect(dariRouterId("https://routing.dari.dev/v1")).toBeUndefined();

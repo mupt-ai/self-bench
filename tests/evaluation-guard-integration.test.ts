@@ -21,7 +21,7 @@ import { runGuardedEvaluation } from "../src/workflows/evaluation/guarded-run.js
 import { evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { testDatabase } from "./support/site-fixture.js";
 
-test("judge preflight rejects Claude judge on OpenAI-only Dari Link (GolfBench) and allows gateways/custom", () => {
+test("judge preflight rejects Claude judge on an OpenAI key (GolfBench) and allows gateways/custom", () => {
   const cred = (overrides: Partial<CredentialInfo>): CredentialInfo => ({
     id: "cred-1",
     name: "Judge",
@@ -30,22 +30,18 @@ test("judge preflight rejects Claude judge on OpenAI-only Dari Link (GolfBench) 
     createdAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   });
-  const openAiOnlyLink = cred({
-    kind: "dari-link",
-    auth: "dari-link",
-    linkModels: { models: [{ id: "openai/gpt-5.4" }, { id: "openai/gpt-5.4-mini" }], prefixes: [] },
-  });
   const claudeToml = {
     verifier: { env: { EVAL_MODEL: `\${EVAL_MODEL:-anthropic/claude-opus-4-5}` } },
   };
-  expect(judgeCompatibilityRefusal(openAiOnlyLink, { config: claudeToml })).toContain("Anthropic");
   expect(
-    judgeCompatibilityRefusal(openAiOnlyLink, { requiredVariables: ["ANTHROPIC_API_KEY"] }),
+    judgeCompatibilityRefusal(cred({ kind: "openai" }), {
+      requiredVariables: ["ANTHROPIC_API_KEY"],
+    }),
   ).toContain("Anthropic");
   expect(judgeCompatibilityRefusal(cred({ kind: "openai" }), { config: claudeToml })).toContain(
     "OpenAI",
   );
-  // Allowed: gateways, Anthropic key, Dari Link serving Claude, custom routes, unknown link models,
+  // Allowed: gateways, Anthropic key, custom routes,
   // and OpenAI-compatible base URLs without an explicit non-OpenAI model.
   expect(
     judgeCompatibilityRefusal(cred({ kind: "openrouter" }), { config: claudeToml }),
@@ -54,22 +50,7 @@ test("judge preflight rejects Claude judge on OpenAI-only Dari Link (GolfBench) 
     judgeCompatibilityRefusal(cred({ kind: "anthropic" }), { config: claudeToml }),
   ).toBeUndefined();
   expect(
-    judgeCompatibilityRefusal(
-      cred({
-        kind: "dari-link",
-        auth: "dari-link",
-        linkModels: { models: [{ id: "anthropic/claude-opus-4-5" }], prefixes: [] },
-      }),
-      { config: claudeToml },
-    ),
-  ).toBeUndefined();
-  expect(
     judgeCompatibilityRefusal(cred({ kind: "custom", endpoint: "https://proxy.example/v1" }), {
-      config: claudeToml,
-    }),
-  ).toBeUndefined();
-  expect(
-    judgeCompatibilityRefusal(cred({ kind: "dari-link", auth: "dari-link" }), {
       config: claudeToml,
     }),
   ).toBeUndefined();
