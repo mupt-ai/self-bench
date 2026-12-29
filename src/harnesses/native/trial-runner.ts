@@ -136,7 +136,6 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       });
     };
     agentEnv = await start(options.signal);
-
     let collectionError: string | undefined;
     const agentStart = new Date().toISOString();
     const agentTimeoutMs = Math.max(1000, task.agentTimeoutSec * 1000);
@@ -279,7 +278,8 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
     }
   } catch (error) {
     options.signal?.throwIfAborted();
-    if (!agentEnv && !agentTiming && error instanceof SandboxCapacityError) throw error;
+    const gate = options.agent === "smoke" || options.agent === "oracle";
+    if (error instanceof SandboxCapacityError && (!agentTiming || gate)) throw error;
     exceptionInfo ??= formatTrialException(error);
   } finally {
     await agentEnv?.close().catch(() => undefined);

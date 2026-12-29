@@ -8,6 +8,7 @@ import { withExecutionEnvironment } from "../../src/contracts/config/execution-e
 import type { AuthoredTask } from "../../src/contracts/index.js";
 import { harborRun, runHarborGates } from "../../src/generation/pipeline/harbor-gates.js";
 import { runCommand } from "../../src/lib/process.js";
+import { SandboxCapacityError } from "../../src/sandbox/contracts.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 test("generation gates run smoke as the agent, then the oracle, on E2B", async () => {
@@ -222,6 +223,37 @@ test("transient sandbox startup failure stays a retryable infrastructure error, 
         oracleInfra.factory,
       ),
     ).rejects.toThrow("Gate oracle infrastructure failure");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a gate waits for a separate verifier sandbox even after its oracle ran", async () => {
+  const root = await mkdtemp(join(tmpdir(), "harbor-gate-capacity-"));
+  try {
+    await writeFile(join(root, "task.toml"), '[verifier]\nenvironment_mode = "separate"\n');
+    await mkdir(join(root, "solution"));
+    await writeFile(join(root, "solution", "solve.sh"), "#!/bin/sh\nexit 0\n");
+    const fake = createFakeTaskEnv({
+      onStart({ source }) {
+        if (source.taskName.endsWith("-verifier")) throw new SandboxCapacityError("full");
+      },
+    });
+    await expect(
+      harborRun(
+        root,
+        root,
+        "task",
+        "oracle",
+        "daytona",
+        new AbortController().signal,
+        undefined,
+        undefined,
+        undefined,
+        fake.factory,
+      ),
+    ).rejects.toMatchObject({ type: SandboxCapacityError.type, nonRetryable: true });
+    expect(fake.starts[0]?.execs.some((e) => e.command.includes("/solution/solve.sh"))).toBe(true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
