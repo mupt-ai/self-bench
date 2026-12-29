@@ -65,10 +65,15 @@ export function credentialCapacity(
       request?: SandboxRequest,
     ): Promise<string> {
       await update((leases) => {
-        if (leases.length >= limit)
-          throw new SandboxCapacityError(`Credential ${counting} limit (${limit}) reached`);
         const next = reservation(id, timeoutMs, request);
         const max = credential?.maxTotalMemoryMb;
+        if (max && next.memoryMb && next.memoryMb > max)
+          throw ApplicationFailure.nonRetryable(
+            `Sandbox needs ${next.memoryMb} MiB, above the credential's total memory limit of ${max} MiB.`,
+            "SandboxMemoryLimitExceeded",
+          );
+        if (leases.length >= limit)
+          throw new SandboxCapacityError(`Credential ${counting} limit (${limit}) reached`);
         if (max && next.memoryMb) {
           // Older workers saved only a count. Charge the default until those leases end.
           const used = leases.reduce(

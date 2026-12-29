@@ -288,6 +288,10 @@ test("memory-only admission shares Daytona's rounded GiB across workers and Harb
   expect(await hold(8192)).toBe(true);
   await first.release(lease);
   expect(await hold(10240)).toBe(true);
+  await expect(hold(10241)).rejects.toMatchObject({
+    type: "SandboxMemoryLimitExceeded",
+    nonRetryable: true,
+  });
   const race = await Promise.allSettled([first.acquire(60000), other.acquire(60000)]);
   expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
 });

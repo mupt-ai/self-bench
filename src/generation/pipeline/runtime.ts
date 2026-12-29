@@ -5,6 +5,7 @@ import { loadWorkerConfig, type SelfBenchWorkerConfig } from "../../contracts/co
 import { stampedManagedHarbor } from "../../contracts/config/managed.js";
 import { generationExecutionBackend } from "../../contracts/generation.js";
 import type { RunRequest } from "../../contracts/index.js";
+import { TASK_LIMITS } from "../../contracts/task.js";
 import type { UsageLedger } from "../../db/usage.js";
 import type { Vault } from "../../db/vault.js";
 import { type DariLinkGrants, dariRefusal } from "../../gateway/dari-link/link.js";
@@ -212,6 +213,8 @@ export async function withGenerationRuntime<T>(
             [settings.harborCredentialId],
             () => action(metered, selected.harborEnvironment, configuredRun),
             true,
+            // Generation gates run the task.toml written by generation/task/render.ts.
+            TASK_LIMITS.memoryMb,
           );
         } finally {
           metered.close();
