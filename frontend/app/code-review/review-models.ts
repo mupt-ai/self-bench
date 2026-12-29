@@ -19,6 +19,7 @@ export function useReviewModels() {
   const endpoint = `/api/orgs/${encodeURIComponent(org.login)}/credentials`;
   type WorkspaceKeys = {
     credentials: CredentialInfo[];
+    privateAccounts?: CredentialInfo[];
     canManage: boolean;
     keyProviders?: readonly KeyProvider[];
     bedrockExternalId?: string | null;
@@ -34,10 +35,14 @@ export function useReviewModels() {
       requestJson<WorkspaceKeys>(endpoint),
       requestJson<{ models: CatalogModel[] }>(`${url}/catalog`),
     ]).then(
-      ([{ credentials, canManage, keyProviders, bedrockExternalId }, { models }]) => {
+      ([
+        { credentials, privateAccounts = [], canManage, keyProviders, bedrockExternalId },
+        { models },
+      ]) => {
         if (live)
           setData({
             credentials,
+            privateAccounts,
             canManage,
             ...(keyProviders && { keyProviders }),
             bedrockExternalId: bedrockExternalId ?? null,
@@ -54,6 +59,7 @@ export function useReviewModels() {
   const current = data?.endpoint === endpoint ? data : undefined;
   const options = current && {
     models: current.models,
+    accounts: current.privateAccounts ?? [],
     keys: current.credentials.filter((k) => k.auth === "api-key" && !isSandbox(k.kind)),
   };
   const addKey = current?.canManage ? () => setEditing(endpoint) : undefined;

@@ -1,12 +1,19 @@
 import { Plus } from "lucide-react";
 import { useId } from "react";
+import { verificationPlanModel } from "../../../src/code-review/validation/contracts";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import type { CatalogModel } from "../../../src/gateway/catalog";
 import { ModelPicker } from "../../shared/ui/ModelPicker";
 import { Button, fieldStyles, Select } from "../../shared/ui/ui";
 import { credentialRunsAll } from "../run/model-selection";
-
 import type { ReviewModel } from "./review-models";
+
+export function serves(model: CatalogModel, key: CredentialInfo) {
+  return key.subscription
+    ? !!verificationPlanModel(model.id, key)
+    : credentialRunsAll(model, key, ["pi"]);
+}
+
 export function ModelField({
   name,
   keys,
@@ -21,8 +28,7 @@ export function ModelField({
   onChange: (v: ReviewModel) => void;
 }) {
   const id = useId();
-  const serves = (model: CatalogModel, key: CredentialInfo) =>
-    credentialRunsAll(model, key, ["pi"]);
+  const label = keys.some((k) => k.subscription) ? "Credential" : "API Key";
   const available = models.filter((model) => keys.some((key) => serves(model, key)));
   const selected = available.find((model) => model.id === value.model);
   const compatible = selected ? keys.filter((key) => serves(selected, key)) : [];
@@ -46,19 +52,19 @@ export function ModelField({
         />
       </div>
       <label htmlFor={`${id}-key`} className={fieldStyles}>
-        {name} API Key
+        {name} {label}
         <Select
           id={`${id}-key`}
-          aria-label={`${name} API Key`}
+          aria-label={`${name} ${label}`}
           required
           disabled={!selected || compatible.length === 1}
           value={value.credentialId}
           onChange={(e) => onChange({ ...value, credentialId: e.target.value })}
         >
-          <option value="">Select API Key</option>
+          <option value="">Select {label}</option>
           {compatible.map((k) => (
             <option key={k.id} value={k.id}>
-              {k.name} · {k.kind}
+              {k.name} · {k.subscription ? "Codex Subscription" : k.kind}
             </option>
           ))}
         </Select>

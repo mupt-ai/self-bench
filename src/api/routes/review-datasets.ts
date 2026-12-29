@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { VALIDATION_BATCH_LIMIT } from "../../code-review/validation/contracts.js";
+import { mayRunSubscriptions } from "../../db/api-keys.js";
 import { isCodeReview } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
 import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
@@ -110,8 +111,12 @@ export async function reviewDatasetRoute(
         });
         return true;
       }
-      stage = "Choose three supported non-search models and hosted workspace model API keys.";
-      await batchModels(options.reviewGateway, owner, scope);
+      const privateVault =
+        options.reviewGateway.subscription && mayRunSubscriptions(user) ? options.vault : undefined;
+      stage = privateVault
+        ? "Choose non-search models with hosted API keys or your own Codex subscription for listed OpenAI models. Claude Code subscriptions cannot run verification."
+        : "Choose non-search models with hosted API keys. Subscription access is unavailable for this request.";
+      await batchModels(options.reviewGateway, owner, scope, privateVault);
       stage = "Could not start the dataset run.";
       const started = await datasets.start(owner, scope, user.githubId);
       if (started) sendJson(response, 202, started);

@@ -6,8 +6,46 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../shared/test-globals";
 import { StartReviewBatch } from "./StartReviewBatch";
 
-for (const canManage of [true, false])
-  test(`batch key editor respects canManage=${canManage} and returns to the batch`, async () => {
+for (const mode of ["admin", "member", "plan", "mixed"])
+  test(`verification credentials for ${mode}`, async () => {
+    const canManage = mode === "admin";
+    const withPlan = mode === "plan" || mode === "mixed";
+    const models = ["openai", "anthropic", "google"].map((vendor) => ({
+      id: `${vendor}/fixture`,
+      label: vendor,
+      model: `${vendor}/fixture`,
+      provider: vendor === "openai" ? "openai" : "openrouter",
+      harnesses: ["pi"],
+      source: "fixture",
+    }));
+    const privateAccounts = withPlan
+      ? [
+          {
+            id: "codex",
+            name: "Plan",
+            kind: "dari-link",
+            auth: "codex-login",
+            subscription: "openai_codex",
+            linkModels: { models: [{ id: "openai/fixture", only: "codex" }], prefixes: [] },
+          },
+          {
+            id: "claude",
+            name: "Other",
+            kind: "dari-link",
+            auth: "claude-login",
+            subscription: "anthropic_claude_code",
+            linkModels: {
+              models: [{ id: "anthropic/fixture", only: "claude-code" }],
+              prefixes: [],
+            },
+          },
+        ]
+      : [];
+    const credentials =
+      mode === "mixed"
+        ? [{ id: "gateway", kind: "openrouter", auth: "api-key", name: "Gateway" }]
+        : [];
+    let submitted: unknown;
     const browser = new Window({ url: "https://selfbench.test" });
     const uninstall = installGlobals({
       window: browser,
@@ -20,12 +58,13 @@ for (const canManage of [true, false])
     document.body.append(container);
     const root = createRoot(container);
     const fetch = spyOn(globalThis, "fetch").mockImplementation((async (url, init) => {
-      if (String(url).endsWith("/catalog")) return Response.json({ models: [] });
+      if (String(url).endsWith("/catalog"))
+        return Response.json({ models: withPlan ? models : [] });
       if (url === "/api/orgs/example/credentials")
         return Response.json(
           init?.method === "POST"
             ? { id: "fixture", kind: "openai", auth: "api-key", name: "test" }
-            : { credentials: [], canManage },
+            : { credentials, privateAccounts, canManage },
         );
       throw new Error("Unexpected request");
     }) as typeof globalThis.fetch);
@@ -44,8 +83,8 @@ for (const canManage of [true, false])
                       busy={false}
                       error=""
                       close={() => {}}
-                      start={() => {
-                        throw new Error("unexpected start");
+                      start={(body) => {
+                        submitted = body;
                       }}
                     />
                   }
@@ -59,6 +98,42 @@ for (const canManage of [true, false])
       expect(container.querySelector("dialog header")?.textContent).toContain("example/app");
       expect(button("Generate")?.disabled).toBe(true);
       expect(!!button("Add API Key")).toBe(canManage);
+      if (withPlan) {
+        for (const trigger of container.querySelectorAll<HTMLButtonElement>(
+          '[aria-haspopup="listbox"]',
+        )) {
+          await act(async () => trigger.click());
+          await act(async () =>
+            container.querySelector<HTMLButtonElement>('[role="option"]')?.click(),
+          );
+          if (mode === "plan") break;
+        }
+        expect(container.textContent).toContain("Plan · Codex Subscription");
+        if (mode === "plan") {
+          expect(container.textContent).toContain("1 of 3");
+          expect(container.textContent).toContain("Claude Code subscriptions cannot");
+          expect(button("Generate")?.disabled).toBe(true);
+        } else {
+          const credential = container.querySelector<HTMLSelectElement>(
+            '[aria-label="Reviewer 1 Credential"]',
+          );
+          if (!credential) throw Error("Missing selection");
+          expect(credential.value).toBe("");
+          await act(async () => {
+            credential.value = "codex";
+            credential.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+          expect(button("Generate")?.disabled).toBe(false);
+          await act(async () => button("Generate")?.click());
+          expect(submitted).toMatchObject({
+            reviewers: models.map(({ id }) => ({
+              model: id,
+              credentialId: id.startsWith("openai") ? "codex" : "gateway",
+            })),
+          });
+        }
+        return;
+      }
       if (!canManage) {
         expect(container.textContent).toContain("workspace admin");
         return;

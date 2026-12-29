@@ -9,8 +9,7 @@ import { fieldStyles, Input } from "../../shared/ui/ui";
 import { BatchSheet } from "../batches/BatchSheet";
 import { CredentialEditor } from "../credentials/CredentialEditor";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
-import { credentialRunsAll } from "../run/model-selection";
-import { AddReviewKey, ModelField } from "./ModelField";
+import { AddReviewKey, ModelField, serves } from "./ModelField";
 import {
   emptyModel,
   hostedReviewKeys,
@@ -44,7 +43,10 @@ export function StartReviewBatch({
   const { options, error: modelsError, editor, addKey } = useReviewModels();
   const [reviewers, setReviewers] = useState<Reviewers>([emptyModel, emptyModel, emptyModel]);
   const [limit, setLimit] = useState("10");
-  const keys = hostedReviewKeys(options?.keys ?? []);
+  const keys = [
+    ...hostedReviewKeys(options?.keys ?? []),
+    ...(options?.accounts.filter((a) => a.subscription === "openai_codex") ?? []),
+  ];
   const models =
     options?.models.filter(
       (model) => isReviewTextModel(model) && !!validationModelVendor(model.id),
@@ -56,7 +58,7 @@ export function StartReviewBatch({
     new Set(vendors).size === reviewers.length;
   const availableVendors = new Set(
     models
-      .filter((model) => keys.some((key) => credentialRunsAll(model, key, ["pi"])))
+      .filter((model) => keys.some((key) => serves(model, key)))
       .map((model) => validationModelVendor(model.id)),
   );
   if (editor) return <CredentialEditor {...editor} />;
@@ -104,7 +106,7 @@ export function StartReviewBatch({
           <div className="flex items-center gap-1.5">
             <h3 className="text-sm font-medium">Verification Models</h3>
             <InfoTooltip
-              label={`Choose three different model vendors. A single gateway key can cover all three. Providers receive repository code and may charge for requests. They look for additional bugs and check whether each failure would occur after the change but not before (up to ${VALIDATION_CALLS_PER_PR} requests per original pull request). Only pull requests with a critical or severe bug make it to approval.`}
+              label={`Choose three different model vendors. Where available, Codex subscriptions use plan allowance for listed OpenAI models. A gateway key can cover all three vendors. Providers receive repository code and may charge for requests. They look for additional bugs and check whether each failure would occur after the change but not before (up to ${VALIDATION_CALLS_PER_PR} requests per original pull request). Only pull requests with a critical or severe bug make it to approval.`}
             />
           </div>
           {addKey && <AddReviewKey onAdd={addKey} />}
@@ -114,11 +116,14 @@ export function StartReviewBatch({
             Loading models…
           </p>
         )}
-        {options && availableVendors.size < 3 && (!addKey || keys.length > 0) && (
+        {options && availableVendors.size < 3 && (
           <p role="status" className="text-sm text-muted-foreground">
-            {addKey
-              ? `Your keys cover ${availableVendors.size} of 3 required model vendors.`
-              : "Ask a workspace admin to add a key that covers the missing models."}
+            Your credentials cover {availableVendors.size} of 3 required model vendors.{" "}
+            {options.accounts.some((a) => a.subscription === "openai_codex") &&
+              "Codex covers OpenAI only. "}
+            {options.accounts.some((a) => a.subscription === "anthropic_claude_code") &&
+              "Claude Code subscriptions cannot run verification. "}
+            {!addKey && "Ask a workspace admin to add a key for the missing vendors."}
           </p>
         )}
         {keys.length > 0 &&
