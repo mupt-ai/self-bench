@@ -37,10 +37,8 @@ export function judgeEnvironment(
 }
 
 /**
- * Why `credential` can't call a task's LLM judge, if it can't: an API key the gateway serves its
- * provider's models on, or a Dari connection the gateway forwards the judge's calls to
- * (gateway/dari-link/judge.ts), which gives the judge every variable it may read. A connection
- * must serve some model to any app: a Claude or Muse plan's models run only on its own agent.
+ * Why `credential` can't call a task's LLM judge, if it can't: it takes an API key the gateway
+ * serves its provider's models on, or a member's own Codex subscription.
  */
 export function judgeCredentialRefusal(
   credential: Pick<CredentialInfo, "kind" | "auth" | "linkModels" | "subscription">,
@@ -52,14 +50,9 @@ export function judgeCredentialRefusal(
       credential.linkModels?.models.some((model) => model.id.startsWith("openai/"))
       ? undefined
       : "Only a connected Codex subscription can judge";
-  if (credential.auth === "dari-link")
-    return credential.linkModels?.prefixes.length ||
-      credential.linkModels?.models.some((model) => !model.only)
-      ? undefined
-      : "The judge's Dari connection serves no model outside Claude Code or Muse Code";
   return credential.auth === "api-key" && JUDGE_PROVIDERS.has(credential.kind)
     ? undefined
-    : "The judge credential must be a Dari connection, or an API key for a model provider or a gateway";
+    : "The judge credential must be an API key for a model provider or a gateway";
 }
 
 /**
@@ -220,19 +213,5 @@ export function judgeCompatibilityRefusal(
     return undefined;
   }
 
-  if (credential.auth === "dari-link") {
-    const served = credential.linkModels;
-    if (!served || served.prefixes.length > 0) return undefined;
-    const usable = served.models.filter((entry) => !entry.only);
-    if (usable.length === 0) return judgeCredentialRefusal(credential);
-    for (const [vendor, evidence] of requiredVendors) {
-      const matches = usable.some(
-        (entry) => entry.id.startsWith(`${vendor}/`) || inferJudgeVendor(entry.id) === vendor,
-      );
-      if (!matches) {
-        return `The task's judge requires ${VENDOR_LABEL[vendor]} (${evidence}), which this Dari connection cannot serve`;
-      }
-    }
-  }
   return undefined;
 }

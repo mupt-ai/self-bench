@@ -12,7 +12,6 @@ import {
 import { type EncryptedRecordStore, RecordStoreError } from "../../src/db/encrypted-records.js";
 import type { RunBatchRecord, RunBatchStore } from "../../src/db/run-batches.js";
 import type { Vault } from "../../src/db/vault.js";
-import { linkModelsOf } from "../../src/gateway/dari-link/connection.js";
 import { BadRequestError } from "../../src/lib/http-error.js";
 
 export class MemoryRecords implements EncryptedRecordStore {
@@ -43,10 +42,7 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
   }: CredentialInfo & {
     orgId: number;
     secret?: CredentialSecret;
-  }): CredentialInfo => {
-    const models = info.auth === "dari-link" ? linkModelsOf(_secret?.value) : undefined;
-    return structuredClone({ ...info, ...(models ? { linkModels: models } : {}) });
-  };
+  }): CredentialInfo => structuredClone(info);
   const live = (orgId: number, id: string) => {
     const row = rows.get(id);
     return row?.orgId === orgId && row.secret ? row : undefined;
@@ -62,13 +58,6 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
     },
     async secret(orgId, id) {
       return structuredClone(live(orgId, id)?.secret);
-    },
-    async renew(orgId, id, change) {
-      const row = live(orgId, id);
-      const value = row && change(row.secret?.value);
-      if (!row || value === undefined) return false;
-      row.secret = { value };
-      return true;
     },
     async create(orgId, draft, env, id = crypto.randomUUID()) {
       const parsed = credentialSchema.parse(draft);

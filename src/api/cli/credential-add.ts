@@ -6,7 +6,7 @@ import { flag, type Values } from "./args.js";
 import { Flow } from "./inline.js";
 import { ask, Cancelled, choose, interactive, step } from "./tui.js";
 
-/** A key a workspace can paste. Plans connect in the app, with Connect with Dari. */
+/** A key a workspace can paste. Subscriptions connect in the app, under My Subscriptions. */
 interface Provider {
   label: string;
   kind: string;

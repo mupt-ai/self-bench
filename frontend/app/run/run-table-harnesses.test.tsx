@@ -22,9 +22,9 @@ test("a Meta key runs every harness, and Claude via Dari only Claude Code", () =
     { id: "meta-key", name: "Meta", kind: "meta", auth: "api-key" },
     {
       id: "claude-dari",
-      name: "Dari",
+      name: "Claude",
       kind: "dari-link",
-      auth: "dari-link",
+      auth: "claude-login",
       linkModels: {
         models: [{ id: "anthropic/muse-spark-test", only: "claude-code" }],
         prefixes: [],

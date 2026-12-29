@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { mayRunSubscriptions } from "../../db/api-keys.js";
@@ -7,17 +6,9 @@ import { credentialSchema, maxSandboxesSchema, savedModelsSchema } from "../../d
 import { RecordStoreError } from "../../db/encrypted-records.js";
 import type { User } from "../../db/users.js";
 import { assertCredentialUnused } from "../../evaluation/batches/create.js";
-import { connectDari, dariLinkToken, revokeDari } from "../../gateway/dari-link/connect.js";
-import {
-  DARI_LINK_CALLBACK_PATH,
-  dariLinkApp,
-  dariLinkGrants,
-} from "../../gateway/dari-link/link.js";
-import { dariLinkStatus } from "../../gateway/dari-link/status.js";
 import { readOrgSpendCap, spendCapUsdSchema, writeOrgSpendCap } from "../../gateway/spend-cap.js";
 import { accounts, embedded } from "../../gateway/subscriptions/accounts.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
-import { reportError } from "../../lib/telemetry/sentry.js";
 import { dockerSandboxAllowed } from "../../sandbox/local-docker.js";
 import { inferResourceLimits } from "../../sandbox/resource-inference.js";
 import { resourceLimitsSchema, savedResourceLimits } from "../../sandbox/resources.js";
@@ -32,17 +23,8 @@ import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openAdminOrg } from "./org-scope.js";
 
 const pattern =
-  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/credentials(?:\/([a-f0-9-]{36})\/(delete|limit|update|infer-limits|dari-status)|\/(dari-link)(\/token)?)?$/;
-/**
- * What `DariLink.open` resolved with in the browser: a code from a link token comes without a PKCE
- * verifier (the client secret redeems it), one from an authorize URL with one.
- */
-const dariLinkSchema = z
-  .object({
-    code: z.string().min(1).max(2048),
-    codeVerifier: z.string().min(43).max(128).nullable().optional(),
-  })
-  .strict();
+  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/credentials(?:\/([a-f0-9-]{36})\/(delete|limit|update|infer-limits))?$/;
+
 // Each field left out stays as it is; a null limit clears it. (`limit` is the old name of `update`.)
 const updateSchema = z
   .object({
@@ -71,37 +53,13 @@ export async function credentialRoutes(
   const opened = await openAdminOrg(options, request, response, user, match[1] ?? "");
   if (!opened) return true;
   const { org, mutation } = opened;
-  const dariLink =
-    options.dariLinkApp === undefined
-      ? dariLinkApp(options.env ?? process.env)
-      : options.dariLinkApp;
   const [credentialId, action] = [match[2], match[3]];
-  const linking = match[4] !== undefined;
   const infer = options.inferResourceLimits ?? inferResourceLimits;
   try {
     if (!options.vault) throw new RecordStoreError(503);
     const vault = options.vault;
     const { credentials, batches } = vault;
-    if (linking && mutation && match[5]) {
-      // Connect with Dari's link token: what the popup offers, and who keeps each sign-in.
-      if (!dariLink) throw new RecordStoreError(503, "Dari Link is not configured here.");
-      sendJson(response, 200, await dariLinkToken(vault, org.id, dariLink));
-    } else if (linking && mutation) {
-      // Connect with Dari: the browser's approved code, redeemed here.
-      if (!dariLink) throw new RecordStoreError(503, "Dari Link is not configured here.");
-      const { code, codeVerifier } = dariLinkSchema.parse(
-        JSON.parse((await readBody(request, 4096)).toString()),
-      );
-      sendJson(
-        response,
-        201,
-        await connectDari(vault, org.id, dariLink, {
-          code,
-          ...(codeVerifier ? { codeVerifier } : {}),
-        }),
-      );
-    } else if (!mutation && !credentialId && !linking) {
-      const { gatewayUrl, clientId, redirectUri } = dariLink ?? {};
+    if (!mutation && !credentialId) {
       const env = options.env ?? process.env;
       sendJson(response, 200, {
         credentials: await credentials.list(org.id),
@@ -109,9 +67,6 @@ export async function credentialRoutes(
           ? { privateAccounts: await accounts(vault, { orgId: org.id, userId: user.id }).list() }
           : {}),
         canManage: org.role === "admin",
-        // What the browser's Connect with Dari needs; null when this deployment has no Dari Link.
-        dariLink:
-          gatewayUrl && clientId && redirectUri ? { gatewayUrl, clientId, redirectUri } : null,
         // Runs need no sandbox credential where they may use the deployment's own Docker.
         dockerSandbox: dockerSandboxAllowed(options.env ?? process.env),
         // The model API key providers, and what a Bedrock role's trust policy must require: null
@@ -121,10 +76,6 @@ export async function credentialRoutes(
           ? bedrockExternalId(org.id)
           : null,
       });
-    } else if (!mutation && credentialId && action === "dari-status") {
-      // Each plan's state and usage now, from Dari: never stored here.
-      const grants = dariLinkGrants(credentials, dariLink ?? undefined);
-      sendJson(response, 200, await dariLinkStatus(grants, org.id, credentialId));
     } else if (mutation && credentialId && (action === "update" || action === "limit")) {
       const { name, maxSandboxes, maxBuilds, maxTotalMemoryMb, models, resourceLimits } =
         updateSchema.parse(JSON.parse((await readBody(request, 8192)).toString()));
@@ -156,25 +107,13 @@ export async function credentialRoutes(
       const credential = await credentials.find(org.id, credentialId);
       if (!credential) throw new BadRequestError("Credential not found");
       await assertCredentialUnused(batches, options.artifacts, org.id, credentialId);
-      // A Dari Link grant is ended on Dari too, so Dari no longer lists SelfBench.
-      const linked =
-        credential.auth === "dari-link"
-          ? (await credentials.secret(org.id, credentialId))?.value
-          : undefined;
       await credentials.remove(org.id, credentialId);
-      if (linked)
-        // The row is gone either way; a grant Dari kept is reported, and the user can end it on Dari.
-        await revokeDari(dariLink, linked).catch((error) =>
-          reportError(error, { tags: { route: "credentials", step: "dari-revoke" } }),
-        );
       sendJson(response, 200, { deleted: true });
     } else if (mutation) {
       const env = options.env ?? process.env;
       const parsed = credentialSchema.parse(
         JSON.parse((await readBody(request, 40_000)).toString()),
       );
-      if (parsed.auth === "dari-link")
-        throw new BadRequestError("Connect Dari plans with Connect with Dari");
       // A model API key is asked of its provider before it is saved, never of Dari.
       const { draft, named } = await verifiedKey(
         parsed,
@@ -193,41 +132,13 @@ export async function credentialRoutes(
     if (error instanceof HttpError) sendJson(response, error.status, { error: error.message });
     else if (error instanceof z.ZodError || error instanceof SyntaxError)
       sendJson(response, 400, {
-        error: linking ? "Invalid Dari Link request" : "Invalid credential fields",
+        error: "Invalid credential fields",
       });
     else throw error;
   }
   request.resume();
   return true;
 }
-
-/**
- * Dari Link's redirect URI. Connect with Dari's popup normally posts its result straight to the
- * SelfBench window that opened it; when the popup lost its opener (a sign-in on the way can do
- * that), Dari sends the popup here instead, and this page does what `DariLink.callback()` does:
- * hands the code to that window over a same-origin BroadcastChannel and closes itself. The window
- * that opened the popup holds the PKCE verifier, so only it can redeem the code.
- */
-const CALLBACK_SCRIPT = `(() => {
-  const params = new URLSearchParams(location.search);
-  const state = params.get("state"), code = params.get("code"), error = params.get("error");
-  history.replaceState(null, "", location.pathname);
-  if (state && (code || error) && "BroadcastChannel" in window) {
-    const channel = new BroadcastChannel("dari-link");
-    channel.postMessage(code
-      ? { type: "dari-link", state, code }
-      : { type: "dari-link", state, error, error_description: params.get("error_description") || undefined });
-    channel.close();
-    window.close();
-  }
-  document.getElementById("status").textContent = "You can close this window and return to SelfBench.";
-})();`;
-const CALLBACK_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect to SelfBench</title>
-<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5}</style>
-</head><body><h1>Connect to SelfBench</h1><p id="status">Returning to SelfBench…</p>
-<script>${CALLBACK_SCRIPT}</script></body></html>`;
-const CALLBACK_CSP = `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${createHash("sha256").update(CALLBACK_SCRIPT).digest("base64")}'`;
 
 const spendCapPattern = /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/spend-cap$/;
 const spendCapBodySchema = z.object({ monthlyUsd: spendCapUsdSchema.nullable() }).strict();
@@ -264,26 +175,5 @@ export async function orgSpendCapRoute(
     else throw error;
   }
   request.resume();
-  return true;
-}
-
-export function dariLinkCallbackRoute(
-  request: IncomingMessage,
-  url: URL,
-  response: ServerResponse,
-): boolean {
-  if (url.pathname !== DARI_LINK_CALLBACK_PATH) return false;
-  request.resume();
-  if (request.method !== "GET") {
-    sendJson(response, 405, { error: "Method not allowed" });
-    return true;
-  }
-  response.writeHead(200, {
-    "content-type": "text/html; charset=utf-8",
-    "cache-control": "no-store",
-    "content-security-policy": CALLBACK_CSP,
-    "referrer-policy": "no-referrer",
-  });
-  response.end(CALLBACK_PAGE);
   return true;
 }

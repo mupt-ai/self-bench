@@ -21,14 +21,14 @@ import { taskImageWorkerActivities } from "./tasks/task-images-activity.js";
  * runs again) each host a Harbor process, so they run on its Harbor queue.
  */
 export function generationWorkerActivities(context: WorkerContext): WorkerActivitiesByQueue {
-  const { config, artifacts, db, vault, dariLink, sandboxApi } = context;
+  const { config, artifacts, db, vault, sandboxApi } = context;
   // Its GitHub reads go through the API, which alone holds the member's token.
   const datasets =
     vault && sandboxApi
       ? reviewDatasetActivities({ vault, artifacts, port: reviewCallback(sandboxApi) })
       : undefined;
   const usage = vault && db ? createUsageStore(db) : undefined;
-  const { verifyCompiled, ...generation } = createActivities(config, vault, usage, dariLink);
+  const { verifyCompiled, ...generation } = createActivities(config, vault, usage);
   // A rejected or deleted task's images go; the reconcile needs the task rows.
   const builder = taskImageBuilder(config.taskImages);
   // Rebuilding a task's images runs its gates again, with the credentials that checked it.

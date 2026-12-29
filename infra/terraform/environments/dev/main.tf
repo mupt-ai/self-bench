@@ -41,7 +41,6 @@ module "selfbench" {
   release_github_ids          = var.release_github_ids
   stripe_price_id             = var.stripe_price_id
   managed_offering            = var.managed_offering
-  dari_link_client_id         = var.dari_link_client_id
   sentry_dsn                  = var.sentry_dsn
   sentry_browser_dsn          = var.sentry_browser_dsn
   posthog_api_key             = var.posthog_api_key

@@ -110,7 +110,9 @@ export async function credentialExecution(
   if (
     !sandbox ||
     sandbox.kind !== input.sandbox ||
-    (harness !== undefined && (!info || info.kind !== input.credentials.provider))
+    (harness !== undefined && (!info || info.kind !== input.credentials.provider)) ||
+    // Only an API key runs for a workspace: a retired sign-in or Dari connection never does.
+    (info && !account && info.auth !== "api-key")
   )
     throw refuseTrial("Credential unavailable");
   const route = harness ? trialRoute(input, harness) : undefined;
@@ -205,9 +207,6 @@ async function subagentCredential(
     throw refuseTrial("Subagent model credential unavailable");
   const refusal =
     subagentRefusal(input.harnesses, input.credentials?.provider ?? "", info.kind) ??
-    (info.auth === "dari-link"
-      ? "A Dari Link connection cannot serve subagent models"
-      : undefined) ??
     (route === "direct" ? SUBAGENT_NEEDS_GATEWAY : undefined);
   if (refusal) throw refuseTrial(refusal);
   return info;
@@ -215,8 +214,8 @@ async function subagentCredential(
 
 /**
  * The credential a benchmark's LLM judge calls with through the gateway, if it has one: a saved
- * API key or Dari connection, or the owner's private Codex subscription, checked as the batch
- * checked it (the same owner, an embedded deployment, an account still connected that serves OpenAI).
+ * API key, or the owner's private Codex subscription, checked as the batch checked it (the same
+ * owner, an embedded deployment, an account still connected that serves OpenAI).
  */
 async function trialJudge(
   input: EvaluationInput,

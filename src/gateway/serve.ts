@@ -5,7 +5,6 @@ import { validateEndpoint } from "../db/credential-endpoints.js";
 import { createUsageStore } from "../db/usage.js";
 import type { Vault } from "../db/vault.js";
 import { reportError } from "../lib/telemetry/sentry.js";
-import { dariLinkApp, dariLinkGrants } from "./dari-link/link.js";
 import { gatewayModelPrice, listedModelConfig, servedModelCost } from "./live-catalog.js";
 import { gatewayRoute } from "./mount.js";
 import { type SelfBenchGatewayDeps, withManagedModel } from "./platform.js";
@@ -51,7 +50,6 @@ export function gatewayDependencies(
     modelPrice: gatewayModelPrice,
     servedModelCost,
     endpoint: (endpoint) => validateEndpoint(endpoint, env),
-    dariLink: dariLinkGrants(vault.credentials, dariLinkApp(env)),
     checkSpendCap: spendCap.check,
     recordUsage: (entry) => {
       // Record tokens at the gateway, even if the sandbox dies before returning its file.

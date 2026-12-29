@@ -1583,28 +1583,6 @@
                     "canManage": {
                       "type": "boolean"
                     },
-                    "dariLink": {
-                      "type": "object",
-                      "properties": {
-                        "gatewayUrl": {
-                          "type": "string",
-                          "format": "uri"
-                        },
-                        "clientId": {
-                          "type": "string"
-                        },
-                        "redirectUri": {
-                          "type": "string",
-                          "format": "uri"
-                        }
-                      },
-                      "required": [
-                        "gatewayUrl",
-                        "clientId",
-                        "redirectUri"
-                      ],
-                      "nullable": true
-                    },
                     "dockerSandbox": {
                       "type": "boolean"
                     },
@@ -1638,7 +1616,6 @@
                   "required": [
                     "credentials",
                     "canManage",
-                    "dariLink",
                     "dockerSandbox",
                     "keyProviders",
                     "bedrockExternalId"
@@ -1657,7 +1634,6 @@
                   ],
                   "privateAccounts": [],
                   "canManage": true,
-                  "dariLink": null,
                   "dockerSandbox": false,
                   "keyProviders": [
                     {

@@ -39,7 +39,7 @@ export function AdvancedFields({
   const hints = generationHints(managed, options?.sandboxes.includes("docker") ?? false);
   const models = options?.models ?? [];
   // Managed access runs on OpenRouter, so it offers only the models OpenRouter serves. Stored
-  // credentials offer the models one of them can run: a Dari connection's, among them.
+  // credentials offer the models one of them can run.
   const credentials = options?.credentials ?? [];
   const offered =
     value.modelAccess === "managed"

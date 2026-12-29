@@ -84,7 +84,7 @@ export const WORKSPACE: Group = {
             {
               name: "add",
               summary: "Pick a provider and paste a key",
-              long: "Pick a provider and paste a key. Without a terminal, pass --kind and the value.\nPlans connect in the app, with Connect with Dari.",
+              long: "Pick a provider and paste a key. Without a terminal, pass --kind and the value.\nSubscriptions connect in the app, under My Subscriptions.",
               flags: [
                 ["--kind KIND", "the provider"],
                 ["--value-env VAR | --value-stdin", "where to read the key"],

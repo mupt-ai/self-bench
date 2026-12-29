@@ -1,9 +1,9 @@
 import { endpointModel } from "@mupt-ai/dari-gateway";
+import { explicitModelSlug } from "@mupt-ai/dari-gateway/model-names";
 import type { AgentContract, AgentProtocol } from "../../contracts/agent-contract.js";
 import { builtinHarnesses, harnessProtocol, isBuiltinHarness } from "../../contracts/harnesses.js";
 import type { ThinkingLevel } from "../../contracts/models.js";
 import type { GatewayConnection } from "../../gateway/connection.js";
-import { dariRequestName } from "../../gateway/dari-link/connection.js";
 import { catalogEntry } from "../../gateway/live-catalog.js";
 import { gateways } from "../../gateway/registry.js";
 import { thinkingArguments } from "../../gateway/routing.js";
@@ -29,7 +29,7 @@ export function trialRoute(
 
 /**
  * The gateway's id for the trial's model, `provider/model`: a custom endpoint's under `custom/`,
- * and on a Dari connection Dari's own id (recorded as `dari-link/<provider>/<model>`).
+ * and on a private subscription the plan's own id (recorded as `dari-link/<provider>/<model>`).
  */
 export function gatewayModelId(input: Pick<EvaluationInput, "credentials" | "modelName">): string {
   const rest = input.modelName.slice(input.modelName.indexOf("/") + 1);
@@ -67,9 +67,12 @@ export function endpointPicksEffort(
   return harness === "codex" || (!!endpoint && !!endpointModel(endpoint, gatewayModelId(input)));
 }
 
+/** A model as the gateway's requests name it: `dari/model/<id>`, or Dari's router as it is. */
+const requestName = (id: string) => (id.startsWith("dari/") ? id : explicitModelSlug(id));
+
 /** The model name a gateway trial's requests carry, which the gateway serves exactly. */
 export function gatewayRequestModel(input: Pick<EvaluationInput, "credentials" | "modelName">) {
-  return dariRequestName(gatewayModelId(input));
+  return requestName(gatewayModelId(input));
 }
 
 /**
@@ -194,7 +197,7 @@ function subagentArguments({ subagent }: Pick<EvaluationInput, "subagent">): str
   if (!subagent) return [];
   return [
     "--agent-kwarg",
-    `subagent_model=${dariRequestName(subagent.model)}`,
+    `subagent_model=${requestName(subagent.model)}`,
     ...(subagent.prompt === undefined
       ? []
       : ["--agent-kwarg", `subagent_prompt=${JSON.stringify(subagent.prompt)}`]),

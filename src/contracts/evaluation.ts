@@ -12,15 +12,15 @@ import type { TaskImages } from "./task.js";
 import type { TaskLimitEdits } from "./task-limits.js";
 import type { TrialActivity } from "./trial-activity.js";
 
-/** Workspace API keys or gateway grants. */
-export const connectableAuths = ["api-key", "dari-link"] as const;
 /**
  * Every auth a credential row or a past run may record: also the provider sign-ins (Codex's
- * ChatGPT, Claude Code's Claude, Muse Code's Meta) SelfBench took before Connect with Dari, which
- * results and cost accounting still read. Private SDK runs also use the Codex and Claude auth labels.
+ * ChatGPT, Claude Code's Claude, Muse Code's Meta) SelfBench took before, and
+ * retired Dari Link connections (`dari-link`), which results and cost accounting still read.
+ * Private SDK runs also use the Codex and Claude auth labels.
  */
 export const credentialAuths = [
-  ...connectableAuths,
+  "api-key",
+  "dari-link",
   "codex-login",
   "claude-login",
   "muse-login",

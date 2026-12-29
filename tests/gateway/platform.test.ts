@@ -237,7 +237,7 @@ describe("the platform a trial key resolves to", () => {
       ).toBeUndefined();
   });
 
-  test("a provider sign-in saved before Connect with Dari is never served", async () => {
+  test("a provider sign-in saved before private subscriptions is never served", async () => {
     const claude = platform({ ...credential("anthropic"), auth: "claude-login" } as never);
     const apiKey = trialKey({ model: "anthropic/claude-x" });
     await expect(

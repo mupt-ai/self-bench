@@ -161,7 +161,7 @@ export async function generationRoutes(
   if (settings.modelAccess !== "managed" && !credential)
     throw new BadRequestError("Model credential is unavailable.");
   const route = (id: string): GenerationRoute => {
-    const model = generationModel(id, credential);
+    const model = generationModel(id);
     if (!model) throw new BadRequestError(`${id} is not an available model.`);
     if (!credential && !managedRuns(model))
       throw new BadRequestError(`${model.label} is not available with managed models.`);
@@ -256,10 +256,7 @@ export async function generationEnvironment(
       const secret = (await credentials.secret(orgId, credential.id))?.value;
       if (!secret) throw new Error("Model credential is unavailable.");
       env[modelApiKeyVariable(credential.kind)] = secret;
-    } else if (credential.auth !== "dari-link" || credential.kind !== "dari-link")
-      throw new Error("Model credential is unavailable.");
-    // A Dari connection's token is minted for each stage's model where the stage runs
-    // (runtime.ts), since the grant's own tokens never enter a run's environment.
+    } else throw new Error("Model credential is unavailable.");
   }
   return sandboxEnvironment(credentials, reference, env, base, managedHarbor);
 }

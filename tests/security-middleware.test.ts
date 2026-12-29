@@ -275,7 +275,6 @@ describe("error classification in route handlers", () => {
             users,
             vault: brokenVault,
             publicUrl: "http://127.0.0.1",
-            dariLinkApp: null,
           } as unknown as Parameters<typeof credentialRoutes>[0],
           request,
           url,

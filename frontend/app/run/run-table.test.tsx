@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { thinkingLevels } from "../../../src/contracts/models";
+import type { CredentialDraft } from "../../../src/db/credential-draft";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import type { CatalogModel } from "../../../src/gateway/catalog";
 import { CredentialEditor } from "../credentials/CredentialEditor";
@@ -101,7 +102,7 @@ test("model cards remain usable without credentials and never embed a table or s
   expect(html).not.toContain('type="password"');
 });
 
-function credentialEditor(kind?: CredentialInfo["kind"], previous?: CredentialInfo) {
+function credentialEditor(kind?: CredentialDraft["kind"], previous?: CredentialInfo) {
   return renderToStaticMarkup(
     <CredentialEditor
       org="mupt-ai"
@@ -230,9 +231,9 @@ test("harness dropdown follows the selected credential's route", () => {
   const credentials = [
     {
       id: "login",
-      name: "Dari",
+      name: "ChatGPT",
       kind: "dari-link",
-      auth: "dari-link",
+      auth: "codex-login",
       linkModels: { models: [{ id: "openai/gpt-6-astra" }], prefixes: [] },
     },
     { id: "key", name: "OpenAI", kind: "openai", auth: "api-key" },
@@ -245,7 +246,7 @@ test("harness dropdown follows the selected credential's route", () => {
       undefined,
       undefined,
     ).map((option) => option.id);
-  // A Dari connection serves an OpenAI model to every harness, a ChatGPT plan's included.
+  // A model a plan does not limit to its own agent runs on every harness.
   expect(harnesses("login")).toEqual([
     "codex",
     "claude-code",

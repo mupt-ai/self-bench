@@ -11,7 +11,6 @@ import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../gateway/catalog.js";
-import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
 import type { datasetClient } from "../../generation/review/client.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
@@ -149,10 +148,8 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
           options.config.execution.kind === "vercel"
             ? options.config.execution.image
             : process.env.SELFBENCH_VERCEL_IMAGE?.trim();
-        // A Dari connection's models are its own, as its grant lists them (linkedCatalogModels).
-        const catalog = evaluationCatalog();
         sendJson(response, 200, {
-          models: [...catalog, ...linkedCatalogModels(catalog, credentials)],
+          models: evaluationCatalog(),
           sandboxes: offeredSandboxes(HOSTED_EXECUTION_BACKENDS),
           ...(vercelImage ? { vercelImage } : {}),
           credentials,

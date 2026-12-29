@@ -7,7 +7,6 @@ import {
   withoutProviderNetworkTools,
 } from "@mupt-ai/dari-gateway/node";
 import { GATEWAY_PATH } from "./connection.js";
-import { DARI_LINK_JUDGE, forwardDariJudge } from "./dari-link/judge.js";
 import { type SelfBenchGatewayDeps, selfBenchOptions } from "./platform.js";
 import { readTrialKey, type TrialKey } from "./trial-key.js";
 
@@ -39,9 +38,7 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
       handle: async (call) =>
         key?.subscription || key?.judge?.subscription
           ? (deps.subscription?.(key, call) ?? new Response(null, { status: 403 }))
-          : key?.judge?.provider === DARI_LINK_JUDGE
-            ? forwardDariJudge(deps.dariLink, { ...key, judge: key.judge }, call, deps.captureError)
-            : gateway.fetch(call),
+          : gateway.fetch(call),
     });
   };
 }
@@ -64,9 +61,7 @@ function callBody(payload: Record<string, unknown>, key: TrialKey | undefined) {
     const reasoning = typeof served.reasoning === "object" ? served.reasoning : {};
     served = { ...served, reasoning: { ...reasoning, effort: key.thinking } };
   }
-  // Link resolves model aliases against the grant, not a single provider.
-  if (key?.judge && key.judge.provider !== DARI_LINK_JUDGE)
-    served = providerModelBody(served, key.judge.provider);
+  if (key?.judge) served = providerModelBody(served, key.judge.provider);
   else if (
     key?.endpointEffort ||
     (key?.subagent && served.model === `dari/model/${key.subagent.model}`)

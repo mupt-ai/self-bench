@@ -1,32 +1,23 @@
 import type { CredentialInfo } from "../../db/credentials.js";
 import { type CatalogModel, catalogModel } from "../../gateway/catalog.js";
-import { credentialRoute, linkedOnly } from "../../gateway/link-routes.js";
+import { credentialRoute } from "../../gateway/link-routes.js";
 import { isGateway } from "../../gateway/registry.js";
 import { modelRoutes, routeFor } from "../../gateway/routing.js";
 
-/** The credential a generation model runs on: a stored key, or a Dari connection (`dari-link`). */
-export type GenerationCredential = Pick<CredentialInfo, "kind" | "auth" | "linkModels">;
+/** The credential a generation model runs on. */
+export type GenerationCredential = Pick<CredentialInfo, "kind" | "auth">;
 
 /**
  * Generation offers the run page's models: the curated catalog plus every model the gateways
  * list (evaluationCatalog). Authoring and verification run in Pi, which every route drives: a
- * model's native provider key (OpenAI or Anthropic), any gateway that
- * serves it, and a Dari connection's models (`credential`, which only it lists by its own id).
+ * model's native provider key (OpenAI or Anthropic), and any gateway that serves it.
  */
-export function generationModel(
-  id: string,
-  credential?: GenerationCredential,
-): CatalogModel | undefined {
-  return catalogModel(id) ?? linkedOnly(id, credential);
+export function generationModel(id: string): CatalogModel | undefined {
+  return catalogModel(id);
 }
 
-/**
- * Whether a stored credential can run the model in Pi. A Dari connection runs what it serves for
- * any app, and so generates; a model only its Claude or Muse plan serves runs on that plan's own
- * agent alone (link-routes.ts), which has no Pi route, so it cannot.
- */
+/** Whether a stored credential can run a model in Pi: an API key Pi calls a provider with. */
 export function isGenerationCredential({ kind, auth }: GenerationCredential): boolean {
-  if (auth === "dari-link") return kind === "dari-link";
   return auth === "api-key" && (kind === "openai" || kind === "anthropic" || isGateway(kind));
 }
 
