@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_TOTAL_MEMORY_MB } from "../contracts/resources.js";
 import { gatewayIds } from "../gateway/registry.js";
 import { resourceLimitsSchema } from "../sandbox/resources.js";
 import { dariEndpoint } from "./credential-endpoints.js";
@@ -48,6 +49,8 @@ export const credentialSchema = z
     maxSandboxes: maxSandboxesSchema.optional(),
     // Image builds a sandbox account runs at once; E2B counts them apart from its sandboxes.
     maxBuilds: maxSandboxesSchema.optional(),
+    // Total MiB across active sandboxes on this credential.
+    maxTotalMemoryMb: z.number().int().positive().max(MAX_TOTAL_MEMORY_MB).optional(),
     models: savedModelsSchema.optional(),
     headers: endpointHeadersSchema.optional(),
     resourceLimits: resourceLimitsSchema.optional(),
@@ -79,7 +82,7 @@ export const credentialSchema = z
       issue("Only custom and Dari providers accept an endpoint");
     if (value.kind !== "custom" && (value.models?.length || value.headers))
       issue("Only custom providers save model IDs and headers");
-    if (value.resourceLimits && !isSandboxKind(value.kind))
+    if ((value.resourceLimits || value.maxTotalMemoryMb) && !isSandboxKind(value.kind))
       issue("Only sandbox providers save resource limits");
   });
 export type CredentialDraft = z.infer<typeof credentialSchema>;

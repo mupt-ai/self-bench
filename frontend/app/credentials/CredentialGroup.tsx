@@ -90,6 +90,9 @@ export function CredentialGroup({
                     {credential.endpoint && <> · {credential.endpoint}</>}
                     {credential.maxSandboxes && <> · Up to {credential.maxSandboxes} at once</>}
                     {credential.maxBuilds && <> · Up to {credential.maxBuilds} builds at once</>}
+                    {credential.maxTotalMemoryMb && (
+                      <> · {credential.maxTotalMemoryMb / 1024} GiB total memory</>
+                    )}
                     {credential.resourceLimits && (
                       <> · {resourceSummary(credential.resourceLimits)}</>
                     )}

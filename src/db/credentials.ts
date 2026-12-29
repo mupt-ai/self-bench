@@ -6,12 +6,7 @@ import type { DariLinkModels } from "../gateway/dari-link/models.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { type ResourceLimits, savedResourceLimits } from "../sandbox/resources.js";
 import type { Database } from "./client.js";
-import {
-  type CredentialDraft,
-  type CredentialKind,
-  credentialSchema,
-  maxSandboxesSchema,
-} from "./credential-draft.js";
+import { type CredentialDraft, type CredentialKind, credentialSchema } from "./credential-draft.js";
 import { credentialEndpoint } from "./credential-endpoints.js";
 import {
   type CredentialSecret,
@@ -33,6 +28,7 @@ export interface CredentialInfo {
   endpoint?: string;
   maxSandboxes?: number;
   maxBuilds?: number;
+  maxTotalMemoryMb?: number;
   /** A sandbox account's per-sandbox limits; tasks asking for more are refused before they run. */
   resourceLimits?: ResourceLimits;
   /** A custom endpoint's saved model IDs. */
@@ -61,6 +57,7 @@ export function createCredentialStore(db: Database, key: string) {
     ...(row.endpoint ? { endpoint: row.endpoint } : {}),
     ...(row.maxSandboxes ? { maxSandboxes: row.maxSandboxes } : {}),
     ...(row.maxBuilds ? { maxBuilds: row.maxBuilds } : {}),
+    ...(row.maxTotalMemoryMb ? { maxTotalMemoryMb: row.maxTotalMemoryMb } : {}),
     ...(row.resourceLimits ? { resourceLimits: row.resourceLimits } : {}),
     ...(row.models?.length ? { models: row.models } : {}),
     ...(row.keyLast4 ? { last4: row.keyLast4 } : {}),
@@ -150,6 +147,7 @@ export function createCredentialStore(db: Database, key: string) {
           endpoint,
           maxSandboxes: parsed.maxSandboxes,
           maxBuilds: parsed.maxBuilds,
+          maxTotalMemoryMb: parsed.maxTotalMemoryMb,
           resourceLimits: savedResourceLimits(parsed.resourceLimits),
           ...(parsed.models?.length ? { models: parsed.models } : {}),
           ...(named ? { keyLast4: named.last4, keyFingerprint: named.fingerprint } : {}),
@@ -163,17 +161,20 @@ export function createCredentialStore(db: Database, key: string) {
       return saved;
     },
     /**
-     * Sets or clears a limit for new work: on sandboxes, or with `column` on image builds. Work
+     * Sets or clears a limit for new work: on sandboxes, total memory or image builds. Work
      * already started is not stopped.
      */
     async limit(
       orgId: number,
       id: string,
       value: number | undefined,
-      column: "maxSandboxes" | "maxBuilds" = "maxSandboxes",
+      column: "maxSandboxes" | "maxBuilds" | "maxTotalMemoryMb" = "maxSandboxes",
     ): Promise<void> {
-      if (!(await find(orgId, id))) throw new BadRequestError("Credential not found");
-      const parsed = value === undefined ? null : maxSandboxesSchema.parse(value);
+      const credential = await find(orgId, id);
+      if (!credential) throw new BadRequestError("Credential not found");
+      if (column === "maxTotalMemoryMb" && !isSandboxKind(credential.kind))
+        throw new BadRequestError("Only sandbox providers save resource limits");
+      const parsed = credentialSchema.shape[column].parse(value) ?? null;
       await db
         .update(credentials)
         .set({ [column]: parsed })

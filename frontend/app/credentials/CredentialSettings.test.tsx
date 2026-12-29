@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CredentialInfo } from "../../../src/db/credentials";
+import { CredentialEditor } from "./CredentialEditor";
 import { EditCredentialDialog } from "./CredentialSettings";
 
 test("Edit Credential starts from the credential's name and limits", () => {
@@ -16,9 +17,16 @@ test("Edit Credential starts from the credential's name and limits", () => {
     createdAt: "2026-09-09T00:00:00Z",
     maxSandboxes: 20,
     maxBuilds: 10,
+    maxTotalMemoryMb: 512000,
   };
   const html = edit(e2b);
   expect(html).toContain("Edit Credential");
+  expect(html).toMatch(/id="credential-max-total-memory"[^>]*value="500"/);
+  expect(edit({ ...e2b, kind: "openai" })).not.toContain("Max Total Memory");
+  const add = renderToStaticMarkup(
+    <CredentialEditor kind="daytona" org="team" onSave={async () => {}} onCancel={() => {}} />,
+  );
+  expect(add).toContain('aria-label="Max Total Memory (GiB)"');
   expect(html).toMatch(/id="edit-credential-name"[^>]*value="Team"/);
   expect(html).toMatch(/id="credential-max-sandboxes"[^>]*value="20"/);
   expect(html).toMatch(/id="credential-max-builds"[^>]*value="10"/);

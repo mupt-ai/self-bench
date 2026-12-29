@@ -1,6 +1,12 @@
 /** Help for the account, workspace, and operator commands. */
 
-import type { Group, Noun } from "./help-spec.js";
+import type { Flag, Group, Noun } from "./help-spec.js";
+
+const credentialLimits: Flag[] = [
+  ["--max-sandboxes N", "maximum concurrent sandboxes"],
+  ["--max-builds N", "maximum concurrent image builds"],
+  ["--max-total-memory-gb GIB", "total GiB across active sandboxes"],
+];
 
 export const GET_STARTED: Group = {
   title: "Get Started",
@@ -86,7 +92,14 @@ export const WORKSPACE: Group = {
                 ["--token-id ID", "Modal token ID"],
                 ["--team-id ID --project-id ID", "Vercel team and project"],
                 ["--endpoint URL", "a custom endpoint"],
+                ...credentialLimits,
               ],
+            },
+            {
+              name: "limit",
+              args: "ID",
+              summary: "Set credential limits or pass none to clear a limit",
+              flags: credentialLimits,
             },
             { name: "rename", args: "ID NAME", summary: "Rename a credential" },
             { name: "remove", args: "ID", summary: "Remove a credential" },

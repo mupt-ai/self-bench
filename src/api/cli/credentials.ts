@@ -1,7 +1,7 @@
 import { type AccountLimits, windowLabel } from "../../gateway/subscriptions/limits.js";
 import { requestJson } from "./api-client.js";
 import { flag, org, parse, positional, type Values } from "./args.js";
-import { addCredential, savedLine } from "./credential-add.js";
+import { addCredential, credentialLimits, savedLine } from "./credential-add.js";
 import { print, table } from "./output.js";
 
 const FLAGS = {
@@ -12,6 +12,9 @@ const FLAGS = {
   "token-id": { type: "string" },
   "team-id": { type: "string" },
   "project-id": { type: "string" },
+  "max-sandboxes": { type: "string" },
+  "max-builds": { type: "string" },
+  "max-total-memory-gb": { type: "string" },
   endpoint: { type: "string" },
 } as const;
 
@@ -43,7 +46,7 @@ function limitsTable(accounts: AccountLimits[]): string {
   ]);
 }
 
-/** `credential list|limits|add|rename|remove`: the workspace's saved keys and your accounts. */
+/** `credential list|limits|add|limit|rename|remove`: the workspace's saved keys and your accounts. */
 export async function credentialCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   const { values, positionals } = parse(rest, FLAGS);
@@ -77,6 +80,12 @@ export async function credentialCommand(args: string[]): Promise<void> {
         return `Use it with --credential ${String(saved.id)}.`;
       });
     }
+    case "limit": {
+      const id = encodeURIComponent(positional(positionals, 0, "credential ID"));
+      const limits = credentialLimits(values, true);
+      if (!Object.keys(limits).length) throw new Error("Pass at least one credential limit");
+      return print(values, await requestJson(`${base}/${id}/update`, "POST", limits));
+    }
     case "rename": {
       const id = encodeURIComponent(positional(positionals, 0, "credential ID"));
       const name = flag(values, "name") ?? positional(positionals, 1, "NAME");
@@ -88,7 +97,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
     }
     default:
       throw new Error(
-        "usage: sbench workspace credential list|limits|add | workspace credential rename|remove ID",
+        "usage: sbench workspace credential list|limits|add | workspace credential limit|rename|remove ID",
       );
   }
 }

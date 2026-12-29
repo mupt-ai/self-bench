@@ -1,18 +1,19 @@
 import { isDeepStrictEqual } from "node:util";
 import { sameScope } from "../../src/contracts/evaluation-scope.js";
 import { credentialEndpoint } from "../../src/db/credential-endpoints.js";
+import { isSandboxKind } from "../../src/db/credential-kinds.js";
 import {
   type CredentialInfo,
   type CredentialSecret,
   type CredentialStore,
   credentialSchema,
-  maxSandboxesSchema,
   savedModelsSchema,
 } from "../../src/db/credentials.js";
 import { type EncryptedRecordStore, RecordStoreError } from "../../src/db/encrypted-records.js";
 import type { RunBatchRecord, RunBatchStore } from "../../src/db/run-batches.js";
 import type { Vault } from "../../src/db/vault.js";
 import { linkModelsOf } from "../../src/gateway/dari-link/connection.js";
+import { BadRequestError } from "../../src/lib/http-error.js";
 
 export class MemoryRecords implements EncryptedRecordStore {
   private entries = new Map<string, { value: unknown; version: number }>();
@@ -88,6 +89,7 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
         ...(endpoint ? { endpoint } : {}),
         ...(parsed.maxSandboxes ? { maxSandboxes: parsed.maxSandboxes } : {}),
         ...(parsed.maxBuilds ? { maxBuilds: parsed.maxBuilds } : {}),
+        ...(parsed.maxTotalMemoryMb ? { maxTotalMemoryMb: parsed.maxTotalMemoryMb } : {}),
         ...(parsed.models?.length ? { models: parsed.models } : {}),
         ...(parsed.resourceLimits && Object.keys(parsed.resourceLimits).length
           ? { resourceLimits: parsed.resourceLimits }
@@ -116,8 +118,10 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
     async limit(orgId, id, value, column = "maxSandboxes") {
       const row = live(orgId, id);
       if (!row) throw new Error("Credential not found");
+      if (column === "maxTotalMemoryMb" && !isSandboxKind(row.kind))
+        throw new BadRequestError("Only sandbox providers save resource limits");
       if (value === undefined) delete row[column];
-      else row[column] = maxSandboxesSchema.parse(value);
+      else row[column] = credentialSchema.shape[column].unwrap().parse(value);
     },
     async saveModels(orgId, id, models) {
       const row = live(orgId, id);

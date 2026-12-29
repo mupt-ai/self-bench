@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** The aggregate cap in MiB fits a PostgreSQL integer. */
+export const MAX_TOTAL_MEMORY_MB = 2_147_483_647;
+
 /**
  * What one sandbox may use: vCPUs, memory and disk (MiB). A sandbox credential saves the most its
  * account allows (its plan's per-sandbox limits), typed in or inferred from the provider with its

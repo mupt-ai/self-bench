@@ -5,22 +5,20 @@ import type { EncryptedRecordStore } from "../db/encrypted-records.js";
 import { orgRecords, RecordStoreError } from "../db/encrypted-records.js";
 import type { Vault } from "../db/vault.js";
 import { reportError } from "../lib/telemetry/sentry.js";
-import { SandboxCapacityError, type SandboxExecutor } from "./contracts.js";
+import { SandboxCapacityError, type SandboxRequest } from "./contracts.js";
+import { sandboxMemoryMb } from "./resources.js";
+
+export { capacityLimitedSandbox } from "./limited-executor.js";
 
 /**
- * Admission under a saved credential's limit (`maxSandboxes`): one lease per running sandbox, or
- * per Harbor process that starts its own, in a record shared by every worker. This is the only
- * place SelfBench counts what it runs against an account. A refusal is a SandboxCapacityError,
- * which fails the activity at once without spending its retries; the workflow waits and starts it
- * again (whenSandboxFree, src/workflows/shared/sandbox-capacity.ts), as it does when a provider itself
- * refuses a sandbox at its limit (E2B's 429, src/generation/pipeline/sandbox-job.ts). The other
- * bounds are SelfBench's own resources, not accounts: each worker's activity and Harbor slots,
- * and KEDA scaling Harbor workers on the Harbor queue's backlog.
+ * Admission under a saved credential's count and memory limits: one lease per running sandbox, or
+ * per Harbor process, in a record shared by every worker. On SandboxCapacityError the workflow
+ * waits without spending activity retries (src/workflows/shared/sandbox-capacity.ts).
  */
-
 interface Reservation {
   id: string;
   expiresAt: number;
+  memoryMb?: number;
 }
 
 /**
@@ -32,7 +30,19 @@ export function credentialCapacity(
   credentialId: string,
   limit: number,
   counting: "sandbox" | "build" | "template" = "sandbox",
+  credential?: { kind: string; maxTotalMemoryMb?: number },
+  defaultMemoryMb?: number,
 ) {
+  const reservation = (id: string, timeoutMs: number, request?: SandboxRequest): Reservation => {
+    const lease = { id, expiresAt: Date.now() + timeoutMs };
+    if (counting !== "sandbox") return lease;
+    const memoryMb = sandboxMemoryMb(
+      credential?.kind,
+      request?.memoryMiB ?? defaultMemoryMb,
+      request?.cpu,
+    );
+    return { ...lease, memoryMb };
+  };
   const path = `${counting}-capacity/${credentialId}`;
   const update = async (change: (leases: Reservation[]) => Reservation[] | undefined) => {
     for (;;) {
@@ -49,11 +59,26 @@ export function credentialCapacity(
     }
   };
   return {
-    async acquire(timeoutMs: number, id: string = randomUUID()): Promise<string> {
+    async acquire(
+      timeoutMs: number,
+      id: string = randomUUID(),
+      request?: SandboxRequest,
+    ): Promise<string> {
       await update((leases) => {
         if (leases.length >= limit)
           throw new SandboxCapacityError(`Credential ${counting} limit (${limit}) reached`);
-        return [...leases, { id, expiresAt: Date.now() + timeoutMs }];
+        const next = reservation(id, timeoutMs, request);
+        const max = credential?.maxTotalMemoryMb;
+        if (max && next.memoryMb) {
+          // Older workers saved only a count. Charge the default until those leases end.
+          const used = leases.reduce(
+            (sum, lease) => sum + (lease.memoryMb ?? sandboxMemoryMb(credential.kind)),
+            0,
+          );
+          if (used + next.memoryMb > max)
+            throw new SandboxCapacityError(`Credential total memory limit (${max} MiB) reached`);
+        }
+        return [...leases, next];
       });
       return id;
     },
@@ -64,7 +89,7 @@ export function credentialCapacity(
             lease.id === id ? { ...lease, expiresAt: Date.now() + timeoutMs } : lease,
           );
         if (!reclaim) return undefined;
-        return [...leases, { id, expiresAt: Date.now() + timeoutMs }];
+        return [...leases, reservation(id, timeoutMs)];
       });
     },
     async release(id: string) {
@@ -85,11 +110,15 @@ export type CredentialCapacity = ReturnType<typeof credentialCapacity>;
  */
 function combinedCapacity(capacities: CredentialCapacity[]): CredentialCapacity {
   return {
-    async acquire(timeoutMs: number, id: string = randomUUID()): Promise<string> {
+    async acquire(
+      timeoutMs: number,
+      id: string = randomUUID(),
+      request?: SandboxRequest,
+    ): Promise<string> {
       const held: CredentialCapacity[] = [];
       try {
         for (const capacity of capacities) {
-          await capacity.acquire(timeoutMs, id);
+          await capacity.acquire(timeoutMs, id, request);
           held.push(capacity);
         }
       } catch (error) {
@@ -118,60 +147,34 @@ export async function credentialsCapacity(
   orgId: number,
   ids: readonly (string | undefined)[],
   unlimited = false,
+  memoryMb?: number,
 ): Promise<CredentialCapacity | undefined> {
   const records = orgRecords(vault.records, orgId);
   const capacities = (
     await Promise.all(
       [...new Set(ids)].map(async (id) => {
         const credential = id ? await vault.credentials.find(orgId, id) : undefined;
-        if (!id || !credential || (!credential.maxSandboxes && !unlimited)) return [];
+        if (
+          !id ||
+          !credential ||
+          (!credential.maxSandboxes && !credential.maxTotalMemoryMb && !unlimited)
+        )
+          return [];
         return [
-          credentialCapacity(records, id, credential.maxSandboxes ?? Number.POSITIVE_INFINITY),
+          credentialCapacity(
+            records,
+            id,
+            credential.maxSandboxes ?? Number.POSITIVE_INFINITY,
+            "sandbox",
+            credential,
+            memoryMb,
+          ),
         ];
       }),
     )
   ).flat();
   if (capacities.length < 2) return capacities[0];
   return combinedCapacity(capacities);
-}
-
-/** Detached sandboxes retain their lease across activity completion and worker restarts. */
-export function capacityLimitedSandbox(
-  sandbox: SandboxExecutor,
-  capacity: CredentialCapacity,
-): SandboxExecutor {
-  return {
-    async run(request, options) {
-      const id = await capacity.acquire(request.timeoutMs + 120_000);
-      // A failed request may have failed teardown too. Keep its lease until the provider's
-      // deadline rather than admit another sandbox while the old one might still be alive.
-      const result = await sandbox.run(request, options);
-      await capacity.release(id);
-      return result;
-    },
-    async start(request, secretsFor) {
-      // Allow creation to finish before the provider's timeout begins.
-      const id = await capacity.acquire(request.timeoutMs + 120_000);
-      try {
-        return {
-          ...(await sandbox.start(
-            request,
-            secretsFor ? (started) => secretsFor({ ...started, capacityLeaseId: id }) : undefined,
-          )),
-          capacityLeaseId: id,
-        };
-      } catch (error) {
-        // Capacity refusal guarantees no allocation; other failures can leave an orphan.
-        if (error instanceof SandboxCapacityError) await capacity.release(id);
-        throw error;
-      }
-    },
-    async stop(started, usage) {
-      await sandbox.stop(started, usage);
-      if (started.capacityLeaseId) await capacity.release(started.capacityLeaseId);
-    },
-    close: () => sandbox.close(),
-  };
 }
 
 /** Short TTL for held in-process leases; heartbeats keep live work alive while dead pods recover fast. */
@@ -227,8 +230,9 @@ export async function holdingCapacity<T>(
   ids: readonly (string | undefined)[],
   run: () => Promise<T>,
   unlimited = false,
+  memoryMb?: number,
 ): Promise<T> {
-  const capacity = await credentialsCapacity(vault, orgId, ids, unlimited);
+  const capacity = await credentialsCapacity(vault, orgId, ids, unlimited, memoryMb);
   if (!capacity) return run();
   return holding(capacity, run);
 }

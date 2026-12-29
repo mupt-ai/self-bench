@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { MAX_TOTAL_MEMORY_MB } from "../../contracts/resources.js";
 import { gateways } from "../../gateway/registry.js";
 import { requestJson } from "./api-client.js";
 import { flag, type Values } from "./args.js";
@@ -70,6 +71,28 @@ const PROVIDERS: Provider[] = [
   },
 ];
 
+/** Command-line memory is GiB, while the API counts whole MiB. */
+export function credentialLimits(values: Values, clear = false) {
+  const limits: Record<string, number | null> = {};
+  for (const [option, field, scale, max] of [
+    ["max-sandboxes", "maxSandboxes", 1, 1000],
+    ["max-builds", "maxBuilds", 1, 1000],
+    ["max-total-memory-gb", "maxTotalMemoryMb", 1024, MAX_TOTAL_MEMORY_MB],
+  ] as const) {
+    const text = flag(values, option);
+    if (text === undefined) continue;
+    if (clear && text === "none") {
+      limits[field] = null;
+      continue;
+    }
+    const value = Number(text) * scale;
+    if (!Number.isInteger(value) || value < 1 || value > max)
+      throw new Error(`Invalid --${option} value: ${text}`);
+    limits[field] = value;
+  }
+  return limits;
+}
+
 /**
  * `credential add`: interactively, a page per choice; otherwise from flags. Secrets come from a
  * masked prompt, `--value-env NAME`, or `--value-stdin`, never from an argument.
@@ -110,7 +133,15 @@ async function connect(base: string, values: Values, flow: Flow) {
       );
     extra[field] = value;
   }
-  const body = (value: string) => ({ name, kind: provider.kind, auth: "api-key", value, ...extra });
+  const limits = credentialLimits(values);
+  const body = (value: string) => ({
+    name,
+    kind: provider.kind,
+    auth: "api-key",
+    value,
+    ...extra,
+    ...limits,
+  });
   const supplied = await suppliedSecret(values);
   if (supplied) return await requestJson(base, "POST", body(supplied));
   if (!interactive()) throw new Error("pass the secret with --value-env NAME or --value-stdin");

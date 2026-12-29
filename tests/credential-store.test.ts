@@ -79,10 +79,20 @@ test("sandbox and model credentials keep their limit on sandboxes using them at 
         auth: "api-key",
         value: "e2b-secret",
         maxSandboxes: 20,
+        maxTotalMemoryMb: 512000,
       },
       {},
     );
     expect(sandbox.maxSandboxes).toBe(20);
+    expect(sandbox.maxTotalMemoryMb).toBe(512000);
+    await store.limit(1, sandbox.id, 8192, "maxTotalMemoryMb");
+    expect(await store.find(1, sandbox.id)).toMatchObject({
+      maxTotalMemoryMb: 8192,
+      maxSandboxes: 20,
+    });
+    await expect(store.limit(1, sandbox.id, 1.5, "maxTotalMemoryMb")).rejects.toThrow();
+    await store.limit(1, sandbox.id, undefined, "maxTotalMemoryMb");
+    expect(await store.find(1, sandbox.id)).not.toHaveProperty("maxTotalMemoryMb");
     await store.limit(1, sandbox.id, 8);
     expect((await store.find(1, sandbox.id))?.maxSandboxes).toBe(8);
     await store.limit(1, sandbox.id, undefined);
@@ -107,6 +117,7 @@ test("sandbox and model credentials keep their limit on sandboxes using them at 
       {},
     );
     expect(model.maxSandboxes).toBe(8);
+    await expect(store.limit(1, model.id, 4096, "maxTotalMemoryMb")).rejects.toThrow("sandbox");
     await store.limit(1, model.id, 4);
     expect((await store.find(1, model.id))?.maxSandboxes).toBe(4);
   } finally {

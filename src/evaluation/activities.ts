@@ -16,6 +16,7 @@ import {
   startEvaluation,
 } from "./lifecycle.js";
 import { prepareTaskImages } from "./prepare.js";
+import { taskMemoryMb } from "./resource-check.js";
 import { explainTrialFailure } from "./summaries/failure-summary.js";
 import { type ModelSummaryRequest, summarizeModels } from "./summaries/model-summary.js";
 import { auditTask, type TaskAuditRequest } from "./summaries/task-audit.js";
@@ -104,6 +105,8 @@ export function createEvaluationActivities(
         ]),
       ],
       run,
+      false,
+      taskMemoryMb(input.tasks[0]),
     );
   };
   // Building a task's images also holds one of the sandbox account's build slots.
