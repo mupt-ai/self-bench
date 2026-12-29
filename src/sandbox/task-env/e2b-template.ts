@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type E2B, RateLimitError, SandboxError } from "e2b";
+import { E2B, RateLimitError, SandboxError } from "e2b";
 import { TASK_LIMITS } from "../../contracts/task.js";
-import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
+import { errorMessage, raceAbort, shellQuote, sleep } from "../../lib/util.js";
 import { dockerfileEnv, fetchImageConfig, type OciImageConfig } from "./registry-config.js";
 import {
   E2B_TEMPLATE_SUFFIX,
@@ -14,13 +14,39 @@ import {
   prebuiltImageHash,
   profileScript,
   registryLoginFromEnv,
+  type TaskEnvironment,
   type TaskImageSource,
 } from "./types.js";
 
 const CAPACITY_WAIT_FIRST_MS = 5_000;
 const CAPACITY_WAIT_MAX_MS = 120_000;
 const PLAN_LIMIT = /cannot be greater than (\d+) hours?/i;
-const MEMORY_LIMIT = /memory(?: size)? cannot be greater than (\d+)\s*MiB/i;
+const MEMORY_LIMIT = /memory(?: size)? (?:cannot|can't) be (?:greater|higher) than (\d+)\s*MiB/i;
+
+export function defaultE2BClient(env: NodeJS.ProcessEnv): E2B {
+  const apiKey = env.E2B_API_KEY?.trim();
+  const domain = env.E2B_DOMAIN?.trim();
+  return new E2B({
+    ...(apiKey ? { apiKey } : {}),
+    ...(domain ? { domain } : {}),
+  });
+}
+
+/**
+ * E2B boots a template under systemd, which starts every server the image installed. A container
+ * starts none of them, and a task's own Postgres then finds its port taken.
+ */
+export async function stopImageServices(
+  environment: TaskEnvironment,
+  signal?: AbortSignal,
+  onLog?: (line: string) => void,
+): Promise<void> {
+  const command =
+    "[ ! -d /run/systemd/system ] || systemctl stop 'postgresql*' 'redis*' mariadb mysql mongod memcached rabbitmq-server nginx apache2 clickhouse-server >/dev/null 2>&1; true";
+  await environment
+    .exec(command, { user: "root", ...(signal ? { signal } : {}) })
+    .catch((error) => onLog?.(`Could not stop the image's services: ${errorMessage(error)}`));
+}
 
 /** Deterministic E2B template alias for a task image or Dockerfile context. */
 export async function e2bTemplateName(source: TaskImageSource): Promise<string> {

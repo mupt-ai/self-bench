@@ -10,6 +10,7 @@ import type { Vault } from "../../db/vault.js";
 import { hasSeparateVerifier, readTaskConfig } from "../../harnesses/harbor/task-safety.js";
 import { runNativeTrial } from "../../harnesses/native/trial-runner.js";
 import { runCommand } from "../../lib/process.js";
+import { failureMessage } from "../../lib/transport.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import { conditionArguments } from "../conditions.js";
@@ -115,7 +116,7 @@ export async function executeTrial(
     const stopped = !solving && stopping?.aborted === true;
     const failure = stopped
       ? new WorkerStoppingError()
-      : new Error(redact(error instanceof Error ? error.message : "Solver failed"));
+      : new Error(redact(error instanceof Error ? failureMessage(error) : "Solver failed"));
     // A retry needs the trial back in the queue; if that write fails, the failure is recorded here.
     retrying =
       !solving &&

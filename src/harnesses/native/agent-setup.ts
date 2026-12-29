@@ -98,16 +98,21 @@ export async function ensureSystemDeps(
   if (filtered.length === 0) return;
   const checks = filtered.map((pkg) => {
     const bin =
-      pkg === "ripgrep" ? "rg" : pkg === "ca-certificates" ? "update-ca-certificates" : pkg;
-    return `command -v ${bin} >/dev/null 2>&1`;
+      { ripgrep: "rg", "ca-certificates": "update-ca-certificates", procps: "pkill" }[pkg] ?? pkg;
+    return { pkg, command: `command -v ${bin} >/dev/null 2>&1` };
   });
-  const checkCmd = checks.join(" && ");
+  const checkCmd = checks.map((check) => check.command).join(" && ");
   const present = await env.exec(checkCmd, { user: "root", ...(signal ? { signal } : {}) });
   if (present.exitCode === 0) return;
-  const pkgList = filtered.join(" ");
+  // Naming a package that is already there would upgrade it, and an image on an old distribution
+  // may no longer be able to download that upgrade.
+  const missing = checks.map((check) => `${check.command} || missing="$missing ${check.pkg}";`);
+  const pkgList = "$missing";
   await execChecked(
     env,
     [
+      "missing='';",
+      ...missing,
       "if command -v apt-get >/dev/null 2>&1; then",
       `  DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ${pkgList} && rm -rf /var/lib/apt/lists/*;`,
       "elif command -v apk >/dev/null 2>&1; then",

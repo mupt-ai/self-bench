@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { classifyTrialFailure } from "../src/evaluation/failure-classifier.js";
 import { getEvaluation } from "../src/evaluation/store.js";
 import { taskToml } from "../src/generation/task/render.js";
+import { failureMessage } from "../src/lib/transport.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { createFakeTaskEnv, seedAgentPatch } from "./support/fake-task-env.js";
@@ -88,4 +89,12 @@ test("never repeat an ambiguous Pi launch or a permanent setup error", async () 
     expect(trial?.status).toBe("failed");
     expect(trial?.rewards).toEqual({});
   }
+});
+
+test("a dropped request is still an outage once its message names the cause", () => {
+  const error = failureMessage(new TypeError("fetch failed", { cause: { code: "EAI_AGAIN" } }));
+  expect(error).toBe("fetch failed (EAI_AGAIN)");
+  expect(
+    classifyTrialFailure({ outcome: "failed", phase: "solve", solverStarted: true, error }),
+  ).toBe("infra_transient");
 });

@@ -65,6 +65,68 @@ test("sandbox downloads limit buffered reads and return permits on failure", asy
   );
 });
 
+test("sandbox uploads bound the archives held in memory and return permits on failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-uploads-"));
+  let active = 0;
+  let peak = 0;
+  const env = {
+    async writeFile() {
+      peak = Math.max(peak, ++active);
+      await Bun.sleep(20);
+      active--;
+      throw new Error("write failed");
+    },
+    async exec() {
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+  };
+  try {
+    await Bun.write(join(root, "file"), "content");
+    const results = await Promise.allSettled(
+      Array.from({ length: 12 }, () => uploadDirectoryViaTar(env, root, "/tests")),
+    );
+    expect(peak).toBe(4);
+    expect(
+      results.every((r) => r.status === "rejected" && r.reason.message === "write failed"),
+    ).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("writes that never return free their upload permits for other sandboxes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-hung-upload-"));
+  const sandbox = (writeFile: () => Promise<void>) => ({
+    writeFile,
+    async exec() {
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+  });
+  try {
+    await Bun.write(join(root, "file"), "content");
+    const hung = Array.from({ length: 4 }, () =>
+      uploadDirectoryViaTar(
+        sandbox(() => new Promise<void>(() => {})),
+        root,
+        "/tests",
+        { writeLimitMs: 30 },
+      ),
+    );
+    const healthy = uploadDirectoryViaTar(
+      sandbox(async () => {}),
+      root,
+      "/tests",
+    );
+    const results = await Promise.allSettled(hung);
+    expect(results.map((r) => r.status === "rejected" && r.reason.message)).toEqual(
+      Array(4).fill("Sandbox upload timed out after 0.03s"),
+    );
+    await healthy;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("an interrupted runtime upload retries just the lost chunk and extracts once", async () => {
   const root = await mkdtemp(join(tmpdir(), "sb-upload-"));
   const paths: string[] = [];

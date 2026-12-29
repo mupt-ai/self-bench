@@ -36,7 +36,7 @@ export function classifyTrialFailure(outcome: TrialGuardOutcome): FailureKind {
   if (VERIFIER_UNAVAILABLE_RE.test(error)) return "judge_transient";
   if (
     TRANSIENT_RE.test(error) ||
-    /^(?:fetch failed$|Pi setup failed .*: (?:fetch failed|network connection lost|socket hang up))/i.test(
+    /^(?:fetch failed(?: \(\w+\))?$|Pi setup failed .*: (?:fetch failed|network connection lost|socket hang up))/i.test(
       error,
     )
   )

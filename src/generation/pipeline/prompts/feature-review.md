@@ -16,7 +16,7 @@ Read only; you have read, grep, find, and ls.
 - Hidden tests don't reverse a visible existing test (a throw that now resolves, an error that is now a result) unless the instruction states the new behavior.
 - For each assertion, picture a solution that follows the instruction differently from the gold patch. If it would fail, the test is unfair.
 - The reference implementation is the feature, without unrelated changes, and it is correct.
-- The environment is deterministic: pinned image, frozen dependencies, no secrets, nothing the tests do not need.
+- The environment is deterministic: pinned image, frozen dependencies, no secrets, nothing the tests do not need. Apt packages stay unversioned (Debian deletes superseded versions), so don't ask for them to be pinned.
 - The mechanical report is GREEN.
 
 # Unfair Tests Review Has Accepted

@@ -1,5 +1,6 @@
 import { Sandbox } from "@vercel/sandbox";
 import { shellQuote } from "../../lib/util.js";
+import { execOutput } from "./output.js";
 import { downloadDirectoryViaTar, uploadDirectoryViaTar } from "./tar-transfer.js";
 import {
   type ExecOptions,
@@ -85,17 +86,14 @@ function wrapVercelSandbox(
       detached: true,
       ...(runSignal ? { signal: runSignal } : {}),
     });
-    const stdoutChunks: string[] = [];
-    const stderrChunks: string[] = [];
+    const output = execOutput(options.onOutput);
     for await (const event of run.logs(runSignal ? { signal: runSignal } : {})) {
-      if (event.stream === "stdout") stdoutChunks.push(event.data);
-      else stderrChunks.push(event.data);
-      options.onOutput?.(event.stream, event.data);
+      output.take(event.stream, event.data);
     }
     const done = await run.wait(runSignal ? { signal: runSignal } : {});
     return {
-      stdout: stdoutChunks.join(""),
-      stderr: stderrChunks.join(""),
+      stdout: output.text("stdout"),
+      stderr: output.text("stderr"),
       exitCode: done.exitCode,
     };
   };

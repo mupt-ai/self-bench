@@ -7,10 +7,10 @@ export async function saveTrialResult(
   jobName: string,
   trialDir: string,
   jobDir: string,
-  logLines: string[],
+  log: string,
   result: Record<string, unknown>,
 ): Promise<NativeTrialOutcome> {
-  await writeFile(join(trialDir, "trial.log"), logLines.join("\n"));
+  await writeFile(join(trialDir, "trial.log"), log);
   await writeFile(join(trialDir, "result.json"), JSON.stringify(result, null, 2));
   const job = {
     job_name: jobName,
