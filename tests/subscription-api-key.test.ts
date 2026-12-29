@@ -8,8 +8,8 @@ import { gzippedTar } from "./support/tar.js";
 const env = { ...evaluationEnv, SELFBENCH_SUBSCRIPTIONS: "embedded" };
 const path = "/api/orgs/avyay/subscriptions";
 
-// Only a write key created with subscriptions may list, start and resume runs on its owner's
-// accounts, and read what is left of them.
+// Only a write key created with subscriptions may manage its owner's accounts, list, start and
+// resume runs on them, and read what is left of them.
 test("a key with subscriptions runs its owner's private account; other keys and owners cannot", async () => {
   const site = await evaluationServer(undefined, {}, env);
   const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
@@ -82,7 +82,7 @@ test("a key with subscriptions runs its owner's private account; other keys and 
     expect(visible.privateAccounts).toEqual([account]);
     expect(JSON.stringify(visible)).not.toMatch(/secret-access|secret-refresh|private\.test/);
     const limits = `${path}/limits`;
-    for (const { secret } of [plain, reader]) expect((await as(secret, limits)).status).toBe(404);
+    for (const { secret } of [plain, reader]) expect((await as(secret, limits)).status).toBe(403);
     expect(await (await as(other.secret, limits)).json()).toEqual({ accounts: [] });
     const { id, name, subscription } = account;
     const read = await (await as(opted.secret, limits)).json();
@@ -104,10 +104,23 @@ test("a key with subscriptions runs its owner's private account; other keys and 
     const failed = await (await as(opted.secret, limits)).json();
     expect(failed.accounts[0]).toMatchObject({ id, limits: [], error: expect.any(String) });
     expect((await as(opted.secret, limits, { remove: id })).status).toBe(405);
-    // Connecting, cancelling and removing accounts stay with the signed-in browser.
-    expect((await as(opted.secret, path)).ok).toBeFalse();
-    expect((await as(opted.secret, path, { remove: account.id })).ok).toBeFalse();
-    expect((await as(opted.secret, path, { kind: "openai_codex", name: "Key" })).ok).toBeFalse();
+    // The key connects and removes accounts too; others can neither see nor touch them.
+    const begin = { kind: "anthropic_claude_code", name: "Key" };
+    for (const { secret } of [plain, reader]) {
+      expect((await as(secret, path)).status).toBe(403);
+      expect((await as(secret, path, begin)).status).toBe(403);
+      expect((await as(secret, path, { remove: account.id })).status).toBe(403);
+    }
+    expect(await (await as(other.secret, path)).json()).toEqual([]);
+    expect((await as(other.secret, path, { remove: account.id })).ok).toBeFalse();
+    const begun = await (await as(opted.secret, path, begin)).json();
+    const keyCode = `approval#${new URL(begun.authorization.url).searchParams.get("state")}`;
+    const finished = await as(opted.secret, path, { attempt: begun.attempt, code: keyCode });
+    expect(await finished.json()).toEqual({ status: "connected" });
+    const both = await (await as(opted.secret, path)).text();
+    expect(JSON.parse(both)).toHaveLength(2);
+    expect(both).not.toMatch(/secret-access|secret-refresh|private\.test/);
+    expect((await as(opted.secret, path, { remove: begun.attempt })).ok).toBeTrue();
     expect(await (await site.request(path)).json()).toEqual([account]);
 
     await site.artifacts.put(
@@ -168,6 +181,21 @@ test("a key with subscriptions runs its owner's private account; other keys and 
     expect((await as(opted.secret, unblock, {})).status).toBe(202);
   } finally {
     spy.mockRestore();
+    await site.close();
+  }
+});
+
+test("a deployment without subscriptions never tells a key to sign in again for them", async () => {
+  const site = await evaluationServer();
+  try {
+    const { secret } = await site.apiKeys.create(site.user.id, { name: "plain", scope: "write" });
+    const reply = await site.request(
+      path,
+      { headers: { authorization: `Bearer ${secret}` } },
+      null,
+    );
+    expect(reply.status).toBe(404);
+  } finally {
     await site.close();
   }
 });

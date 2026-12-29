@@ -38,10 +38,17 @@ export function generationFromFlags(values: Values): Record<string, unknown> {
   const model = flag(values, "model");
   const verifier = flag(values, "verifier-model") ?? model;
   const modelCredential = flag(values, "model-credential");
+  const sandbox = flag(values, "sandbox") ?? "managed";
+  const sandboxCredentialId = flag(values, "sandbox-credential");
+  // As in the app, a workspace's own sandbox also verifies the tasks unless told otherwise.
+  const own = sandbox !== "managed" && sandbox !== "docker";
+  const harborEnvironment = flag(values, "harbor") ?? (own ? sandbox : undefined);
   const optional = {
-    sandboxCredentialId: flag(values, "sandbox-credential"),
-    harborEnvironment: flag(values, "harbor"),
-    harborCredentialId: flag(values, "harbor-credential"),
+    sandboxCredentialId,
+    harborEnvironment,
+    harborCredentialId:
+      flag(values, "harbor-credential") ??
+      (own && harborEnvironment === sandbox ? sandboxCredentialId : undefined),
   };
   return {
     ...(model !== undefined ? { authorModel: model } : {}),
@@ -49,7 +56,7 @@ export function generationFromFlags(values: Values): Record<string, unknown> {
     reasoning: flag(values, "reasoning") ?? "high",
     modelAccess: modelCredential ? "credential" : "managed",
     ...(modelCredential ? { modelCredentialId: modelCredential } : {}),
-    sandbox: flag(values, "sandbox") ?? "managed",
+    sandbox,
     ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
   };
 }

@@ -94,7 +94,7 @@ export function CreateApiKeyDialog({
               />
               <span className="flex items-center gap-1.5">
                 Use My Subscriptions
-                <InfoTooltip label="The key can start and resume runs on your private Codex and Claude Code accounts, and see their limits. It can't connect or remove them." />
+                <InfoTooltip label="The key can connect and remove your private Codex and Claude Code accounts, start and resume runs on them, and see their limits." />
               </span>
             </label>
           )}

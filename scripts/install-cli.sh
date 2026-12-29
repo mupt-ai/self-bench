@@ -90,4 +90,5 @@ done
 say ""
 say "Next steps:"
 say "  sbench login         sign in through your browser and pick a workspace"
+say "  sbench guide         print setup steps for a coding agent to follow"
 say "  sbench help          list every command"

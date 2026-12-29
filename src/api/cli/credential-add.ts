@@ -6,7 +6,7 @@ import { flag, type Values } from "./args.js";
 import { Flow } from "./inline.js";
 import { ask, Cancelled, choose, interactive, step } from "./tui.js";
 
-/** A key a workspace can paste. Subscriptions connect in the app, under My Subscriptions. */
+/** A key a workspace can paste. Subscriptions connect with `credential connect`. */
 interface Provider {
   label: string;
   kind: string;

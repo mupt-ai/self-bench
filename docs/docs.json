@@ -265,6 +265,8 @@
             "pages": [
               "GET /api/orgs/{org}/credentials",
               "POST /api/orgs/{org}/credentials",
+              "GET /api/orgs/{org}/subscriptions",
+              "POST /api/orgs/{org}/subscriptions",
               "GET /api/orgs/{org}/subscriptions/limits",
               "POST /api/orgs/{org}/credentials/{id}/update",
               "POST /api/orgs/{org}/credentials/{id}/delete"

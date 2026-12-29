@@ -66,11 +66,11 @@ export function apiKeyDenies(user: User, method: string | undefined): string | u
 }
 
 /**
- * Whether the request may list, start and resume runs on the user's own private subscription
- * accounts: a browser session, or a write key minted with subscriptions. Connecting, cancelling
- * and removing accounts stay with the browser session.
+ * Whether the request may use the user's own private subscription accounts (connect, list and
+ * remove them, and start and resume runs on them): a browser session, or a write key minted with
+ * subscriptions, as `sbench login` mints. No reply ever carries an account's tokens.
  */
-export function mayRunSubscriptions(user: User): boolean {
+export function mayUseSubscriptions(user: User): boolean {
   return !user.apiKey || (user.apiKey.scope === "write" && user.apiKey.subscriptions === true);
 }
 

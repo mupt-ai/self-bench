@@ -20,6 +20,14 @@ export const GET_STARTED: Group = {
         ["--no-browser", "print the sign-in address instead of opening it"],
       ],
     },
+    {
+      name: "guide",
+      summary: "Print the setup steps for a coding agent, sign-in to first results",
+      flags: [
+        ["--org NAME", "the workspace to set up"],
+        ["--api-url URL", "a self-hosted deployment"],
+      ],
+    },
     { name: "logout", summary: "Revoke the saved key and forget it" },
     { name: "whoami", summary: "Show your account, its workspaces, and the key's scope" },
     {
@@ -91,7 +99,7 @@ export const WORKSPACE: Group = {
             {
               name: "add",
               summary: "Pick a provider and paste a key",
-              long: "Pick a provider and paste a key. Without a terminal, pass --kind and the value.\nSubscriptions connect in the app, under My Subscriptions.",
+              long: "Pick a provider and paste a key. Without a terminal, pass --kind and the value.\nFor your own Codex or Claude subscription, use `credential connect`.",
               flags: [
                 ["--kind KIND", "the provider"],
                 ["--value-env VAR | --value-stdin", "where to read the key"],
@@ -110,6 +118,20 @@ export const WORKSPACE: Group = {
             },
             { name: "rename", args: "ID NAME", summary: "Rename a credential" },
             { name: "remove", args: "ID", summary: "Remove a credential" },
+            {
+              name: "connect",
+              args: "codex|claude",
+              summary: "Connect your own Codex or Claude subscription",
+              long: "Connect your own Codex or Claude subscription for evaluations, by approving in a browser.\nWithout a terminal it returns the URL and an ATTEMPT for `credential finish`.",
+              flags: [["--name NAME", "a name for the account"]],
+            },
+            {
+              name: "finish",
+              args: "ATTEMPT",
+              summary: "Finish a sign-in started without a terminal",
+              flags: [["--code CODE", "the code Claude shows; without it, waits for Codex"]],
+            },
+            { name: "disconnect", args: "ID", summary: "Remove one of your own subscriptions" },
           ],
         },
       ],

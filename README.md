@@ -49,7 +49,9 @@ For each merged PR, SelfBench rebuilds the task from the commit before the chang
 
 ## Using SelfBench
 
-Everything happens in the web app at [app.selfbench.dev](https://app.selfbench.dev):
+**With a coding agent:** paste the setup prompt [app.selfbench.dev](https://app.selfbench.dev) shows when you first sign in, or install the [CLI](#cli) and tell your agent to run `sbench guide` and follow it. It connects your repository, models, and sandbox, builds tasks, and runs models on them, asking you only for approvals and missing keys.
+
+**By hand,** everything also happens in the web app at [app.selfbench.dev](https://app.selfbench.dev):
 
 1. **Sign in** with GitHub and **connect a repository**.
 2. **Generate Batch**: choose how many easy, medium, and hard tasks to build, or use **Add PRs** on the Dataset page to build one task from each pull request you pick. A batch takes hours; it keeps running after you close the page.

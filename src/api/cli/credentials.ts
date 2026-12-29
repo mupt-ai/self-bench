@@ -3,6 +3,11 @@ import { requestJson } from "./api-client.js";
 import { flag, org, parse, positional, type Values } from "./args.js";
 import { addCredential, credentialLimits, savedLine } from "./credential-add.js";
 import { print, table } from "./output.js";
+import {
+  connectSubscription,
+  disconnectSubscription,
+  finishSubscription,
+} from "./subscriptions.js";
 
 const FLAGS = {
   kind: { type: "string" },
@@ -16,6 +21,7 @@ const FLAGS = {
   "max-builds": { type: "string" },
   "max-total-memory-gb": { type: "string" },
   endpoint: { type: "string" },
+  code: { type: "string" },
 } as const;
 
 const basePath = (values: Values) => `/api/orgs/${encodeURIComponent(org(values))}/credentials`;
@@ -46,11 +52,12 @@ function limitsTable(accounts: AccountLimits[]): string {
   ]);
 }
 
-/** `credential list|limits|add|limit|rename|remove`: the workspace's saved keys and your accounts. */
+/** `credential list|limits|add|limit|rename|remove|connect|finish|disconnect`: the workspace's saved keys and your accounts. */
 export async function credentialCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   const { values, positionals } = parse(rest, FLAGS);
   const base = basePath(values);
+  const subscriptions = base.replace(/credentials$/, "subscriptions");
   switch (action) {
     case "list": {
       const reply = await requestJson(base);
@@ -70,7 +77,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
       );
     }
     case "limits": {
-      const reply = await requestJson(base.replace(/credentials$/, "subscriptions/limits"));
+      const reply = await requestJson(`${subscriptions}/limits`);
       return print(values, reply, () => limitsTable(reply.accounts as AccountLimits[]));
     }
     case "add": {
@@ -95,9 +102,15 @@ export async function credentialCommand(args: string[]): Promise<void> {
       const id = encodeURIComponent(positional(positionals, 0, "credential ID"));
       return print(values, await requestJson(`${base}/${id}/delete`, "POST"), () => "Removed.");
     }
+    case "connect":
+      return await connectSubscription(subscriptions, values, positionals);
+    case "finish":
+      return await finishSubscription(subscriptions, values, positionals);
+    case "disconnect":
+      return await disconnectSubscription(subscriptions, values, positionals);
     default:
       throw new Error(
-        "usage: sbench workspace credential list|limits|add | workspace credential limit|rename|remove ID",
+        "usage: sbench workspace credential list|limits|add | workspace credential limit|rename|remove ID | workspace credential connect codex|claude | workspace credential finish ATTEMPT | workspace credential disconnect ID",
       );
   }
 }

@@ -75,8 +75,8 @@ function valid(c: SubscriptionCredentials, kind: Kind) {
   )
     invalid();
 }
-/** The browser gets an opaque attempt ID and SDK public authorization only. Neither the SDK
- * state nor the provider tokens are accepted from the browser or returned by list(). */
+/** The browser or CLI gets an opaque attempt ID and SDK public authorization only. Neither the SDK
+ * state nor the provider tokens are accepted from it or returned by list(). */
 export function accounts(vault: Pick<Vault, "memberRecords">, owner: Member) {
   const lock = vault.memberRecords;
   if (!lock) invalid();

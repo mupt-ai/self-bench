@@ -1,6 +1,6 @@
 import { managedHarborEnvironment } from "../../contracts/config/managed.js";
 import { isHarborEnvironment, LOCAL_DOCKER_SANDBOX } from "../../contracts/config/providers.js";
-import { mayRunSubscriptions } from "../../db/api-keys.js";
+import { mayUseSubscriptions } from "../../db/api-keys.js";
 import type { User } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { judgeCredential } from "../../evaluation/batches/create.js";
@@ -63,7 +63,7 @@ export async function withCredentialOverride(
   }
   if (judgeCredentialId) {
     // The caller's private accounts can judge as well as run, as in a new batch.
-    if (vault.memberRecords && embedded(env) && mayRunSubscriptions(user))
+    if (vault.memberRecords && embedded(env) && mayUseSubscriptions(user))
       for (const account of await accounts(vault, { orgId, userId: user.id }).list())
         saved.set(account.id, account);
     if (mergeJudgeNeeds(input.tasks.map((task) => task.judge)).variables.length === 0)
