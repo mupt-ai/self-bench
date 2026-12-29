@@ -1725,28 +1725,6 @@
                     "canManage": {
                       "type": "boolean"
                     },
-                    "dariLink": {
-                      "type": "object",
-                      "properties": {
-                        "gatewayUrl": {
-                          "type": "string",
-                          "format": "uri"
-                        },
-                        "clientId": {
-                          "type": "string"
-                        },
-                        "redirectUri": {
-                          "type": "string",
-                          "format": "uri"
-                        }
-                      },
-                      "required": [
-                        "gatewayUrl",
-                        "clientId",
-                        "redirectUri"
-                      ],
-                      "nullable": true
-                    },
                     "dockerSandbox": {
                       "type": "boolean"
                     },
@@ -1780,7 +1758,6 @@
                   "required": [
                     "credentials",
                     "canManage",
-                    "dariLink",
                     "dockerSandbox",
                     "keyProviders",
                     "bedrockExternalId"
@@ -1799,7 +1776,6 @@
                   ],
                   "privateAccounts": [],
                   "canManage": true,
-                  "dariLink": null,
                   "dockerSandbox": false,
                   "keyProviders": [
                     {
@@ -2683,6 +2659,10 @@
                             "type": "integer"
                           },
                           "maxBuilds": {
+                            "type": "integer"
+                          },
+                          "maxTotalMemoryMb": {
+                            "description": "Total memory across active sandboxes in MiB",
                             "type": "integer"
                           },
                           "models": {
@@ -11704,6 +11684,12 @@
             "minimum": 1,
             "maximum": 1000
           },
+          "maxTotalMemoryMb": {
+            "description": "Total memory across active sandboxes in MiB",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
           "models": {
             "type": "array",
             "items": {
@@ -11895,6 +11881,12 @@
             "minimum": 1,
             "maximum": 1000
           },
+          "maxTotalMemoryMb": {
+            "description": "Total memory across active sandboxes in MiB",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
           "models": {
             "type": "array",
             "items": {
@@ -12015,6 +12007,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
+            "nullable": true
+          },
+          "maxTotalMemoryMb": {
+            "description": "Total memory across active sandboxes in MiB",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
             "nullable": true
           },
           "models": {

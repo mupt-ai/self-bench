@@ -1,6 +1,12 @@
 /** Help for the account, workspace, and operator commands. */
 
-import type { Group, Noun } from "./help-spec.js";
+import type { Flag, Group, Noun } from "./help-spec.js";
+
+const credentialLimits: Flag[] = [
+  ["--max-sandboxes N", "maximum concurrent sandboxes"],
+  ["--max-builds N", "maximum concurrent image builds"],
+  ["--max-total-memory-gb GIB", "total GiB across active sandboxes"],
+];
 
 export const GET_STARTED: Group = {
   title: "Get Started",
@@ -85,7 +91,7 @@ export const WORKSPACE: Group = {
             {
               name: "add",
               summary: "Pick a provider and paste a key",
-              long: "Pick a provider and paste a key. Without a terminal, pass --kind and the value.\nPlans connect in the app, with Connect with Dari.",
+              long: "Pick a provider and paste a key. Without a terminal, pass --kind and the value.\nSubscriptions connect in the app, under My Subscriptions.",
               flags: [
                 ["--kind KIND", "the provider"],
                 ["--value-env VAR | --value-stdin", "where to read the key"],
@@ -93,7 +99,14 @@ export const WORKSPACE: Group = {
                 ["--token-id ID", "Modal token ID"],
                 ["--team-id ID --project-id ID", "Vercel team and project"],
                 ["--endpoint URL", "a custom endpoint"],
+                ...credentialLimits,
               ],
+            },
+            {
+              name: "limit",
+              args: "ID",
+              summary: "Set credential limits or pass none to clear a limit",
+              flags: credentialLimits,
             },
             { name: "rename", args: "ID NAME", summary: "Rename a credential" },
             { name: "remove", args: "ID", summary: "Remove a credential" },

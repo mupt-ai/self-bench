@@ -53,9 +53,7 @@ export function subagentCredentials<Credential extends Pick<CredentialInfo, "kin
     const route = providerServesSubagent(credential.kind) && routeFor(model, credential.kind);
     return (
       !!route &&
-      // A Dari Link grant serves the trial's own model, relayed as the harness sent it; its
-      // subagents would need the gateway's rebuilt calls, which a Claude plan refuses.
-      credential.auth !== "dari-link" &&
+      credential.auth === "api-key" &&
       harnesses.every((harness) => route.harnesses.includes(harness)) &&
       (!thinking || subagentThinkingLevels(model, credential.kind).includes(thinking))
     );

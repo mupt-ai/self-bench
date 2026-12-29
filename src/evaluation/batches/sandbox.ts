@@ -14,7 +14,12 @@ export function batchSandbox(
   selection: Pick<RunBatchSelection, "sandbox" | "sandboxCredentialId">,
   saved: ReadonlyMap<string, CredentialInfo>,
   environment: NodeJS.ProcessEnv,
-): { id: string; kind: string; resourceLimits?: CredentialInfo["resourceLimits"] } {
+): {
+  id: string;
+  kind: string;
+  maxTotalMemoryMb?: number;
+  resourceLimits?: CredentialInfo["resourceLimits"];
+} {
   if (selection.sandbox === "managed") {
     if (managedHarborEnvironment(environment) !== "modal")
       throw new BadRequestError("Managed evaluation requires platform Modal credentials.");

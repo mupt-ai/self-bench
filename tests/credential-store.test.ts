@@ -79,10 +79,20 @@ test("sandbox and model credentials keep their limit on sandboxes using them at 
         auth: "api-key",
         value: "e2b-secret",
         maxSandboxes: 20,
+        maxTotalMemoryMb: 512000,
       },
       {},
     );
     expect(sandbox.maxSandboxes).toBe(20);
+    expect(sandbox.maxTotalMemoryMb).toBe(512000);
+    await store.limit(1, sandbox.id, 8192, "maxTotalMemoryMb");
+    expect(await store.find(1, sandbox.id)).toMatchObject({
+      maxTotalMemoryMb: 8192,
+      maxSandboxes: 20,
+    });
+    await expect(store.limit(1, sandbox.id, 1.5, "maxTotalMemoryMb")).rejects.toThrow();
+    await store.limit(1, sandbox.id, undefined, "maxTotalMemoryMb");
+    expect(await store.find(1, sandbox.id)).not.toHaveProperty("maxTotalMemoryMb");
     await store.limit(1, sandbox.id, 8);
     expect((await store.find(1, sandbox.id))?.maxSandboxes).toBe(8);
     await store.limit(1, sandbox.id, undefined);
@@ -107,6 +117,7 @@ test("sandbox and model credentials keep their limit on sandboxes using them at 
       {},
     );
     expect(model.maxSandboxes).toBe(8);
+    await expect(store.limit(1, model.id, 4096, "maxTotalMemoryMb")).rejects.toThrow("sandbox");
     await store.limit(1, model.id, 4);
     expect((await store.find(1, model.id))?.maxSandboxes).toBe(4);
   } finally {
@@ -182,29 +193,6 @@ test("saved model IDs must be ones a batch accepts", () => {
       models: ["shift-1", "", "org/router:fast"],
     }).success,
   ).toBe(true);
-});
-
-test("renew changes a secret from the value stored when it runs, and leaves it on undefined", async () => {
-  const database = await testDatabase();
-  try {
-    const { credentials: store } = createVault(database.db, key);
-    const draft = { name: "Model", kind: "openai", auth: "api-key", value: "0" } as const;
-    const { id } = await store.create(1, draft, {});
-    // Each change sees the one before it, even when they start together.
-    await Promise.all(
-      Array.from({ length: 5 }, () =>
-        store.renew(1, id, (value) => String(Number(value ?? "0") + 1)),
-      ),
-    );
-    expect(await store.secret(1, id)).toEqual({ value: "5" });
-    await store.renew(1, id, () => undefined);
-    expect(await store.secret(1, id)).toEqual({ value: "5" });
-    // Another org's row is never handed over.
-    await store.renew(2, id, () => "taken");
-    expect(await store.secret(1, id)).toEqual({ value: "5" });
-  } finally {
-    await database.close();
-  }
 });
 
 test("a Dari credential's router id, none for the default router", () => {

@@ -151,8 +151,8 @@ export type GenerationModelRates = z.infer<typeof modelRatesSchema>;
  * One stage's model as submission resolved it. The gateways can drop a model while a run is
  * underway, so the run keeps what it was accepted with: the Pi provider and model id, Pi's
  * models.json from the gateway's listing, and OpenRouter's rates, which billing falls back to
- * when the model no longer has live ones. A Dari connection's route keeps no models.json: the
- * run mints its gateway's address with each stage's token (generation/settings/dari-link.ts).
+ * when the model no longer has live ones. `dari-link` is only read: past
+ * runs used Dari Link connections.
  */
 const generationRouteSchema = z
   .object({

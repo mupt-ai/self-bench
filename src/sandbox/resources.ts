@@ -105,3 +105,9 @@ export function resourceRefusal(
   const more = failing.length > 5 ? `; and ${failing.length - 5} more tasks` : "";
   return `Over the sandbox credential's resource limits: ${lines.join("; ")}${more}. Raise the credential's limits if the account allows more, or pick another sandbox.`;
 }
+
+/** Executors default to 8 GiB. Daytona allocates whole GiB and Vercel fixes memory per CPU. */
+export function sandboxMemoryMb(kind?: string, requested?: number, cpu = 4): number {
+  const memory = requested ?? (kind === "vercel" ? cpu * 2048 : 8192);
+  return kind === "daytona" ? Math.ceil(memory / 1024) * 1024 : memory;
+}

@@ -1,6 +1,7 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { TaskImageConfig } from "../../contracts/config/task-images.js";
 import type { TaskImages } from "../../contracts/index.js";
+import { TASK_LIMITS } from "../../contracts/task.js";
 import type { Database } from "../../db/client.js";
 import type { Vault } from "../../db/vault.js";
 import { createOciRegistryClient, type OciRegistryClient } from "../../registry/index.js";
@@ -157,6 +158,8 @@ function createTaskImageRebuildActivities(options: {
           }),
         ),
       true,
+      // Rebuilds check the compiled bundle before evaluation-time edits.
+      TASK_LIMITS.memoryMb,
     );
     log({ taskRowId, taskId: task.taskId, ...outcome });
     return outcome;

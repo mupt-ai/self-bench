@@ -1,5 +1,4 @@
-// What a Dari connection serves, shared with the web app: never import @mupt-ai/dari-link here,
-// whose main entry needs Node.
+// What a private subscription serves, shared with the web app, so no Node imports.
 
 /**
  * The one harness a plan that serves only its vendor's own coding agent runs on: Claude Code for a
@@ -20,8 +19,6 @@ export interface DariLinkModels {
     readonly only?: DariLinkOnly;
   }[];
   readonly prefixes: readonly string[];
-  /** What the user shared, as Dari names it: `Claude`, `ChatGPT`, `OpenRouter API Key`. */
-  readonly plans?: readonly string[];
 }
 
 /**

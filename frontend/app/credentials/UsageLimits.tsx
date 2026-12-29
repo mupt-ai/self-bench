@@ -63,7 +63,7 @@ export function UsageLimits({ limits }: { limits: UsageLimit[] }) {
 
 // Today's resets show the time, this week's the weekday, later ones the date:
 // a weekday alone does not say which week a monthly window resets in.
-export function formatResetTime(value: string): string {
+function formatResetTime(value: string): string {
   const date = new Date(value);
   if (date.toDateString() === new Date().toDateString()) {
     return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });

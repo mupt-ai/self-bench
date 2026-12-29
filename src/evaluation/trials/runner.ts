@@ -211,9 +211,6 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
             ...(context.gatewayOrgId !== undefined && options.gateway
               ? { gateway: { at: options.gateway, orgId: context.gatewayOrgId } }
               : {}),
-            ...(context.dariJudge && options.gateway
-              ? { dariJudge: { at: options.gateway, ...context.dariJudge } }
-              : {}),
           },
         ),
       );

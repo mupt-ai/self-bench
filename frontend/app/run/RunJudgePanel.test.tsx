@@ -16,18 +16,6 @@ const credentials = [
     kind: "dari-link",
     auth: "dari-link",
     createdAt: "",
-    linkModels: { models: [{ id: "openai/gpt-5.5" }], prefixes: [] },
-  },
-  {
-    id: "dari-claude",
-    name: "Dari · Claude",
-    kind: "dari-link",
-    auth: "dari-link",
-    createdAt: "",
-    linkModels: {
-      models: [{ id: "anthropic/claude-sonnet-5-5", only: "claude-code" }],
-      prefixes: [],
-    },
   },
   {
     id: "codex",
@@ -52,13 +40,12 @@ const credentials = [
   },
 ] as CredentialInfo[];
 
-test("a Dari connection or any provider's or gateway's API key can call the judge", () => {
-  // A sign-in, the platform's managed key, and Claude plans alone never call a judge.
+test("a Codex subscription or any provider's or gateway's API key can call the judge", () => {
+  // Retired connections, the platform's managed key, and Claude plans never call a judge.
   expect(judgeCredentials(credentials).map((entry) => entry.id)).toEqual([
     "openai",
     "anthropic",
     "router",
-    "dari",
     "codex",
   ]);
 });
@@ -82,7 +69,7 @@ test("the judge panel says what the judge reads, and offers the keys that can ca
   expect(html).toContain("ANTHROPIC_API_KEY");
   expect(html).toContain('<option value="anthropic">Anthropic</option>');
   expect(html).not.toContain("Claude Sign-In");
-  expect(html).toContain('<option value="dari">Dari · ChatGPT</option>');
+  expect(html).not.toContain("Dari · ChatGPT");
   expect(html).toContain('<option value="codex">Plan (Codex Subscription)</option>');
   expect(html).not.toContain("Work");
   const none = render(credentials.slice(2, 3));

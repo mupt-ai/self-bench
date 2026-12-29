@@ -126,6 +126,7 @@ test("a model credential's limit carries into the sandboxes that call it", async
       {},
     );
   const sandboxKey = await create("e2b", 3);
+  await vault.credentials.limit(1, sandboxKey.id, 3 * 8192, "maxTotalMemoryMb");
   const modelKey = await create("meta", 1);
   const provider: SandboxExecutor = {
     async start() {
@@ -137,7 +138,7 @@ test("a model credential's limit carries into the sandboxes that call it", async
       };
     },
     async run() {
-      throw new Error("not used");
+      throw new SandboxCapacityError("provider full");
     },
     async stop() {},
     close() {},
@@ -149,6 +150,10 @@ test("a model credential's limit carries into the sandboxes that call it", async
   };
   const agent = capacityLimitedSandbox(provider, await capacity([sandboxKey.id, modelKey.id]));
   const compile = capacityLimitedSandbox(provider, await capacity([sandboxKey.id]));
+  await expect(agent.start({ ...request, memoryMiB: 3 * 8192 + 1 })).rejects.toThrow(
+    "total memory",
+  );
+  await expect(compile.run({ ...request, memoryMiB: 3 * 8192 })).rejects.toThrow("provider full");
   const first = await agent.start(request);
   await expect(agent.start(request)).rejects.toBeInstanceOf(SandboxCapacityError);
   // The refused agent returned its sandbox slot: two sandboxes that call no model still fit.
@@ -244,4 +249,49 @@ test("held leases use a short TTL instead of 72h and renew extends live leases w
   await capacity.renew("live-job", 300_000, true);
   await expect(capacity.acquire(10_000)).rejects.toBeInstanceOf(SandboxCapacityError);
   await capacity.release("live-job");
+});
+
+test("memory-only admission shares Daytona's rounded GiB across workers and Harbor", async () => {
+  const vault = memoryVault();
+  const key = await vault.credentials.create(
+    1,
+    {
+      name: "Daytona",
+      kind: "daytona",
+      auth: "api-key",
+      value: "k",
+      maxTotalMemoryMb: 10240,
+    },
+    {},
+  );
+  const worker = async () => {
+    const capacity = await credentialsCapacity(vault, 1, [key.id]);
+    if (!capacity) throw new Error("Missing capacity");
+    return capacity;
+  };
+  const first = await worker();
+  const other = await worker();
+  await first.acquire(-1);
+  const lease = await first.acquire(60000, undefined, { ...request, memoryMiB: 1025 });
+  await first.renew(lease, 60000);
+  const full = await other.acquire(60000); // default 8 GiB plus 2 GiB
+  await expect(
+    first.acquire(60000, undefined, { ...request, memoryMiB: 1 }),
+  ).rejects.toBeInstanceOf(SandboxCapacityError);
+  await other.release(full);
+  const hold = (memoryMb: number) =>
+    holdingCapacity(vault, 1, [key.id], async () => true, false, memoryMb);
+  await expect(hold(8193)).rejects.toMatchObject({
+    type: SandboxCapacityError.type,
+    nonRetryable: true,
+  });
+  expect(await hold(8192)).toBe(true);
+  await first.release(lease);
+  expect(await hold(10240)).toBe(true);
+  await expect(hold(10241)).rejects.toMatchObject({
+    type: "SandboxMemoryLimitExceeded",
+    nonRetryable: true,
+  });
+  const race = await Promise.allSettled([first.acquire(60000), other.acquire(60000)]);
+  expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
 });

@@ -1,4 +1,3 @@
-import { dariRequestName } from "../../gateway/dari-link/connection.js";
 import { credentialRoute } from "../../gateway/link-routes.js";
 import type { GatewayId } from "../../gateway/registry.js";
 import { BadRequestError } from "../../lib/http-error.js";
@@ -17,23 +16,21 @@ import {
 export function generationModelRoute(
   id: string,
   credential: GenerationCredential | undefined,
-): { provider: "openai" | "anthropic" | "dari-link" | GatewayId; model: string } {
-  const model = generationModel(id, credential);
+): { provider: "openai" | "anthropic" | GatewayId; model: string } {
+  const model = generationModel(id);
   if (!model) throw new BadRequestError(`Unknown generation model ${id}`);
   const runs = credential ? generationCredentialRuns(model, credential) : managedRuns(model);
   const route = runs ? credentialRoute(model, credential ?? { kind: "openrouter" }) : undefined;
-  // Catalog models never route to a custom endpoint, nor run Pi on Meta's own key or Bedrock
-  // (generationCredentialRuns); the check narrows the provider.
+  // Catalog models never route to a custom endpoint, nor run Pi on Meta's own key, Bedrock
+  // or a private subscription (generationCredentialRuns); the check narrows the provider.
   if (
     !route ||
     route.provider === "custom" ||
     route.provider === "meta" ||
     route.provider === "amazon-bedrock" ||
-    route.provider === "dari"
+    route.provider === "dari" ||
+    route.provider === "dari-link"
   )
     throw new BadRequestError(`${model.label} cannot run on this credential`);
-  // A Dari connection's model is named as its gateway serves it (dari/model/<id>).
-  return route.provider === "dari-link"
-    ? { provider: "dari-link", model: dariRequestName(route.model) }
-    : { provider: route.provider, model: route.model };
+  return { provider: route.provider, model: route.model };
 }

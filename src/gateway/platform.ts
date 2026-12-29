@@ -2,7 +2,6 @@ import { HttpError, type StrictGatewayOptions } from "@mupt-ai/dari-gateway";
 import type { RequestSummary } from "@mupt-ai/dari-gateway/platform";
 import { dariEndpoint } from "../db/credential-endpoints.js";
 import type { CredentialInfo, CredentialSecret } from "../db/credentials.js";
-import type { DariLinkGrants } from "./dari-link/link.js";
 import { judgeCredential, readTrialKey, solverCredential, type TrialKey } from "./trial-key.js";
 
 export { withManagedModel } from "./managed-model.js";
@@ -44,11 +43,6 @@ export interface SelfBenchGatewayDeps
    * call (validateEndpoint); throws when it is not.
    */
   readonly endpoint: (endpoint: string) => string;
-  /**
-   * Dari connections as SelfBench's Dari Link app calls them, which forwards a judge's calls on a
-   * Dari connection to the user's Dari (dari-link/judge.ts). Undefined refuses them.
-   */
-  readonly dariLink?: DariLinkGrants | undefined;
   /**
    * Checks hard spend caps before forwarding a call; returns a refusal message when exhausted.
    */
