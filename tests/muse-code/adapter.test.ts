@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { measureMuseCodeCost } from "../../src/evaluation/cost/muse-code.js";
 import { transcriptSteps } from "../../src/evaluation/trials/transcript.js";
-import { finalizeAgentLogs } from "../../src/harnesses/native/trajectories.js";
+import { finalizeAgentLogs } from "../../src/harbor/agents/trajectories.js";
 
 /** A Muse session log as Muse Code writes it, records wrapped in a transaction included. */
 function sessionLog(): string {

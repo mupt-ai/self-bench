@@ -166,8 +166,8 @@ export function fakeHarborRegistry(registry: Record<string, PublishedTask[]>) {
       });
     }
 
-    if (url.pathname.startsWith("/storage/v1/object/public/packages/")) {
-      const rest = url.pathname.replace("/storage/v1/object/public/packages/", "");
+    if (url.pathname.startsWith("/storage/v1/object/packages/")) {
+      const rest = url.pathname.replace("/storage/v1/object/packages/", "");
       const match = /^([^/]+\/[^/]+)\/([a-f0-9]{64})\.tar\.gz$/.exec(rest);
       const task = match ? tasksByKey.get(`${match[1]}@sha256:${match[2]}`) : undefined;
       if (!task) return new Response("not found", { status: 404 });

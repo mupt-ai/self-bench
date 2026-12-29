@@ -3,8 +3,8 @@ import { Readable } from "node:stream";
 import { parse } from "smol-toml";
 import { rewriteTaskToml } from "../../src/artifacts/rewrite-archive.js";
 import { taskToml } from "../../src/generation/task/render.js";
-import { limitsOf, tomlWithLimits, withLimits } from "../../src/harnesses/harbor/task-limits.js";
-import { e2bTemplateName } from "../../src/sandbox/task-env/e2b-template.js";
+import { e2bTemplateName } from "../../src/harbor/sandboxes/e2b-template.js";
+import { limitsOf, tomlWithLimits, withLimits } from "../../src/harbor/tasks/task-limits.js";
 import { gzippedTar, tarEntries } from "../support/tar.js";
 
 type Config = Record<string, Record<string, unknown>>;

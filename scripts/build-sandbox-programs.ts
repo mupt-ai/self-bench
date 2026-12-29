@@ -17,10 +17,10 @@ const programs = {
 const extensions = ["authoring", "reviewer"] as const;
 
 await mkdir(outputDirectory, { recursive: true });
-await mkdir(join(outputDirectory, "harnesses/native"), { recursive: true });
+await mkdir(join(outputDirectory, "harbor"), { recursive: true });
 await copyFile(
   join(root, "src/evaluation/cost/dari/capture.cjs"),
-  join(outputDirectory, "harnesses/native/dari_capture.cjs"),
+  join(outputDirectory, "harbor/dari_capture.cjs"),
 );
 await Promise.all([
   ...extensions.map(async (extension) => {

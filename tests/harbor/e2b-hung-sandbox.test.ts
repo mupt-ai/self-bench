@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { type CommandHandle, type E2B, FileNotFoundError, Sandbox } from "e2b";
-import { createE2BTaskEnvDriver } from "../../src/sandbox/task-env/index.js";
+import { createE2BTaskEnvDriver } from "../../src/harbor/sandboxes/index.js";
 
 const source = {
   dockerImage: "ubuntu:24.04",

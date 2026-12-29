@@ -1,4 +1,5 @@
 import type { CredentialInfo } from "../db/credentials.js";
+import { composeRuns } from "../harbor/tasks/unsupported.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { checkResources, resourceRefusal, sandboxMemoryMb } from "../sandbox/resources.js";
 import type { EvaluationInput } from "./types.js";
@@ -9,8 +10,9 @@ export function taskMemoryMb(task: EvaluationInput["tasks"][number] | undefined)
 }
 
 /**
- * Checks what each task asks for against the sandbox credential's per-sandbox limits before a
- * batch is saved. A task over a limit refuses the whole batch, naming each such task;
+ * Checks that the sandbox can run each task, and what each asks for against the sandbox
+ * credential's per-sandbox limits, before a batch is saved. A task it can't run or one over a
+ * limit refuses the whole batch, naming each such task;
  * warnings (rounding, little headroom) are returned for the requester to see.
  */
 export function assertTasksFitSandbox(
@@ -21,6 +23,15 @@ export function assertTasksFitSandbox(
     resourceLimits?: CredentialInfo["resourceLimits"];
   },
 ): string[] {
+  const composed = composeRuns(sandbox.kind) ? [] : tasks.filter((task) => task.compose);
+  if (composed.length) {
+    const names = composed.slice(0, 5).map((task) => task.taskId);
+    const more =
+      composed.length > names.length ? ` and ${composed.length - names.length} more` : "";
+    throw new BadRequestError(
+      `Cloud sandboxes can't run Docker Compose, used by ${names.join(", ")}${more}. Leave them out to run the rest.`,
+    );
+  }
   const checks = tasks.map((task) => ({
     task: task.taskId,
     ...checkResources(task.resources ?? {}, sandbox.resourceLimits, sandbox.kind),

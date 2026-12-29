@@ -3,9 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type E2B, RateLimitError } from "e2b";
+import { createE2BTaskEnvDriver } from "../../src/harbor/sandboxes/index.js";
 import { templateLease } from "../../src/sandbox/capacity.js";
 import { SandboxCapacityError } from "../../src/sandbox/contracts.js";
-import { createE2BTaskEnvDriver } from "../../src/sandbox/task-env/index.js";
 import { MemoryRecords } from "../support/evaluation-vault.js";
 
 test("E2B rebuilds a template whose first build failed, and nothing else", async () => {

@@ -2,14 +2,14 @@ import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runClaudeCodeAgent } from "../../src/harnesses/native/agents/claude-code.js";
-import { runCodexAgent } from "../../src/harnesses/native/agents/codex.js";
-import { runMiniSweAgent } from "../../src/harnesses/native/agents/miniswe-terminus.js";
+import { runClaudeCodeAgent } from "../../src/harbor/agents/claude-code.js";
+import { runCodexAgent } from "../../src/harbor/agents/codex.js";
+import { runMiniSweAgent } from "../../src/harbor/agents/miniswe-terminus.js";
 import {
   type AgentRunContext,
   preparePiCommand,
   runMuseCodeAgent,
-} from "../../src/harnesses/native/agents/pi-muse.js";
+} from "../../src/harbor/agents/pi-muse.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 const AGENTS: ReadonlyArray<

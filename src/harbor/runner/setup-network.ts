@@ -1,5 +1,5 @@
-import type { NetworkPolicy } from "../../sandbox/task-env/types.js";
-import { isReviewTask, resolveAgentNetwork } from "./task-config.js";
+import type { NetworkPolicy } from "../sandboxes/types.js";
+import { isReviewTask, resolveAgentNetwork } from "../tasks/task-config.js";
 
 /** The agents that `installAgent` installs inside the sandbox. */
 const INSTALLS_IN_SANDBOX: ReadonlySet<string> = new Set([

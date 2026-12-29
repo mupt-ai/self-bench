@@ -1,4 +1,5 @@
-import { isRecord, shellQuote } from "../../../lib/util.js";
+import { isRecord, shellQuote } from "../../lib/util.js";
+import type { McpServerConfig } from "../tasks/task-config.js";
 import {
   ensureSystemDeps,
   execChecked,
@@ -6,8 +7,7 @@ import {
   npmGlobalInstall,
   nvmNodeInstallSnippet,
   uploadSkills,
-} from "../agent-setup.js";
-import type { McpServerConfig } from "../task-config.js";
+} from "./agent-setup.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 const CLAUDE_SETTINGS_DIR = "/tmp/claude-code-settings";

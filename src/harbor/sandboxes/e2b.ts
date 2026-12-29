@@ -1,6 +1,6 @@
 import { CommandExitError, type E2B, FileNotFoundError, RateLimitError, TimeoutError } from "e2b";
 import { raceAbort, sleep } from "../../lib/util.js";
-import { SandboxCapacityError } from "../contracts.js";
+import { SandboxCapacityError } from "../../sandbox/contracts.js";
 import {
   buildE2BTemplate,
   defaultE2BClient,

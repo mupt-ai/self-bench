@@ -9,7 +9,7 @@ import { TASK_LIMITS } from "../contracts/task.js";
 import { editedResources } from "../contracts/task-limits.js";
 import { runnable } from "../db/task-record.js";
 import type { TaskStore } from "../db/tasks.js";
-import { checkRegistryTask, downloadRegistryTasks } from "../harnesses/harbor/registry-tasks.js";
+import { checkRegistryTask, downloadRegistryTasks } from "../harbor/registry/registry-tasks.js";
 import { extractRegularArchive } from "../lib/archive.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { runCommand } from "../lib/process.js";
@@ -136,6 +136,7 @@ export async function freezeHarborTask(
       minutes: checked.minutes,
       ...(Object.keys(checked.resources).length ? { resources: checked.resources } : {}),
       ...(checked.judge.variables.length ? { judge: checked.judge } : {}),
+      ...(checked.compose ? { compose: true as const } : {}),
     },
   };
 }

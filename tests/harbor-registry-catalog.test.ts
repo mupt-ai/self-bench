@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
 import type { RegistryDataset } from "../src/contracts/harbor-registry.js";
-import {
-  fetchRegistryDatasets,
-  registryCatalog,
-} from "../src/harnesses/harbor/registry-catalog.js";
+import { fetchRegistryDatasets, registryCatalog } from "../src/harbor/registry/registry-catalog.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 
 test("the registry listing reads Harbor's public dataset packages as org/name with task counts", async () => {

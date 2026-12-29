@@ -2,14 +2,20 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ApplicationFailure } from "@temporalio/common";
 import { parse, stringify } from "smol-toml";
+import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import { isRecord } from "../../lib/util.js";
-import { hostVariableRefusal } from "./host-variables.js";
 import {
   guardHarborOutput,
   type HarborOutputGuard,
   HarborOutputLimitError,
-} from "./output-guard.js";
+} from "../runner/output-guard.js";
+import { hostVariableRefusal } from "./host-variables.js";
 import { invalidSite, withLimits, withPackageMirrors } from "./task-limits.js";
+import {
+  assertComposeRuns,
+  assertSupportedTask,
+  UnsupportedHarborTaskError,
+} from "./unsupported.js";
 
 /**
  * A task bundle reaches the worker from a sandbox, so the worker treats it as untrusted. Harbor
@@ -40,9 +46,13 @@ const HARMLESS_VARIABLES = new Set(["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LA
 const COMPOSE_REFERENCE =
   /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-[^}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)\b/g;
 
-/** A task or trial that attacks the worker fails outright inside an activity; a retry repeats it. */
+/** A task we refuse fails outright inside an activity; a retry would only meet it again. */
 export function refuseWithoutRetry(error: unknown): never {
-  if (error instanceof UnsafeHarborTaskError || error instanceof HarborOutputLimitError)
+  if (
+    error instanceof UnsafeHarborTaskError ||
+    error instanceof UnsupportedHarborTaskError ||
+    error instanceof HarborOutputLimitError
+  )
     throw ApplicationFailure.nonRetryable(error.message, error.name);
   throw error;
 }
@@ -51,20 +61,25 @@ export function refuseWithoutRetry(error: unknown): never {
  * Readies one Harbor run under `root` (whose `jobs/` holds its output): checks the task and
  * guards the output directories. Harbor stages sandbox downloads in TMPDIR, so the run gets
  * its own under `root` where the guard sees them. A `published` task (from Harbor's registry) runs
- * exactly as published: it is checked but never rewritten, so it keeps its own limits.
+ * exactly as published: it is checked but never rewritten, so it keeps its own limits. A task
+ * `sandbox` can't run as written is refused.
  */
 export async function prepareHarborRun(
   taskDirectory: string,
   root: string,
   env: NodeJS.ProcessEnv,
-  signal?: AbortSignal,
-  { published = false }: { published?: boolean } = {},
+  {
+    sandbox,
+    published = false,
+    signal,
+  }: { sandbox: HarborEnvironment; published?: boolean; signal?: AbortSignal | undefined },
 ): Promise<{ env: NodeJS.ProcessEnv; guard: HarborOutputGuard }> {
   const scratch = join(root, "tmp");
   await mkdir(scratch, { recursive: true });
   const child = { ...env, TMPDIR: scratch };
   if (published) await assertHostSafePublishedTask(taskDirectory, child);
   else await assertHostSafeTask(taskDirectory, child);
+  await assertComposeRuns(taskDirectory, sandbox);
   return {
     env: child,
     guard: guardHarborOutput([join(root, "jobs"), scratch], signal),
@@ -114,10 +129,10 @@ export function hasSeparateVerifier(config: Record<string, unknown>): boolean {
 
 /**
  * Refuses a task from Harbor's registry that would pull host environment into the sandbox, and
- * changes nothing in it. A published task runs as its authors wrote it, so every task.toml key is
- * allowed (`mcp_servers`, `skills_dir`, `steps`, its own prebuilt `docker_image`, for which no
- * SelfBench pull grant is made, registry-pull.ts). What stays refused is reading the host's
- * variables: its `env` tables may hold literal values, the judge variables a run fills from the
+ * changes nothing in it. A published task runs as its authors wrote it, so it may set keys ours
+ * can't (`mcp_servers`, its own prebuilt `docker_image`, for which no SelfBench pull grant is made,
+ * registry-pull.ts), but not ones our runner lacks (unsupported.ts). Also refused is reading the
+ * host's variables: its `env` tables may hold literal values, the judge variables a run fills from the
  * benchmark's judge credential (host-variables.ts), and other variables with defaults, which apply
  * since runs never set them.
  */
@@ -128,6 +143,7 @@ export async function assertHostSafePublishedTask(
   const config = await readTaskConfig(taskDirectory);
   const refusal = hostVariableRefusal(config);
   if (refusal) throw new UnsafeHarborTaskError(refusal);
+  assertSupportedTask(config);
   await assertHostSafeCompose(taskDirectory, harborEnv);
 }
 

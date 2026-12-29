@@ -14,8 +14,8 @@ import type { EvaluationInput, Harness } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
 import { harnessIds } from "../src/gateway/routing.js";
 import { readTrialKey } from "../src/gateway/trial-key.js";
-import { ensureSystemDeps } from "../src/harnesses/native/agent-setup.js";
-import { buildCodexConfig } from "../src/harnesses/native/agents/codex.js";
+import { ensureSystemDeps } from "../src/harbor/agents/agent-setup.js";
+import { buildCodexConfig } from "../src/harbor/agents/codex.js";
 import { runCommand } from "../src/lib/process.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
 

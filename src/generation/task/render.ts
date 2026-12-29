@@ -1,7 +1,7 @@
 import type { Difficulty } from "../../contracts/index.js";
 import { TASK_LIMITS } from "../../contracts/task.js";
-import { PACKAGE_REGISTRY_HOSTS } from "../../harnesses/harbor/package-hosts.js";
-import { EXPLICIT_LIMITS } from "../../harnesses/harbor/task-limits.js";
+import { PACKAGE_REGISTRY_HOSTS } from "../../harbor/tasks/package-hosts.js";
+import { EXPLICIT_LIMITS } from "../../harbor/tasks/task-limits.js";
 import { LIVE_APT_SOURCES } from "../../lib/apt-sources.js";
 import { COMPILER_REVISION, HARBOR_SCHEMA_VERSION } from "./constants.js";
 

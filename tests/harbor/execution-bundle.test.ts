@@ -8,7 +8,7 @@ import type { AuthoredTask, TaskImages } from "../../src/contracts/index.js";
 import { unpackTrialTask } from "../../src/evaluation/task-bundle.js";
 import { publishExecutionBundle } from "../../src/generation/pipeline/execution-bundle.js";
 import { candidateArtifacts } from "../../src/generation/runs/artifacts.js";
-import { assertHostSafeTask } from "../../src/harnesses/harbor/task-safety.js";
+import { assertHostSafeTask } from "../../src/harbor/tasks/task-safety.js";
 import { runCommand } from "../../src/lib/process.js";
 import { taskArchive } from "../../src/public/task-archive.js";
 

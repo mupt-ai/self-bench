@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
-import { readBoundedText } from "../../harnesses/harbor/output-guard.js";
+import { readBoundedText } from "../../harbor/runner/output-guard.js";
 import { tail } from "../../lib/util.js";
 
 /** Which of the two Harbor runs a snapshot belongs to. */

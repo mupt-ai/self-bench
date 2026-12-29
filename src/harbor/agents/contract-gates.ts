@@ -5,8 +5,8 @@ import {
   type AgentContract,
   agentContractInputSchema,
   canonicalAgentContractJson,
-} from "../../../contracts/agent-contract.js";
-import { execChecked, installAgent } from "../agent-setup.js";
+} from "../../contracts/agent-contract.js";
+import { execChecked, installAgent } from "./agent-setup.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
 const REMOTE_INSTRUCTION = "/tmp/selfbench-instruction.md";

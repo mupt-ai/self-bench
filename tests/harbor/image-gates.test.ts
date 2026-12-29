@@ -6,8 +6,8 @@ import { LocalArtifactStore } from "../../src/artifacts/index.js";
 import type { AuthoredTask } from "../../src/contracts/index.js";
 import type { TaskImageBuilder } from "../../src/generation/images/builder.js";
 import { runHarborGates } from "../../src/generation/pipeline/harbor-gates.js";
-import { AgentTimeoutError } from "../../src/harnesses/native/trial-runner.js";
-import type { TaskEnvFactory } from "../../src/sandbox/task-env/types.js";
+import { AgentTimeoutError } from "../../src/harbor/agents/dispatch.js";
+import type { TaskEnvFactory } from "../../src/harbor/sandboxes/types.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 import { gzippedTar } from "../support/tar.js";
 

@@ -5,7 +5,7 @@ import {
   type HostVariable,
   hostVariables,
   JUDGE_VARIABLES,
-} from "../../harnesses/harbor/host-variables.js";
+} from "../../harbor/tasks/host-variables.js";
 import { isRecord } from "../../lib/util.js";
 
 /** Credential kinds whose keys can judge: the gateway serves any of their provider's models. */

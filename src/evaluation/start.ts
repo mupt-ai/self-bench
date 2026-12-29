@@ -5,7 +5,7 @@ import {
   WorkflowNotFoundError,
 } from "@temporalio/common";
 import { type EvaluationScope, scopeKey } from "../contracts/evaluation-scope.js";
-import { productionRegistryCatalog } from "../harnesses/harbor/registry-catalog.js";
+import { productionRegistryCatalog } from "../harbor/registry/registry-catalog.js";
 import type { BenchmarkAddInput } from "./benchmarks/add.js";
 import type { StopEvaluation } from "./cancel.js";
 import type { ModelSummaryRequest } from "./summaries/model-summary.js";

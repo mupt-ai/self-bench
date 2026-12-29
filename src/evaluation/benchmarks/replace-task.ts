@@ -6,12 +6,12 @@ import { type TaskLimitEdits, taskLimitChangesSchema } from "../../contracts/tas
 import type { Benchmark, BenchmarkStore } from "../../db/benchmarks.js";
 import type { ConnectedRepo } from "../../db/repos.js";
 import type { TaskRecord } from "../../db/tasks.js";
-import { explicitLimits, limitsOf } from "../../harnesses/harbor/task-limits.js";
+import { explicitLimits, limitsOf } from "../../harbor/tasks/task-limits.js";
 import {
   assertHostSafeTask,
   readTaskConfig,
   UnsafeHarborTaskError,
-} from "../../harnesses/harbor/task-safety.js";
+} from "../../harbor/tasks/task-safety.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { isRecord } from "../../lib/util.js";
 import { discardBundles, exclusively, freezeImportedTask } from "./import.js";

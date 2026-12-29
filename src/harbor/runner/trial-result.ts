@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { NativeTrialOutcome } from "./regrade-prepare.js";
+import type { NativeTrialOutcome } from "./regrade.js";
 
 /** Keep the trial and its enclosing Harbor job in sync. */
 export async function saveTrialResult(

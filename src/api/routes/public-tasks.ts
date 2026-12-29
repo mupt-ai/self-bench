@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { BundleNotFoundError, expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { editTaskToml } from "../../artifacts/task-toml.js";
-import { tomlWithLimits } from "../../harnesses/harbor/task-limits.js";
+import { tomlWithLimits } from "../../harbor/tasks/task-limits.js";
 import type { ReleaseTask } from "../../public/release-rule.js";
 import { type ReleasedResults, settingIdOf } from "../../public/release-trials.js";
 import type {

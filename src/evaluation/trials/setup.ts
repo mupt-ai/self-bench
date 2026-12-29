@@ -2,14 +2,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { type GatewayConnection, gatewayConnection } from "../../gateway/connection.js";
-import { hostVariables } from "../../harnesses/harbor/host-variables.js";
-import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
+import { hostVariables } from "../../harbor/tasks/host-variables.js";
+import { startFromTaskImages } from "../../harbor/tasks/registry-pull.js";
 import {
   prepareHarborRun,
   publicAgentNetwork,
   readTaskConfig,
   refuseWithoutRetry,
-} from "../../harnesses/harbor/task-safety.js";
+} from "../../harbor/tasks/task-safety.js";
 import type { runCommand } from "../../lib/process.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";
@@ -154,14 +154,12 @@ export async function setUpTrial(
     stagedContract,
   );
   const extraAllowedHosts = allowedHosts(gateway, judgeConnection);
-  const prepared = await prepareHarborRun(
-    taskPath,
-    trialRoot,
-    gateway.child,
-    options.signal,
+  const prepared = await prepareHarborRun(taskPath, trialRoot, gateway.child, {
+    sandbox: run.sandbox,
     // A registry task runs exactly as published, with its own limits.
-    { published: !!task.registry },
-  ).catch(refuseWithoutRetry);
+    published: !!task.registry,
+    signal: options.signal,
+  }).catch(refuseWithoutRetry);
   // A registry task's env tables read their host variables from the judge credential alone.
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
   if (judgeConfig && execution.judgeCredential) {

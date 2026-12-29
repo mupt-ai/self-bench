@@ -22,10 +22,7 @@ import {
 import type { EvaluationInput } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
 import { protocolSupportedByProvider, routeSupportsHarness } from "../src/gateway/routing.js";
-import {
-  loadVerifiedContract,
-  runContractAgent,
-} from "../src/harnesses/native/agents/contract-gates.js";
+import { loadVerifiedContract, runContractAgent } from "../src/harbor/agents/contract-gates.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 let tempDir: string | undefined;

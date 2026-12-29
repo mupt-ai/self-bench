@@ -1,8 +1,8 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { sleep } from "../../lib/util.js";
-import type { TaskEnvironment } from "../../sandbox/task-env/index.js";
-import type { ParsedTask } from "./task-config.js";
+import type { TaskEnvironment } from "../sandboxes/index.js";
+import type { ParsedTask } from "../tasks/task-config.js";
 
 const RETRY_WAIT_MS = 1_000;
 

@@ -8,7 +8,7 @@ import {
   downloadDirectoryViaTar,
   extractTarGz,
   uploadDirectoryViaTar,
-} from "../../src/sandbox/task-env/tar-transfer.js";
+} from "../../src/harbor/sandboxes/tar-transfer.js";
 
 test("queued extractions still run after corrupt and oversized downloads", async () => {
   const root = await mkdtemp(join(tmpdir(), "sb-extract-"));

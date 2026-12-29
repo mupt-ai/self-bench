@@ -1,6 +1,6 @@
 import type { DatasetTask } from "../../../src/evaluation/dataset";
 import type { EvaluationRun } from "../../../src/evaluation/types";
-import type { JudgeNeeds } from "../../../src/harnesses/harbor/host-variables";
+import type { JudgeNeeds } from "../../../src/harbor/tasks/host-variables";
 import { signInOn401 } from "../lib/session-expired";
 import { repoPath } from "./client";
 
