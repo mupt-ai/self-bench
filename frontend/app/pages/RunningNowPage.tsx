@@ -1,29 +1,24 @@
 import { ChevronRight, FolderGit2, Gauge } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router";
-import type { RunningJob } from "../../../src/contracts/activity";
-import { buttonStyles, Notice, PageFrame, PageHeader } from "../../shared/ui/ui";
+import { Link, useSearchParams } from "react-router";
+import { jobType, type RunningJob } from "../../../src/contracts/activity";
+import {
+  buttonStyles,
+  DataTable,
+  EmptyState,
+  Notice,
+  PageFrame,
+  PageHeader,
+} from "../../shared/ui/ui";
 import { batchName, batchPath, batchPhaseLabels } from "../batches/presentation";
+import { GhostChart } from "../evaluation/GhostChart";
+import { RunStateCircle } from "../evaluation/ResultsMarks";
 import { publicPagePath, repoPagePath } from "../paths";
+import { ListSkeleton } from "../primitives/LoadingSkeleton";
+import { PageTabs } from "../primitives/PageTabs";
 import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import type { Activity } from "../shell/useActivity";
 import { taskPagePath } from "../task/review-queue";
-
-const labels = {
-  evaluation: "Evaluation",
-  generation: "Batch Generation",
-  task: "Task Generation",
-  environment: "Environment Check",
-  suggestions: "Docs Suggestions",
-  review: "Code Review",
-  dataset: "Review Dataset",
-  import: "Benchmark Import",
-  regrade: "Regrading",
-  audit: "Task Audit",
-  summary: "Model Summary",
-  explanation: "Failure Explanation",
-} satisfies Record<RunningJob["kind"], string>;
 
 const stages = new Map([
   ["authoring", "Authoring"],
@@ -31,10 +26,6 @@ const stages = new Map([
   ["verifying", "Verifying"],
   ["queued", "Starting"],
 ]);
-
-function jobType(job: RunningJob) {
-  return job.kind === "task" && job.revision ? "Task Revision" : labels[job.kind];
-}
 
 function jobLink(job: RunningJob) {
   const repo = repoPagePath(job.name);
@@ -88,18 +79,154 @@ export function RunningNowPage() {
   return <RunningNow key={org.login} activity={activity} />;
 }
 
-const columns =
-  "grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_10rem_1rem]";
+const sections = {
+  all: "All",
+  evaluation: "Evaluations",
+  generation: "Generation",
+  review: "Code Review",
+  analysis: "Analysis",
+  setup: "Setup",
+};
+
+const sectionFor = {
+  evaluation: "evaluation",
+  task: "generation",
+  generation: "generation",
+  suggestions: "generation",
+  review: "review",
+  dataset: "review",
+  regrade: "analysis",
+  audit: "analysis",
+  explanation: "analysis",
+  summary: "analysis",
+  environment: "setup",
+  import: "setup",
+} satisfies Record<RunningJob["kind"], keyof typeof sections>;
+
+function ActivityTable({ jobs }: { jobs: RunningJob[] }) {
+  const [params] = useSearchParams();
+  const requested = params.get("view");
+  const tabs = Object.entries(sections).map(([key, label]) => ({
+    key,
+    label,
+    rows: key === "all" ? jobs : jobs.filter((job) => sectionFor[job.kind] === key),
+  }));
+  const current = tabs.find((tab) => tab.key === requested);
+  const selected = current?.key ?? "all";
+  const visible = current?.rows ?? jobs;
+  return (
+    <>
+      <PageTabs className="mb-5" aria-label="Filter by Job Type">
+        {tabs
+          .filter((tab) => tab.rows.length || tab.key === selected)
+          .map(({ key, label, rows }) => (
+            <Link
+              key={key}
+              to={{ search: key === "all" ? "" : `?view=${key}` }}
+              aria-current={key === selected ? "page" : undefined}
+            >
+              {label}
+              <span className="text-xs text-faint tabular-nums">{rows.length}</span>
+            </Link>
+          ))}
+      </PageTabs>
+      {!visible.length ? (
+        <p className="panel px-4 py-3 text-sm text-muted-foreground">
+          No jobs to show in this view.{" "}
+          <Link className="underline" to={{ search: "" }}>
+            Show All Jobs
+          </Link>
+        </p>
+      ) : (
+        <DataTable
+          density="compact"
+          className="md:min-w-[43rem] [&_tbody_tr:hover]:bg-accent"
+          aria-label="Running Jobs"
+        >
+          <colgroup>
+            <col />
+            <col className="max-md:hidden md:w-40" />
+            <col className="max-md:hidden" />
+            <col className="w-36 md:w-44" />
+            <col className="max-md:hidden md:w-10" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">Benchmark</th>
+              <th className="max-md:hidden" scope="col">
+                Job Type
+              </th>
+              <th className="max-md:hidden" scope="col">
+                Details
+              </th>
+              <th scope="col">Progress</th>
+              <th className="max-md:hidden" scope="col">
+                <span className="sr-only">Open</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((job) => {
+              const { to, detail, status } = jobLink(job);
+              return (
+                <tr
+                  key={`${job.kind}:${job.name}:${job.id}`}
+                  className="group relative transition-colors focus-within:bg-accent"
+                >
+                  <td className="whitespace-normal! [overflow-wrap:anywhere]">
+                    <Link
+                      className="font-medium group-hover:text-brand after:absolute after:inset-0"
+                      to={to}
+                    >
+                      {job.name}
+                      <span className="block text-xs font-normal text-muted-foreground md:sr-only">
+                        {jobType(job)}
+                        {detail && ` · ${detail}`}
+                      </span>
+                    </Link>
+                  </td>
+                  <td className="max-md:hidden">{jobType(job)}</td>
+                  <td className="max-md:hidden whitespace-normal! text-muted-foreground [overflow-wrap:anywhere]">
+                    {detail ?? "—"}
+                  </td>
+                  <td className="whitespace-normal!">
+                    {job.kind === "evaluation" ? (
+                      <div className="grid gap-1.5 text-xs text-muted-foreground tabular-nums">
+                        <span>
+                          <span className="font-medium text-foreground">{job.active} active</span> ·{" "}
+                          {job.done}/{job.total} done
+                        </span>
+                        <span className="h-1 overflow-hidden rounded-full bg-muted">
+                          <span
+                            className="block h-full bg-brand"
+                            style={{ width: `${(100 * job.done) / job.total}%` }}
+                          />
+                        </span>
+                      </div>
+                    ) : status ? (
+                      <span className="text-xs font-medium">{status}</span>
+                    ) : (
+                      <RunStateCircle state="running" />
+                    )}
+                  </td>
+                  <td className="max-md:hidden">
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 text-faint group-hover:text-brand"
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </DataTable>
+      )}
+    </>
+  );
+}
 
 export function RunningNow({ activity }: { activity: Activity }) {
   const jobs = activity && activity !== "error" ? activity.jobs : undefined;
-  const [filter, setFilter] = useState<string>("All");
-  const counts = new Map<string, number>();
-  for (const job of jobs ?? []) {
-    const type = jobType(job);
-    counts.set(type, (counts.get(type) ?? 0) + 1);
-  }
-  const selected = counts.has(filter) ? filter : "All";
   const incomplete = activity && activity !== "error" && activity.incomplete;
   const active = Array.isArray(jobs)
     ? jobs.reduce((total, job) => total + (job.kind === "evaluation" ? job.active : 0), 0)
@@ -122,18 +249,16 @@ export function RunningNow({ activity }: { activity: Activity }) {
       {activity === "error" ? (
         <Notice>Couldn’t load activity. Retrying in 5 seconds.</Notice>
       ) : !jobs ? (
-        <p role="status">Checking activity…</p>
-      ) : !jobs.length ? (
-        incomplete ? null : (
-          <section className="flex flex-col items-center gap-5 border border-border px-4 py-12 text-center sm:py-16">
-            <div>
-              <h2 className="font-medium">No Active Jobs</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Start a run from a repository or benchmark to follow its progress here.
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Link className={buttonStyles.secondary} to="/repos">
+        <ListSkeleton label="Checking activity…" />
+      ) : jobs.length ? (
+        <ActivityTable jobs={jobs} />
+      ) : incomplete ? null : (
+        <EmptyState
+          title="No Active Jobs"
+          visual={<GhostChart />}
+          action={
+            <>
+              <Link className={buttonStyles.primary} to="/repos">
                 <FolderGit2 aria-hidden="true" />
                 Repositories
               </Link>
@@ -141,83 +266,11 @@ export function RunningNow({ activity }: { activity: Activity }) {
                 <Gauge aria-hidden="true" />
                 Harbor Benchmarks
               </Link>
-            </div>
-          </section>
-        )
-      ) : (
-        <>
-          {counts.size > 1 && (
-            <fieldset className="mb-4 flex flex-wrap gap-1.5" aria-label="Filter by Job Type">
-              {[["All", jobs.length] as const, ...counts.entries()].map(([label, count]) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={selected === label}
-                  onClick={() => setFilter(label)}
-                  className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted aria-pressed:border-brand/40 aria-pressed:bg-brand/10 aria-pressed:text-brand"
-                >
-                  {label} <span className="ml-1 tabular-nums">{count}</span>
-                </button>
-              ))}
-            </fieldset>
-          )}
-          <div className="border border-border">
-            <div
-              aria-hidden="true"
-              className={`${columns} hidden border-b border-border bg-muted/30 py-2 text-xs font-medium text-faint lg:grid`}
-            >
-              <span>Benchmark</span>
-              <span>Job Type</span>
-              <span>Details</span>
-              <span>Progress</span>
-            </div>
-            <ul className="divide-y divide-border">
-              {jobs
-                .filter((job) => selected === "All" || jobType(job) === selected)
-                .map((job) => {
-                  const { to, detail, status } = jobLink(job);
-                  return (
-                    <li key={`${job.kind}:${job.name}:${job.id}`}>
-                      <Link
-                        to={to}
-                        className={`${columns} grid group py-4 transition-colors hover:bg-muted/40`}
-                      >
-                        <span className="font-medium [overflow-wrap:anywhere] group-hover:text-brand">
-                          {job.name}
-                        </span>
-                        <span className="text-sm">{jobType(job)}</span>
-                        <span className="col-span-2 text-sm text-muted-foreground [overflow-wrap:anywhere] lg:col-span-1">
-                          {detail ?? <span className="hidden lg:inline">—</span>}
-                        </span>
-                        {job.kind === "evaluation" ? (
-                          <span className="grid gap-1.5 text-xs text-muted-foreground tabular-nums">
-                            <span>
-                              <span className="font-medium text-brand">{job.active} active</span> ·{" "}
-                              {job.done}/{job.total} done
-                            </span>
-                            <span className="h-1 overflow-hidden rounded-full bg-muted">
-                              <span
-                                className="block h-full bg-brand"
-                                style={{ width: `${(100 * job.done) / job.total}%` }}
-                              />
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="text-xs font-medium text-brand [overflow-wrap:anywhere]">
-                            {status || "Running"}
-                          </span>
-                        )}
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="col-start-2 row-start-1 size-4 justify-self-end text-faint group-hover:text-brand lg:col-start-5"
-                        />
-                      </Link>
-                    </li>
-                  );
-                })}
-            </ul>
-          </div>
-        </>
+            </>
+          }
+        >
+          Start a run or generate tasks to follow their progress here.
+        </EmptyState>
       )}
     </PageFrame>
   );

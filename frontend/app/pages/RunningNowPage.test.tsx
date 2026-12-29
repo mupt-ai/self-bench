@@ -4,9 +4,9 @@ import { MemoryRouter } from "react-router";
 import type { RunningJob } from "../../../src/contracts/activity";
 import { RunningNow } from "./RunningNowPage";
 
-function render(jobs: RunningJob[] | "error" | undefined, incomplete = false) {
+function render(jobs: RunningJob[] | "error" | undefined, incomplete = false, path = "/running") {
   return renderToStaticMarkup(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <RunningNow activity={Array.isArray(jobs) ? { jobs, incomplete } : jobs} />
     </MemoryRouter>,
   );
@@ -85,4 +85,30 @@ test("mixed work is filterable and links to the task, docs batch, and results", 
   expect(html).toContain('href="/docs-checks/org/repo/batches/ideas"');
   expect(html).toContain('href="/repos/org/repo/results?run=abc"');
   expect(html).not.toContain("0 active trials");
+});
+
+test("the Generation tab includes standalone tasks and batches without unrelated runs", () => {
+  const html = render(
+    [
+      evaluation,
+      { ...job, id: "batch-abc", kind: "generation", phase: "discovering" },
+      {
+        ...job,
+        kind: "task",
+        runId: "single",
+        taskId: "fix-cache",
+        stage: "authoring",
+        docs: false,
+        revision: false,
+      },
+    ],
+    false,
+    "/running?view=generation",
+  );
+  expect(html).toContain('aria-current="page"');
+  expect(html).toContain('href="/running?view=evaluation"');
+  expect(html).toContain('aria-label="Running Jobs"');
+  expect(html).toContain("Task Generation");
+  expect(html).toContain("Batch Generation");
+  expect(html).not.toContain("Example Model");
 });

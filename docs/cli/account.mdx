@@ -15,6 +15,18 @@ icon: "key"
 | `logout` | Revoke the saved key and forget it |
 | `update [--check]` | Replace the CLI with the newest release, checked against its SHA-256; `--check` only reports one. `--version` prints yours |
 
+## Running Now
+
+`sbench activity` lists the same jobs as Running Now across the selected workspace. A generation batch appears once, not once per child task. Tasks started separately have their own rows.
+
+```bash
+sbench activity
+sbench activity --org acme --watch
+sbench activity --json
+```
+
+`--watch` refreshes every five seconds until you press Ctrl+C. With `--json` or when piped, watch mode writes one complete JSON object per line. Each snapshot has `jobs` and `incomplete`. If `incomplete` is true, some workflows could not be checked, so an empty list does not mean the workspace is idle.
+
 ## Workspaces
 
 A workspace is SelfBench's own: its name, members, and roles live here, not on GitHub. Everyone gets a personal one. Members of a connected GitHub organization join its workspace when they sign in and leave when they leave the organization; anyone else joins by invite.

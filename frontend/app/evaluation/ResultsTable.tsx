@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import type { EvaluationRun } from "../../shared/api/evaluation";
+import { DataTable } from "../../shared/ui/ui";
 import { ColumnHeading, ConfigurationToolbar, LayoutToggle } from "./ConfigurationFilters";
 import {
   type ConfigurationColumn,
@@ -209,67 +210,60 @@ export function ResultsTable({
           onOpenAudit={(task) => show(AUDIT_PARAM, task.key)}
         />
       ) : (
-        <section
-          className="panel min-w-0 overflow-x-auto"
-          aria-label="Scrollable Table"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to scroll wide tables.
-          tabIndex={0}
-        >
-          <table className="w-full min-w-[50rem] table-fixed border-collapse text-left text-sm [&_td]:border-t [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_td]:align-middle [&_td]:whitespace-nowrap [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_thead]:bg-muted">
-            <colgroup>
-              <col />
-              <col className="w-36" />
-              <col className="w-24" />
-              <col className="w-28" />
-              <col className="w-20" />
-              <col className="w-20" />
-              <col className="w-12" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Configuration</th>
-                <th>Status</th>
-                <th>Started By</th>
-                {/* Over the counts, not the asterisk beside them. */}
-                <ColumnHeading
-                  label="Done"
-                  column="done"
-                  order={view.order}
-                  className="pr-[34px]!"
-                  onSort={sortBy}
-                />
-                <ColumnHeading
-                  label={showScores ? "Score" : "Pass Rate"}
-                  column="pass"
-                  order={view.order}
-                  onSort={sortBy}
-                />
-                <ColumnHeading label="$/Task" column="cost" order={view.order} onSort={sortBy} />
-                <th className="sticky right-0 bg-muted shadow-[-1px_0_var(--border)]" scope="col">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((configuration) => (
-                <ConfigurationRows
-                  key={configuration.key}
-                  configuration={configuration}
-                  showScores={showScores}
-                  accepted={accepted}
-                  view={view}
-                  setView={setView}
-                  baseUrl={baseUrl}
-                  pages={pages}
-                  credentials={credentials}
-                  {...(onChanged ? { onChanged } : {})}
-                  {...(onRetryStarted ? { onRetryStarted } : {})}
-                  onOpenTask={(result) => showTrial(trialParam(result.run, result.trial))}
-                />
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <DataTable density="compact" className="min-w-[50rem]">
+          <colgroup>
+            <col />
+            <col className="w-36" />
+            <col className="w-24" />
+            <col className="w-28" />
+            <col className="w-20" />
+            <col className="w-20" />
+            <col className="w-12" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th>Status</th>
+              <th>Started By</th>
+              {/* Over the counts, not the asterisk beside them. */}
+              <ColumnHeading
+                label="Done"
+                column="done"
+                order={view.order}
+                className="pr-[34px]!"
+                onSort={sortBy}
+              />
+              <ColumnHeading
+                label={showScores ? "Score" : "Pass Rate"}
+                column="pass"
+                order={view.order}
+                onSort={sortBy}
+              />
+              <ColumnHeading label="$/Task" column="cost" order={view.order} onSort={sortBy} />
+              <th className="sticky right-0 bg-muted shadow-[-1px_0_var(--border)]" scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((configuration) => (
+              <ConfigurationRows
+                key={configuration.key}
+                configuration={configuration}
+                showScores={showScores}
+                accepted={accepted}
+                view={view}
+                setView={setView}
+                baseUrl={baseUrl}
+                pages={pages}
+                credentials={credentials}
+                {...(onChanged ? { onChanged } : {})}
+                {...(onRetryStarted ? { onRetryStarted } : {})}
+                onOpenTask={(result) => showTrial(trialParam(result.run, result.trial))}
+              />
+            ))}
+          </tbody>
+        </DataTable>
       )}
       {audited && (
         <TaskAuditDialog

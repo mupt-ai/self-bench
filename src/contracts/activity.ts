@@ -30,3 +30,24 @@ export interface ActivityFeed {
   /** One or more background workflows couldn't be verified. */
   incomplete: boolean;
 }
+
+const labels = {
+  evaluation: "Evaluation",
+  generation: "Batch Generation",
+  task: "Task Generation",
+  environment: "Environment Check",
+  suggestions: "Docs Suggestions",
+  review: "Code Review",
+  dataset: "Review Dataset",
+  import: "Benchmark Import",
+  regrade: "Regrading",
+  audit: "Task Audit",
+  summary: "Model Summary",
+  explanation: "Failure Explanation",
+} satisfies Record<RunningJob["kind"], string>;
+
+export function jobType(job: RunningJob) {
+  return job.kind === "task" && job.revision ? "Task Revision" : (labels[job.kind] ?? job.kind);
+}
+
+export const ACTIVITY_INTERVAL_MS = 5000;

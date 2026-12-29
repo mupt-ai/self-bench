@@ -248,6 +248,7 @@
             "openapi": "openapi.json",
             "pages": [
               "POST /api/orgs",
+              "GET /api/orgs/{org}/activity",
               "GET /api/orgs/{org}/members",
               "GET /api/orgs/{org}/invites",
               "POST /api/orgs/{org}/invites",

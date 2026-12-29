@@ -1,3 +1,4 @@
+import { activityCommand } from "./activity.js";
 import { customCommand, publicCommand } from "./benchmarks.js";
 import { reviewCommand } from "./code-review.js";
 import { readConfig } from "./config.js";
@@ -32,6 +33,7 @@ const COMMANDS: Record<string, Command> = {
   logout: logoutCommand,
   org: orgCommand,
   whoami: whoamiCommand,
+  activity: activityCommand,
   workspace: workspaceCommand,
   repo: repoCommand,
   docs: docsCommand,

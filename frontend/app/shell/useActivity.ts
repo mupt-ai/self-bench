@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ActivityFeed } from "../../../src/contracts/activity";
+import { ACTIVITY_INTERVAL_MS, type ActivityFeed } from "../../../src/contracts/activity";
 import { requestJson } from "../../shared/api/client";
 
 export type Activity = ActivityFeed | "error" | undefined;
@@ -30,7 +30,7 @@ export function useActivity(org: string): Activity {
           if (!signal.aborted) setSnapshot({ org, activity: "error" });
         })
         .finally(() => {
-          if (!signal.aborted) timer = window.setTimeout(refresh, 5000);
+          if (!signal.aborted) timer = window.setTimeout(refresh, ACTIVITY_INTERVAL_MS);
         });
     }
     refresh();

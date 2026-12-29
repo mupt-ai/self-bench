@@ -5,6 +5,7 @@ import { Breadcrumbs } from "../../shared/ui/ui";
 import { ChartPreview } from "../evaluation/ChartPreview";
 import { RepoRunsProvider } from "../evaluation/RepoRuns";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { PageTabs } from "../primitives/PageTabs";
 import { useOrg } from "./SiteLayout";
 
 /** A tab beside the Dataset, Run, and Results tabs every scope has, at `pages` plus `path`. */
@@ -58,8 +59,7 @@ export function ScopeLayout({
               <ChartPreview pages={pages} />
             </div>
             <Breadcrumbs items={[parent, { label, mono: true }]} />
-            <nav
-              className="flex gap-6 overflow-x-auto border-b border-border [&_a]:shrink-0 [&_a]:border-b-2 [&_a]:border-transparent [&_a]:py-3 [&_a]:text-sm [&_a]:font-medium [&_a]:text-muted-foreground [&_a:hover]:text-foreground [&_a.active]:border-foreground [&_a.active]:text-foreground"
+            <PageTabs
               aria-label={
                 kind === "repository"
                   ? "Repository Sections"
@@ -79,7 +79,7 @@ export function ScopeLayout({
                   {tab.label}
                 </NavLink>
               ))}
-            </nav>
+            </PageTabs>
           </div>
         </div>
         <div
