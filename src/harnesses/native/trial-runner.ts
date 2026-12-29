@@ -107,9 +107,10 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
 
   const agentNetwork = resolveAgentNetwork(task.config, options.extraAllowedHosts);
   const verifierNetwork = resolveVerifierNetwork(task.config);
-  let network = driver.restrictsRunning
+  const setupNetwork = driver.restrictsRunning
     ? resolveSetupNetwork(task.config, options.agent, agentNetwork)
     : agentNetwork;
+  let network = setupNetwork;
   const setNetwork = async (policy: NetworkPolicy) => {
     if (!isDeepStrictEqual(network, policy)) {
       if (!agentEnv?.setNetworkPolicy) throw new Error("The sandbox cannot change its network");
@@ -122,14 +123,16 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
   try {
     if (isReviewTask(task.config) && !["terminus-2", "nop"].includes(options.agent))
       throw new Error("Use Terminus 2 for code review tasks: the solver sandbox has no network.");
-    const start = (signal?: AbortSignal) =>
-      driver.start({
+    const start = (signal?: AbortSignal) => {
+      network = setupNetwork;
+      return driver.start({
         source: task.agentSource,
-        network,
+        network: setupNetwork,
         env: options.env,
         ...(signal ? { signal } : {}),
         onLog: log,
       });
+    };
     agentEnv = await start(options.signal);
 
     let collectionError: string | undefined;

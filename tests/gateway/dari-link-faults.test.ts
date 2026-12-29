@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
-import { LinkError } from "@mupt-ai/dari-gateway/link/client";
+import { LinkError } from "@mupt-ai/dari-link/client";
 import { forwardDariJudge } from "../../src/gateway/dari-link/judge.js";
 import {
   type DariLinkGrants,

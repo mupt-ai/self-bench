@@ -83,8 +83,9 @@ try {
     "dist/sandbox-job.bundle.js",
     "dist/sandbox-task-operation.bundle.js",
     "dist/sandbox-verifier.bundle.js",
-    "dist/review/index.html",
-    "dist/public-site/index.html",
+    "dist/app/index.html",
+    "dist/site/index.html",
+    "dist/api/fonts/JetBrainsMono-Regular.ttf",
   ]) {
     await readFile(join(installedRoot, asset));
   }
@@ -132,7 +133,7 @@ try {
     "dist/reaudit-main.js",
     "dist/repair-main.js",
     "dist/validate-main.js",
-    "review",
+    "frontend",
     "scripts",
     "src/generation/pipeline/activities.ts",
     "tests",

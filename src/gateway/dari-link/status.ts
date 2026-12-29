@@ -1,4 +1,4 @@
-import { LinkError } from "@mupt-ai/dari-gateway/link/client";
+import { LinkError } from "@mupt-ai/dari-link/client";
 import type { DariLinkStatus } from "./connection.js";
 import type { DariLinkGrants } from "./link.js";
 

@@ -14,7 +14,6 @@ FROM base AS build
 RUN bun install --frozen-lockfile --production
 COPY --from=compile /app/dist ./dist
 COPY drizzle ./drizzle
-COPY assets ./assets
 COPY Dockerfile.sandbox ./
 COPY src/generation/extensions ./src/generation/extensions
 
@@ -36,8 +35,6 @@ RUN mkdir -p /var/lib/selfbench/artifacts && chown -R node:node /var/lib/selfben
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle ./drizzle
-# The fonts the results site draws its link preview images with.
-COPY --from=build /app/assets ./assets
 COPY package.json ./package.json
 # Managed export sandboxes built from the API read Dockerfile.sandbox.
 COPY --from=build /app/Dockerfile.sandbox ./Dockerfile.sandbox
@@ -51,7 +48,7 @@ FROM api AS worker
 
 USER root
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends bash gh git jq patchelf ripgrep tar \
+  && apt-get install -y --no-install-recommends bash gh git jq ripgrep tar \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins

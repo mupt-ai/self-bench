@@ -20,7 +20,7 @@ export function cardPath(fullName: string, publisher?: string): string {
 }
 const PAD = 72;
 
-/** The site's dark palette (review/src/public-site/palette.css), which reads well in any feed. */
+/** The site's dark palette (frontend/shared/styles/palette.css), which reads well in any feed. */
 const INK = {
   card: "#10151b",
   foreground: "#d5dce3",
@@ -28,12 +28,12 @@ const INK = {
   muted: "#a1aab4",
 } as const;
 
-/** JetBrains Mono, the site's face, bundled with its license in assets/fonts. */
+/** JetBrains Mono, the site's face, bundled with its license in fonts/. */
 const FONTS = ["Regular", "Medium", "Bold"].map((weight) =>
   // Beside this module (src/api, or dist/api once built), so any working directory finds them.
-  fileURLToPath(new URL(`../../assets/fonts/JetBrainsMono-${weight}.ttf`, import.meta.url)),
+  fileURLToPath(new URL(`./fonts/JetBrainsMono-${weight}.ttf`, import.meta.url)),
 );
-/** The dari mark's paths (review/src/web/primitives/Lockup.tsx), in a 1024 box; the mark spans x 178–836, y 340–643. */
+/** The dari mark's paths (frontend/shared/ui/Lockup.tsx), in a 1024 box; the mark spans x 178–836, y 340–643. */
 const DARI_MARK = [
   "M227.174 643.267C309.13 501.04 353.3 382.247 461.711 379.747c100.278 6.927 172.975 162.686 217.376 263.52h110.942c-81.304-117.797-196.325-301.555-326.906-303.36-166.044-4.954-236.495 312.426-235.949 303.36",
   "M657.933 552.765h177.78V487.33l-224.079 18.712 44.162 15.727zM327.444 446.849h14.02v89.346h-14.02z",

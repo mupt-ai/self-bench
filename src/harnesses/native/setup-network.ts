@@ -3,6 +3,9 @@ import { isReviewTask, resolveAgentNetwork } from "./task-config.js";
 
 /** The agents that `installAgent` installs inside the sandbox. */
 const INSTALLS_IN_SANDBOX: ReadonlySet<string> = new Set([
+  "pi",
+  "harbor_gateway:GatewayPi",
+  "harbor_agents:DariPi",
   "codex",
   "harbor_gateway:GatewayCodex",
   "claude-code",

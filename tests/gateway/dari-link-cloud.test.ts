@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { revoke } from "@mupt-ai/dari-gateway/link/client";
+import { revoke } from "@mupt-ai/dari-link/client";
 import { connectDari } from "../../src/gateway/dari-link/connect.js";
 import { readDariLinkSecret } from "../../src/gateway/dari-link/connection.js";
 import { dariLinkConnection } from "../../src/gateway/dari-link/link.js";

@@ -1,7 +1,7 @@
 import { Glob } from "bun";
 
 const MAX_TYPESCRIPT_LINES = 300;
-const roots = ["src", "tests", "review/src", "scripts"];
+const roots = ["src", "tests", "frontend", "scripts"];
 const oversized: Array<{ path: string; lines: number }> = [];
 
 for (const root of roots) {

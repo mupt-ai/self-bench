@@ -223,7 +223,7 @@ export async function openSite(
             siteUrl: resultsSiteUrl,
             appUrl: publicUrl,
             indexable,
-            root: `${projectRoot(import.meta.url)}/dist/public-site`,
+            root: `${projectRoot(import.meta.url)}/dist/site`,
             publicRoutes: publicReleases,
             limiter,
             head,

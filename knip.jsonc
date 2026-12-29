@@ -12,19 +12,20 @@
     "src/generation/extensions/{authoring,discovery,reviewer}.ts!",
     "src/generation/programs/{check,compiler,suggestions}.ts!",
     "src/sandbox/programs/{verifier,task-operation,job}.ts!",
-    "review/src/main.tsx!",
+    "frontend/app/main.tsx!",
+    "frontend/site/main.tsx!",
     "scripts/*.ts!",
     "tests/**/*.test.ts",
-    "review/src/**/*.test.{ts,tsx}"
+    "frontend/**/*.test.{ts,tsx}"
   ],
   "project": [
     "src/**/*.ts!",
-    "review/src/**/*.{ts,tsx,css}!",
+    "frontend/{app,site,shared}/**/*.{ts,tsx,css}!",
     "scripts/**/*.ts!",
     "tests/**/*.ts"
   ],
-  // The phone checks (review/src/public-site/AGENTS.md); the plugin reads their files from it.
-  "playwright": { "config": ["review/playwright.phone.config.ts"] },
+  // The phone checks (frontend/site/AGENTS.md); the plugin reads their files from it.
+  "playwright": { "config": ["frontend/playwright.phone.config.ts"] },
   "includeEntryExports": true,
   "ignoreIssues": {
     // These exports are registration interfaces for the external loaders.

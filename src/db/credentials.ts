@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { type DariLinkModels, linkModelsOf } from "../gateway/dari-link/connection.js";
+import { linkModelsOf } from "../gateway/dari-link/connection.js";
+import type { DariLinkModels } from "../gateway/dari-link/models.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { type ResourceLimits, savedResourceLimits } from "../sandbox/resources.js";
 import type { Database } from "./client.js";

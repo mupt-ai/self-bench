@@ -56,7 +56,7 @@ const vite = spawn(
   [
     "vite",
     "--config",
-    "review/vite.config.ts",
+    "frontend/vite.app.config.ts",
     "--host",
     VITE_HOST,
     "--port",

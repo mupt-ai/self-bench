@@ -8,7 +8,7 @@ import {
   type TaskEnvironment,
   type TaskImageSource,
 } from "../../sandbox/task-env/index.js";
-import { execChecked } from "./agent-setup.js";
+import { CommandExitError, execChecked } from "./agent-setup.js";
 import { runClaudeCodeAgent } from "./agents/claude-code.js";
 import { runCodexAgent } from "./agents/codex.js";
 import {
@@ -18,7 +18,7 @@ import {
   runSmokeAgent,
 } from "./agents/contract-gates.js";
 import { runMiniSweAgent, runTerminus2Agent } from "./agents/miniswe-terminus.js";
-import { PiWorkerInstallError, preparePi } from "./agents/pi-bootstrap.js";
+import { preparePi } from "./agents/pi-bootstrap.js";
 import { type AgentRunContext, preparePiCommand, runMuseCodeAgent } from "./agents/pi-muse.js";
 import { loadTask, type ParsedTask, resolveVerifierNetwork } from "./task-config.js";
 import { type JudgeWindow, runVerifier, VerifierTimeoutError } from "./verifier.js";
@@ -168,14 +168,19 @@ async function prepareLogs(ctx: AgentRunContext) {
   );
 }
 
+function isSandboxTransportFailure(error: unknown): boolean {
+  return !(error instanceof CommandExitError) && isTransportFailure(error);
+}
+
 // Retry only preparation, never the command: a dropped response to --print may already have cost money.
 async function stagePi(
   ctx: AgentRunContext,
   dariCapture: boolean,
   replace?: () => Promise<TaskEnvironment>,
 ): Promise<() => Promise<void>> {
-  // A dead E2B connection needs a new sandbox, not another npm install on the same one.
-  const retryInstall = replace ? (error: unknown) => !isTransportFailure(error) : undefined;
+  // A dead E2B connection needs a new sandbox, not another npm install on the same one;
+  // transient npm/curl errors inside a healthy sandbox (CommandExitError) retry locally.
+  const retryInstall = replace ? (error: unknown) => !isSandboxTransportFailure(error) : undefined;
   let step = "preparing log folders";
   const prepare = async (attempt: AgentRunContext) => {
     attempt.signal?.throwIfAborted();
@@ -190,13 +195,7 @@ async function stagePi(
   };
   try {
     return await prepare(ctx).catch(async (error) => {
-      if (
-        !replace ||
-        ctx.signal?.aborted ||
-        error instanceof PiWorkerInstallError ||
-        !isTransportFailure(error)
-      )
-        throw error;
+      if (!replace || ctx.signal?.aborted || !isSandboxTransportFailure(error)) throw error;
       ctx.onLog?.(
         `Pi setup failed while ${step} (${String(error)}); retrying once in a fresh sandbox`,
       );
