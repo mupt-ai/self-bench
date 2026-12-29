@@ -136,7 +136,7 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
                       to={{ pathname: batchPath(fullName), search }}
                       className="mt-2 block text-foreground underline"
                     >
-                      View Batch History
+                      View History
                     </Link>
                   )}
                 </p>

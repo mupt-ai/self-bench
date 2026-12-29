@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { selectionLabel } from "../../../src/contracts/docs-checks";
 import {
   coverageText,
@@ -31,6 +31,7 @@ export function ReviewSuggestions() {
   return <Review key={`${base}/${jobId}`} url={`${base}/${jobId}`} pages={pages} />;
 }
 function Review({ url, pages }: { url: string; pages: string }) {
+  const { search } = useLocation();
   const data = useDocsData();
   const top = useRef<HTMLAnchorElement>(null);
   const [job, setJob] = useState<SuggestionJob>();
@@ -97,17 +98,17 @@ function Review({ url, pages }: { url: string; pages: string }) {
   const tasks = data.tasks.filter((t) => job?.taskRuns?.includes(t.runId));
   const review = tasks.filter((t) => t.state === "needs_review");
   const running = tasks.filter((t) => t.state === "in_progress");
-  const back = `${pages}/batches/${job?.id}`;
+  const back = `${pages}/batches/${job?.id}${search}`;
   const remaining = ideas.length - (job?.submitted.length ?? 0);
   return (
     <PageContent>
       <Link
         ref={top}
         className="mb-5 scroll-mt-8 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
-        to={`${pages}/batches`}
+        to={`${pages}/batches${search}`}
       >
         <ArrowLeft className="size-3.5" aria-hidden />
-        Back to Batches
+        Back to History
       </Link>
       {(error || data.error) && (
         <Notice>
@@ -156,7 +157,7 @@ function Review({ url, pages }: { url: string; pages: string }) {
               title={job.status === "queued" ? "Starting Discovery" : "Reading Docs"}
             >
               <span role="status">
-                Discovery runs in a separate sandbox. Return to Batch Generation to choose tasks.
+                Discovery runs in a separate sandbox. Return to History to choose tasks.
               </span>
             </EmptyState>
           )}

@@ -31,6 +31,7 @@ const updateSchema = z
     name: credentialSchema.shape.name.optional(),
     maxSandboxes: maxSandboxesSchema.nullable().optional(),
     maxBuilds: maxSandboxesSchema.nullable().optional(),
+    maxTotalMemoryMb: credentialSchema.shape.maxTotalMemoryMb.nullable(),
     models: savedModelsSchema.optional(),
     resourceLimits: resourceLimitsSchema.nullable().optional(),
   })
@@ -76,9 +77,15 @@ export async function credentialRoutes(
           : null,
       });
     } else if (mutation && credentialId && (action === "update" || action === "limit")) {
-      const { name, maxSandboxes, maxBuilds, models, resourceLimits } = updateSchema.parse(
-        JSON.parse((await readBody(request, 8192)).toString()),
-      );
+      const { name, maxSandboxes, maxBuilds, maxTotalMemoryMb, models, resourceLimits } =
+        updateSchema.parse(JSON.parse((await readBody(request, 8192)).toString()));
+      if (maxTotalMemoryMb !== undefined)
+        await credentials.limit(
+          org.id,
+          credentialId,
+          maxTotalMemoryMb ?? undefined,
+          "maxTotalMemoryMb",
+        );
       if (name !== undefined) await credentials.rename(org.id, credentialId, name);
       if (maxSandboxes !== undefined)
         await credentials.limit(org.id, credentialId, maxSandboxes ?? undefined);

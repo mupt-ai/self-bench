@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { fetchTasks, type TaskItem } from "../../shared/api/client";
 import { EmptyState, Notice, PageHeader } from "../../shared/ui/ui";
+import { HistoryLink } from "../batches/BatchHistory";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { AddTasksLink } from "../generation/AddTasksLink";
 import { GhostTasks } from "../primitives/ghosts";
@@ -93,10 +94,9 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
   return (
     <>
       <PageHeader title="Dataset" description="Approve tasks to use them in documentation reviews.">
-        <div className="grid w-full gap-2 min-[420px]:flex min-[420px]:items-center">
-          <GenerateDocsBatch pages={pages} secondary />
-          <AddTasksLink pages={pages} custom disabled={deleting} search={location.search} />
-        </div>
+        <GenerateDocsBatch pages={pages} secondary />
+        <AddTasksLink pages={pages} custom disabled={deleting} search={location.search} />
+        <HistoryLink to={{ pathname: `${pages}/batches`, search: location.search }} />
       </PageHeader>
       {data.error && <Notice className="mb-4">{data.error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">
@@ -121,17 +121,9 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
             title={data.tasks.length ? "No Matching Tasks" : "No Tasks Yet"}
             visual={<GhostTasks />}
           >
-            {data.tasks.length ? (
-              "Try a different filter."
-            ) : (
-              <>
-                Open{" "}
-                <Link to={`${pages}/batches`} className="underline underline-offset-2">
-                  Batch Generation
-                </Link>{" "}
-                to discover tasks or check progress, or add a custom task.
-              </>
-            )}
+            {data.tasks.length
+              ? "Try a different filter."
+              : "Generate a batch to discover tasks or add a custom task. Open History to check progress."}
           </EmptyState>
         )}
         <ReviewTaskList

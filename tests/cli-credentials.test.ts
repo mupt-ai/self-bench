@@ -83,3 +83,19 @@ test("credential add takes the secret from an environment variable, never an arg
     cli(["workspace", "credential", "add", "--org", "acme", "--kind", "openai"], {}),
   ).rejects.toThrow("--value-env");
 });
+
+test("credential add and limit convert GiB to MiB and clear only the selected limit", async () => {
+  process.env.DAYTONA_SECRET = "test-secret";
+  const command = ["workspace", "credential"];
+  const flags = ["--org", "acme", "--max-total-memory-gb"];
+  const added = await cli(
+    [...command, "add", "--kind", "daytona", "--value-env", "DAYTONA_SECRET", ...flags, "500"],
+    { [`POST ${base}`]: { id: "c1" } },
+  );
+  expect(added.at(-1)?.body?.maxTotalMemoryMb).toBe(512000);
+  const change = (value: string) =>
+    cli([...command, "limit", "c1", ...flags, value], { [`POST ${base}/c1/update`]: { id: "c1" } });
+  expect((await change("1.5")).at(-1)?.body).toEqual({ maxTotalMemoryMb: 1536 });
+  expect((await change("none")).at(-1)?.body).toEqual({ maxTotalMemoryMb: null });
+  await expect(change("0")).rejects.toThrow("--max-total-memory-gb");
+});
