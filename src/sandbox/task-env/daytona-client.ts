@@ -12,6 +12,6 @@ export function defaultDaytonaClient(env: NodeJS.ProcessEnv): Daytona {
 }
 
 /** Daytona refuses a sandbox past the account's totals, and throttles; either way a slot may free. */
-export const outOfRoom = (error: unknown) =>
+export const outOfRoom = (error: Error, reason?: string) =>
   error instanceof DaytonaRateLimitError ||
-  (error instanceof Error && /total .*(limit exceeded|quota)/i.test(error.message));
+  [error.message, reason].some((text) => text && /total .*(limit exceeded|quota)/i.test(text));

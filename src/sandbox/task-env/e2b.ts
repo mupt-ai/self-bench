@@ -1,5 +1,6 @@
-import { CommandExitError, type E2B, FileNotFoundError, TimeoutError } from "e2b";
+import { CommandExitError, type E2B, FileNotFoundError, RateLimitError, TimeoutError } from "e2b";
 import { raceAbort, sleep } from "../../lib/util.js";
+import { SandboxCapacityError } from "../contracts.js";
 import {
   buildE2BTemplate,
   defaultE2BClient,
@@ -98,23 +99,20 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
       const name = await e2bTemplateName(source);
       await ensureTemplate(client, source, env, name, "start", signal, onLog);
       const e2bNetwork = e2bNetworkConfig(network);
-      const create = () =>
-        whenE2BFree(
-          "sandbox",
-          async () => {
-            try {
-              return await client.Sandbox.create(name, {
-                timeoutMs: SANDBOX_LIFETIME_MS,
-                ...(e2bNetwork ? { network: e2bNetwork } : {}),
-                ...(network.mode === "no-network" ? { allowInternetAccess: false } : {}),
-              });
-            } catch (error) {
-              throw translateE2BPlanError(error, source.resources.memoryMb);
-            }
-          },
-          signal,
-          onLog,
-        );
+      const create = async () => {
+        signal?.throwIfAborted();
+        try {
+          return await client.Sandbox.create(name, {
+            timeoutMs: SANDBOX_LIFETIME_MS,
+            ...(e2bNetwork ? { network: e2bNetwork } : {}),
+            ...(network.mode === "no-network" ? { allowInternetAccess: false } : {}),
+          });
+        } catch (error) {
+          if (error instanceof RateLimitError)
+            throw new SandboxCapacityError("E2B has no room for another sandbox");
+          throw translateE2BPlanError(error, source.resources.memoryMb);
+        }
+      };
       const sandbox = await create().catch(async (error) => {
         if (!NEVER_BUILT.test(String(error))) throw error;
         onLog?.(`E2B never finished building template ${name}; building it again`);

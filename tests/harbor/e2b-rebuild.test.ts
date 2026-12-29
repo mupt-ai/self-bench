@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { E2B } from "e2b";
+import { type E2B, RateLimitError } from "e2b";
 import { templateLease } from "../../src/sandbox/capacity.js";
+import { SandboxCapacityError } from "../../src/sandbox/contracts.js";
 import { createE2BTaskEnvDriver } from "../../src/sandbox/task-env/index.js";
 import { MemoryRecords } from "../support/evaluation-vault.js";
 
@@ -50,4 +51,31 @@ test("E2B rebuilds a template whose first build failed, and nothing else", async
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("E2B sandbox throttling returns capacity without waiting or rebuilding", async () => {
+  const driver = createE2BTaskEnvDriver({
+    clientFactory: () =>
+      ({
+        Template: { exists: async () => true },
+        Sandbox: {
+          create: async () => {
+            throw new RateLimitError("busy");
+          },
+        },
+      }) as unknown as E2B,
+  });
+  await expect(
+    driver.start({
+      source: {
+        dockerImage: "ubuntu:24.04",
+        contextDir: "/tmp",
+        taskName: "t",
+        resources: {},
+        buildTimeoutSec: 60,
+      },
+      network: { mode: "public" },
+      env: {},
+    }),
+  ).rejects.toBeInstanceOf(SandboxCapacityError);
 });

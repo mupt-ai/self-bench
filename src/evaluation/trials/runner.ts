@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { trialTimeouts } from "../../contracts/agent-limit.js";
 import type { TrialGuardOutcome } from "../../contracts/evaluation-guard.js";
@@ -10,7 +9,6 @@ import type { Vault } from "../../db/vault.js";
 import { hasSeparateVerifier, readTaskConfig } from "../../harnesses/harbor/task-safety.js";
 import { runNativeTrial } from "../../harnesses/native/trial-runner.js";
 import { runCommand } from "../../lib/process.js";
-import { failureMessage } from "../../lib/transport.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import { conditionArguments } from "../conditions.js";
@@ -39,6 +37,7 @@ import {
   trialLog,
   wholeTranscripts,
 } from "./output.js";
+import { trialFailure } from "./refusal.js";
 import { setUpTrial } from "./setup.js";
 import { persistTrialSolverOutputs } from "./solver-archive.js";
 import { transcriptSteps } from "./transcript.js";
@@ -113,21 +112,13 @@ export async function executeTrial(
       options.signal?.throwIfAborted();
       throw error;
     }
-    const stopped = !solving && stopping?.aborted === true;
-    const failure = stopped
-      ? new WorkerStoppingError()
-      : new Error(redact(error instanceof Error ? failureMessage(error) : "Solver failed"));
-    // A retry needs the trial back in the queue; if that write fails, the failure is recorded here.
-    retrying =
-      !solving &&
-      options.retry === true &&
-      !options.signal?.aborted &&
-      // A stop can surface through a step that refuses its own failures (refuseWithoutRetry).
-      (stopped || !(error instanceof ApplicationFailure && error.nonRetryable)) &&
-      (await claim.requeue().then(
-        () => true,
-        () => false,
-      ));
+    const { failure, retry } = trialFailure(error, "Solver failed", redact, {
+      stopped: !solving && stopping?.aborted === true,
+      retry: !solving && options.retry === true,
+      signal: options.signal,
+    });
+    // Only ask for another attempt once the trial is back in the queue.
+    retrying = retry && (await claim.requeue().catch(() => false));
     if (retrying) throw failure;
     const blocked = solving ? blockedScores(failure.message) : undefined;
     Object.assign(trial, blocked ?? { status: "failed" }, { error: failure.message });
@@ -255,6 +246,7 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
     const trialSignal = AbortSignal.any([context.guard.signal, AbortSignal.timeout(timeoutMs)]);
     await context.guard.watch(
       runNativeTrial({
+        timeoutMs,
         taskPath,
         jobsPath: jobs,
         jobName: "solver",

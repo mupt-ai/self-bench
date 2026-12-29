@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
 import { type Daytona, DaytonaNotFoundError, Image, type Sandbox } from "@daytonaio/sdk";
-import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
+import { trialTimeouts } from "../../contracts/agent-limit.js";
+import { raceAbort, shellQuote } from "../../lib/util.js";
+import { SandboxCapacityError } from "../contracts.js";
 import { hideLinks } from "../registry-grant.js";
 import { defaultDaytonaClient, outOfRoom } from "./daytona-client.js";
 import { execInDaytona, imageUser, NOTE_IMAGE_USER } from "./daytona-exec.js";
@@ -14,7 +16,6 @@ import {
   profileScript,
   type RegistryLogin,
   registryLoginFromEnv,
-  SANDBOX_LIFETIME_MS,
   type StartTaskEnvOptions,
   type TaskEnvironment,
   type TaskEnvironmentDriver,
@@ -28,15 +29,12 @@ const DELETE_TIMEOUT_SEC = 60;
 /** The SDK waits 30 minutes; this still sends a 64 MiB archive at under 250 KB/s. */
 const UPLOAD_TIMEOUT_SEC = 5 * 60;
 const API_TIMEOUT_MS = 60_000;
-/** Waits between attempts while Daytona is out of room for this account. */
-const CAPACITY_WAITS_MS = [15_000, 30_000, 60_000, 120_000, 240_000];
 /** How much of a failed build's log its error carries. */
 const BUILD_LOG_CHARS = 1500;
 
 export interface DaytonaDriverOptions {
   readonly clientFactory?: (env: NodeJS.ProcessEnv) => Daytona;
   readonly fetch?: typeof fetch;
-  readonly capacityWaitsMs?: readonly number[];
   readonly pollMs?: number;
 }
 
@@ -117,7 +115,6 @@ export function createDaytonaTaskEnvDriver(
   options: DaytonaDriverOptions = {},
 ): TaskEnvironmentDriver {
   const makeClient = options.clientFactory ?? defaultDaytonaClient;
-  const waits = options.capacityWaitsMs ?? CAPACITY_WAITS_MS;
 
   return {
     restrictsRunning: true,
@@ -160,9 +157,12 @@ export function createDaytonaTaskEnvDriver(
               ...(memoryMb ? { memory: Math.ceil(memoryMb / 1024) } : {}),
               ...(storageMb ? { disk: Math.ceil(storageMb / 1024) } : {}),
             },
+            // Ephemeral deletes on stop. A quiet command can run for the whole trial, so
+            // bound wall time by the outer deadline (including build) plus cleanup time.
             ephemeral: true,
             autoStopInterval: 0,
-            ttlMinutes: SANDBOX_LIFETIME_MS / 60_000,
+            ttlMinutes:
+              Math.ceil((startOptions.timeoutMs ?? trialTimeouts({}).harborMs) / 60_000) + 5,
             ...daytonaNetwork(network),
           },
           {
@@ -185,6 +185,9 @@ export function createDaytonaTaskEnvDriver(
           const failed = await client.get(name).catch(() => undefined);
           await failed?.delete(DELETE_TIMEOUT_SEC).catch(() => undefined);
           const reason = failed?.errorReason;
+          // Classify the SDK error before wrapping it or appending task-controlled build logs.
+          if (outOfRoom(error, reason))
+            throw new SandboxCapacityError("Daytona has no room for another sandbox");
           const log = built.trim();
           const details = [
             ...(reason && !error.message.includes(reason) ? [reason] : []),
@@ -198,31 +201,25 @@ export function createDaytonaTaskEnvDriver(
         }
       };
       const start = async (): Promise<Sandbox> => {
-        let rebuild = false;
-        for (let attempt = 0; ; ) {
-          try {
-            return await create(rebuild);
-          } catch (error) {
-            if (!rebuild && /build_failed/.test(String(error)) && !signal?.aborted) {
-              rebuild = true;
-              onLog?.("Daytona could not build the image; building it again");
-              continue;
-            }
-            // Trials run far longer than the first waits, so keep asking until the trial's limit.
-            const wait = waits[Math.min(attempt, waits.length - 1)];
-            attempt += 1;
-            if (wait === undefined || !outOfRoom(error)) throw error;
-            onLog?.(`Daytona has no room for another sandbox; trying again in ${wait / 1000}s`);
-            await (signal ? raceAbort(sleep(wait), signal) : sleep(wait));
-          }
+        try {
+          return await create(false);
+        } catch (error) {
+          if (signal?.aborted || !/build_failed/.test(String(error))) throw error;
+          onLog?.("Daytona could not build the image; building it again");
+          return create(true);
         }
       };
-      const sandbox =
-        login && source.dockerImage
-          ? await withRegistry(source.dockerImage, login, env, options.fetch ?? fetch, start)
-          : await start();
-      const run = { ...source, defaultUser: source.defaultUser ?? (await imageUser(sandbox)) };
-      return wrapDaytonaSandbox(client, sandbox, run, defaults, options.pollMs);
+      try {
+        const sandbox =
+          login && source.dockerImage
+            ? await withRegistry(source.dockerImage, login, env, options.fetch ?? fetch, start)
+            : await start();
+        const run = { ...source, defaultUser: source.defaultUser ?? (await imageUser(sandbox)) };
+        return wrapDaytonaSandbox(client, sandbox, run, defaults, options.pollMs);
+      } catch (error) {
+        await disposeClient(client);
+        throw error;
+      }
     },
   };
 }
@@ -281,8 +278,12 @@ function wrapDaytonaSandbox(
       if (closed) return;
       closed = true;
       await sandbox.delete(DELETE_TIMEOUT_SEC).catch(() => undefined);
-      await Promise.resolve(client[Symbol.asyncDispose]?.()).catch(() => undefined);
+      await disposeClient(client);
     },
   };
   return self;
+}
+
+async function disposeClient(client: Daytona) {
+  await Promise.resolve(client[Symbol.asyncDispose]?.()).catch(() => undefined);
 }

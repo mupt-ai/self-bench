@@ -2,6 +2,7 @@ import { access, cp, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import { failureMessage, isTransportFailure } from "../../lib/transport.js";
+import { SandboxCapacityError } from "../../sandbox/contracts.js";
 import {
   defaultTaskEnvFactory,
   type TaskEnvFactory,
@@ -44,6 +45,7 @@ export interface NativeRegradeOptions {
   readonly environment: HarborEnvironment;
   readonly verifierEnv?: readonly string[];
   readonly env: NodeJS.ProcessEnv;
+  readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
   readonly taskEnvFactory?: TaskEnvFactory;
@@ -83,6 +85,7 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
   let exceptionInfo: { exception_type: string; exception_message: string } | undefined;
   try {
     verifierEnv = await driver.start({
+      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       source: task.verifierSource,
       network: resolveVerifierNetwork(task.config),
       env: options.env,
@@ -102,6 +105,7 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;
+    if (!verifierEnv && error instanceof SandboxCapacityError) throw error;
     exceptionInfo = formatTrialException(error);
   } finally {
     await verifierEnv?.close().catch(() => undefined);

@@ -33,6 +33,6 @@ export async function claimTrial(store: ArtifactStore, input: EvaluationInput, i
       await evaluations.startSolver(input, input.id, index, id, startedAt);
       trial.solverStartedAt = startedAt;
     },
-    requeue: () => evaluations.requeueTrial(input, input.id, index, id).then(() => undefined),
+    requeue: () => evaluations.requeueTrial(input, input.id, index, id),
   };
 }

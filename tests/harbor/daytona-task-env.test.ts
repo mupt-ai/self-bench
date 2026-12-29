@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { Daytona } from "@daytonaio/sdk";
+import { type Daytona, DaytonaRateLimitError } from "@daytonaio/sdk";
+import { SandboxCapacityError } from "../../src/sandbox/contracts.js";
 import { createDaytonaTaskEnvDriver, daytonaNetwork } from "../../src/sandbox/task-env/daytona.js";
 import type { NetworkPolicy, TaskImageSource } from "../../src/sandbox/task-env/index.js";
 
@@ -75,6 +76,7 @@ function fakeDaytona(
       await over.create?.(options);
       return sandbox;
     },
+    [Symbol.asyncDispose]: async () => void calls.push("dispose"),
     get: async () => ({ ...sandbox, errorReason: "401 Unauthorized" }),
   } as unknown as Daytona;
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
@@ -88,14 +90,15 @@ function fakeDaytona(
     network: NetworkPolicy = { mode: "public" },
     from = source,
     signal?: AbortSignal,
+    timeoutMs?: number,
   ) =>
     createDaytonaTaskEnvDriver({
       clientFactory: () => client,
       fetch: fetchFn,
-      capacityWaitsMs: [1, 1],
       pollMs: 1,
     }).start({
       source: from,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       network,
       env: { DAYTONA_API_KEY: "k" },
       ...(signal ? { signal } : {}),
@@ -113,6 +116,8 @@ test("the task's image is pulled with a login that lasts only for the build", as
     networkBlockAll: false,
     domainAllowList: "gw.test",
     ephemeral: true,
+    autoStopInterval: 0,
+    ttlMinutes: 125,
   });
   expect(JSON.stringify(daytona.created)).not.toContain(LOGIN.password);
 
@@ -127,7 +132,7 @@ test("the task's image is pulled with a login that lasts only for the build", as
     /build_failed\n401 Unauthorized\n[\s\S]*unauthorized: login required/,
   );
   // Daytona would keep each failed sandbox, and answer the same Dockerfile with the same failure.
-  expect(failing.calls.slice(-2)).toEqual(["delete sandbox", "DELETE registry"]);
+  expect(failing.calls.slice(-3)).toEqual(["delete sandbox", "DELETE registry", "dispose"]);
   const dockerfiles = failing.created.map(
     ({ image }) => (image as { dockerfile: string }).dockerfile,
   );
@@ -242,17 +247,35 @@ test("a build that is cancelled is reported as cancelled, and leaves no sandbox"
   expect(daytona.calls.at(-1)).toBe("delete sandbox");
 });
 
-test("a full account is waited for, and another refusal is not", async () => {
-  let attempts = 0;
-  const busy = fakeDaytona({
-    create: () => {
-      attempts += 1;
-      // More refusals than there are waits (two): the last wait repeats.
-      if (attempts < 6) throw new Error("Total CPU limit exceeded. Maximum allowed: 100");
-    },
+test("a long trial gets its full deadline rounded up plus cleanup time", async () => {
+  const daytona = fakeDaytona();
+  await daytona.start(SITES, source, undefined, 300 * 60_000 + 1);
+  expect(daytona.created[0]).toMatchObject({
+    ttlMinutes: 306,
+    autoStopInterval: 0,
+    ephemeral: true,
   });
-  await busy.start();
-  expect(attempts).toBe(6);
+});
+
+test("a full account releases the registry and hands back capacity immediately", async () => {
+  for (const error of [
+    new Error("Total CPU limit exceeded. Maximum allowed: 100"),
+    new Error("Total memory limit exceeded. Maximum allowed: 500 GiB"),
+    new Error("Total disk quota exhausted"),
+    new DaytonaRateLimitError("Slow down"),
+  ]) {
+    const busy = fakeDaytona({
+      create: () => {
+        throw error;
+      },
+    });
+    await expect(busy.start()).rejects.toBeInstanceOf(SandboxCapacityError);
+    expect(busy.created).toHaveLength(1);
+    expect(busy.calls.slice(-2)).toEqual(["DELETE registry", "dispose"]);
+  }
+});
+
+test("per-sandbox limits are permanent failures", async () => {
   const large = fakeDaytona({
     create: () => {
       throw new Error("Disk request 20GB exceeds maximum allowed per sandbox (10GB)");
