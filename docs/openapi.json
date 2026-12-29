@@ -2519,6 +2519,10 @@
                           "maxBuilds": {
                             "type": "integer"
                           },
+                          "maxTotalMemoryMb": {
+                            "description": "Total memory across active sandboxes in MiB",
+                            "type": "integer"
+                          },
                           "models": {
                             "type": "array",
                             "items": {
@@ -11538,6 +11542,12 @@
             "minimum": 1,
             "maximum": 1000
           },
+          "maxTotalMemoryMb": {
+            "description": "Total memory across active sandboxes in MiB",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
           "models": {
             "type": "array",
             "items": {
@@ -11729,6 +11739,12 @@
             "minimum": 1,
             "maximum": 1000
           },
+          "maxTotalMemoryMb": {
+            "description": "Total memory across active sandboxes in MiB",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
           "models": {
             "type": "array",
             "items": {
@@ -11849,6 +11865,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
+            "nullable": true
+          },
+          "maxTotalMemoryMb": {
+            "description": "Total memory across active sandboxes in MiB",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
             "nullable": true
           },
           "models": {

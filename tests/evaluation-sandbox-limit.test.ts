@@ -16,9 +16,19 @@ test("sandbox and model credential limits cap their evaluations' trials, split a
       );
     const modelKey = (await (await create({ kind: "openai" })).json()).id as string;
     expect((await (await create({ kind: "meta", maxSandboxes: 4 })).json()).maxSandboxes).toBe(4);
-    const created = await create({ kind: "e2b", maxSandboxes: 20 });
+    const created = await create({ kind: "e2b", maxSandboxes: 20, maxTotalMemoryMb: 512000 });
     const sandbox = await created.json();
     expect(sandbox.maxSandboxes).toBe(20);
+    expect(sandbox.maxTotalMemoryMb).toBe(512000);
+    expect((await create({ kind: "openai", maxTotalMemoryMb: 1024 })).status).toBe(400);
+    const memory = (id: string, maxTotalMemoryMb: unknown) =>
+      fixture.request(`${credentialsUrl}/${id}/limit`, post({ maxTotalMemoryMb }));
+    expect((await memory(modelKey, 4096)).status).toBe(400);
+    expect((await memory(sandbox.id, 0)).status).toBe(400);
+    expect(await (await memory(sandbox.id, 16384)).json()).toMatchObject({
+      maxTotalMemoryMb: 16384,
+      maxSandboxes: 20,
+    });
     const limit = (id: string, maxSandboxes: unknown) =>
       fixture.request(`${credentialsUrl}/${id}/limit`, post({ maxSandboxes }));
     expect((await limit(sandbox.id, 0)).status).toBe(400);
@@ -38,6 +48,9 @@ test("sandbox and model credential limits cap their evaluations' trials, split a
       maxSandboxes: 7,
     });
     expect((await update({ name: "" })).status).toBe(400);
+    expect(await (await update({ maxTotalMemoryMb: null })).json()).not.toHaveProperty(
+      "maxTotalMemoryMb",
+    );
     const compare = () =>
       fixture.request(
         `${fixture.base}/batches`,
@@ -52,6 +65,9 @@ test("sandbox and model credential limits cap their evaluations' trials, split a
           sandboxCredentialId: sandbox.id,
         }),
       );
+    await update({ maxTotalMemoryMb: 4096 });
+    expect((await compare()).status).toBe(400);
+    await update({ maxTotalMemoryMb: 8192 });
     // The batch's two evaluations start together, so each gets half of the seven.
     expect((await compare()).status).toBe(202);
     expect(fixture.starts.map((input) => input.maxTrials)).toEqual([3, 3]);
