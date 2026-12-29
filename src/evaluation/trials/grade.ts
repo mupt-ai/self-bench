@@ -22,7 +22,7 @@ import { failureMaterial, keepFailureMaterial } from "../summaries/failure-mater
 import { unpackTrialTask } from "../task-bundle.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
 import { saveTrialArtifacts } from "./artifacts.js";
-import { WorkerStoppingError } from "./claim.js";
+import { trialFailure, WorkerStoppingError } from "./claim.js";
 import { gatewayTrialTag } from "./gateway.js";
 import { judgeCompatibilityRefusal, judgeEnvironment, judgeTrial } from "./judge.js";
 import { judgeAccess } from "./judge-grant.js";
@@ -34,7 +34,7 @@ import {
   redactOutput,
   trialLog,
 } from "./output.js";
-import { refuseTrial, trialFailure } from "./refusal.js";
+import { refuseTrial } from "./refusal.js";
 import type { RunnerOptions } from "./runner.js";
 import { restoreSolverArchive } from "./solver-archive.js";
 

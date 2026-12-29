@@ -22,7 +22,7 @@ import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.j
 import { trackTrialActivity } from "./activity.js";
 import { agentTimingOf } from "./agent-timing.js";
 import { saveTrialArtifacts } from "./artifacts.js";
-import { claimTrial, WorkerStoppingError } from "./claim.js";
+import { claimTrial, trialFailure, WorkerStoppingError } from "./claim.js";
 import {
   agentTimedOut,
   applyVerifierScoring,
@@ -37,7 +37,6 @@ import {
   trialLog,
   wholeTranscripts,
 } from "./output.js";
-import { trialFailure } from "./refusal.js";
 import { setUpTrial } from "./setup.js";
 import { persistTrialSolverOutputs } from "./solver-archive.js";
 import { transcriptSteps } from "./transcript.js";

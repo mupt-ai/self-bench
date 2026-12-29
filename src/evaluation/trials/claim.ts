@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { TrialActivity } from "../../contracts/trial-activity.js";
+import { failureMessage } from "../../lib/transport.js";
+import { SandboxCapacityError } from "../../sandbox/contracts.js";
 import { requireEvaluations } from "../store.js";
 import type { EvaluationInput } from "../types.js";
 
@@ -34,5 +37,31 @@ export async function claimTrial(store: ArtifactStore, input: EvaluationInput, i
       trial.solverStartedAt = startedAt;
     },
     requeue: () => evaluations.requeueTrial(input, input.id, index, id),
+  };
+}
+
+/** Only an initial sandbox refusal escapes the native runner as capacity. The workflow
+ * can wait for it even on the last activity attempt. */
+export function trialFailure(
+  error: unknown,
+  fallback: string,
+  redact: (text: string) => string,
+  { stopped, retry, signal }: { stopped: boolean; retry: boolean; signal: AbortSignal | undefined },
+) {
+  if (error instanceof SandboxCapacityError && !signal?.aborted)
+    return {
+      failure: ApplicationFailure.nonRetryable(redact(error.message), SandboxCapacityError.type),
+      retry: true,
+    };
+  const failure = stopped
+    ? new WorkerStoppingError()
+    : new Error(redact(error instanceof Error ? failureMessage(error) : fallback));
+  // A stop can surface through a step that refuses its own failures (refuseWithoutRetry).
+  return {
+    failure,
+    retry:
+      retry &&
+      !signal?.aborted &&
+      (stopped || !(error instanceof ApplicationFailure && error.nonRetryable)),
   };
 }
