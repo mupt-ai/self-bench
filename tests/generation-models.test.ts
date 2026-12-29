@@ -6,11 +6,11 @@ import { routeFor } from "../src/gateway/routing.js";
 import { managedModelCostUsd } from "../src/generation/billing/pricing.js";
 import { generationRoutes, stageAuthoring } from "../src/generation/settings/credentials.js";
 import { defaultGenerationModels } from "../src/generation/settings/defaults.js";
+import { generationModelRoute } from "../src/generation/settings/model-route.js";
 import {
   generationCredentialRuns,
   generationModel,
   generationModelPricing,
-  generationModelRoute,
 } from "../src/generation/settings/models.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 

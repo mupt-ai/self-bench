@@ -1,6 +1,6 @@
 import type { CredentialInfo } from "../db/credentials.js";
 import type { CatalogModel } from "./catalog.js";
-import { type DariLinkModels, type DariLinkOnly, linkedModel } from "./dari-link/connection.js";
+import { type DariLinkModels, type DariLinkOnly, linkedModel } from "./dari-link/models.js";
 import { catalogModelId, isGateway } from "./registry.js";
 import { type Harness, modelRoutes, openHarnesses, routeFor } from "./routing.js";
 
