@@ -1,7 +1,7 @@
 # On-premises / single-host production Docker Compose stack.
 # Runs entirely on self-hosted services (PostgreSQL, OSS Temporal, optional MinIO S3-compatible
 # storage, Docker sandboxes, and optional local OCI registry) with zero GCP, Temporal Cloud,
-# Stripe, or Dari Link dependencies.
+# or Stripe dependencies.
 #
 # Required env vars (in .env or shell):
 #   SELFBENCH_POSTGRES_PASSWORD, TEMPORAL_POSTGRES_PASSWORD,

@@ -12,7 +12,6 @@ import { CredentialEditor } from "./CredentialEditor";
 import { CredentialGroup } from "./CredentialGroup";
 import { EditCredentialDialog } from "./CredentialSettings";
 import { isSandbox } from "./credential-presentation";
-import { DariPlans } from "./DariPlans";
 import { DeleteCredentialDialog } from "./DeleteCredentialDialog";
 import { PersonalSubscriptions } from "./PersonalSubscriptions";
 
@@ -79,13 +78,10 @@ function CredentialsContent({ org }: { org: string }) {
   const credentials = data?.credentials ?? [];
   const groupProps = { loading: !data && !error, canManage, onDelete: setDeleting };
   const endpoints = credentials.filter((entry) => entry.kind === "custom");
-  const subscriptions = credentials.filter((entry) => entry.auth === "dari-link");
-  const models = credentials.filter(
-    (entry) => !isSandbox(entry.kind) && entry.auth !== "dari-link" && entry.kind !== "custom",
-  );
-  // Provider and gateway API keys, which SelfBench seals itself: none of them goes through Dari.
+  const models = credentials.filter((entry) => !isSandbox(entry.kind) && entry.kind !== "custom");
+  // Provider and gateway API keys, which SelfBench seals itself.
   const keys = models.filter((entry) => entry.auth === "api-key");
-  // Show retired workspace sign-ins only so they can be removed.
+  // Show retired workspace sign-ins and Dari Link connections only so they can be removed.
   const retired = models.filter((entry) => entry.auth !== "api-key");
   return (
     <PageFrame>
@@ -133,15 +129,6 @@ function CredentialsContent({ org }: { org: string }) {
             onReplace={(previous) => setEditing({ previous })}
             onAdd={() => setEditing({ kind: "openai" })}
           />
-          {subscriptions.length > 0 && (
-            <CredentialGroup
-              {...groupProps}
-              title="Workspace Connections"
-              credentials={subscriptions}
-              onEdit={setChanging}
-              detail={(credential) => <DariPlans org={org} credential={credential} />}
-            />
-          )}
           <CredentialGroup
             {...groupProps}
             title="Sandboxes"

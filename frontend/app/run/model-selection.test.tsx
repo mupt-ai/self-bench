@@ -184,13 +184,13 @@ test("selection skips incompatible credentials and fills the first compatible ro
   ).toEqual({ catalogId: model.id, credentialId: credential.id, harnesses: ["claude-code"] });
 });
 
-test("selection uses Claude Code for a model only a Claude plan connected with Dari serves", () => {
+test("selection uses Claude Code for a model only a private Claude subscription serves", () => {
   expect(
     nextModelSelection(model, [
       {
         ...credential,
         kind: "dari-link",
-        auth: "dari-link",
+        auth: "claude-login",
         linkModels: { models: [{ id: "anthropic/test", only: "claude-code" }], prefixes: [] },
       },
     ]),

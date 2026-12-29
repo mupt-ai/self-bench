@@ -3,7 +3,6 @@ import { type GenerationReference, generationSelectionSchema } from "../../contr
 import type { BillingStore } from "../../db/billing.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../gateway/catalog.js";
-import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import { managedBillingRefusal } from "../../generation/billing/eligibility.js";
 import {
   checkGenerationCredentials,
@@ -47,11 +46,7 @@ export async function requestedGeneration(
       managedOffer(),
     );
     const catalog = evaluationCatalog();
-    const defaults = defaultGenerationModels(
-      parsed.data,
-      credential ? [...catalog, ...linkedCatalogModels(catalog, [credential])] : catalog,
-      credential,
-    );
+    const defaults = defaultGenerationModels(parsed.data, catalog, credential);
     if (!defaults)
       throw new BadRequestError("Choose available author and verifier models for this connection.");
     const settings = { ...parsed.data, ...defaults };

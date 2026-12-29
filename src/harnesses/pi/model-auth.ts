@@ -7,13 +7,7 @@ import {
   modelApiKeyVariable,
 } from "../../gateway/registry.js";
 
-type PiModelAuthProvider = "openai" | "anthropic" | "dari-link" | GatewayId;
-
-/**
- * The environment variable a generation stage's Dari Link child token travels under. Its own name,
- * not a provider key's, so Pi takes the connection as its provider (`dari-link`), not OpenAI's.
- */
-export const PI_DARI_LINK_KEY = "SELFBENCH_PI_DARI_LINK_KEY";
+type PiModelAuthProvider = "openai" | "anthropic" | GatewayId;
 
 export interface PiModelAuth {
   readonly provider: PiModelAuthProvider;
@@ -36,8 +30,6 @@ export function piModelAuthSecrets(auth: PiModelAuth): Record<string, string> {
  */
 export async function loadPiModelAuth(): Promise<PiModelAuth> {
   const env = environment();
-  const dariLink = env[PI_DARI_LINK_KEY]?.trim();
-  if (dariLink) return { provider: "dari-link", apiKey: dariLink };
   const openAi = env.OPENAI_API_KEY?.trim();
   if (openAi) return { provider: "openai", apiKey: openAi };
   const anthropic = env.ANTHROPIC_API_KEY?.trim();

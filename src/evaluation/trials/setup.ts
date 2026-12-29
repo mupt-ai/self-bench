@@ -2,8 +2,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { type GatewayConnection, gatewayConnection } from "../../gateway/connection.js";
-import { DARI_LINK_JUDGE } from "../../gateway/dari-link/judge.js";
-import { dariLinkConnection, dariRefusal } from "../../gateway/dari-link/link.js";
 import { hostVariables } from "../../harnesses/harbor/host-variables.js";
 import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
 import {
@@ -94,25 +92,7 @@ export async function setUpTrial(
   };
   const tags = { run: run.id, trial: gatewayTrialTag(run, index), harness: trial.harness };
   let connection: GatewayConnection | undefined;
-  if (gatewayed && execution.auth === "dari-link") {
-    // On the user's own plans through Dari: the trial calls Dari itself, on a child token minted
-    // for it (gateway/dari-link/link.ts).
-    const grants = gatewayAt().dariLink;
-    if (!grants) throw refuseTrial("Dari Link is not configured on this worker");
-    const thinking = pinnedThinking(trial.harness, input.thinking);
-    connection = await dariLinkConnection(grants, {
-      orgId: execution.credential.orgId,
-      credentialId: execution.credential.id,
-      model: gatewayModelId(input),
-      ...(thinking ? { thinking } : {}),
-      tags,
-    }).catch((error: unknown) => {
-      // Dari's refusal is final; Dari being unreachable is retried.
-      const refusal = dariRefusal(error);
-      throw refusal ? refuseTrial(refusal) : error;
-    });
-    secrets.push(connection.key);
-  } else if (gatewayed) {
+  if (gatewayed) {
     const at = gatewayAt();
     const thinking = pinnedThinking(trial.harness, input.thinking);
     const spendCap =
@@ -214,15 +194,6 @@ export async function setUpTrial(
     ...(execution.subagentAuth ? { subagentAuth: execution.subagentAuth } : {}),
     // A gateway trial's cost is what the gateway recorded for its calls (runner.ts).
     ...(gatewayed ? { gatewayOrgId: execution.credential.orgId } : {}),
-    // A judge on a Dari connection called Dari through the gateway: Dari reports its usage.
-    ...(execution.judge?.provider === DARI_LINK_JUDGE
-      ? {
-          dariJudge: {
-            orgId: execution.credential.orgId,
-            credentialId: execution.judge.credentialId,
-          },
-        }
-      : {}),
     child: {
       ...judged.child,
       ...pull,

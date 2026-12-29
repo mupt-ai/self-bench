@@ -7,8 +7,8 @@ import { catalog } from "../../../src/gateway/catalog";
 import { installGlobals } from "../../shared/test-globals";
 import { GenerateBatch } from "./GenerateBatch";
 
-// Generation on a stored credential, which may be a Dari connection: its models are offered, and a
-// connection that serves no model generation can run says what to connect.
+// Generation on a stored credential: the models it can run are offered, and a workspace with no
+// credential generation can run says what to connect.
 
 /** Mounts Generate Batch with the given stored credentials, and returns what it renders into. */
 async function mountGenerateBatch(credentials: unknown[]) {
@@ -63,39 +63,24 @@ async function mountGenerateBatch(credentials: unknown[]) {
   };
 }
 
-const dariConnection = (
-  id: string,
-  name: string,
-  models: { id: string; only?: "claude-code" }[],
-) => ({
-  id,
-  name,
-  kind: "dari-link",
-  auth: "dari-link",
-  linkModels: { models, prefixes: [] },
-});
 const modalSandbox = {
   id: "00000000-0000-4000-8000-000000000004",
   name: "Modal",
   kind: "modal",
   auth: "api-key",
 };
-const chatgptId = "00000000-0000-4000-8000-000000000003";
-const claudeId = "00000000-0000-4000-8000-000000000005";
+const openaiId = "00000000-0000-4000-8000-000000000003";
 
-test("generation runs on a ChatGPT plan connected with Dari, and offers only the models it can run", async () => {
+test("generation runs on an OpenAI key, and offers only the models it can run", async () => {
   const mounted = await mountGenerateBatch([
-    dariConnection(chatgptId, "Dari · b@example.com", [
-      { id: "openai/gpt-6.1-sol" },
-      { id: "openai/gpt-6-astra" },
-    ]),
+    { id: openaiId, name: "OpenAI", kind: "openai", auth: "api-key" },
     modalSandbox,
   ]);
   try {
     const { container, button } = mounted;
     expect(
       container.querySelector<HTMLSelectElement>('select[aria-label="Model Credential"]')?.value,
-    ).toBe(chatgptId);
+    ).toBe(openaiId);
     expect(button("Generate").disabled).toBe(false);
     await act(async () => button("Author Model").click());
     const offered = [...container.querySelectorAll('[role="option"]')].map((item) =>
@@ -108,11 +93,14 @@ test("generation runs on a ChatGPT plan connected with Dari, and offers only the
   }
 });
 
-test("a Claude plan connected with Dari alone asks for a model, with the reason in a tooltip", async () => {
+test("a workspace whose only model credential is a retired connection asks for a model, with the reason in a tooltip", async () => {
   const mounted = await mountGenerateBatch([
-    dariConnection(claudeId, "Dari · a@example.com", [
-      { id: "anthropic/claude-opus-5-5", only: "claude-code" },
-    ]),
+    {
+      id: "00000000-0000-4000-8000-000000000005",
+      name: "Dari · a@example.com",
+      kind: "dari-link",
+      auth: "dari-link",
+    },
     modalSandbox,
   ]);
   try {

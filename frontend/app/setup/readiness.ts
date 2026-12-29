@@ -2,7 +2,6 @@ import { HOSTED_EXECUTION_BACKENDS } from "../../../src/contracts/config/provide
 import { hostedSandboxes } from "../../../src/contracts/evaluation";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import { catalog } from "../../../src/gateway/catalog";
-import { linkedCatalogModels } from "../../../src/gateway/link-routes";
 import { generationCredentialRuns } from "../../../src/generation/settings/models";
 import { isSandbox } from "../credentials/credential-presentation";
 
@@ -16,8 +15,8 @@ type Credential = Pick<CredentialInfo, "kind" | "auth" | "linkModels" | "subscri
 
 /**
  * What an organization's credentials let it run, by the same rules the generation and
- * evaluation forms apply. Generation runs Pi, so a Dari connection generates with any model it
- * serves for any app (a Claude or Muse plan's models run only their own agent, and do not count).
+ * evaluation forms apply. Generation runs on API keys; a member's own subscription only
+ * evaluates.
  * Both run on any hosted sandbox. Managed access, where offered, covers either half; so does a
  * deployment's own Docker (`sandbox`), which needs no credential.
  */
@@ -30,11 +29,7 @@ export function setupCoverage(
     generate: {
       model:
         !!managed.models ||
-        has((credential) =>
-          [...catalog, ...linkedCatalogModels(catalog, [credential])].some((model) =>
-            generationCredentialRuns(model, credential),
-          ),
-        ),
+        has((credential) => catalog.some((model) => generationCredentialRuns(model, credential))),
       sandbox:
         !!managed.sandbox ||
         has(
@@ -50,9 +45,7 @@ export function setupCoverage(
         has(
           (credential) =>
             !isSandbox(credential.kind) &&
-            (credential.auth === "api-key" ||
-              credential.auth === "dari-link" ||
-              !!credential.subscription),
+            (credential.auth === "api-key" || !!credential.subscription),
         ),
       sandbox:
         !!managed.sandbox ||

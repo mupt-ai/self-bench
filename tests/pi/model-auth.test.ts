@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { withExecutionEnvironment } from "../../src/contracts/config/execution-environment.js";
-import {
-  loadPiModelAuth,
-  PI_DARI_LINK_KEY,
-  piModelAuthSecrets,
-} from "../../src/harnesses/pi/model-auth.js";
+import { loadPiModelAuth } from "../../src/harnesses/pi/model-auth.js";
 
 afterEach(() => {
   delete process.env.OPENAI_API_KEY;
@@ -17,18 +13,6 @@ describe("Pi model authentication", () => {
     process.env.OPENAI_API_KEY = "  api-key  ";
 
     expect(await loadPiModelAuth()).toEqual({ provider: "openai", apiKey: "api-key" });
-  });
-
-  test("a stage on a Dari connection authenticates Pi as that connection, ahead of any OpenAI key", async () => {
-    await withExecutionEnvironment(
-      { [PI_DARI_LINK_KEY]: " dlk_ct_child ", OPENAI_API_KEY: "api-key" },
-      async () => {
-        const auth = await loadPiModelAuth();
-        expect(auth).toEqual({ provider: "dari-link", apiKey: "dlk_ct_child" });
-        // Its sandbox gets the child token under the variable the connection's models.json reads.
-        expect(piModelAuthSecrets(auth)).toEqual({ OPENAI_API_KEY: "dlk_ct_child" });
-      },
-    );
   });
 
   test.each([

@@ -89,7 +89,6 @@ The managed offering's secrets are not Terraform's. Create each one, with its ve
 
 - `selfbench-managed-openrouter-api-key`, `selfbench-managed-e2b-api-key`, `selfbench-managed-modal-token-id` and `selfbench-managed-modal-token-secret` when `managed_offering` is true
 - `selfbench-stripe-secret-key` and `selfbench-stripe-webhook-secret` when `managed_offering` is true and `stripe_price_id` is set
-- `selfbench-dari-link-client-secret` when `dari_link_client_id` is set: the client secret of that Dari Link app
 
 ```sh
 gcloud secrets create selfbench-managed-e2b-api-key --project PROJECT --replication-policy=user-managed --locations=REGION
@@ -157,7 +156,7 @@ If only CLI publication fails, rerun the failed job to reuse the built artifact.
 
 The API is a Cloud Run service reachable only through the load balancer, with its own service account. It can scale out: nothing about a request or a Codex sign-in lives in process memory. It reads the client IP from the address the load balancer appends to `X-Forwarded-For`. Without `gke_workers`, the worker is a worker pool of `worker_instances` instances under the runtime service account, polling both queues. Both reach private Cloud SQL through the VPC.
 
-The model gateway that trials' agents call is its own Cloud Run service from the same image (`bun dist/gateway/main.js`, `gateway.tf`), under the API's service account but with the database URL, vault key, sandbox secret, managed OpenRouter key and, when enabled, Dari Link settings for judges. The load balancer sends `/gateway` and `/gateway/*` on the app's hosts (every API domain except the results site) to it, so sandboxes keep the address they already reach. It takes `gateway_request_concurrency` (16) calls per instance, up to `gateway_max_instances` (20), so a batch's long, large model calls scale it out instead of saturating the API's CPU. The API still serves the same route for a local stack.
+The model gateway that trials' agents call is its own Cloud Run service from the same image (`bun dist/gateway/main.js`, `gateway.tf`), under the API's service account but with the database URL, vault key, sandbox secret and managed OpenRouter key. The load balancer sends `/gateway` and `/gateway/*` on the app's hosts (every API domain except the results site) to it, so sandboxes keep the address they already reach. It takes `gateway_request_concurrency` (16) calls per instance, up to `gateway_max_instances` (20), so a batch's long, large model calls scale it out instead of saturating the API's CPU. The API still serves the same route for a local stack.
 
 Before the first release to a new environment:
 

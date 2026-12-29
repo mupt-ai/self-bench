@@ -7,20 +7,17 @@ const credential = (kind: CredentialInfo["kind"], auth: CredentialInfo["auth"] =
   auth,
 });
 
-/** A Dari connection serving these Dari ids, as its grant lists them. */
-const dari = (...ids: { id: string; only?: "claude-code" | "muse-code" }[]) => ({
+/** A member's own Claude Code subscription, serving these ids. */
+const subscription = (...ids: { id: string; only?: "claude-code" }[]) => ({
   kind: "dari-link" as const,
-  auth: "dari-link" as const,
+  auth: "claude-login" as const,
+  subscription: "anthropic_claude_code" as const,
   linkModels: { models: ids, prefixes: [] },
 });
 
 test("private accounts count for trials but never generation", () => {
   const coverage = setupCoverage([
-    {
-      ...dari({ id: "anthropic/claude-sonnet-5-5", only: "claude-code" }),
-      auth: "claude-login",
-      subscription: "anthropic_claude_code",
-    },
+    subscription({ id: "anthropic/claude-sonnet-5-5", only: "claude-code" }),
   ]);
   expect(coverage.evaluate.model).toBeTrue();
   expect(coverage.generate.model).toBeFalse();
@@ -29,29 +26,16 @@ test("private accounts count for trials but never generation", () => {
 test("setup coverage follows what generation and evaluation each accept", () => {
   const cases: [string, ReturnType<typeof credential>[], object, string][] = [
     ["nothing", [], {}, "generate -- evaluate --"],
+    [
+      "a retired Dari Link connection and E2B",
+      [credential("dari-link", "dari-link"), credential("e2b")],
+      {},
+      "generate -s evaluate -s",
+    ],
     // A Claude plan serves only Claude Code, which generation never runs: it only evaluates.
     [
-      "Claude plan via Dari and E2B",
-      [dari({ id: "anthropic/claude-sonnet-5-5", only: "claude-code" }), credential("e2b")],
-      {},
-      "generate -s evaluate ms",
-    ],
-    // Generation runs Pi, which any model a ChatGPT or OpenCode Go plan serves can run.
-    [
-      "ChatGPT plan via Dari and E2B",
-      [dari({ id: "openai/gpt-6-astra" }), credential("e2b")],
-      {},
-      "generate ms evaluate ms",
-    ],
-    [
-      "OpenCode Go plan via Dari and Modal",
-      [dari({ id: "opencode-go/glm-5.3" }), credential("modal")],
-      {},
-      "generate ms evaluate ms",
-    ],
-    [
-      "Muse plan via Dari and E2B",
-      [dari({ id: "meta/muse-spark-1.3", only: "muse-code" }), credential("e2b")],
+      "Claude subscription and E2B",
+      [subscription({ id: "anthropic/claude-sonnet-5-5", only: "claude-code" }), credential("e2b")],
       {},
       "generate -s evaluate ms",
     ],

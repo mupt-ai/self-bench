@@ -1,14 +1,8 @@
 import { z } from "zod";
-import { connectableAuths, credentialAuths } from "../contracts/evaluation.js";
+import { credentialAuths } from "../contracts/evaluation.js";
 import { modelIdPattern } from "../contracts/models.js";
-import { readDariLinkSecret } from "../gateway/dari-link/connection.js";
 
-export { connectableAuths, credentialAuths };
-
-/** A Dari Link grant as Connect with Dari saves it: one credential, holding the grant's tokens. */
-export function dariLinkGrant(draft: { kind: string; value: string }): boolean {
-  return draft.kind === "dari-link" && !!readDariLinkSecret(draft.value);
-}
+export { credentialAuths };
 
 /** A Vercel team or project ID. */
 export const providerId = z

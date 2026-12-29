@@ -3,8 +3,6 @@ import { gatewayIds } from "../gateway/registry.js";
 import { resourceLimitsSchema } from "../sandbox/resources.js";
 import { dariEndpoint } from "./credential-endpoints.js";
 import {
-  connectableAuths,
-  dariLinkGrant,
   endpointHeadersSchema,
   isSandboxKind,
   providerId,
@@ -16,8 +14,6 @@ import {
 /** Every kind of credential an org saves: model providers, gateways, endpoints and sandboxes. */
 const credentialKinds = [
   "dari",
-  // A Dari Link connection: the user's plans (and keys, on one made before keys left Dari Link).
-  "dari-link",
   "openai",
   "anthropic",
   "meta",
@@ -37,7 +33,7 @@ export const credentialSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
     kind: z.enum(credentialKinds),
-    auth: z.enum(connectableAuths).default("api-key"),
+    auth: z.enum(["api-key"]).default("api-key"),
     value: z.string().min(1).max(24_000),
     tokenId: z.string().max(4096).optional(),
     // Older clients still send an OpenRouter management key: accepted, never stored or read.
@@ -55,10 +51,7 @@ export const credentialSchema = z
   .strict()
   .superRefine((value, context) => {
     const issue = (message: string) => context.addIssue({ code: "custom", message });
-    if (value.auth === "dari-link" || value.kind === "dari-link") {
-      if (value.auth !== "dari-link" || !dariLinkGrant(value))
-        issue("Connect Dari plans with Connect with Dari");
-    } else if (value.kind === "amazon-bedrock") {
+    if (value.kind === "amazon-bedrock") {
       if (!readBedrockDraft(value.value))
         issue("Amazon Bedrock needs a region and one way to sign in");
     } else if (/[\r\n\0]/.test(value.value)) issue("API keys must be a single line");
@@ -84,4 +77,5 @@ export const credentialSchema = z
   });
 export type CredentialDraft = z.infer<typeof credentialSchema>;
 
-export type CredentialKind = (typeof credentialKinds)[number];
+/** `dari-link`: a private subscription, or a workspace connection saved before Dari Link was retired. */
+export type CredentialKind = (typeof credentialKinds)[number] | "dari-link";

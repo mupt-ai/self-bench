@@ -1,9 +1,5 @@
 import type { CredentialInfo } from "../../db/credentials.js";
-import { type DariLinkGrants, recordDariLinkUsage } from "../../gateway/dari-link/link.js";
-import { servedModelCost } from "../../gateway/live-catalog.js";
-import type { GatewayUsage } from "../../gateway/platform.js";
 import type { createGatewayUsageStore } from "../../gateway/usage-store.js";
-import { reportError } from "../../lib/telemetry/sentry.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
 import { gatewayModelId, gatewayTrialTag } from "../trials/gateway.js";
 import type { EvaluationRun, EvaluationTrial } from "../types.js";
@@ -16,10 +12,6 @@ export interface TrialGateway {
   readonly api: SandboxCallback;
   /** What the gateway recorded each trial's calls cost, and the tokens they used on each model. */
   readonly usage: Pick<ReturnType<typeof createGatewayUsageStore>, "trialCost" | "trialModels">;
-  /** Dari Link grants: to mint a trial's child token, and read back what its calls used. */
-  readonly dariLink?: DariLinkGrants;
-  /** Saves a call's usage where `usage` reads it: a Dari Link trial's, read back from Dari. */
-  readonly recordUsage?: (usage: GatewayUsage) => Promise<void>;
 }
 
 /**
@@ -93,36 +85,9 @@ export async function measureTrial(
     modelAuth: CredentialInfo["auth"];
     subagentAuth?: CredentialInfo["auth"] | undefined;
     gateway?: { at: TrialGateway; orgId: number } | undefined;
-    /** The Dari connection the trial's LLM judge called with, whose usage Dari reports. */
-    dariJudge?: { at: TrialGateway; orgId: number; credentialId: string } | undefined;
   },
 ): Promise<Partial<EvaluationTrial>> {
-  const { gateway, dariJudge } = route;
-  // Its judge's calls on a Dari connection are recorded as a judge's, outside the trial's cost.
-  if (dariJudge?.at.dariLink && dariJudge.at.recordUsage)
-    await recordDariLinkUsage(
-      dariJudge.at.dariLink,
-      {
-        orgId: dariJudge.orgId,
-        credentialId: dariJudge.credentialId,
-        tags: { trial: gatewayTrialTag(run, index) },
-        judge: true,
-      },
-      { record: dariJudge.at.recordUsage, listCost: servedModelCost },
-    ).catch((error: unknown) => reportError(error, { tags: { route: "dari-link-usage" } }));
-  // A Dari Link trial called Dari directly: its usage is Dari's to report, copied here first.
-  const { dariLink, recordUsage } = gateway?.at ?? {};
-  const credentialId = run.credentials?.modelCredentialId;
-  if (gateway && credentialId && route.modelAuth === "dari-link" && dariLink && recordUsage)
-    await recordDariLinkUsage(
-      dariLink,
-      {
-        orgId: gateway.orgId,
-        credentialId,
-        tags: { trial: gatewayTrialTag(run, index) },
-      },
-      { record: recordUsage, listCost: servedModelCost },
-    ).catch((error: unknown) => reportError(error, { tags: { route: "dari-link-usage" } }));
+  const { gateway } = route;
   if (gateway) {
     const [usage, cost] = await Promise.all([
       gatewayTrialUsage(gateway.at, gateway.orgId, run, index),

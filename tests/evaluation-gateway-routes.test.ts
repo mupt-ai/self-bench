@@ -52,7 +52,7 @@ test("every API key and ChatGPT or Claude sign-in takes the gateway; Dari's rout
     child: env,
     extraAllowedHosts: ["api.meta.ai"],
   });
-  // On a Dari connection, Muse Code calls Dari with the trial's token, and reaches only Dari.
+  // Through the gateway, Muse Code calls it with the trial's key, and reaches only its host.
   const linked = input("dari-link", "dari-link/meta/muse-spark-1.3", "high");
   expect(trialRoute(linked, "muse-code")).toBe("gateway");
   const connection = {

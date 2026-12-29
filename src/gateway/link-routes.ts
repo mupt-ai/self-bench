@@ -4,7 +4,7 @@ import { type DariLinkModels, type DariLinkOnly, linkedModel } from "./dari-link
 import { catalogModelId, isGateway } from "./registry.js";
 import { type Harness, modelRoutes, openHarnesses, routeFor } from "./routing.js";
 
-// Routes on a Dari Link connection, which serves whatever models its grant lists.
+// Routes on a private subscription (kind `dari-link`), which serves whatever models its plan lists.
 
 /** What a credential's route needs of it: its kind, and a Dari connection's models. */
 export type RouteCredential = Pick<CredentialInfo, "kind"> & { linkModels?: DariLinkModels };
