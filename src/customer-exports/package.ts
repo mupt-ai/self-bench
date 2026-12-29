@@ -1,6 +1,6 @@
 import { strToU8, type Zippable, zipSync } from "fflate";
 import type { ArtifactStore } from "../artifacts/index.js";
-import { tomlWithLimits } from "../harnesses/harbor/task-limits.js";
+import { tomlWithLimits } from "../harbor/tasks/task-limits.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { readExecutionBundle } from "./bundle.js";
 import type { CustomerExportRequest } from "./types.js";

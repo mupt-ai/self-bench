@@ -1,3 +1,11 @@
+/** Node's fetch says only "fetch failed"; its cause's code says what happened. */
+export function failureMessage(error: Error): string {
+  const { code } = (error.cause ?? {}) as { code?: unknown };
+  return error.message === "fetch failed" && typeof code === "string"
+    ? `fetch failed (${code})`
+    : error.message;
+}
+
 /** Transport errors are safe to retry only at an idempotent operation boundary. */
 export function isTransportFailure(error: unknown): boolean {
   if (!(error instanceof Error)) return false;

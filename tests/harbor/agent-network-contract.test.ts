@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { parse } from "smol-toml";
-import { publicAgentNetwork } from "../../src/harnesses/harbor/task-safety.js";
-import { resolveAgentNetwork } from "../../src/harnesses/native/task-config.js";
+import { resolveAgentNetwork } from "../../src/harbor/tasks/task-config.js";
+import { publicAgentNetwork } from "../../src/harbor/tasks/task-safety.js";
 
 const TASKS = [
   "",

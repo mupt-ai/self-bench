@@ -2,7 +2,7 @@ import { Scale } from "lucide-react";
 import { Link } from "react-router";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import { judgeCredentialRefusal } from "../../../src/evaluation/trials/judge";
-import type { JudgeNeeds } from "../../../src/harnesses/harbor/host-variables";
+import type { JudgeNeeds } from "../../../src/harbor/tasks/host-variables";
 import { InfoTooltip } from "../../shared/ui/tooltip";
 import { fieldStyles, Select } from "../../shared/ui/ui";
 

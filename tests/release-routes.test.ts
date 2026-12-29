@@ -282,3 +282,17 @@ test("a partial score is kept privately but omitted from the public release", as
   );
   expect(partial.published).toMatchObject({ tasks: 3, graded: 1, passed: 1, hidden: true });
 });
+
+test("release changes apply only on the preview the CLI confirmed", async () => {
+  const { preview } = await server.preview();
+  const selection = { exact: [], add: [], remove: [], update: [], all: true, updateAll: false };
+  const body = JSON.stringify({
+    head: null,
+    fingerprint: preview.fingerprint,
+    tasks: "current",
+    selection,
+  });
+  const publish = () => server.request(server.base, { method: "POST", body });
+  expect((await publish()).status).toBe(201);
+  expect((await publish()).status).toBe(409);
+});

@@ -26,7 +26,7 @@ export async function cannedCli(args: string[], replies: Record<string, unknown>
     const reply = replies[`${method} ${path}`];
     return reply === undefined
       ? Response.json({ error: `unexpected ${method} ${path}` }, { status: 404 })
-      : Response.json(reply);
+      : Response.json(typeof reply === "function" ? reply(sent.at(-1)?.body) : reply);
   }) as typeof fetch);
   const log = spyOn(console, "log").mockImplementation(() => undefined);
   try {

@@ -1,20 +1,19 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { trialTimeouts } from "../../contracts/agent-limit.js";
 import type { TrialGuardOutcome } from "../../contracts/evaluation-guard.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
 import { gatewayConnection } from "../../gateway/connection.js";
-import { hostVariables } from "../../harnesses/harbor/host-variables.js";
-import { startFromTaskImages } from "../../harnesses/harbor/registry-pull.js";
+import { runNativeRegrade } from "../../harbor/runner/regrade.js";
+import { hostVariables } from "../../harbor/tasks/host-variables.js";
+import { startFromTaskImages } from "../../harbor/tasks/registry-pull.js";
 import {
   prepareHarborRun,
   readTaskConfig,
   refuseWithoutRetry,
-} from "../../harnesses/harbor/task-safety.js";
-import { runNativeRegrade } from "../../harnesses/native/trial-runner.js";
+} from "../../harbor/tasks/task-safety.js";
 import { runCommand } from "../../lib/process.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";
@@ -23,7 +22,7 @@ import { failureMaterial, keepFailureMaterial } from "../summaries/failure-mater
 import { unpackTrialTask } from "../task-bundle.js";
 import type { EvaluationInput, EvaluationRun, EvaluationTrial } from "../types.js";
 import { saveTrialArtifacts } from "./artifacts.js";
-import { WorkerStoppingError } from "./claim.js";
+import { trialFailure, WorkerStoppingError } from "./claim.js";
 import { gatewayTrialTag } from "./gateway.js";
 import { judgeCompatibilityRefusal, judgeEnvironment, judgeTrial } from "./judge.js";
 import { judgeAccess } from "./judge-grant.js";
@@ -65,7 +64,6 @@ export async function gradeTrial(
   const environment = options.env ?? process.env;
   const secrets = environmentSecrets(environment);
   const redact = (text: string) => redactOutput(text, secrets);
-  let retrying = false;
   let resultOutcome: TrialGuardOutcome = {
     outcome: "graded",
     phase: "grade",
@@ -97,6 +95,7 @@ export async function gradeTrial(
     const regradeSignal = AbortSignal.any([ready.guard.signal, AbortSignal.timeout(timeoutMs)]);
     await ready.guard.watch(
       runNativeRegrade({
+        timeoutMs,
         sourcePath: ready.sourceDir,
         taskPath: ready.taskPath,
         trialsDir: join(ready.jobs, "solver"),
@@ -122,7 +121,6 @@ export async function gradeTrial(
     const graded: EvaluationTrial = { ...existing, rewards: { ...existing.rewards } };
     delete graded.verifierTimedOut;
     applyVerifierScoring(graded, parsed, clean);
-
     const now = new Date().toISOString();
     // Stored files never change, so each grade, and each retry of one, writes its own folder.
     const folder = `grade-${Date.parse(now)}`;
@@ -171,15 +169,12 @@ export async function gradeTrial(
         latest.status = "completed";
     });
   } catch (error) {
-    const stopped = stopping?.aborted === true;
-    const failure = stopped
-      ? new WorkerStoppingError()
-      : new Error(redact(error instanceof Error ? error.message : "Verifier failed"));
-    retrying =
-      options.retry === true &&
-      !options.signal?.aborted &&
-      (stopped || !(error instanceof ApplicationFailure && error.nonRetryable));
-    if (retrying) throw failure;
+    const { failure, retry } = trialFailure(error, "Verifier failed", redact, {
+      stopped: stopping?.aborted === true,
+      retry: options.retry === true,
+      signal: options.signal,
+    });
+    if (retry) throw failure;
     // Preserve solverArchiveKey, cost, steps, and timing so the trial can still be re-graded.
     // On an on-demand re-grade of an already-completed trial, never clobber its prior completed
     // verdict or desync the run's status; surface the failure to the regrade workflow instead.
@@ -256,8 +251,10 @@ async function setUpGrading(
         })
       : undefined;
   if (judgeConnection) secrets.push(judgeConnection.key);
-  const prepared = await prepareHarborRun(taskPath, trialRoot, child, options.signal, {
+  const prepared = await prepareHarborRun(taskPath, trialRoot, child, {
+    sandbox: input.sandbox,
     published: !!task.registry,
+    signal: options.signal,
   }).catch(refuseWithoutRetry);
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
   const incompatible =

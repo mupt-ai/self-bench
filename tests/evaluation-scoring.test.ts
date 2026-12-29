@@ -9,6 +9,8 @@ import {
 import { eligibleTrial } from "../src/evaluation/eligible.js";
 import { resultsReport } from "../src/evaluation/results-report.js";
 import { getEvaluation } from "../src/evaluation/store.js";
+import { applyVerifierScoring } from "../src/evaluation/trials/output.js";
+import type { EvaluationTrial } from "../src/evaluation/types.js";
 import { taskToml } from "../src/generation/task/render.js";
 import { buildRelease } from "../src/public/release-build.js";
 import { resultsBySetting } from "../src/public/release-results.js";
@@ -170,4 +172,21 @@ test("scoring contract validates boundaries and rejects malformed rubrics", () =
       { id: "dup", weight: 1, score: 0 },
     ]),
   ).toThrow("Duplicate");
+});
+
+test("services that never started fail the trial instead of scoring it 0", () => {
+  const graded = (rewards: Record<string, number>, exception_info?: object) => {
+    const trial = { rewards: {} } as EvaluationTrial;
+    applyVerifierScoring(trial, { verifier_result: { rewards }, exception_info }, new Map());
+    return trial.rewards;
+  };
+  const services = { reward: 0, patch_applied: 1, setup_completed: 0 };
+  expect(() => graded(services)).toThrow("services did not start");
+  // An agent that also ran out of time is not scored on tests that never ran.
+  expect(() => graded(services, { exception_type: "AgentTimeoutError" })).toThrow(
+    "services did not start",
+  );
+  // A patch that did not apply is the agent's, and older tasks report both as 0.
+  const patch = { reward: 0, patch_applied: 0, setup_completed: 0 };
+  expect(graded(patch)).toEqual(patch);
 });

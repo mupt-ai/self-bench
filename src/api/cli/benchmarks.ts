@@ -79,7 +79,8 @@ export async function publicCommand(args: string[]): Promise<void> {
   const login = await workspace(values);
   const base = `/api/orgs/${encodeURIComponent(login)}/benchmarks`;
   if (action === "list") {
-    const reply = await requestJson(base);
+    const reply = await requestJson(`${base}?source=registry`);
+    // Older servers ignore the filter. Keep private imports out of public output.
     const benchmarks = (reply.benchmarks as Benchmark[]).filter(
       ({ ref }) => ref !== PRIVATE_IMPORT_REF,
     );

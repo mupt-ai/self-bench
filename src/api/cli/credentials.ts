@@ -4,6 +4,11 @@ import { ApiResponseError, requestJson } from "./api-client.js";
 import { flag, org, parse, positional, type Values } from "./args.js";
 import { addCredential, credentialLimits, savedLine } from "./credential-add.js";
 import { print, table } from "./output.js";
+import {
+  connectSubscription,
+  disconnectSubscription,
+  finishSubscription,
+} from "./subscriptions.js";
 
 const FLAGS = {
   kind: { type: "string" },
@@ -18,6 +23,7 @@ const FLAGS = {
   "max-builds": { type: "string" },
   "max-total-memory-gb": { type: "string" },
   endpoint: { type: "string" },
+  code: { type: "string" },
 } as const;
 
 const basePath = (values: Values) => `/api/orgs/${encodeURIComponent(org(values))}/credentials`;
@@ -48,7 +54,7 @@ function limitsTable(accounts: AccountLimits[]): string {
   ]);
 }
 
-/** `credential list|limits|add|upload|limit|rename|remove`: the workspace's saved keys and your accounts. */
+/** `credential list|limits|add|upload|limit|rename|remove|connect|finish|disconnect`: the workspace's saved keys and your accounts. */
 export async function credentialCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
   if (action === "upload") {
@@ -57,12 +63,14 @@ export async function credentialCommand(args: string[]): Promise<void> {
       stdin: { type: "boolean" },
     });
     const file = flag(values, "file");
-    if (positionals.length || Boolean(file) === Boolean(values.stdin))
+    const fromFile = file !== undefined;
+    const fromStdin = values.stdin === true;
+    if (positionals.length || fromFile === fromStdin || (fromFile && !file))
       throw new Error("Choose --file PATH or --stdin for one credential JSON object.");
     const base = basePath(values);
     let body: unknown;
     try {
-      body = JSON.parse(readFileSync(file || 0, "utf8"));
+      body = JSON.parse(readFileSync(fromFile ? file : 0, "utf8"));
     } catch {
       throw new Error("Could not read the credential JSON. Check the input and file permissions.");
     }
@@ -79,6 +87,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
   }
   const { values, positionals } = parse(rest, FLAGS);
   const base = basePath(values);
+  const subscriptions = base.replace(/credentials$/, "subscriptions");
   switch (action) {
     case "list": {
       const reply = await requestJson(base);
@@ -98,7 +107,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
       );
     }
     case "limits": {
-      const reply = await requestJson(base.replace(/credentials$/, "subscriptions/limits"));
+      const reply = await requestJson(`${subscriptions}/limits`);
       return print(values, reply, () => limitsTable(reply.accounts as AccountLimits[]));
     }
     case "add": {
@@ -123,9 +132,15 @@ export async function credentialCommand(args: string[]): Promise<void> {
       const id = encodeURIComponent(positional(positionals, 0, "credential ID"));
       return print(values, await requestJson(`${base}/${id}/delete`, "POST"), () => "Removed.");
     }
+    case "connect":
+      return await connectSubscription(subscriptions, values, positionals);
+    case "finish":
+      return await finishSubscription(subscriptions, values, positionals);
+    case "disconnect":
+      return await disconnectSubscription(subscriptions, values, positionals);
     default:
       throw new Error(
-        "usage: sbench workspace credential list|limits|add|upload | workspace credential limit|rename|remove ID",
+        "usage: sbench workspace credential list|limits|add|upload | workspace credential limit|rename|remove ID | workspace credential connect codex|claude | workspace credential finish ATTEMPT | workspace credential disconnect ID",
       );
   }
 }

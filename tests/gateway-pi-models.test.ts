@@ -110,6 +110,8 @@ test("Pi is told how Vercel AI Gateway takes each model, from the gateway's cata
     max_output_tokens: null,
     supported_thinking_levels: ["off"],
     cost: { input: 1, output: 2, cached_input: null, cache_write: null, tiers: [] },
+    // Without it the gateway refuses images, even for a model that takes them.
+    input: ["text"],
   });
   expect(listedModelConfig(name)).toBeUndefined();
   expect(gatewayModelPrice(name)).toEqual({

@@ -29,4 +29,4 @@ printf 'Authorization: Bearer %s\n' "$SELFBENCH_API_KEY" |
     https://app.selfbench.dev/api/orgs/acme/credentials
 ```
 
-A successful request returns HTTP 201 with the credential ID and display metadata. The CLI upload command prints only the ID. Private subscriptions still connect in the app.
+A successful request returns HTTP 201 with the credential ID and display metadata. The CLI upload command prints only the ID. Private subscriptions connect in the app or with `sbench workspace credential connect`.

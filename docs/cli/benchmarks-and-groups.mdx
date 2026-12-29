@@ -26,6 +26,15 @@ sbench public add terminal-bench/terminal-bench@2.0
 sbench run create --public terminal-bench/terminal-bench --model gpt-6.1-sol --harness codex
 ```
 
+SelfBench refuses to add a public or private dataset with a task it can't run as its author wrote it, and names the task and the reason:
+
+- several steps (`[[steps]]`)
+- a GPU, a TPU, or an operating system other than Linux
+- `env`, `healthcheck`, or `skills_dir` under `[environment]`
+- files or commands from a service other than `main`
+
+Tasks with a `docker-compose.yaml` can be added, but run only on the `docker` sandbox, where the deployment allows it. To run the rest of the dataset on a cloud sandbox, pick them with `--task`.
+
 ## Private Harbor Imports
 
 `custom list` lists authored benchmarks. `custom imports` lists the private Harbor datasets shown alongside them in the app. Import a `.tar.gz` with `dataset.toml` and Harbor task directories. The command sends it in chunks and prints the dataset name from its manifest. The workspace keeps the dataset private; it does not upload it to the public Harbor registry.

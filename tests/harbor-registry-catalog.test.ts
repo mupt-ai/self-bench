@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
 import type { RegistryDataset } from "../src/contracts/harbor-registry.js";
-import {
-  fetchRegistryDatasets,
-  registryCatalog,
-} from "../src/harnesses/harbor/registry-catalog.js";
+import { fetchRegistryDatasets, registryCatalog } from "../src/harbor/registry/registry-catalog.js";
 import { evaluationServer } from "./support/evaluation-fixture.js";
 
 test("the registry listing reads Harbor's public dataset packages as org/name with task counts", async () => {
@@ -13,6 +10,7 @@ test("the registry listing reads Harbor's public dataset packages as org/name wi
     // PostgREST's shape for the embedded org and newest unyanked version.
     return Response.json([
       {
+        id: "1",
         name: "terminal-bench-2",
         org: { name: "terminal-bench" },
         dataset_version: [
@@ -20,12 +18,13 @@ test("the registry listing reads Harbor's public dataset packages as org/name wi
         ],
       },
       {
+        id: "2",
         name: "aider-polyglot",
         org: { name: "aider" },
         dataset_version: [{ description: null, dataset_version_task: [{ count: 225 }] }],
       },
       // Every version yanked: nothing to add.
-      { name: "withdrawn", org: { name: "acme" }, dataset_version: [] },
+      { id: "3", name: "withdrawn", org: { name: "acme" }, dataset_version: [] },
     ]);
   }) as typeof fetch;
 
@@ -47,6 +46,34 @@ test("the registry listing reads Harbor's public dataset packages as org/name wi
   ).rejects.toThrow("HTTPS");
   const down = (async () => new Response(null, { status: 503 })) as unknown as typeof fetch;
   await expect(fetchRegistryDatasets({}, down)).rejects.toThrow("503");
+});
+
+test("a long listing is read a page at a time, each after the last one's end", async () => {
+  const id = (index: number) => String(index).padStart(4, "0");
+  const all = Array.from({ length: 250 }, (_, index) => ({
+    id: id(index),
+    name: `set-${id(index)}`,
+    org: { name: "acme" },
+    dataset_version: [{ description: null, dataset_version_task: [{ count: 1 }] }],
+  }));
+  const cursors: (string | null)[] = [];
+  const harbor = (async (input: string | URL) => {
+    const query = new URL(String(input)).searchParams;
+    cursors.push(query.get("id"));
+    const after = query.get("id")?.replace(/^gt\./, "") ?? "";
+    return Response.json(all.filter((row) => row.id > after).slice(0, Number(query.get("limit"))));
+  }) as unknown as typeof fetch;
+
+  const datasets = await fetchRegistryDatasets({}, harbor);
+  expect(datasets.map((dataset) => dataset.name)).toEqual(all.map((row) => `acme/${row.name}`));
+  expect(cursors).toEqual([null, "gt.0099", "gt.0199"]);
+
+  // A later page failing fails the listing, so the cache never keeps a part of it.
+  const flaky = (async (input: string | URL) =>
+    String(input).includes("gt.")
+      ? new Response(null, { status: 500 })
+      : harbor(input)) as unknown as typeof fetch;
+  await expect(fetchRegistryDatasets({}, flaky)).rejects.toThrow("500");
 });
 
 test("the catalog asks Harbor once per period and keeps its last listing through an outage", async () => {

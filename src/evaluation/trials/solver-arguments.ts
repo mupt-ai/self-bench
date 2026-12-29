@@ -1,6 +1,6 @@
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import type { Harness } from "../../gateway/routing.js";
-import type { NativeTrialOptions } from "../../harnesses/native/trial-runner.js";
+import type { NativeTrialOptions } from "../../harbor/runner/trial-runner.js";
 import { conditionArguments, type RunCondition } from "../conditions.js";
 import type { SolverTrial } from "./gateway.js";
 

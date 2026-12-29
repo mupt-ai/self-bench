@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { getEvaluation } from "../src/evaluation/store.js";
 import { cyberBlocked } from "../src/evaluation/trials/output.js";
-import { AgentTimeoutError } from "../src/harnesses/native/regrade-prepare.js";
-import { VerifierTimeoutError } from "../src/harnesses/native/verifier.js";
+import { AgentTimeoutError } from "../src/harbor/agents/dispatch.js";
+import { VerifierTimeoutError } from "../src/harbor/runner/verifier.js";
 import { testGateway } from "./support/evaluation-gateway.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";

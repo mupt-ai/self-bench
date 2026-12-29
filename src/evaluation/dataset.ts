@@ -6,7 +6,7 @@ import type { FrozenTask } from "../db/benchmarks.js";
 import { runnable } from "../db/task-record.js";
 import { variantRunnable } from "../db/task-variants.js";
 import type { TaskStore } from "../db/tasks.js";
-import { type JudgeNeeds, mergeJudgeNeeds } from "../harnesses/harbor/host-variables.js";
+import { type JudgeNeeds, mergeJudgeNeeds } from "../harbor/tasks/host-variables.js";
 import { BadRequestError } from "../lib/http-error.js";
 import { repositoryTasks } from "./frozen-tasks.js";
 import type { SummaryTask } from "./summaries/model-summary.js";

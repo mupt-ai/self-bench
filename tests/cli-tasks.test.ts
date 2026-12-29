@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generationFromFlags } from "../src/api/cli/generation.js";
 import { runCli } from "../src/api/cli/main.js";
+import { generationSelectionSchema } from "../src/contracts/generation.js";
 import type { ScenarioCandidate } from "../src/contracts/index.js";
 import { createTaskStore } from "../src/db/tasks.js";
-import { catalog } from "../src/gateway/catalog.js";
 import { mint } from "./support/api-keys.js";
 import { prFixture } from "./support/pr-fixture.js";
 import type { AuthServer } from "./support/site-fixture.js";
@@ -81,6 +81,17 @@ test("the CLI creates a custom task, pulls its draft, and revises it from an edi
   // This fixture stores no credentials, so the CLI sends no generation settings.
   expect(fixture.started[0]?.input.run.generation).toBeUndefined();
 
+  const steered = await cli([
+    "task",
+    "feedback",
+    ...repo,
+    `${task.runId}/${task.taskId}`,
+    "Keep the header.",
+    "--generation",
+    "@/nonexistent/generation.json",
+  ]);
+  expect(steered).toMatchObject({ action: "steer", note: { feedback: "Keep the header." } });
+  expect(fixture.started).toHaveLength(1);
   const source = await fixture.artifacts.put(
     `runs/${task.runId}/authoring/${candidate.candidateId}/round-1/source-task.tar.gz`,
     await gzippedTar({ "instruction.md": "When is my next game?", "workspace/a.txt": "6" }),
@@ -96,10 +107,24 @@ test("the CLI creates a custom task, pulls its draft, and revises it from an edi
     ),
     "application/json",
   );
-  await createTaskStore(fixture.site.db).settle(task.runId, candidate.candidateId, {
-    stage: "accepted",
-    pipelineStatus: "accepted",
+  const put = fixture.artifacts.put.bind(fixture.artifacts);
+  const saving = spyOn(fixture.artifacts, "put").mockImplementation(async (...args) => {
+    if (args[0].includes("/steering/")) {
+      await createTaskStore(fixture.site.db).settle(task.runId, candidate.candidateId, {
+        stage: "accepted",
+        pipelineStatus: "accepted",
+      });
+    }
+    return put(...args);
   });
+  try {
+    await expect(
+      cli(["task", "feedback", ...repo, `${task.runId}/${task.taskId}`, "Late note."]),
+    ).rejects.toThrow("Generation finished while saving feedback");
+    expect(fixture.started).toHaveLength(1);
+  } finally {
+    saving.mockRestore();
+  }
 
   const listed = await cli(["tasks", ...repo]);
   expect(listed.tasks).toEqual([expect.objectContaining({ taskId: task.taskId })]);
@@ -135,8 +160,6 @@ test("the CLI creates a custom task, pulls its draft, and revises it from an edi
 
 test("generation flags default to the app's managed settings", () => {
   expect(generationFromFlags({})).toEqual({
-    authorModel: "openai/gpt-6.3-astra",
-    verifierModel: "openai/gpt-6.3-astra",
     reasoning: "high",
     modelAccess: "managed",
     sandbox: "managed",
@@ -158,28 +181,31 @@ test("generation flags default to the app's managed settings", () => {
   });
 });
 
-test("generation flags use the server catalog for the selected credential and preserve the verifier flag", () => {
-  const credential = {
-    id: "shared",
-    name: "Shared",
-    kind: "anthropic" as const,
-    auth: "api-key" as const,
-    createdAt: "2026-12-25",
-  };
+test("a workspace's own sandbox also verifies the tasks unless --harbor names another", () => {
+  const key = "80b30ea2-64bd-401d-a8db-5a30d9068712";
+  const own = (more: Record<string, string> = {}) =>
+    generationSelectionSchema.safeParse(
+      generationFromFlags({
+        "model-credential": key,
+        sandbox: "e2b",
+        "sandbox-credential": key,
+        ...more,
+      }),
+    );
+  expect(own().data).toMatchObject({ harborEnvironment: "e2b", harborCredentialId: key });
+  // Another provider needs its own credential; the sandbox's is never sent for it.
+  expect(own({ harbor: "modal" }).success).toBeFalse();
+  expect(own({ harbor: "modal", "harbor-credential": key }).success).toBeTrue();
+});
+
+test("a verifier override leaves the credential-specific author choice to the API", () => {
   expect(
-    generationFromFlags(
-      { "model-credential": credential.id, "verifier-model": "claude-opus-5-6" },
-      { models: catalog, credentials: [credential] },
-    ),
-  ).toMatchObject({
-    authorModel: "claude-fable-5-2",
+    generationFromFlags({ "model-credential": "shared", "verifier-model": "claude-opus-5-6" }),
+  ).toEqual({
     verifierModel: "claude-opus-5-6",
-    modelCredentialId: credential.id,
+    modelCredentialId: "shared",
+    modelAccess: "credential",
+    reasoning: "high",
+    sandbox: "managed",
   });
-  expect(() =>
-    generationFromFlags(
-      { "model-credential": "missing" },
-      { models: catalog, credentials: [credential] },
-    ),
-  ).toThrow("Choose available models");
 });

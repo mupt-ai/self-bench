@@ -1,6 +1,6 @@
 import type { EvaluationInput } from "../../contracts/evaluation.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
-import { mayRunSubscriptions } from "../../db/api-keys.js";
+import { mayUseSubscriptions } from "../../db/api-keys.js";
 import type { CredentialInfo } from "../../db/credentials.js";
 import type { User } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
@@ -28,7 +28,7 @@ export async function withSubscriptions(
   vault: Vault,
   env: NodeJS.ProcessEnv,
 ) {
-  if (!embedded(env) || !mayRunSubscriptions(user)) return owner;
+  if (!embedded(env) || !mayUseSubscriptions(user)) return owner;
   const actor = { orgId: owner.orgId, userId: user.id };
   return {
     ...owner,
@@ -39,7 +39,7 @@ export async function withSubscriptions(
   };
 }
 function ownedBy(user: User, id: number | undefined, action: string) {
-  if (id !== undefined && (id !== user.id || !mayRunSubscriptions(user)))
+  if (id !== undefined && (id !== user.id || !mayUseSubscriptions(user)))
     throw new HttpError(403, `Only the subscription owner can ${action} this run.`);
 }
 /** Resuming a run calls its owner's private subscriptions again, so only the owner may. */

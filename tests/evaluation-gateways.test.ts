@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   acceptsImages,
   gatewayModelId,
@@ -11,8 +14,9 @@ import type { EvaluationInput, Harness } from "../src/evaluation/types.js";
 import { gatewayConnection } from "../src/gateway/connection.js";
 import { harnessIds } from "../src/gateway/routing.js";
 import { readTrialKey } from "../src/gateway/trial-key.js";
-import { ensureSystemDeps } from "../src/harnesses/native/agent-setup.js";
-import { buildCodexConfig } from "../src/harnesses/native/agents/codex.js";
+import { ensureSystemDeps } from "../src/harbor/agents/agent-setup.js";
+import { buildCodexConfig } from "../src/harbor/agents/codex.js";
+import { runCommand } from "../src/lib/process.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
 
 const SECRET = "s".repeat(40);
@@ -87,11 +91,23 @@ test("Codex and Claude Code install without system Node packages", async () => {
     network: { mode: "public" },
     env: {},
   });
-  await ensureSystemDeps(env, ["curl", "bash", "nodejs", "npm", "procps"]);
+  await ensureSystemDeps(env, ["curl", "bash", "nodejs", "npm", "procps", "git"]);
   const install = fake.starts[0]?.execs.find((e) => e.command.includes("apt-get install"));
-  expect(install?.command).toContain("curl bash procps");
   expect(install?.command).not.toContain("nodejs");
   expect(install?.command).not.toContain("npm");
+
+  // Run it where curl, bash and procps (its pkill) are there and git isn't: apt is asked for git
+  // alone.
+  const bin = await mkdtemp(join(tmpdir(), "sb-deps-"));
+  try {
+    for (const name of ["curl", "bash", "pkill", "rm"])
+      await writeFile(join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
+    await writeFile(join(bin, "apt-get"), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
+    const ran = await runCommand("/bin/sh", ["-c", install?.command ?? ""], { env: { PATH: bin } });
+    expect(ran.stdout).toContain("install -y --no-install-recommends git\n");
+  } finally {
+    await rm(bin, { recursive: true, force: true });
+  }
 });
 
 const gatewayKinds = [

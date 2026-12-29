@@ -12,6 +12,7 @@ icon: "key"
 | `login [--api-url URL] [--no-browser]` | Sign in through the browser; saves a key and the workspace |
 | `org` · `org use [NAME]` | Show or change the workspace commands act in; without `NAME`, pick from a list |
 | `whoami` | The account, its workspaces and roles, and the key's scope |
+| `guide [--org NAME] [--api-url URL]` | Print the setup steps for a coding agent, from sign-in to first results |
 | `logout` | Revoke the saved key and forget it |
 | `update [--check]` | Replace the CLI with the newest release, checked against its SHA-256; `--check` only reports one. `--version` prints yours |
 
@@ -49,10 +50,13 @@ Workspace admins connect the model access and sandboxes runs use. Secrets never 
 | --- | --- |
 | `workspace credential list` | Saved credentials, with the IDs flags take (`--credential ID`). Your [private accounts](/concepts/credentials#my-subscriptions) follow |
 | `workspace credential limits` | How much of each private account's limits is used, and when they reset |
-| `workspace credential add` | Pick a provider, then paste its key (masked). Private accounts connect in the app under **My Subscriptions** |
+| `workspace credential add` | Pick a provider, then paste its key (masked) |
 | `workspace credential add --kind KIND (--value-env VAR \| --value-stdin \| --value-file PATH) [--name NAME]` | Add a key without prompts |
 | `workspace credential upload (--file PATH \| --stdin)` | Save one [credential request](/api/account#upload-a-credential) as JSON and print its ID |
 | `workspace credential rename ID NAME` · `workspace credential remove ID` | Rename or remove one |
+| `workspace credential connect codex\|claude [--name NAME]` | Connect your own [subscription](/concepts/credentials#my-subscriptions). Without a terminal, returns the sign-in URL and an attempt ID at once |
+| `workspace credential finish ATTEMPT [--code CODE]` | Finish that sign-in: waits for Codex, or takes the code Claude shows |
+| `workspace credential disconnect ID` | Remove one of your own subscriptions |
 
 `KIND` is `openai`, `anthropic`, `meta`, `amazon-bedrock` (its value JSON, such as `{"region":"us-east-1","apiKey":"ABSK…"}`; see [Amazon Bedrock](/concepts/credentials#amazon-bedrock)), `openrouter`, `vercel-ai-gateway`, `dari`, `custom` (with `--endpoint`), `e2b`, `modal` (with `--token-id`), `daytona`, or `vercel` (with `--team-id` and `--project-id`). See [Credentials](/concepts/credentials).
 
@@ -61,4 +65,5 @@ sbench workspace credential add --kind anthropic --value-env ANTHROPIC_API_KEY -
 sbench workspace credential add --kind openai --value-file ./openai.key
 sbench workspace credential upload --file ./credential.json
 sbench workspace credential upload --stdin < ./credential.json
+sbench workspace credential connect claude
 ```

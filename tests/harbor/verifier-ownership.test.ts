@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testScript } from "../../src/generation/task/verifier.js";
-import { handOverAppScript } from "../../src/harnesses/native/verifier-ownership.js";
+import { handOverAppScript } from "../../src/harbor/runner/verifier-ownership.js";
 
 const HANDOVER = "  find /app -user root -exec chown -h verifier:verifier {} +\n";
 const current = testScript(

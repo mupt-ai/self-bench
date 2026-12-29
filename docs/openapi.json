@@ -1890,6 +1890,357 @@
         ]
       }
     },
+    "/api/orgs/{org}/subscriptions": {
+      "get": {
+        "tags": [
+          "Credentials"
+        ],
+        "operationId": "listPrivateSubscriptions",
+        "summary": "List Subscriptions",
+        "description": "Your own accounts, never their tokens. Requires a write key with subscriptions.",
+        "responses": {
+          "200": {
+            "description": "Your own accounts, never their tokens. Requires a write key with subscriptions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "auth": {
+                        "type": "string"
+                      },
+                      "subscription": {
+                        "type": "string",
+                        "enum": [
+                          "openai_codex",
+                          "anthropic_claude_code"
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "subscription"
+                    ]
+                  }
+                },
+                "example": [
+                  {
+                    "id": "80b30ea2-64bd-401d-a8db-5a30d9068712",
+                    "name": "Codex",
+                    "kind": "dari-link",
+                    "auth": "codex-login",
+                    "subscription": "openai_codex",
+                    "createdAt": "2026-04-08T12:00:00Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingInvalidOrRevokedApiKey401"
+          },
+          "403": {
+            "description": "Key lacks subscription access, or subscription verification failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace inaccessible or subscriptions unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Credentials"
+        ],
+        "operationId": "connectPrivateSubscription",
+        "summary": "Connect or Remove a Subscription",
+        "description": "Connect or remove your own Codex or Claude Code account. Send `kind` and `name` to start, and open the returned URL. For Codex, enter the returned code there, then send `attempt` every `retryAfter` seconds until `connected`. For Claude Code, send `attempt` with the `code` Claude shows. The attempt's ID becomes the account's ID. Requires a write key with subscriptions.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "title": "Start",
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "openai_codex",
+                          "anthropic_claude_code"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 48
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "title": "Finish",
+                    "type": "object",
+                    "properties": {
+                      "attempt": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "code": {
+                        "type": "string",
+                        "description": "Claude Code only."
+                      }
+                    },
+                    "required": [
+                      "attempt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "title": "Cancel",
+                    "type": "object",
+                    "properties": {
+                      "cancel": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "cancel"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "title": "Remove",
+                    "type": "object",
+                    "properties": {
+                      "remove": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "remove"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "example": {
+                "kind": "openai_codex",
+                "name": "Codex"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The sign-in to approve, its progress, or the accounts left after a removal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "title": "Started",
+                      "type": "object",
+                      "properties": {
+                        "attempt": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "authorization": {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "device_code",
+                                "authorization_code"
+                              ]
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "code": {
+                              "type": "string",
+                              "description": "Codex only."
+                            },
+                            "interval": {
+                              "type": "integer"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "url",
+                            "expiresAt"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "attempt",
+                        "authorization"
+                      ]
+                    },
+                    {
+                      "title": "Progress",
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "connected",
+                            "expired",
+                            "cancelled"
+                          ]
+                        },
+                        "retryAfter": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ]
+                    },
+                    {
+                      "title": "Remaining Accounts",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "auth": {
+                            "type": "string"
+                          },
+                          "subscription": {
+                            "type": "string",
+                            "enum": [
+                              "openai_codex",
+                              "anthropic_claude_code"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "subscription"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "attempt": "80b30ea2-64bd-401d-a8db-5a30d9068712",
+                  "authorization": {
+                    "type": "device_code",
+                    "url": "https://auth.openai.com/codex/device",
+                    "code": "ABCD-1234",
+                    "interval": 5,
+                    "expiresAt": "2026-04-08T12:15:00Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid subscription request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingInvalidOrRevokedApiKey401"
+          },
+          "403": {
+            "description": "Key lacks subscription access, or subscription verification failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace inaccessible or subscriptions unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ]
+      }
+    },
     "/api/orgs/{org}/subscriptions/limits": {
       "get": {
         "tags": [
@@ -1940,7 +2291,7 @@
             "$ref": "#/components/responses/MissingInvalidOrRevokedApiKey401"
           },
           "404": {
-            "description": "Workspace inaccessible, subscriptions unavailable or key lacks subscription access.",
+            "description": "Workspace inaccessible or subscriptions unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1950,7 +2301,7 @@
             }
           },
           "403": {
-            "description": "Subscription verification failed.",
+            "description": "Key lacks subscription access, or subscription verification failed.",
             "content": {
               "application/json": {
                 "schema": {

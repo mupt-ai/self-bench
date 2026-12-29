@@ -87,6 +87,8 @@ export interface EvaluationTask {
   minutes?: number;
   /** For a registry task with an LLM judge, the judge variables its judge credential fills. */
   judge?: JudgeNeeds;
+  /** For a registry task whose sandbox is a Compose project, which only Docker runs. */
+  compose?: true;
   /** What its task.toml asks of a sandbox, checked against the sandbox credential's limits. */
   resources?: ResourceRequest;
   /** For a task SelfBench built, its limits as edited when the run started, or was re-graded. */

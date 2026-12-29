@@ -6,7 +6,8 @@ import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { MAX_REGISTRY_TASKS, REGISTRY_REFERENCE } from "../../contracts/harbor-registry.js";
 import type { BenchmarkStore } from "../../db/benchmarks.js";
-import { UnsafeHarborTaskError } from "../../harnesses/harbor/task-safety.js";
+import { UnsafeHarborTaskError } from "../../harbor/tasks/task-safety.js";
+import { UnsupportedHarborTaskError } from "../../harbor/tasks/unsupported.js";
 import { BadRequestError, HttpError } from "../../lib/http-error.js";
 import { freezeHarborTask } from "../frozen-tasks.js";
 import { indexDataset } from "./import-archive.js";
@@ -96,7 +97,8 @@ export async function freezeImportedTask(
   try {
     return await freezeHarborTask({ name, directory: join(root, label) }, bundle, env, prefix);
   } catch (error) {
-    if (error instanceof UnsafeHarborTaskError) throw new BadRequestError(error.message);
+    if (error instanceof UnsafeHarborTaskError || error instanceof UnsupportedHarborTaskError)
+      throw new BadRequestError(error.message);
     if (error instanceof Error && "type" in error && error.type === "TrialRefused")
       throw new BadRequestError(`${name}: ${error.message}`);
     throw new BadRequestError(`Could not pack ${name} as a regular Harbor task archive`);

@@ -161,7 +161,9 @@ async function waitOnPage(
 }
 
 async function waitPlain(url: string, arrived: Promise<Callback>): Promise<Callback> {
-  console.error(`Open this URL in your browser to sign in:\n${url}\nWaiting for your browser…`);
+  console.error(
+    `Open this URL in your browser to sign in:\n${url}\nIf it ends on a 127.0.0.1 address that won't load (a remote machine), run here: curl 'ADDRESS'\nWaiting for your browser…`,
+  );
   return await arrived;
 }
 

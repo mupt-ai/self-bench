@@ -6,7 +6,7 @@ import { createGunzip, createGzip } from "node:zlib";
 import { extract, type Headers, pack } from "tar-stream";
 import type { ArtifactStore } from "../artifacts/index.js";
 import type { TaskLimitEdits } from "../contracts/task-limits.js";
-import { tomlWithLimits } from "../harnesses/harbor/task-limits.js";
+import { tomlWithLimits } from "../harbor/tasks/task-limits.js";
 import { GATE_TASK_FILE, SNAPSHOT_PATHS } from "../sandbox/gate-bundle.js";
 
 /** The largest archive served; a task without its repository snapshots is far smaller. */

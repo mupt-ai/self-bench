@@ -9,7 +9,7 @@ import type { RunStore } from "../../db/runs.js";
 import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import { artifactContentType, isRunArtifactKey } from "../../generation/runs/artifacts.js";
-import { tomlWithLimits } from "../../harnesses/harbor/task-limits.js";
+import { tomlWithLimits } from "../../harbor/tasks/task-limits.js";
 import { sendJson } from "../http.js";
 import { serveBundleVideo } from "./bundle-video.js";
 import { connectedRepo } from "./connected-repo.js";

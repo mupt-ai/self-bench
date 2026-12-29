@@ -44,7 +44,7 @@ export const WRITER_FLAGS: Flag[] = [
     "where it builds: managed, e2b, modal, daytona, vercel, or docker (where allowed)",
   ],
   ["--sandbox-credential ID", "a saved sandbox credential"],
-  ["--harbor ENV --harbor-credential ID", "a Harbor environment and its credential"],
+  ["--harbor ENV --harbor-credential ID", "where to check tasks, if not the sandbox"],
   ["--generation JSON|@FILE", "all of the above as one object"],
 ];
 

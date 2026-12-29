@@ -69,29 +69,53 @@ export async function explainTrial(
     }
     throw error;
   }
+  const result = await trialExplanation(
+    options,
+    context,
+    identity,
+    selection,
+    request.method === "GET",
+  );
+  sendJson(response, result.status, result.body);
+}
+
+export async function trialExplanation(
+  options: Options,
+  context: Context,
+  identity: z.infer<typeof trialSchema>,
+  selection?: z.infer<typeof explanationSelectionSchema>,
+  reading = false,
+) {
+  const reply = (
+    status: number,
+    body: {
+      error?: string;
+      available?: boolean;
+      running?: boolean;
+      reason?: string;
+      explained?: boolean;
+    },
+  ) => ({ status, body });
   const found = await explainableTrial(options, context, identity);
   if ("status" in found) {
-    if (request.method === "GET" && found.status !== 404)
-      sendJson(response, 200, {
+    if (reading && found.status !== 404)
+      return reply(200, {
         available: false,
         running: false,
         reason: found.error,
         ...(found.explained ? { explained: true } : {}),
       });
-    else sendJson(response, found.status, { error: found.error });
-    return;
+    return reply(found.status, { error: found.error });
   }
   const { trial, explainer } = found;
   const { running, endedAt } = await explainer.state(trial);
   const waiting = !running && endedAt !== undefined && Date.now() - endedAt < RETRY_AFTER_MS;
   const reason = "Its last explanation just ended without one. Try again in a few minutes.";
-  if (request.method === "GET") {
-    sendJson(response, 200, { available: !waiting, running, ...(waiting ? { reason } : {}) });
-    return;
+  if (reading) {
+    return reply(200, { available: !waiting, running, ...(waiting ? { reason } : {}) });
   }
   if (waiting) {
-    sendJson(response, 429, { error: reason });
-    return;
+    return reply(429, { error: reason });
   }
   if (!running) {
     if (selection) {
@@ -104,19 +128,17 @@ export async function explainTrial(
         explanationModel(credential, selection.model, context.env);
       } catch (error) {
         if (error instanceof HttpError) {
-          sendJson(response, error.status, { error: error.message });
-          return;
+          return reply(error.status, { error: error.message });
         }
         throw error;
       }
       trial.explanation = { ...selection, orgId: context.orgId };
     } else if (!managedOffer(context.env).models) {
-      sendJson(response, 400, { error: "Choose a saved model API key and explanation model." });
-      return;
+      return reply(400, { error: "Choose a saved model API key and explanation model." });
     }
     await explainer.start(trial);
   }
-  sendJson(response, 202, {});
+  return reply(202, {});
 }
 
 async function explainableTrial(

@@ -14,7 +14,7 @@ import {
 import type { RepoStore } from "../../db/repos.js";
 import type { TaskRecord, TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
-import { limitsOf, tomlWithLimits } from "../../harnesses/harbor/task-limits.js";
+import { limitsOf, tomlWithLimits } from "../../harbor/tasks/task-limits.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { errorMessage } from "../../lib/util.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
@@ -68,6 +68,13 @@ export async function taskLimitsRoute(
   const listed = async () =>
     new Map((await options.tasks.listForRepo(repo.id)).map((task) => [refKey(task), task]));
   if (request.method === "GET") {
+    if (url.searchParams.get("finished") === "true") {
+      const tasks = (await options.tasks.listForRepo(repo.id))
+        .filter((t) => t.pipelineStatus === "accepted")
+        .map(({ runId, taskId }) => ({ runId, taskId }));
+      sendJson(response, 200, { tasks });
+      return true;
+    }
     const refs = url.searchParams.getAll("task").map(refOf);
     if (refs.length === 0 || refs.length > MAX_LIMIT_READS || refs.includes(undefined)) {
       sendJson(response, 400, {

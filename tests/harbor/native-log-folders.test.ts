@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
+import { runNativeTrial } from "../../src/harbor/runner/trial-runner.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 test.each([

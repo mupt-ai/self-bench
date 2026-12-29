@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyTrialFailure } from "../../src/evaluation/failure-classifier.js";
-import { collectArtifacts, saveAgentWork } from "../../src/harnesses/native/agent-work.js";
-import { runNativeTrial } from "../../src/harnesses/native/trial-runner.js";
+import { collectArtifacts, saveAgentWork } from "../../src/harbor/runner/agent-work.js";
+import { runNativeTrial } from "../../src/harbor/runner/trial-runner.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 /** Runs an agent past its time limit, in a sandbox that then does or doesn't still answer. */
@@ -128,6 +128,32 @@ test("a collector deadline can leave a missing or truncated patch", async () => 
 test("retry a missing file read without rerunning collect commands", async () => {
   expect(await collect(0, { [patch]: "diff", [base]: "tree" }, true)).toBeUndefined();
 });
+
+test("a transfer that keeps failing is not reported as a file the agent left out", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-transfer-"));
+  try {
+    const env = await createFakeTaskEnv()
+      .factory("e2b")
+      .start({
+        source: { contextDir: root, taskName: "t", resources: {}, buildTimeoutSec: 60 },
+        network: { mode: "no-network" },
+        env: {},
+      });
+    env.readFile = async () => {
+      throw new Error("fetch failed");
+    };
+    expect(
+      await saveAgentWork(env, [patch], {
+        agentDir: join(root, "agent"),
+        artifactsDir: root,
+        collect: [],
+        onLog: () => {},
+      }),
+    ).toBe("Could not save the solver archive");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 10_000);
 
 test("a collector exiting nonzero in a live sandbox still goes to grading", async () => {
   expect(await collect(1, {})).toBeUndefined();

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { E2B } from "e2b";
 import type { ModalClient } from "modal";
-import { templateLease } from "../../src/sandbox/capacity.js";
 import {
   createE2BTaskEnvDriver,
   createModalTaskEnvDriver,
@@ -17,7 +16,8 @@ import {
   translateE2BPlanError,
   translateModalDockerfile,
   vercelNetworkPolicy,
-} from "../../src/sandbox/task-env/index.js";
+} from "../../src/harbor/sandboxes/index.js";
+import { templateLease } from "../../src/sandbox/capacity.js";
 import { MemoryRecords } from "../support/evaluation-vault.js";
 
 describe("native task-env helpers", () => {

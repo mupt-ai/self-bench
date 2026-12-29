@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { preparePi } from "../../src/harnesses/native/agents/pi-bootstrap.js";
-import { dispatchAgent } from "../../src/harnesses/native/regrade-prepare.js";
-import type { ParsedTask } from "../../src/harnesses/native/task-config.js";
+import { dispatchAgent } from "../../src/harbor/agents/dispatch.js";
+import { preparePi } from "../../src/harbor/agents/pi-bootstrap.js";
+import type { ParsedTask } from "../../src/harbor/tasks/task-config.js";
 import { createFakeTaskEnv } from "../support/fake-task-env.js";
 
 async function fakeEnvironment(behavior?: Parameters<typeof createFakeTaskEnv>[0]) {
