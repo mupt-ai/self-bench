@@ -16,6 +16,7 @@ import {
 } from "../../harnesses/harbor/task-safety.js";
 import { runNativeRegrade } from "../../harnesses/native/trial-runner.js";
 import { runCommand } from "../../lib/process.js";
+import { failureMessage } from "../../lib/transport.js";
 import { checkResources, requestedResources } from "../../sandbox/resources.js";
 import { credentialExecution } from "../execution.js";
 import { getEvaluation, requireEvaluations, updateEvaluation } from "../store.js";
@@ -122,7 +123,6 @@ export async function gradeTrial(
     const graded: EvaluationTrial = { ...existing, rewards: { ...existing.rewards } };
     delete graded.verifierTimedOut;
     applyVerifierScoring(graded, parsed, clean);
-
     const now = new Date().toISOString();
     // Stored files never change, so each grade, and each retry of one, writes its own folder.
     const folder = `grade-${Date.parse(now)}`;
@@ -174,7 +174,7 @@ export async function gradeTrial(
     const stopped = stopping?.aborted === true;
     const failure = stopped
       ? new WorkerStoppingError()
-      : new Error(redact(error instanceof Error ? error.message : "Verifier failed"));
+      : new Error(redact(error instanceof Error ? failureMessage(error) : "Verifier failed"));
     retrying =
       options.retry === true &&
       !options.signal?.aborted &&

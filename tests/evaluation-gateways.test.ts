@@ -91,19 +91,20 @@ test("Codex and Claude Code install without system Node packages", async () => {
     network: { mode: "public" },
     env: {},
   });
-  await ensureSystemDeps(env, ["curl", "bash", "nodejs", "npm", "procps"]);
+  await ensureSystemDeps(env, ["curl", "bash", "nodejs", "npm", "procps", "git"]);
   const install = fake.starts[0]?.execs.find((e) => e.command.includes("apt-get install"));
   expect(install?.command).not.toContain("nodejs");
   expect(install?.command).not.toContain("npm");
 
-  // Run it where curl and bash are there and procps isn't: apt is asked for procps alone.
+  // Run it where curl, bash and procps (its pkill) are there and git isn't: apt is asked for git
+  // alone.
   const bin = await mkdtemp(join(tmpdir(), "sb-deps-"));
   try {
-    for (const name of ["curl", "bash", "rm"])
+    for (const name of ["curl", "bash", "pkill", "rm"])
       await writeFile(join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
     await writeFile(join(bin, "apt-get"), '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
     const ran = await runCommand("/bin/sh", ["-c", install?.command ?? ""], { env: { PATH: bin } });
-    expect(ran.stdout).toContain("install -y --no-install-recommends procps\n");
+    expect(ran.stdout).toContain("install -y --no-install-recommends git\n");
   } finally {
     await rm(bin, { recursive: true, force: true });
   }

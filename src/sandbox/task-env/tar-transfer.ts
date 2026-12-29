@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { extract, pack } from "tar-stream";
 import { isTransportFailure } from "../../lib/transport.js";
-import { shellQuote } from "../../lib/util.js";
+import { raceAbort, shellQuote } from "../../lib/util.js";
 import type { TaskEnvironment } from "./types.js";
 
 const DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
@@ -84,6 +84,8 @@ const withDownload = permits(4);
 const withExtraction = permits(2);
 // Every file, the tar and its compressed copy are all in memory until the last part is sent.
 const withUpload = permits(4);
+// A hung sandbox must not keep its permit, and block every other upload, for the rest of its trial.
+const WRITE_LIMIT_MS = 10 * 60_000;
 
 /** Extracts a gzipped tar buffer into `localDir`, rejecting path traversal and symlinks. */
 export async function extractTarGz(
@@ -157,8 +159,16 @@ export async function uploadDirectoryViaTar(
   env: Pick<TaskEnvironment, "writeFile" | "exec">,
   localDir: string,
   remoteDir: string,
-  options?: { partBytes: number; onLog?: (line: string) => void },
+  options?: { partBytes?: number; writeLimitMs?: number; onLog?: (line: string) => void },
 ): Promise<void> {
+  const limitMs = options?.writeLimitMs ?? WRITE_LIMIT_MS;
+  const write = async (path: string, bytes: Buffer): Promise<void> => {
+    const limit = AbortSignal.timeout(limitMs);
+    await raceAbort(env.writeFile(path, bytes), limit).catch((cause) => {
+      if (!limit.aborted) throw cause;
+      throw new Error(`Sandbox upload timed out after ${limitMs / 1000}s`, { cause });
+    });
+  };
   const prefix = `/tmp/.selfbench-up-${crypto.randomUUID()}`;
   const parts: string[] = [];
   try {
@@ -170,10 +180,10 @@ export async function uploadDirectoryViaTar(
         const path = `${prefix}.${parts.length}`;
         parts.push(path);
         const bytes = archive.subarray(offset, offset + size);
-        await env.writeFile(path, bytes).catch(async (error) => {
-          if (!options || !isTransportFailure(error)) throw error;
+        await write(path, bytes).catch(async (error) => {
+          if (!options?.partBytes || !isTransportFailure(error)) throw error;
           options.onLog?.(`Sandbox upload interrupted at byte ${offset}; retrying this part`);
-          await env.writeFile(path, bytes);
+          await write(path, bytes);
         });
       }
     });

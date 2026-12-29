@@ -204,7 +204,7 @@ async function stagePi(
       return prepare({ ...ctx, env: await replace() });
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = error instanceof Error ? failureMessage(error) : String(error);
     throw new PiSetupError(`Pi setup failed while ${step}: ${message}`);
   }
 }

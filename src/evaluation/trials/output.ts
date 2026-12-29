@@ -87,7 +87,7 @@ export function applyVerifierScoring(
     );
   // The task's services start before the agent's patch is applied, so their failure is not its.
   // (Older tasks report setup_completed=0 only along with a patch that did not apply.)
-  else if (trial.rewards.setup_completed === 0 && trial.rewards.patch_applied === 1) {
+  if (trial.rewards.setup_completed === 0 && trial.rewards.patch_applied === 1) {
     trial.rewards = {};
     throw new Error("The task's services did not start, so its tests never ran");
   }

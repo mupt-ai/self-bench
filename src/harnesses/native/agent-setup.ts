@@ -98,7 +98,7 @@ export async function ensureSystemDeps(
   if (filtered.length === 0) return;
   const checks = filtered.map((pkg) => {
     const bin =
-      pkg === "ripgrep" ? "rg" : pkg === "ca-certificates" ? "update-ca-certificates" : pkg;
+      { ripgrep: "rg", "ca-certificates": "update-ca-certificates", procps: "pkill" }[pkg] ?? pkg;
     return { pkg, command: `command -v ${bin} >/dev/null 2>&1` };
   });
   const checkCmd = checks.map((check) => check.command).join(" && ");

@@ -94,6 +94,39 @@ test("sandbox uploads bound the archives held in memory and return permits on fa
   }
 });
 
+test("writes that never return free their upload permits for other sandboxes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-hung-upload-"));
+  const sandbox = (writeFile: () => Promise<void>) => ({
+    writeFile,
+    async exec() {
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+  });
+  try {
+    await Bun.write(join(root, "file"), "content");
+    const hung = Array.from({ length: 4 }, () =>
+      uploadDirectoryViaTar(
+        sandbox(() => new Promise<void>(() => {})),
+        root,
+        "/tests",
+        { writeLimitMs: 30 },
+      ),
+    );
+    const healthy = uploadDirectoryViaTar(
+      sandbox(async () => {}),
+      root,
+      "/tests",
+    );
+    const results = await Promise.allSettled(hung);
+    expect(results.map((r) => r.status === "rejected" && r.reason.message)).toEqual(
+      Array(4).fill("Sandbox upload timed out after 0.03s"),
+    );
+    await healthy;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("an interrupted runtime upload retries just the lost chunk and extracts once", async () => {
   const root = await mkdtemp(join(tmpdir(), "sb-upload-"));
   const paths: string[] = [];
