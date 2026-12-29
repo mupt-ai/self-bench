@@ -22,11 +22,7 @@ export async function resultsRoute(
 ): Promise<void> {
   const runId = url.searchParams.get("runId");
   const taskId = url.searchParams.get("taskId");
-  const [runs, counted] = await Promise.all([
-    listEvaluations(artifacts, scope),
-    dataset.summaryTasks(),
-  ]);
-  const report = resultsReport(summarizable(runs, counted), counted);
+  const report = await scopedResults(artifacts, scope, dataset);
   if (!runId || !taskId) {
     sendJson(response, 200, report);
     return;
@@ -38,4 +34,16 @@ export async function resultsRoute(
   }
   const { audit } = await readTaskAudit(artifacts, { ...scope, runId, taskId });
   sendJson(response, 200, { ...report, taskResults: [task], ...(audit ? { audit } : {}) });
+}
+
+export async function scopedResults(
+  artifacts: ArtifactStore,
+  scope: EvaluationScope,
+  dataset: Pick<EvaluationDataset, "summaryTasks">,
+) {
+  const [runs, counted] = await Promise.all([
+    listEvaluations(artifacts, scope),
+    dataset.summaryTasks(),
+  ]);
+  return resultsReport(summarizable(runs, counted), counted);
 }

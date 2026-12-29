@@ -1,7 +1,7 @@
 import { difficultySchema } from "../contracts/common.js";
 import { LOCAL_DOCKER_SANDBOX } from "../contracts/config/providers.js";
 import { type DocsSnapshot, docsPaths, legacyDocsScript } from "../contracts/docs-checks.js";
-import type { GenerationSettings } from "../contracts/generation.js";
+import type { GenerationSelection, GenerationSettings } from "../contracts/generation.js";
 import type { EnvironmentItem, EnvironmentTaskItem } from "../contracts/variants.js";
 import type { RunBatchDraft } from "../evaluation/batches/create.js";
 
@@ -17,7 +17,7 @@ export type Plan = Omit<Scope, "generation"> & {
   sandboxCredentialId: string;
   sandboxImage?: string;
   /** Explicit legacy CLI settings remain usable for existing workflows. */
-  legacyGeneration?: GenerationSettings;
+  legacyGeneration?: GenerationSelection;
   tasks: { runId: string; taskId: string }[];
   model: RunBatchDraft["models"][number];
 };

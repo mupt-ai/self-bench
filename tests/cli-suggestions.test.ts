@@ -31,7 +31,7 @@ const tree = (sha: string) => ({
 });
 const replies: Record<string, unknown> = {
   [`GET ${repos}`]: { repos: [source, dataset] },
-  [`GET ${repos}/acme/sdk/generation-options`]: { available: true },
+  [`GET ${repos}/acme/sdk/generation-options?availability=true`]: { available: true },
   "GET /repos/acme/sdk": { id: 42, full_name: "acme/sdk", default_branch: "main" },
   "GET /repositories/42/git/trees/main?recursive=1": tree(sha),
   [`GET /repositories/42/git/blobs/${sha}`]: { encoding: "base64", content: "YQ==" },

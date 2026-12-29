@@ -205,6 +205,10 @@ describe("Code Generation, Documentation Review, and Code Review lists", () => {
     expect((await connect("code-review")).status).toBe(201);
     expect((await leave()).status).toBe(200);
     expect(await lists()).toEqual([["code-review"]]);
+    for (const list of REPO_LISTS) {
+      const filtered = await site.request(`/api/orgs/avyay/repos?list=${list}`, { headers });
+      expect((await filtered.json()).repos).toHaveLength(list === "code-review" ? 1 : 0);
+    }
     expect((await leave("code-review")).status).toBe(200);
     expect(await lists()).toEqual([]);
   });

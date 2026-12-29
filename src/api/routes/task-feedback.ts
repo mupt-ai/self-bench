@@ -1,12 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { AuthoredTaskDraft } from "../../contracts/index.js";
 import type { TaskRecord, TaskStart } from "../../db/tasks.js";
 import type { User } from "../../db/users.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import { reviseFeature } from "../../generation/tasks/feature-revision.js";
-import { MAX_FEEDBACK_LENGTH } from "../../generation/tasks/feedback-limit.js";
 import {
   stageRevisionDraft,
   submittedDraft,
@@ -15,7 +13,6 @@ import {
 import { reviseScenario } from "../../generation/tasks/scenario-revision.js";
 import { startTaskFromPullRequest, taskRevisionRunId } from "../../generation/tasks/start.js";
 import {
-  MAX_DRAFT_BYTES,
   stageUploadedDraft,
   uploadedDraftProblems,
 } from "../../generation/tasks/uploaded-draft.js";
@@ -25,23 +22,15 @@ import {
   candidateFromPullRequest,
   PullRequestError,
 } from "../../third_party/github/pr-candidate.js";
-import { readBody, sendJson, trustedMutation } from "../http.js";
+import { sendJson, trustedMutation } from "../http.js";
 import { connectedRepo } from "./connected-repo.js";
+import { feedbackRequest } from "./feedback-request.js";
 import { requestedGeneration } from "./generation-request.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
 import { taskItem } from "./tasks.js";
 
 const route =
-  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/tasks\/([a-z0-9][a-z0-9-]{2,62})\/([A-Za-z0-9][A-Za-z0-9._-]*)\/feedback$/;
-
-const bodySchema = z.object({
-  feedback: z.string().trim().min(1).max(MAX_FEEDBACK_LENGTH),
-  generation: z.unknown().optional(),
-  /** The task's files as GET …/draft gives them, base64, edited by the person. */
-  draft: z.base64().optional(),
-});
-
-const BODY_LIMIT = Math.ceil((MAX_DRAFT_BYTES * 4) / 3) + 64 * 1024;
+  /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/tasks\/([a-z0-9][a-z0-9-]{2,62})\/([A-Za-z0-9][A-Za-z0-9._-]*)\/feedback(\/auto)?$/;
 
 export type RevisionRouteOptions = PullRequestRoutesOptions & { readonly fetchImpl: typeof fetch };
 
@@ -70,24 +59,16 @@ export async function taskFeedbackRoute(
   const connected = await connectedRepo({ users, repos }, user, org, `${owner}/${name}`, response);
   if (!connected) return true;
   const { tenant, repo } = connected;
-  let body: z.infer<typeof bodySchema>;
-  try {
-    body = bodySchema.parse(JSON.parse((await readBody(request, BODY_LIMIT)).toString("utf8")));
-  } catch {
-    sendJson(response, 400, {
-      error: `Write your feedback, in at most ${MAX_FEEDBACK_LENGTH.toLocaleString("en-US")} characters.`,
-    });
-    return true;
-  }
-  const task = await tasks.find(repo.id, runId, taskId);
-  if (!task) {
-    sendJson(response, 404, { error: "task not found" });
-    return true;
-  }
-  if (task.pipelineStatus === "in_progress") {
-    sendJson(response, 409, { error: "Wait for this task's generation to finish." });
-    return true;
-  }
+  const parsed = await feedbackRequest(
+    request,
+    response,
+    artifacts,
+    () => tasks.find(repo.id, runId, taskId),
+    user.login,
+    !!match[6],
+  );
+  if (!parsed) return true;
+  const { task, body } = parsed;
   const scenario = task.sourcePr === undefined && task.title !== undefined;
   if (task.sourcePr === undefined && !scenario) {
     sendJson(response, 409, {

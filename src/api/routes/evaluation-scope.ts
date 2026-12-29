@@ -29,8 +29,10 @@ import { track } from "../../lib/telemetry/posthog.js";
 import { offeredSandboxes } from "../../sandbox/local-docker.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import { auditTaskRoute } from "./audit-task.js";
+import { docsReport } from "./docs-report.js";
 import { sendArtifact } from "./evaluation-artifact.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
+import { explainTask } from "./explain-task.js";
 import { explainTrial } from "./explain-trial.js";
 import { fillCostsRoute } from "./fill-costs.js";
 import { importOutputRoute } from "./import-output.js";
@@ -41,16 +43,9 @@ import { resultsRoute } from "./results.js";
 import { resumeEvaluationRoute } from "./resume-evaluation.js";
 import { sendTrialActivity } from "./trial-activity.js";
 
-const SECTIONS = new Set([
-  "options",
-  "catalog",
-  "batches",
-  "audit",
-  "summaries",
-  "results",
-  "exports",
-  "purge",
-]);
+const SECTIONS = new Set(
+  "options catalog batches audit summaries results exports purge".split(" "),
+);
 
 /** Path under a repository or benchmark's evaluations: sections, runs, artifacts, and actions. */
 export const EVALUATIONS_PATH =
@@ -81,6 +76,10 @@ export async function handleScopedEvaluations(
   const { scope, orgId } = owner;
   const env = options.env ?? process.env;
   const methods = ["GET", "POST"].includes(request.method ?? "");
+  if (section === "results" && !id && action === "explain" && request.method === "POST") {
+    await explainTask(options, scoped);
+    return;
+  }
   if (section === "audit" && !id && !action && methods) {
     await auditTaskRoute(options, request, url, response, { scope, orgId, user, env });
     request.resume();
@@ -205,9 +204,14 @@ export async function handleScopedEvaluations(
         const record = id ? await vault.batches.find(id) : undefined;
         if (!record || record.orgId !== tenant.id || !sameScope(record.scope, scope))
           sendJson(response, 404, { error: "Batch not found" });
-        else if (request.method === "GET" && !action)
-          sendJson(response, 200, await runBatchStatus(artifacts, record));
-        else if (request.method === "POST" && action === "resume")
+        else if (request.method === "GET" && !action) {
+          const batch = await runBatchStatus(artifacts, record);
+          const report =
+            url.searchParams.get("docs") === "true"
+              ? await docsReport(batch, (run) => scopedRun(artifacts, scope, dataset, run, false))
+              : batch;
+          sendJson(response, 200, report);
+        } else if (request.method === "POST" && action === "resume")
           await resume(record, "Submission not confirmed. Resume uses the same run IDs.");
         else if (request.method === "POST" && action === "cancel") {
           await cancelRunBatch(artifacts, record, user.login, options.stop);

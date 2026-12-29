@@ -35,6 +35,7 @@ async function server() {
 test("limits are edited in place: the task keeps its version and approval, and its task.toml says them", async () => {
   const { site, patch, read } = await server();
   try {
+    expect((await (await site.request(`${url}?finished=true`)).json()).tasks).toContainEqual(one);
     const [before] = await site.tasks.listForRepo(site.repo.id);
     expect((await patch({ tasks: [one], limits: { testHosts: ["a.example.com"] } })).status).toBe(
       200,

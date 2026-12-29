@@ -20,7 +20,6 @@ interface Task {
   runId: string;
   taskId: string;
   state: string;
-  pipelineStatus: string;
 }
 
 interface Target {
@@ -98,22 +97,23 @@ export async function feedbackCommand(args: string[]): Promise<void> {
   const repository = repositoryPath(repo ? { ...values, repo, custom: undefined } : values);
   const task = taskPath(repository, runId, taskId);
   const written = await feedbackText(values, rest);
-  const audit = values["from-audit"] === true ? await auditText(repository, runId, taskId) : "";
-  const feedback = [written, audit].filter(Boolean).join("\n\n");
-  if (!feedback) throw new Error(`no feedback given\n${USAGE}`);
-  const current = (await requestJson(task)).task as Task;
-  if (current.pipelineStatus === "in_progress") {
-    const reply = await requestJson(`${task}/steering`, "POST", { feedback });
+  const fromAudit = values["from-audit"] === true;
+  if (!written && !fromAudit) throw new Error(`no feedback given\n${USAGE}`);
+  // Steering never needs generation settings, including any file or JSON supplied for revisions.
+  const input = { feedback: written, fromAudit };
+  const path = `${task}/feedback/auto`;
+  const first = await requestJson(path, "POST", { ...input, deferGeneration: true });
+  const reply =
+    first.action === "generation-required"
+      ? await requestJson(path, "POST", { ...input, ...(await generation(values, repository)) })
+      : first;
+  if (reply.action === "steer") {
     return print(
       values,
-      { action: "steer", ...reply },
+      reply,
       () => `${runId}/${taskId} is still generating; its author reads this at its next turn.`,
     );
   }
-  const reply = await requestJson(`${task}/feedback`, "POST", {
-    feedback,
-    ...(await generation(values, repository)),
-  });
   const revision = reply.task as Task;
   const url = taskPageUrl(repository, revision.runId, revision.taskId);
   print(
@@ -121,16 +121,4 @@ export async function feedbackCommand(args: string[]): Promise<void> {
     { action: "revise", url, ...reply },
     () => `Revising as ${revision.runId}/${revision.taskId} (${revision.state}).\n${url}`,
   );
-}
-
-/** The task's latest fairness audit, as feedback for its author. */
-async function auditText(repository: string, runId: string, taskId: string): Promise<string> {
-  const query = new URLSearchParams({ runId, taskId });
-  const reply = await requestJson(`${repository}/evaluations/audit?${query}`);
-  const audit = reply.audit as { verdict: string; text: string } | undefined;
-  if (!audit)
-    throw new Error(
-      "this task has no audit yet; run sbench task audit TASK --model ID --credential ID --wait",
-    );
-  return `A fairness audit of this task (verdict: ${audit.verdict}) found:\n\n${audit.text}`;
 }

@@ -68,6 +68,13 @@ export async function taskLimitsRoute(
   const listed = async () =>
     new Map((await options.tasks.listForRepo(repo.id)).map((task) => [refKey(task), task]));
   if (request.method === "GET") {
+    if (url.searchParams.get("finished") === "true") {
+      const tasks = (await options.tasks.listForRepo(repo.id))
+        .filter((t) => t.pipelineStatus === "accepted")
+        .map(({ runId, taskId }) => ({ runId, taskId }));
+      sendJson(response, 200, { tasks });
+      return true;
+    }
     const refs = url.searchParams.getAll("task").map(refOf);
     if (refs.length === 0 || refs.length > MAX_LIMIT_READS || refs.includes(undefined)) {
       sendJson(response, 400, {

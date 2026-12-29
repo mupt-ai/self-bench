@@ -1,4 +1,4 @@
-import { customEvals, type EvalPurpose } from "../../contracts/evals.js";
+import type { EvalPurpose } from "../../contracts/evals.js";
 import { requestJson } from "./api-client.js";
 import { flag, parse, positional, repositoryPath, type Values } from "./args.js";
 import { readConfig } from "./config.js";
@@ -50,18 +50,16 @@ export interface Repo {
  * Checks or Code Review is not a Repo Benchmark, so it is left out.
  */
 export async function listRepos(values: Values, kind: Repo["kind"]): Promise<Repo[]> {
-  const reply = await requestJson(`${await orgPath(values)}/repos`);
-  const repos = reply.repos as Repo[];
-  return kind === "eval"
-    ? customEvals(repos)
-    : repos.filter((repo) => repo.kind === "github" && repo.prBenchmark !== false);
+  const path = kind === "eval" ? "evals" : "repos?list=pr-benchmarks";
+  const reply = await requestJson(`${await orgPath(values)}/${path}`);
+  return reply.repos as Repo[];
 }
 
 /** `review list`: only repositories explicitly connected to Code Review. */
 export async function reviewList(args: string[]): Promise<void> {
   const { values } = parse(args);
-  const reply = await requestJson(`${await orgPath(values)}/repos`);
-  const repos = (reply.repos as Repo[]).filter((repo) => repo.kind === "github" && repo.codeReview);
+  const reply = await requestJson(`${await orgPath(values)}/repos?list=code-review`);
+  const repos = reply.repos as Repo[];
   print(values, { repos }, () => table(repos, [["REPOSITORY", (repo) => repo.fullName]]));
 }
 
