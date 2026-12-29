@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
 import type { TrialAction, TrialActivity } from "../../contracts/trial-activity.js";
+import { SandboxCapacityError } from "../../sandbox/contracts.js";
 import {
   defaultTaskEnvFactory,
   type NetworkPolicy,
@@ -52,6 +53,7 @@ export interface NativeTrialOptions {
   readonly verifierEnv?: readonly string[];
   readonly disableVerification?: boolean;
   readonly env: NodeJS.ProcessEnv;
+  readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly onActivity?: (event: TrialActivity["phase"] | TrialAction) => void;
   readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
@@ -59,14 +61,9 @@ export interface NativeTrialOptions {
   readonly judgeWindow?: JudgeWindow;
 }
 
-/**
- * Runs a single trial natively in TypeScript (no Python/Harbor subprocess), writing the standard
- * Harbor-compatible directory layout (`jobs/<jobName>/<trialName>/result.json`, `agent/`,
- * `artifacts/`, `verifier/`, `trial.log`) so all downstream collectors and graders work unchanged.
- */
+/** Runs one native trial and writes Harbor-compatible results, logs and artifacts. */
 export async function runNativeTrial(options: NativeTrialOptions): Promise<NativeTrialOutcome> {
-  const factory = options.taskEnvFactory ?? defaultTaskEnvFactory;
-  const driver = factory(options.environment);
+  const driver = (options.taskEnvFactory ?? defaultTaskEnvFactory)(options.environment);
   const parsedArgs = parseAgentArgs([
     ...(options.conditionArguments ?? []),
     ...(options.agentArguments ?? []),
@@ -124,18 +121,21 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
   try {
     if (isReviewTask(task.config) && !["terminus-2", "nop"].includes(options.agent))
       throw new Error("Use Terminus 2 for code review tasks: the solver sandbox has no network.");
+    const common = {
+      env: options.env,
+      onLog: log,
+      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+    };
     const start = (signal?: AbortSignal) => {
       network = setupNetwork;
       return driver.start({
+        ...common,
         source: task.agentSource,
         network: setupNetwork,
-        env: options.env,
         ...(signal ? { signal } : {}),
-        onLog: log,
       });
     };
     agentEnv = await start(options.signal);
-
     let collectionError: string | undefined;
     const agentStart = new Date().toISOString();
     const agentTimeoutMs = Math.max(1000, task.agentTimeoutSec * 1000);
@@ -234,11 +234,10 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
           await agentEnv.close();
           agentEnv = undefined;
           verifierEnv = await driver.start({
+            ...common,
             source: task.verifierSource,
             network: verifierNetwork,
-            env: options.env,
             ...(options.signal ? { signal: options.signal } : {}),
-            onLog: log,
           });
           verifierRewards = await runVerifier({
             env: verifierEnv,
@@ -278,7 +277,9 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
       }
     }
   } catch (error) {
-    if (options.signal?.aborted) throw error;
+    options.signal?.throwIfAborted();
+    const gate = options.agent === "smoke" || options.agent === "oracle";
+    if (error instanceof SandboxCapacityError && (!agentTiming || gate)) throw error;
     exceptionInfo ??= formatTrialException(error);
   } finally {
     await agentEnv?.close().catch(() => undefined);

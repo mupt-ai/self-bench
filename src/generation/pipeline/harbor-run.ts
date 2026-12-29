@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { executionEnvironment } from "../../contracts/config/execution-environment.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
@@ -12,6 +13,7 @@ import {
 } from "../../harnesses/harbor/results.js";
 import { prepareHarborRun, refuseWithoutRetry } from "../../harnesses/harbor/task-safety.js";
 import { runNativeTrial } from "../../harnesses/native/trial-runner.js";
+import { SandboxCapacityError } from "../../sandbox/contracts.js";
 import { providerEnvironment } from "../../sandbox/provider-environment.js";
 import type { TaskEnvFactory } from "../../sandbox/task-env/types.js";
 import { type HarborLiveRun, harborLiveFeed, providerSecrets } from "./harbor-live.js";
@@ -56,6 +58,7 @@ export async function harborRun(
   await harbor.guard
     .watch(
       runNativeTrial({
+        timeoutMs: GATE_TIMEOUT_MS,
         taskPath: taskDirectory,
         jobsPath: jobsDirectory,
         jobName,
@@ -69,7 +72,11 @@ export async function harborRun(
           : {}),
       }),
     )
-    .catch(refuseWithoutRetry)
+    .catch((error: unknown) => {
+      if (error instanceof SandboxCapacityError)
+        throw ApplicationFailure.nonRetryable(error.message, SandboxCapacityError.type);
+      refuseWithoutRetry(error);
+    })
     .finally(() => feed?.close());
 
   const result = await readHarborJobResult(jobsDirectory, jobName).catch(refuseWithoutRetry);

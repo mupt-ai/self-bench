@@ -64,6 +64,8 @@ export interface TaskEnvironment {
 }
 
 export interface StartTaskEnvOptions {
+  /** Outer deadline budget, including sandbox creation, setup and output collection. */
+  readonly timeoutMs?: number;
   readonly source: TaskImageSource;
   readonly network: NetworkPolicy;
   readonly env: NodeJS.ProcessEnv;
