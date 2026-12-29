@@ -13,7 +13,7 @@ import { createTaskStore } from "../src/db/tasks.js";
 import { createUserStore } from "../src/db/users.js";
 import { createVault } from "../src/db/vault.js";
 import { selfBenchGateway } from "../src/gateway/serve.js";
-import { suggestInSandbox } from "../src/generation/suggestions/sandbox.js";
+import { docsSuggestionGateway } from "../src/generation/suggestions/sandbox.js";
 import { readJob } from "../src/generation/suggestions/store.js";
 import { evaluationEnv, evaluationServer } from "./support/evaluation-fixture.js";
 import { responsesStream } from "./support/gateway-upstream.js";
@@ -115,48 +115,23 @@ test("docs suggestions use private Codex subscriptions via gateway and deny cros
     const { job, version } = await readJob(vault.records, key);
     expect(job.generation.subscriptionUserId).toBe(user.id);
     await vault.records.write(docsSuggestionJobPath(key), { ...job, status: "reading" }, version);
-    let capturedKey = "";
-    const out = await suggestInSandbox(
-      {
-        run: async (req) => {
-          capturedKey = req.secrets?.TRIAL_KEY ?? "";
-          expect(capturedKey).toStartWith("sbk_");
-          expect(capturedKey).not.toContain(accessToken("DocsCodex"));
-          const res = await fetch(req.environment?.URL ?? "", {
-            method: "POST",
-            headers: {
-              authorization: `Bearer ${capturedKey}`,
-              "content-type": "application/json",
-            },
-            body: JSON.stringify({
-              model: req.environment?.MODEL,
-              messages: [{ role: "user", content: "hi" }],
-              stream: false,
-            }),
-          });
-          expect(res.status).toBe(200);
-          return {
-            sandboxId: "sb-1",
-            exitCode: 0,
-            stdout: "",
-            stderr: "",
-            outputs: {
-              "/work/ideas.json": Buffer.from(
-                JSON.stringify({
-                  suggestions: [{ title: "Use SDK", description: "Call it.", difficulty: "easy" }],
-                  coverage: { files: 1, skipped: 0, sampled: 0, batches: 1 },
-                }),
-              ),
-            },
-          };
-        },
+    const gateway = docsSuggestionGateway({ url: gwOrigin, secret: SECRET }, job);
+    expect(gateway.key).toStartWith("sbk_");
+    expect(gateway.key).not.toContain(accessToken("DocsCodex"));
+    const res = await fetch(gateway.url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${gateway.key}`,
+        "content-type": "application/json",
       },
-      { url: gwOrigin, secret: SECRET },
-      job,
-      "YQ==",
-      AbortSignal.timeout(10_000),
-    );
-    expect(out.suggestions).toHaveLength(1);
+      body: JSON.stringify({
+        model: gateway.model,
+        messages: [{ role: "user", content: "hi" }],
+        stream: false,
+      }),
+    });
+    expect(res.status).toBe(200);
+    await res.text();
     expect(script.calls.at(-1)?.authorization).toBe(`Bearer ${accessToken("DocsCodex")}`);
 
     await vault.records.write(
@@ -169,7 +144,7 @@ test("docs suggestions use private Codex subscriptions via gateway and deny cros
     ).toBe(403);
     const late = await fetch(`${gwOrigin}/gateway/v1/chat/completions`, {
       method: "POST",
-      headers: { authorization: `Bearer ${capturedKey}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${gateway.key}`, "content-type": "application/json" },
       body: JSON.stringify({
         model: "dari/model/openai/gpt-6.2-sol",
         messages: [{ role: "user", content: "late" }],

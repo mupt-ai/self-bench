@@ -14,7 +14,9 @@ import {
 import { ApplicationFailure } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { ArtifactRef } from "../../contracts/index.js";
+import type { EncryptedRecordStore } from "../../db/encrypted-records.js";
 import { costSnapshot } from "../../generation/billing/metered-sandbox.js";
+import { closeAgentGrant } from "../../generation/pipeline/agent-auth.js";
 import { bearerToken } from "../../lib/util.js";
 import { readSandboxGrant, type SandboxGrant } from "../../sandbox/callback-grant.js";
 import {
@@ -30,6 +32,7 @@ export interface SandboxRouteOptions {
   readonly secret: string;
   readonly store: ArtifactStore;
   readonly client: Client;
+  readonly records?: EncryptedRecordStore;
 }
 
 const PREFIX = "/api/sandbox/";
@@ -123,7 +126,7 @@ async function handleEvent(
   request: IncomingMessage,
   response: ServerResponse,
   grant: SandboxGrant,
-  { client, store }: SandboxRouteOptions,
+  { client, store, records }: SandboxRouteOptions,
 ): Promise<void> {
   const event = jobEventSchema.parse(JSON.parse((await readBody(request, 1024 * 1024)).toString()));
   const taskToken = Buffer.from(grant.taskToken, "base64");
@@ -135,6 +138,7 @@ async function handleEvent(
         cost: costSnapshot(grant.sandbox, event.usage),
       });
     } else if (event.kind === "failed") {
+      await closeAgentGrant(grant.prefix, records);
       await client.activity.fail(taskToken, ApplicationFailure.retryable(event.message));
     } else {
       const { kind: _kind, files: declared, ...reported } = event;
@@ -153,6 +157,7 @@ async function handleEvent(
         prefix: grant.prefix,
         files,
       };
+      await closeAgentGrant(grant.prefix, records);
       await client.activity.complete(taskToken, outcome);
     }
   } catch (error) {
@@ -165,6 +170,7 @@ async function handleEvent(
     ) {
       throw error;
     }
+    await closeAgentGrant(grant.prefix, records);
     // Cancelled, timed out, retried, or already finished: this sandbox is no longer wanted.
     sendJson(response, 200, { continue: false } satisfies HeartbeatReply);
     return;

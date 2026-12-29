@@ -2,11 +2,13 @@ import { and, eq } from "drizzle-orm";
 import { docsSuggestionJobPath } from "../../contracts/docs-suggestions.js";
 import {
   type GenerationReference,
+  generationGrantPath,
   generationRecordPath,
   generationReferenceSchema,
 } from "../../contracts/generation.js";
 import type { Database } from "../../db/client.js";
 import { tasks } from "../../db/core-schema.js";
+import { generationBatches } from "../../db/generation-schema.js";
 import type { Vault } from "../../db/vault.js";
 import { servedModelCost } from "../live-catalog.js";
 import type { GatewayUsage } from "../platform.js";
@@ -22,6 +24,14 @@ interface StoredDocsJob {
   readonly status?: unknown;
   readonly deadline?: unknown;
   readonly generation?: unknown;
+}
+
+interface StoredAgentGrant {
+  readonly userId?: unknown;
+  readonly credentialId?: unknown;
+  readonly model?: unknown;
+  readonly stage?: unknown;
+  readonly expiresAt?: unknown;
 }
 
 /**
@@ -111,7 +121,22 @@ async function authorizedReference(
       return undefined;
     raw = job.generation;
   } else {
-    const saved = await vault.records.read(generationRecordPath(generation.runId));
+    if (!generation.grant) return undefined;
+    const [saved, grantRecord] = await Promise.all([
+      vault.records.read(generationRecordPath(generation.runId)),
+      vault.records.read<StoredAgentGrant>(generationGrantPath(generation.runId, generation.grant)),
+    ]);
+    const grant = grantRecord?.value;
+    if (
+      !grant ||
+      grant.userId !== generation.userId ||
+      grant.credentialId !== credentialId ||
+      grant.model !== model ||
+      grant.stage !== stage ||
+      typeof grant.expiresAt !== "number" ||
+      grant.expiresAt <= Date.now()
+    )
+      return undefined;
     raw = saved?.value;
   }
   const parsed = generationReferenceSchema.safeParse(raw);
@@ -127,7 +152,15 @@ async function authorizedReference(
     return undefined;
   const route = reference.routes?.[stage];
   if (route?.provider !== "openai-codex" || route.model !== model) return undefined;
-  if (generation.stage !== "docs-suggestions" && !generation.runId.startsWith("batch-")) {
+  if (generation.stage !== "docs-suggestions") {
+    if (generation.runId.startsWith("batch-")) {
+      const [batch] = await db
+        .select({ state: generationBatches.state })
+        .from(generationBatches)
+        .where(eq(generationBatches.runId, generation.runId));
+      const phase = batch?.state.phase;
+      if (phase !== "discovering" && phase !== "authoring") return undefined;
+    }
     const rows = await db
       .select({ status: tasks.pipelineStatus })
       .from(tasks)

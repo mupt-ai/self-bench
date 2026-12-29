@@ -1,3 +1,4 @@
+import { CompleteAsyncError } from "@temporalio/activity";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { ArtifactRef, RunRequest } from "../../contracts/index.js";
 import type { PiModelsFiles } from "../../gateway/pi-models.js";
@@ -12,7 +13,7 @@ import {
   type AgentRunRecord,
   type AgentRunResult,
 } from "../runs/types.js";
-import { resolveAgentAuth } from "./agent-auth.js";
+import { closeAgentGrant, resolveAgentAuth } from "./agent-auth.js";
 import { artifactFile } from "./helpers.js";
 import { runSandboxJob } from "./sandbox-job.js";
 
@@ -89,6 +90,7 @@ export async function startAgent(request: AgentRequest): Promise<SandboxJobOutco
   const [auth, token] = await Promise.all([
     resolveAgentAuth({
       run,
+      prefix,
       label: request.label,
       stage: request.stage ?? "author",
       timeoutMs: request.timeoutMs,
@@ -98,63 +100,68 @@ export async function startAgent(request: AgentRequest): Promise<SandboxJobOutco
   ]);
   const github = githubAgentAuth(run.repository.url, token);
   const secrets = { ...auth.secrets, ...github.secrets };
-  await store.put(`${prefix}/prompt.md`, Buffer.from(request.prompt), "text/markdown");
-  if (request.record) {
-    await writeRecord(store, {
-      ...request.record,
-      prefix,
-      session: `${prefix}/${outputName(SESSION_OUTPUT)}`,
-      startedAt: new Date().toISOString(),
-    });
-  }
-  return await runSandboxJob(
-    request.sandbox,
-    {
-      prefix,
-      request: {
-        runId: run.runId,
-        stage: request.label,
-        timeoutMs: request.timeoutMs,
-        // Not a login shell: started straight from the job runner, bash would be at SHLVL 1 and
-        // the image's ~/.bash_logout (clear_console, which fails without a console) would turn
-        // pi's exit code into 1.
-        command: ["bash", "-c", agentScript(request)],
-        files: [
-          ...request.files,
-          { path: "/work/prompt.txt", contents: request.prompt },
-          ...(request.resume ? [await artifactFile(store, request.resume, RESUMED_SESSION)] : []),
-        ],
-        secrets,
-        environment: {
-          ...request.environment,
-          SOURCE_REPO_URL: run.repository.url,
-          ...github.environment,
-          ...(request.workspace.kind === "clone"
-            ? { SOURCE_COMMIT: request.workspace.commit }
-            : {}),
-          AUTHOR_MODEL: auth.model,
-          AUTHOR_PROVIDER: auth.provider,
-          AUTHOR_THINKING: run.authoring.reasoningEffort,
-          ...piModelsEnvironment(auth.piModels),
+  try {
+    await store.put(`${prefix}/prompt.md`, Buffer.from(request.prompt), "text/markdown");
+    if (request.record) {
+      await writeRecord(store, {
+        ...request.record,
+        prefix,
+        session: `${prefix}/${outputName(SESSION_OUTPUT)}`,
+        startedAt: new Date().toISOString(),
+      });
+    }
+    return await runSandboxJob(
+      request.sandbox,
+      {
+        prefix,
+        request: {
+          runId: run.runId,
+          stage: request.label,
+          timeoutMs: request.timeoutMs,
+          // Not a login shell: started straight from the job runner, bash would be at SHLVL 1 and
+          // the image's ~/.bash_logout (clear_console, which fails without a console) would turn
+          // pi's exit code into 1.
+          command: ["bash", "-c", agentScript(request)],
+          files: [
+            ...request.files,
+            { path: "/work/prompt.txt", contents: request.prompt },
+            ...(request.resume ? [await artifactFile(store, request.resume, RESUMED_SESSION)] : []),
+          ],
+          secrets,
+          environment: {
+            ...request.environment,
+            SOURCE_REPO_URL: run.repository.url,
+            ...github.environment,
+            ...(request.workspace.kind === "clone"
+              ? { SOURCE_COMMIT: request.workspace.commit }
+              : {}),
+            AUTHOR_MODEL: auth.model,
+            AUTHOR_PROVIDER: auth.provider,
+            AUTHOR_THINKING: run.authoring.reasoningEffort,
+            ...piModelsEnvironment(auth.piModels),
+          },
         },
+        outputs: [...request.outputs, SESSION_OUTPUT].map((path) => ({
+          name: outputName(path),
+          path,
+          contentType: contentType(path),
+        })),
+        inline: (request.inline ?? []).map((path) => ({ name: outputName(path), path })),
+        // A result counts as delivered only with the session that produced it.
+        ...(request.delivers
+          ? { delivers: request.delivers.map((paths) => [...paths, SESSION_OUTPUT]) }
+          : {}),
+        ...(request.requireDelivery ? { requireDelivery: true } : {}),
+        log: request.logName ?? "sandbox.log",
+        inactivityMs: INACTIVITY_TIMEOUT_MS,
+        agent: { live: "live", redact: Object.keys(secrets), session: SESSION_OUTPUT },
       },
-      outputs: [...request.outputs, SESSION_OUTPUT].map((path) => ({
-        name: outputName(path),
-        path,
-        contentType: contentType(path),
-      })),
-      inline: (request.inline ?? []).map((path) => ({ name: outputName(path), path })),
-      // A result counts as delivered only with the session that produced it.
-      ...(request.delivers
-        ? { delivers: request.delivers.map((paths) => [...paths, SESSION_OUTPUT]) }
-        : {}),
-      ...(request.requireDelivery ? { requireDelivery: true } : {}),
-      log: request.logName ?? "sandbox.log",
-      inactivityMs: INACTIVITY_TIMEOUT_MS,
-      agent: { live: "live", redact: Object.keys(secrets), session: SESSION_OUTPUT },
-    },
-    request.callback,
-  );
+      request.callback,
+    );
+  } catch (error) {
+    if (!(error instanceof CompleteAsyncError)) await auth.revoke?.().catch(() => undefined);
+    throw error;
+  }
 }
 
 /**
@@ -178,6 +185,7 @@ export async function finishAgent(
   outcome: SandboxJobOutcome,
   logName = "sandbox.log",
 ): Promise<AgentResult> {
+  await closeAgentGrant(outcome.prefix);
   await sandbox.stop(outcome.sandbox, outcome.usage).catch(() => undefined);
   const byPath = <T>(entries: Readonly<Record<string, T>>) =>
     Object.fromEntries(Object.entries(entries).map(([name, value]) => [`/work/${name}`, value]));

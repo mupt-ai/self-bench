@@ -45,6 +45,10 @@ const keySchema = z
         userId: z.number().int().positive(),
         runId: z.string().min(1),
         stage: z.enum(["author", "verifier", "docs-suggestions"]),
+        grant: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
         docsJob: z.strictObject({ repoId: z.number().int().positive(), id: z.uuid() }).optional(),
       })
       .optional(),
@@ -112,7 +116,9 @@ const keySchema = z
         !key.judge &&
         !key.api &&
         !key.endpointEffort &&
-        (key.generation.stage === "docs-suggestions") === Boolean(key.generation.docsJob)),
+        (key.generation.stage === "docs-suggestions"
+          ? Boolean(key.generation.docsJob) && !key.generation.grant
+          : !key.generation.docsJob && Boolean(key.generation.grant))),
   )
   .refine((key) => !key.judge?.subscription || (key.judge.provider === "openai" && !!key.tags.run))
   .refine((key) => !key.subagent || key.subagent.model !== key.model);

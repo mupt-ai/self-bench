@@ -5,12 +5,9 @@ import type { SandboxCallback, SandboxExecutor } from "../../sandbox/contracts.j
 import { readAsset } from "../pipeline/helpers.js";
 import type { Job } from "./store.js";
 
-export async function suggestInSandbox(
-  executor: Pick<SandboxExecutor, "run">,
+export function docsSuggestionGateway(
   api: SandboxCallback,
-  job: Pick<Job, "id" | "repo" | "runId" | "generation" | "fileCount">,
-  archive: string,
-  signal: AbortSignal,
+  job: Pick<Job, "id" | "runId" | "generation">,
 ) {
   const { settings, routes, ownerId: orgId, repoId, subscriptionUserId } = job.generation;
   const author = routes?.author;
@@ -40,6 +37,21 @@ export async function suggestInSandbox(
     },
     api.secret,
   );
+  return {
+    url: `${api.url.replace(/\/+$/, "")}${GATEWAY_PATH}/v1/chat/completions`,
+    model: `dari/model/${model}`,
+    key,
+  };
+}
+
+export async function suggestInSandbox(
+  executor: Pick<SandboxExecutor, "run">,
+  api: SandboxCallback,
+  job: Pick<Job, "id" | "repo" | "runId" | "generation" | "fileCount">,
+  archive: string,
+  signal: AbortSignal,
+) {
+  const gateway = docsSuggestionGateway(api, job);
   const result = await executor.run(
     {
       runId: job.runId,
@@ -53,11 +65,11 @@ export async function suggestInSandbox(
         { path: "/work/docs.tar.gz", contents: Buffer.from(archive, "base64") },
       ],
       environment: {
-        URL: `${api.url.replace(/\/+$/, "")}${GATEWAY_PATH}/v1/chat/completions`,
-        MODEL: `dari/model/${model}`,
+        URL: gateway.url,
+        MODEL: gateway.model,
         REPO: job.repo,
       },
-      secrets: { TRIAL_KEY: key },
+      secrets: { TRIAL_KEY: gateway.key },
       outputPaths: ["/work/ideas.json"],
       timeoutMs: 10 * 60000,
     },

@@ -127,7 +127,14 @@ export async function startApi(
       // Trial agents authenticate with their own signed trial key, not a user or the API token.
       if (gateway && (await gateway(request, url, response))) return;
       // Sandbox jobs authenticate with their own signed grant, not a user or the API token.
-      if (await handleSandboxRoute(request, url, response, { secret, store: artifacts, client }))
+      if (
+        await handleSandboxRoute(request, url, response, {
+          secret,
+          store: artifacts,
+          client,
+          ...(site?.vault ? { records: site.vault.records } : {}),
+        })
+      )
         return;
       if (
         site?.vault &&
