@@ -25,6 +25,8 @@ const DAYTONA_API = "https://app.daytona.io/api";
 /** The first sandbox of a task builds its image; Daytona keeps it for later ones. */
 const CREATE_TIMEOUT_SEC = 30 * 60;
 const DELETE_TIMEOUT_SEC = 60;
+/** The SDK waits 30 minutes; this still sends a 64 MiB archive at under 250 KB/s. */
+const UPLOAD_TIMEOUT_SEC = 5 * 60;
 const API_TIMEOUT_MS = 60_000;
 /** Waits between attempts while Daytona is out of room for this account. */
 const CAPACITY_WAITS_MS = [15_000, 30_000, 60_000, 120_000, 240_000];
@@ -251,7 +253,7 @@ function wrapDaytonaSandbox(
     async writeFile(remotePath, content) {
       await exec(`mkdir -p ${shellQuote(dirname(remotePath))}`, { user: "root", cwd: "/" });
       const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : content;
-      await sandbox.fs.uploadFile(bytes, remotePath);
+      await sandbox.fs.uploadFile(bytes, remotePath, UPLOAD_TIMEOUT_SEC);
     },
     async readFile(remotePath) {
       return sandbox.fs.downloadFile(remotePath).catch((error: unknown) => {
