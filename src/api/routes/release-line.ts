@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { z } from "zod";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { canRelease, RELEASE_REFUSED } from "../../contracts/config/release.js";
 import type { Database } from "../../db/client.js";
@@ -27,7 +28,7 @@ import { GitHubOAuthError } from "../../third_party/github/oauth.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson, trustedMutation } from "../http.js";
 import type { Reply } from "./org-scope.js";
-import { type ReleaseRequest, releaseRequest } from "./release-request.js";
+import { chosen, type ReleaseRequest, releaseRequest } from "./release-request.js";
 
 /** What a line's rule reads now: its inputs, and the Model Summaries report it may publish. */
 interface Gathered {
@@ -163,6 +164,27 @@ export function createLineRoutes<Subject>(options: LineRoutesOptions, kind: Line
           ...fresh,
         },
       ];
+    if (body.selection) {
+      if (body.settings || body.update) return [400, { error: "Choose one selection format." }];
+      const { selection, ...rest } = body;
+      const cohorts = fresh.preview.cohorts;
+      const cohort = (body.tasks === "current" ? cohorts.current : undefined) ?? cohorts.published;
+      if (!cohort)
+        return [400, { error: "nothing to publish yet; run models on approved tasks first" }];
+      try {
+        body = releaseRequest.parse({ ...rest, ...chosen(selection, cohort.rows) });
+      } catch (error) {
+        return [
+          400,
+          {
+            error:
+              error instanceof Error && !(error instanceof z.ZodError)
+                ? error.message
+                : "Invalid release selection.",
+          },
+        ];
+      }
+    }
     const token = await users.gitHubToken(user.githubId);
     if (!token) throw new GitHubOAuthError("no GitHub token stored for this user", 401);
     const built = await kind.build({ tenant, subject, user, token, body, gathered });

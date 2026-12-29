@@ -35,6 +35,7 @@ import { readBody, sendJson } from "../http.js";
 import { codeReviewRoute } from "./code-review.js";
 import { codeReviewCountsRoute } from "./code-review-counts.js";
 import { connectedRepo } from "./connected-repo.js";
+import { docsComparisonRoute } from "./docs-comparison.js";
 import { docsSnapshotsRoute } from "./docs-snapshots.js";
 import { docsSuggestionsRoute } from "./docs-suggestions.js";
 import { environmentsRoute } from "./environments.js";
@@ -97,6 +98,8 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
       if (await codeReviewCountsRoute(options, request, url, response, user)) return true;
       if (await codeReviewRoute(options, request, url, response, user)) return true;
       if (await docsSuggestionsRoute(options, request, url, response, user)) return true;
+      if (await docsComparisonRoute({ ...options, fetchImpl }, request, url, response, user))
+        return true;
       if (await docsSnapshotsRoute(options, request, url, response, user)) return true;
       if (await taskFeedbackRoute({ ...options, fetchImpl }, request, url, response, user))
         return true;
@@ -137,6 +140,10 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
         if (!token) throw new GitHubOAuthError("no GitHub token stored for this user", 401);
         const result = await listMergedPullRequests(auth, token, repo.fullName, page, fetchImpl);
         sendJson(response, 200, result);
+        return true;
+      }
+      if (configuring && url.searchParams.get("availability") === "true") {
+        sendJson(response, 200, { available: !!options.vault });
         return true;
       }
       if (configuring) {

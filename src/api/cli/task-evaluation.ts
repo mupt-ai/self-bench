@@ -41,21 +41,15 @@ function selection(values: Values): { credentialId: string; model: string } | un
 /** Explains the task's unexplained failures (or `--config`'s), and with `--wait`, waits for them. */
 async function explain(values: Values, task: { runId: string; taskId: string }): Promise<void> {
   const config = flag(values, "config");
-  const [found] = (await results(values, task)).taskResults;
-  const failures = (found?.results ?? []).filter(
-    (result) =>
-      !result.passed && !result.failureSummary && (!config || result.configuration === config),
-  );
-  if (failures.length === 0) throw new Error("no unexplained failure to explain on this task");
   const chosen = selection(values);
   const base = `${scopePath(values)}/evaluations`;
+  const reply = await requestJson(`${base}/results/explain`, "POST", {
+    ...task,
+    configuration: config,
+    explanation: chosen,
+  });
+  const failures = reply.failures as { evaluationId: string; harness: string }[];
   const pathOf = (evaluationId: string) => `${base}/${encodeURIComponent(evaluationId)}/explain`;
-  for (const failure of failures)
-    await requestJson(pathOf(failure.evaluationId), "POST", {
-      ...task,
-      harness: failure.harness,
-      ...(chosen ? { explanation: chosen } : {}),
-    });
   if (values.wait !== true) return;
   const stateOf = async (failure: (typeof failures)[number]) => {
     const query = new URLSearchParams({ ...task, harness: failure.harness });

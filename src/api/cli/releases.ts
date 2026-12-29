@@ -1,6 +1,6 @@
 import type { ReleaseView } from "../../public/release-views.js";
 import { requestJson } from "./api-client.js";
-import { flag, list, parse, scopePath, type Values } from "./args.js";
+import { flag, list, parse, scopePath } from "./args.js";
 import { print, table } from "./output.js";
 
 type Preview = ReleaseView["preview"];
@@ -51,7 +51,14 @@ export async function releaseCommand(args: string[]): Promise<void> {
         : undefined;
   const [tasks, trials, summaries] = [toggle("tasks"), toggle("trials"), toggle("summaries")];
   const reply = await requestJson(base, "POST", {
-    ...chosen(values, cohort.rows),
+    selection: {
+      exact: list(values, "setting"),
+      add: list(values, "add"),
+      remove: list(values, "remove"),
+      update: list(values, "update"),
+      all: values["all-settings"],
+      updateAll: values["update-all"],
+    },
     tasks: current ? "current" : "published",
     head: view.head?.id ?? null,
     fingerprint: view.preview.fingerprint,
@@ -69,39 +76,6 @@ export async function releaseCommand(args: string[]): Promise<void> {
       ? "Nothing changed."
       : `Published ${release.settings} settings on ${release.tasks} tasks.`,
   );
-}
-
-/**
- * The rows to be public and those to update: what is public now, or exactly the `--setting`
- * keys, then `--add` and `--remove`.
- */
-function chosen(values: Values, rows: Row[]) {
-  const keys = new Set(rows.map((row) => row.key));
-  const named = (flag: string) => {
-    const given = list(values, flag);
-    const unknown = given.filter((key) => !keys.has(key));
-    if (unknown.length) throw new Error(`not in the preview: ${unknown.join(", ")}`);
-    return given;
-  };
-  const exact = named("setting");
-  const [add, remove, update] = [named("add"), named("remove"), named("update")];
-  const start =
-    values["all-settings"] === true
-      ? rows.map((row) => row.key)
-      : exact.length
-        ? exact
-        : rows.filter((row) => row.published).map((row) => row.key);
-  const settings = [...new Set([...start, ...add, ...update])].filter(
-    (key) => !remove.includes(key),
-  );
-  if (!settings.length)
-    throw new Error("no settings to publish; name one with --add, or run `release unpublish`");
-  const changed =
-    values["update-all"] === true ? rows.filter((row) => row.changed).map((row) => row.key) : [];
-  return {
-    settings,
-    update: [...new Set([...update, ...changed])].filter((key) => settings.includes(key)),
-  };
 }
 
 const score = (of: Row["next"]) => (of ? `${of.passed}/${of.tasks}` : "");

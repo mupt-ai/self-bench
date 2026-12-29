@@ -12,22 +12,11 @@ const org = "/api/orgs/acme";
 const repo = `${org}/repos/acme/app`;
 const custom = `${org}/repos/evals/data-import-bugs`;
 const replies = {
-  [`GET ${org}/repos`]: {
-    repos: [
-      { kind: "github", fullName: "acme/app", private: true, docsDataset: "evals/docs-legacy" },
-      {
-        kind: "github",
-        fullName: "acme/reviewer",
-        private: true,
-        prBenchmark: false,
-        codeReview: true,
-      },
-      { kind: "github", fullName: "acme/docs-only", prBenchmark: false },
-      { kind: "eval", fullName: "evals/docs-writing-practice", evalPurpose: "custom" },
-      { kind: "eval", fullName: "evals/data-import-bugs" },
-      { kind: "eval", fullName: "evals/docs-legacy" },
-      { kind: "eval", fullName: "evals/docs-disconnected", evalPurpose: "documentation-review" },
-    ],
+  [`GET ${org}/repos?list=pr-benchmarks`]: { repos: [{ fullName: "acme/app" }] },
+  [`GET ${org}/repos?list=docs-checks`]: { repos: [{ fullName: "acme/app" }] },
+  [`GET ${org}/repos?list=code-review`]: { repos: [{ fullName: "acme/reviewer" }] },
+  [`GET ${org}/evals`]: {
+    repos: [{ fullName: "evals/docs-writing-practice" }, { fullName: "evals/data-import-bugs" }],
   },
 };
 
@@ -55,14 +44,14 @@ test("feedback steers a task still generating, named by its page in the app", as
     const { sent } = await cli(
       ["task", "feedback", page, "Keep", "the", "header.", "--org", "acme"],
       {
-        [`GET ${task}`]: { task: { runId: "r-1", taskId: "t-1", pipelineStatus: "in_progress" } },
-        [`POST ${task}/steering`]: { note: { id: "n-1" } },
+        [`GET ${custom}/generation-options?availability=true`]: { available: false },
+        [`POST ${task}/feedback/auto`]: { action: "steer", note: { id: "n-1" } },
       },
     );
     expect(sent.at(-1)).toEqual({
       method: "POST",
-      path: `${task}/steering`,
-      body: { feedback: "Keep the header." },
+      path: `${task}/feedback/auto`,
+      body: { fromAudit: false, feedback: "Keep the header." },
     });
   }
 });
@@ -82,18 +71,14 @@ test("feedback revises a finished task from its latest audit and prints the revi
       "acme",
     ],
     {
-      [`GET ${task}`]: { task: { runId: "r-1", taskId: "t-1", pipelineStatus: "accepted" } },
-      [`GET ${repo}/evaluations/audit?runId=r-1&taskId=t-1`]: {
-        audit: { verdict: "unfair", text: "The tests need Node 24." },
+      [`GET ${repo}/generation-options?availability=true`]: { available: false },
+      [`POST ${task}/feedback/auto`]: {
+        task: { runId: "r-2", taskId: "t-1", state: "in_progress" },
       },
-      [`GET ${repo}/generation-options`]: { available: false },
-      [`POST ${task}/feedback`]: { task: { runId: "r-2", taskId: "t-1", state: "in_progress" } },
     },
   );
-  const revised = sent.find((request) => request.path === `${task}/feedback`);
-  const feedback = (revised?.body as { feedback?: string } | undefined)?.feedback;
-  expect(feedback).toStartWith("Pin the version.\n\n");
-  expect(feedback).toContain("The tests need Node 24.");
+  const revised = sent.find((request) => request.path === `${task}/feedback/auto`);
+  expect(revised?.body).toEqual({ feedback: "Pin the version.", fromAudit: true });
   expect(printed.url).toBe("http://selfbench.test/repos/acme/app/tasks/r-2/t-1");
 });
 

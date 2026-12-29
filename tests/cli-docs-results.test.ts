@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { docsReport } from "../src/api/routes/docs-report.js";
 import { cannedCli } from "./support/cli-replies.js";
 
 const env = { ...process.env };
@@ -56,9 +57,21 @@ const fixture = {
   },
 };
 
+async function compare(replies: Record<string, unknown>) {
+  const report = await docsReport(
+    replies[`GET ${base}/batches/batch`] as Parameters<typeof docsReport>[0],
+    async (id) =>
+      replies[`GET ${base}/${id}`] as Awaited<ReturnType<Parameters<typeof docsReport>[1]>>,
+  );
+  return cannedCli(args, {
+    [`GET ${repos}`]: fixture[`GET ${repos}`],
+    [`GET ${base}/batches/batch?docs=true`]: report,
+  });
+}
+
 test("docs results pairs only trials from the requested batch by both task IDs", async () => {
-  const { sent, printed } = await cannedCli(args, fixture);
-  expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual(Object.keys(fixture));
+  const { sent, printed } = await compare(fixture);
+  expect(sent.map(({ path }) => path)).toEqual([repos, `${base}/batches/batch?docs=true`]);
   expect(printed).toMatchObject({
     batchId: "batch",
     paired: 3,
@@ -90,7 +103,7 @@ test("docs results pairs only trials from the requested batch by both task IDs",
 });
 
 test("docs results leaves an unsubmitted docs side missing instead of borrowing another run", async () => {
-  const { printed } = await cannedCli(args, {
+  const { printed } = await compare({
     ...fixture,
     [`GET ${base}/batches/batch`]: {
       id: "batch",
@@ -110,7 +123,7 @@ test("docs results leaves an unsubmitted docs side missing instead of borrowing 
 
 test("docs results rejects a run belonging to another batch", async () => {
   await expect(
-    cannedCli(args, {
+    compare({
       ...fixture,
       [`GET ${base}/right`]: { id: "right", batchId: "another", trials: [] },
     }),

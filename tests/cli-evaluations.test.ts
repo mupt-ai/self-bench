@@ -2,6 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { scopePath } from "../src/api/cli/args.js";
 import { runCli } from "../src/api/cli/main.js";
 import { selectionFromFlags } from "../src/api/cli/selection-flags.js";
+import { chosen, releaseRequest } from "../src/api/routes/release-request.js";
 import { cannedCli as cli } from "./support/cli-replies.js";
 
 // A developer's own `sbench login` must not leak into these tests.
@@ -93,10 +94,19 @@ test("release publish keeps what is public, changed only as its flags say", asyn
     [`GET ${repo}/releases/preview`]: preview,
     [`POST ${repo}/releases`]: { release: { settings: 1, tasks: 1 } },
   };
-  const publish = async (...flags: string[]) =>
-    (await cli(["release", "publish", "--repo", "acme/app", ...flags], replies)).sent.at(-1)?.body;
+  const publish = async (...flags: string[]) => {
+    const { selection, ...rest } = releaseRequest.parse(
+      (await cli(["release", "publish", "--repo", "acme/app", ...flags], replies)).sent.at(-1)
+        ?.body,
+    );
+    if (!selection) throw new Error("Missing selection");
+    return {
+      ...rest,
+      ...chosen(selection, preview.preview.cohorts.published.rows as Parameters<typeof chosen>[1]),
+    };
+  };
   const confirmed = {
-    tasks: "published",
+    tasks: "published" as const,
     head: preview.head.id,
     fingerprint: preview.preview.fingerprint,
   };
@@ -137,13 +147,15 @@ test("task explain asks for each unexplained failure, then shows the task's resu
   const results = `GET ${repo}/evaluations/results?runId=batch-1&taskId=t-1`;
   const { sent, printed } = await cli(["task", "explain", "batch-1", "t-1", "--repo", "acme/app"], {
     [results]: report,
-    [`POST ${repo}/evaluations/e-2/explain`]: {},
+    [`POST ${repo}/evaluations/results/explain`]: {
+      failures: [{ evaluationId: "e-2", harness: "codex" }],
+    },
   });
   expect(sent.filter((request) => request.method === "POST")).toEqual([
     {
       method: "POST",
-      path: `${repo}/evaluations/e-2/explain`,
-      body: { runId: "batch-1", taskId: "t-1", harness: "codex" },
+      path: `${repo}/evaluations/results/explain`,
+      body: { runId: "batch-1", taskId: "t-1" },
     },
   ]);
   expect(printed).toEqual(report);
@@ -169,7 +181,9 @@ test("task audit refuses to run without a model, and a failed explanation surfac
   await expect(
     cli(["task", "explain", "batch-1", "t-1", "--repo", "acme/app", "--wait"], {
       [`GET ${repo}/evaluations/results?runId=batch-1&taskId=t-1`]: report,
-      [`POST ${repo}/evaluations/e-2/explain`]: {},
+      [`POST ${repo}/evaluations/results/explain`]: {
+        failures: [{ evaluationId: "e-2", harness: "codex" }],
+      },
       [`GET ${repo}/evaluations/e-2/explain?runId=batch-1&taskId=t-1&harness=codex`]: {
         available: false,
         running: false,

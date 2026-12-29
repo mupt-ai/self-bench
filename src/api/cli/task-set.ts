@@ -160,7 +160,6 @@ export async function setTaskLimits(args: string[]): Promise<void> {
 const replyError = (reply: object) => ("error" in reply ? String(reply.error) : "");
 
 async function finishedTasks(repository: string): Promise<Ref[]> {
-  const reply = await requestJson(`${repository}/tasks`);
-  const tasks = reply.tasks as (Ref & { pipelineStatus: string })[];
-  return tasks.filter((task) => task.pipelineStatus === "accepted");
+  const reply = await requestJson(`${repository}/task-limits?finished=true`);
+  return reply.tasks as Ref[];
 }

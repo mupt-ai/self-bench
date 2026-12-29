@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import { MAX_SUMMARY_CONFIGURATIONS } from "../../contracts/model-summary-limit.js";
 import type { User } from "../../db/users.js";
+import { resultsReport } from "../../evaluation/results-report.js";
 import { listEvaluations } from "../../evaluation/store.js";
 import {
   explanationModel,
@@ -21,7 +22,10 @@ const UNAVAILABLE = "Model summaries are unavailable on this deployment.";
 const BUSY = "Summaries are already being written here. Try again once they finish.";
 
 const requestSchema = z.strictObject({
-  configurations: z.array(z.string().min(1).max(1_000)).min(1).max(MAX_SUMMARY_CONFIGURATIONS),
+  configurations: z.union([
+    z.literal("top"),
+    z.array(z.string().min(1).max(1_000)).min(1).max(MAX_SUMMARY_CONFIGURATIONS),
+  ]),
   summary: explanationSelectionSchema,
 });
 
@@ -100,7 +104,13 @@ export async function modelSummariesRoute(
   }
   const [runs, counted] = await Promise.all([listEvaluations(options.artifacts, scope), tasks()]);
   const settings = summarizable(runs, counted);
-  const configurations = [...new Set(asked.configurations)].filter((key) => settings.has(key));
+  const chosen =
+    asked.configurations === "top"
+      ? resultsReport(settings, counted)
+          .configurations.slice(0, MAX_SUMMARY_CONFIGURATIONS)
+          .map((row) => row.key)
+      : asked.configurations;
+  const configurations = [...new Set(chosen)].filter((key) => settings.has(key));
   if (!configurations.length) {
     sendJson(response, 409, {
       error: "None of the chosen configurations has a scored result on the accepted tasks.",

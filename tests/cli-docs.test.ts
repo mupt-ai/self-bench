@@ -29,7 +29,7 @@ const tree = (sha: string) => ({
 });
 const replies: Record<string, unknown> = {
   [`GET ${repos}`]: { repos: [source, dataset] },
-  [`GET ${repos}/acme/sdk/generation-options`]: {
+  [`GET ${repos}/acme/sdk/generation-options?availability=true`]: {
     available: true,
     managed: { sandbox: true, models: false },
     sandboxes: [],
@@ -37,16 +37,21 @@ const replies: Record<string, unknown> = {
   "GET /repos/acme/sdk": { id: 42, full_name: "acme/sdk", default_branch: "main" },
   "GET /repositories/42/git/trees/main?recursive=1": tree(sha),
   [`GET /repositories/42/git/blobs/${sha}`]: { encoding: "base64", content: "YQ==" },
-  [`GET ${target}/tasks`]: {
-    tasks: [
-      { ...task, state: "accepted" },
-      { runId: "other", taskId: "pending", state: "needs_review" },
-    ],
+  [`GET ${target}/docs-comparison`]: {
+    tasks: [task],
+    sandbox: "managed",
+    sandboxCredentialId: "managed-sandbox",
   },
-  [`GET ${target}/environments`]: { environments: [] },
-  [`POST ${target}/environments/docs`]: { environment: { id: 1 } },
-  [`GET ${target}/environments/1`]: { tasks: [{ task, state: "accepted" }] },
+  [`GET ${target}/docs-comparison?sandbox=docker`]: {
+    tasks: [task],
+    sandbox: "docker",
+    sandboxCredentialId: "local-docker",
+  },
   [`POST ${target}/evaluations/batches`]: { id: "batch" },
+  [`POST ${target}/docs-comparison`]: ({ action }: { action: string }) => ({
+    id: 1,
+    ready: action === "status",
+  }),
 };
 const docs = (args: string[], extra: Record<string, unknown> = {}) =>
   cannedCli(["docs", ...args, "--org", "team", "--repo", "acme/sdk"], { ...replies, ...extra });
@@ -61,27 +66,27 @@ test("docs connect and disconnect only touch the docs list", async () => {
 test("docs add initializes the same dataset as the web app and sends only the selected archive", async () => {
   const result = await docs(["add", "--paths", "README.md", "Use the SDK"], {
     [`GET ${repos}`]: { repos: [source] },
-    "POST /api/orgs/team/evals": { repo: dataset },
-    [`POST ${target}/tasks/from-scenario`]: { task },
+    [`POST ${repos}/acme/sdk/tasks/from-docs`]: { task },
   });
-  expect(result.sent.at(-2)?.body).toEqual({ name: "docs-123" });
+  expect(result.sent.filter((s) => s.method === "POST")).toHaveLength(1);
   expect(result.sent.at(-1)?.body).toMatchObject({
-    title: "Use the SDK",
-    scenario: expect.stringContaining("consumer project"),
-    attachments: [{ name: "docs.tar.gz", content: expect.any(String) }],
+    description: "Use the SDK",
+    paths: "README.md",
+    archive: expect.any(String),
+    fileCount: 1,
   });
 });
 test("docs add supports the same title and difficulty as the task dialog", async () => {
   const result = await docs(
     ["add", "--paths", "README.md", "Use the SDK", "--title", "Delivery", "--difficulty", "hard"],
     {
-      [`POST ${target}/tasks/from-scenario`]: { task },
+      [`POST ${repos}/acme/sdk/tasks/from-docs`]: { task },
     },
   );
   expect(result.sent.at(-1)?.body).toMatchObject({
     title: "Delivery",
     difficulty: "hard",
-    scenario: expect.stringContaining("Use the SDK"),
+    description: "Use the SDK",
   });
 });
 test("docs approval and results use the scenario dataset without GitHub access", async () => {
@@ -105,8 +110,7 @@ test("docs run compares only approved tasks against the baseline", async () => {
     "codex",
   ]);
   expect(
-    result.sent.find((item) => item.method === "POST" && item.path.endsWith("/environments/docs"))
-      ?.body,
+    result.sent.find((item) => (item.body as { action?: string })?.action === "prepare")?.body,
   ).toMatchObject({
     generation: {
       verificationOnly: true,
@@ -134,8 +138,8 @@ test("docs run with a PR requests both snapshots and omits the no-docs baseline"
   );
   expect(
     result.sent
-      .filter((s) => s.method === "POST" && s.path.endsWith("/environments/docs"))
-      .map((s) => s.body),
+      .filter((s) => (s.body as { action?: string })?.action === "prepare")
+      .map((s) => (s.body as { snapshot: unknown }).snapshot),
   ).toMatchObject([
     {
       name: expect.stringContaining("Before"),
@@ -179,11 +183,6 @@ test("docs workflow preserves an explicitly supplied legacy generation configura
   expect(JSON.parse(atob(data))).toMatchObject({ generation, sandbox: "docker" });
 });
 test("no fallback to PR tasks or a repository with a reused name", async () => {
-  await expect(
-    docs(["run", "--paths", "README.md", "--model", "m"], {
-      [`GET ${target}/tasks`]: { tasks: [] },
-    }),
-  ).rejects.toThrow("Approve");
   await expect(
     docs(["add", "--paths", "README.md", "Do something"], { "GET /repos/acme/sdk": { id: 43 } }),
   ).rejects.toThrow("connected repository");

@@ -94,7 +94,13 @@ export function createConnectedRepoRoutes(
         return true;
       }
       if ((list || evals) && request.method === "GET") {
-        const connected = (await repos.list(tenant.id)).map(publicRepo);
+        const filter = url.searchParams.get("list");
+        const all = await repos.list(tenant.id);
+        const connected = (
+          list && isRepoList(filter)
+            ? all.filter((repo) => repo.kind === "github" && onList(repo, filter))
+            : all
+        ).map(publicRepo);
         sendJson(response, 200, {
           repos: evals ? customEvals(connected) : connected,
         });
@@ -111,7 +117,7 @@ export function createConnectedRepoRoutes(
           });
           return true;
         }
-        // Web and CLI docs check flows use this same creation route. Match a source's exact
+        // When creating an eval directly, match a connected docs source's exact
         // dataset name, not a prefix that can also belong to an authored benchmark.
         const docsEval =
           slug.startsWith("docs-") &&

@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { docsPaths } from "../../contracts/docs-checks.js";
-import { approvedTasks, consumerScenario, type Plan, prepare, settings } from "../docs-checks.js";
+import { environmentGeneration, type Plan, settings } from "../docs-checks.js";
 import { workflow } from "../docs-workflow.js";
 import { apiOrigin, requestJson } from "./api-client.js";
 import { flag, org, parse, repositoryPath, type Values } from "./args.js";
 import { readDocs } from "./docs-github.js";
 import { reviewIdeas, startSuggestions } from "./docs-ideas.js";
 import { docsResults } from "./docs-results.js";
-import { docsGeneration, docsSandbox } from "./docs-run-settings.js";
+import { docsGeneration, docsPlan } from "./docs-run-settings.js";
 import { resultsCommand } from "./evaluations.js";
 import { GENERATION } from "./generation.js";
 import { print, table } from "./output.js";
@@ -93,8 +93,8 @@ export async function docsCommand(args: string[]) {
   if (values.custom || values.group || values.public)
     throw new Error("Documentation Review requires a GitHub repository.");
   if (action === "list") {
-    const { repos } = await requestJson(`${await orgPath(values)}/repos`);
-    const sources = (repos as Source[]).filter((r) => r.docsDataset);
+    const { repos } = await requestJson(`${await orgPath(values)}/repos?list=docs-checks`);
+    const sources = repos as Source[];
     return print(values, { repos: sources }, () =>
       table(sources, [["REPOSITORY", (r) => r.fullName]]),
     );
@@ -182,7 +182,7 @@ export async function docsCommand(args: string[]) {
   const pr = rawPr ? Number(rawPr) : undefined;
   const writer = await docsGeneration(values, source, writing);
   if (writing && writer) {
-    const { repo, paths, snapshots } = await readDocs(
+    const { paths, snapshots } = await readDocs(
       connected.docsGithubApiUrl,
       fullName,
       connected.docsGithubId,
@@ -198,30 +198,21 @@ export async function docsCommand(args: string[]) {
         generation: writer,
       });
     }
-    const scenario = consumerScenario(repo, paths, positionals[0] ?? "", docs, {
-      title: flag(values, "title"),
-      difficulty: flag(values, "difficulty"),
-    });
-    if (!exists(repos)) {
-      try {
-        await requestJson(`${base}/evals`, "POST", { name: dataset.slice("evals/".length) });
-      } catch (error) {
-        if (!exists(await list())) throw error;
-      }
-    }
     return print(
       values,
-      await requestJson(`${target}/tasks/from-scenario`, "POST", {
-        ...scenario,
+      await requestJson(`${source}/tasks/from-docs`, "POST", {
+        paths,
+        archive: docs.archive,
+        fileCount: docs.fileCount,
+        description: positionals[0],
+        title: flag(values, "title"),
+        difficulty: flag(values, "difficulty"),
         generation: writer,
       }),
     );
   }
   const model = modelFor(values);
-  const tasks = approvedTasks(
-    (await requestJson(`${target}/tasks`)).tasks as Parameters<typeof approvedTasks>[0],
-  );
-  if (!tasks.length) throw new Error("Approve a docs task first.");
+  const selection = await docsPlan(values, target, writer);
   const { repo, snapshots, paths } = await readDocs(
     connected.docsGithubApiUrl,
     fullName,
@@ -229,15 +220,12 @@ export async function docsCommand(args: string[]) {
     requested,
     pr,
   );
-  const { sandbox, sandboxCredentialId } = await docsSandbox(values, source, writer);
   const plan: Plan = {
     org: workspace,
     repo,
     dataset,
     paths,
-    sandbox,
-    sandboxCredentialId,
-    tasks,
+    ...selection,
     model,
     ...(writer ? { legacyGeneration: writer } : {}),
   };
@@ -248,20 +236,25 @@ export async function docsCommand(args: string[]) {
     return;
   }
   const environments: number[] = [];
+  const path = `${target}/docs-comparison`;
+  const { tasks } = selection;
   for (const snapshot of snapshots) {
-    environments.push(
-      await prepare(
-        plan,
-        snapshot,
-        new AbortController().signal,
-        <T>(suffix: string, body?: unknown) =>
-          requestJson(
-            `${target}${suffix}`,
-            body === undefined ? "GET" : "POST",
-            body,
-          ) as Promise<T>,
-      ),
-    );
+    const { id, ready } = await requestJson(path, "POST", {
+      action: "prepare",
+      snapshot,
+      tasks,
+      generation: environmentGeneration(plan),
+    });
+    if (typeof id !== "number") throw new Error("Missing docs environment.");
+    if (!ready) {
+      for (let attempt = 0; ; attempt++) {
+        if (attempt >= 720)
+          throw new Error("The docs build is still running. Retry when it finishes.");
+        if ((await requestJson(path, "POST", { action: "status", id, tasks })).ready) break;
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+    }
+    environments.push(id);
   }
   const id = randomUUID();
   const batches = `${target}/evaluations/batches`;

@@ -139,6 +139,11 @@ test("Explain Failure starts one explanation for a trial that failed its tests",
       ...evaluationInput(),
       repoId: fixture.repo.id,
       harnesses: ["codex", "pi"],
+      credentials: {
+        modelCredentialId: "model",
+        sandboxCredentialId: "sandbox",
+        provider: "openai",
+      },
       batchId: crypto.randomUUID(),
     };
     await vault.batches.insert({
@@ -155,6 +160,8 @@ test("Explain Failure starts one explanation for a trial that failed its tests",
     if (!codex || !pi) throw new Error("Missing trials");
     Object.assign(codex, { status: "completed", rewards: { reward: 1 } });
     Object.assign(pi, { status: "completed", rewards: { reward: 0 } });
+    for (const trial of run.trials)
+      Object.assign(trial, { modelVerified: true, apiCostUsd: 0.1, finishedAt: run.createdAt });
     await saveEvaluation(fixture.artifacts, run);
     const trial = (harness: string) => ({ runId: "run-one", taskId: "task-one", harness });
     const explain = (harness: string, user: number | null = 1) =>
@@ -169,7 +176,15 @@ test("Explain Failure starts one explanation for a trial that failed its tests",
     };
     expect(await state("pi")).toEqual({ available: true, running: false });
     expect(await state("codex")).toMatchObject({ available: false, running: false });
-    expect((await explain("pi")).status).toBe(202);
+    const bulk = (configuration?: string) =>
+      fixture.request(`${fixture.base}/results/explain`, {
+        method: "POST",
+        body: JSON.stringify({ runId: "run-one", taskId: "task-one", configuration }),
+      });
+    expect((await bulk("missing")).status).toBe(409);
+    expect(await (await bulk()).json()).toEqual({
+      failures: [{ evaluationId: run.id, harness: "pi" }],
+    });
     // The passing trial, an unknown one, and another tenant's request start nothing.
     expect((await explain("codex")).status).toBe(409);
     expect((await explain("terminus-2")).status).toBe(404);

@@ -94,10 +94,11 @@ export async function benchmarkRoutes(
   }
   if (listing) return send(await registryListing(context));
   if (!name) {
-    if (!imports) return send(await collection(context));
+    if (!imports && !(request.method === "GET" && url.searchParams.get("source") === "registry"))
+      return send(await collection(context));
     if (request.method !== "GET") return send(METHOD_NOT_ALLOWED);
     const benchmarks = (await store.list(tenant.id)).filter(
-      ({ ref }) => ref === PRIVATE_IMPORT_REF,
+      ({ ref }) => (ref === PRIVATE_IMPORT_REF) === Boolean(imports),
     );
     return send([200, { benchmarks }]);
   }

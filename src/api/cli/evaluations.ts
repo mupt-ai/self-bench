@@ -1,4 +1,3 @@
-import { MAX_SUMMARY_CONFIGURATIONS } from "../../contracts/model-summary-limit.js";
 import type { ResultsReport } from "../../evaluation/results-report.js";
 import type { TaskAudit } from "../../evaluation/summaries/task-audit.js";
 import { requestJson } from "./api-client.js";
@@ -258,13 +257,9 @@ export async function summaryCommand(args: string[]): Promise<void> {
   const model = flag(values, "model");
   const credentialId = flag(values, "credential");
   if (!model || !credentialId) throw new Error("summary create needs --model and --credential");
-  let configurations = list(values, "config");
-  if (configurations.length === 0) {
-    const { configurations: scored } = await results(values);
-    configurations = scored.slice(0, MAX_SUMMARY_CONFIGURATIONS).map((row) => row.key);
-  }
+  const configurations = list(values, "config");
   const started = await requestJson(path, "POST", {
-    configurations,
+    configurations: configurations.length ? configurations : "top",
     summary: { credentialId, model },
   });
   if (values.wait !== true)

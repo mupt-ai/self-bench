@@ -241,6 +241,8 @@ test("Model Summaries start for configurations scored on accepted tasks, through
     ]);
     expect(JSON.stringify(started)).not.toContain("sk-test-own-key");
 
+    const top = await post({ configurations: "top", summary });
+    expect(await top.json()).toEqual({ configurations: [configuration("gpt-own")] });
     running = [configuration("gpt-own")];
     expect((await (await fixture.request(url)).json()).running).toEqual([configuration("gpt-own")]);
     expect((await post({ configurations: [configuration("gpt-own")], summary })).status).toBe(409);
