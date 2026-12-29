@@ -31,10 +31,10 @@ import {
   WORKER_PROVIDER_CREDENTIALS,
 } from "../../sandbox/provider-environment.js";
 import type { SandboxRuntimeOwner } from "../../sandbox/runtime-image.js";
+import { generationModelRoute } from "./model-route.js";
 import {
   generationCredentialRuns,
   generationModel,
-  generationModelRoute,
   isGenerationCredential,
   managedModelPricing,
   managedRuns,

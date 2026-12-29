@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { type CatalogModel, catalog } from "../src/gateway/catalog.js";
-import type { DariLinkModels } from "../src/gateway/dari-link/connection.js";
+import type { DariLinkModels } from "../src/gateway/dari-link/models.js";
 import { credentialRoute, linkedCatalogModels } from "../src/gateway/link-routes.js";
 import { harnessIds, modelHarnesses, openHarnesses, routeFor } from "../src/gateway/routing.js";
 

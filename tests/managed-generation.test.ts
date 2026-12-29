@@ -9,7 +9,7 @@ import type { GenerationReference } from "../src/contracts/generation.js";
 import { generationSettingsSchema } from "../src/contracts/generation.js";
 import { managedModelCostUsd, managedSandboxCostUsd } from "../src/generation/billing/pricing.js";
 import { generationEnvironment } from "../src/generation/settings/credentials.js";
-import { generationModelRoute } from "../src/generation/settings/models.js";
+import { generationModelRoute } from "../src/generation/settings/model-route.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 
 const managedSettings = {
