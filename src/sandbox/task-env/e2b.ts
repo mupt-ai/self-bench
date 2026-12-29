@@ -1,11 +1,14 @@
-import { CommandExitError, E2B, TimeoutError } from "e2b";
+import { CommandExitError, type E2B, FileNotFoundError, TimeoutError } from "e2b";
 import { raceAbort, sleep } from "../../lib/util.js";
 import {
   buildE2BTemplate,
+  defaultE2BClient,
   e2bTemplateName,
+  stopImageServices,
   translateE2BPlanError,
   whenE2BFree,
 } from "./e2b-template.js";
+import { execOutput, outputTail } from "./output.js";
 import { downloadDirectoryViaTar, uploadDirectoryViaTar } from "./tar-transfer.js";
 import {
   type ExecOptions,
@@ -38,15 +41,6 @@ export interface E2BDriverOptions {
     signal?: AbortSignal,
   ) => Promise<T>;
   readonly clientFactory?: (env: NodeJS.ProcessEnv) => E2B;
-}
-
-function defaultE2BClient(env: NodeJS.ProcessEnv): E2B {
-  const apiKey = env.E2B_API_KEY?.trim();
-  const domain = env.E2B_DOMAIN?.trim();
-  return new E2B({
-    ...(apiKey ? { apiKey } : {}),
-    ...(domain ? { domain } : {}),
-  });
 }
 
 /** Native E2B JS SDK task environment driver (replaces SelfBenchE2BEnvironment + selfbench_prepare). */
@@ -86,7 +80,7 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
         signal?.throwIfAborted();
         const error = translateE2BPlanError(cause, source.resources.memoryMb);
         const message = error instanceof Error ? error.message : String(error);
-        if (mode !== "prepare" || /^5\d\d:/.test(message)) throw error;
+        if (mode !== "prepare" || /^5\d\d:|an internal error occurred/i.test(message)) throw error;
         return {
           status: "failed",
           detail: `E2B could not make it into template ${name}: ${message.replace(/\s+/g, " ").trim()}`,
@@ -127,7 +121,9 @@ export function createE2BTaskEnvDriver(options: E2BDriverOptions = {}): TaskEnvi
         await ensureTemplate(client, source, env, name, "rebuild", signal, onLog);
         return create();
       });
-      return wrapE2BSandbox(sandbox, source.workdir, source.defaultUser, onLog);
+      const environment = wrapE2BSandbox(sandbox, source.workdir, source.defaultUser, onLog);
+      await stopImageServices(environment, signal, onLog);
+      return environment;
     },
 
     async prepareImage(
@@ -171,37 +167,40 @@ function wrapE2BSandbox(
   const exec = async (command: string, options: ExecOptions = {}): Promise<ExecResult> => {
     const statusPath = `/tmp/.selfbench-exit-${crypto.randomUUID()}`;
     const wrapped = `if [ -f ${IMAGE_ENV_PROFILE_PATH} ]; then . ${IMAGE_ENV_PROFILE_PATH}; fi\ntrap 'printf %s $? > ${statusPath}' EXIT\n${wrapBashCommand(command)}`;
-    const stdoutChunks: string[] = [];
-    const stderrChunks: string[] = [];
+    const output = execOutput(options.onOutput);
+    // The SDK's handle keeps everything a command prints, in fields it has no option to bound.
+    const take = (stream: "stdout" | "stderr", data: string) => {
+      output.take(stream, data);
+      if (handle) Object.assign(handle, { _stdout: "", _stderr: "" });
+    };
+    const finished = (exitCode: number, unstreamed = { stdout: "", stderr: "" }): ExecResult => ({
+      stdout: output.text("stdout") || outputTail(unstreamed.stdout),
+      stderr: output.text("stderr") || outputTail(unstreamed.stderr),
+      exitCode,
+    });
     const user = options.user ?? defaultUser ?? "root";
     const cwd = options.cwd ?? workdir;
     const timeoutMs = options.timeoutMs || DEFAULT_LIMIT_MS;
     const deadline = Date.now() + timeoutMs;
-    let handle = await sandbox.commands.run(wrapped, {
+    let handle: Awaited<ReturnType<typeof sandbox.commands.connect>> | undefined;
+    const started = await sandbox.commands.run(wrapped, {
       background: true,
       user,
       ...(cwd ? { cwd } : {}),
       ...(options.env ? { envs: { ...options.env } } : {}),
       timeoutMs,
-      onStdout: (data) => {
-        stdoutChunks.push(data);
-        options.onOutput?.("stdout", data);
-      },
-      onStderr: (data) => {
-        stderrChunks.push(data);
-        options.onOutput?.("stderr", data);
-      },
+      onStdout: (data) => take("stdout", data),
+      onStderr: (data) => take("stderr", data),
     });
-    const pid = handle.pid;
+    handle = started;
+    const pid = started.pid;
     let dropped: unknown;
     for (let attempt = 0; attempt <= RECONNECTS; attempt += 1) {
       if (attempt > 0) {
         const wait = RECONNECT_WAIT_MS * 2 ** (attempt - 1);
         await (options.signal ? raceAbort(sleep(wait), options.signal) : sleep(wait));
         const code = await readExitStatus(statusPath);
-        if (code !== undefined) {
-          return { stdout: stdoutChunks.join(""), stderr: stderrChunks.join(""), exitCode: code };
-        }
+        if (code !== undefined) return finished(code);
         const remaining = deadline - Date.now();
         if (remaining <= 0) {
           throw new TimeoutError(
@@ -211,14 +210,8 @@ function wrapE2BSandbox(
         try {
           handle = await sandbox.commands.connect(pid, {
             timeoutMs: remaining,
-            onStdout: (data) => {
-              stdoutChunks.push(data);
-              options.onOutput?.("stdout", data);
-            },
-            onStderr: (data) => {
-              stderrChunks.push(data);
-              options.onOutput?.("stderr", data);
-            },
+            onStdout: (data) => take("stdout", data),
+            onStderr: (data) => take("stderr", data),
           });
         } catch (error) {
           onLog?.(
@@ -229,19 +222,9 @@ function wrapE2BSandbox(
       }
       try {
         const result = await handle.wait();
-        return {
-          stdout: stdoutChunks.join("") || result.stdout,
-          stderr: stderrChunks.join("") || result.stderr,
-          exitCode: result.exitCode,
-        };
+        return finished(result.exitCode, result);
       } catch (error) {
-        if (error instanceof CommandExitError) {
-          return {
-            stdout: stdoutChunks.join("") || error.stdout,
-            stderr: stderrChunks.join("") || error.stderr,
-            exitCode: error.exitCode,
-          };
-        }
+        if (error instanceof CommandExitError) return finished(error.exitCode, error);
         if (error instanceof TimeoutError) throw error;
         dropped = error;
         onLog?.(
@@ -250,9 +233,7 @@ function wrapE2BSandbox(
       }
     }
     const finalCode = await readExitStatus(statusPath);
-    if (finalCode !== undefined) {
-      return { stdout: stdoutChunks.join(""), stderr: stderrChunks.join(""), exitCode: finalCode };
-    }
+    if (finalCode !== undefined) return finished(finalCode);
     throw dropped;
   };
 
@@ -268,8 +249,10 @@ function wrapE2BSandbox(
       try {
         const bytes = await sandbox.files.read(remotePath, { format: "bytes" });
         return Buffer.from(bytes);
-      } catch {
-        return undefined;
+      } catch (error) {
+        // Only a missing file is an answer; a failed transfer must not pass for one.
+        if (error instanceof FileNotFoundError) return undefined;
+        throw error;
       }
     },
     async uploadDir(localDir: string, remoteDir: string): Promise<void> {

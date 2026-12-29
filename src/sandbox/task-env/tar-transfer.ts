@@ -2,7 +2,7 @@ import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
-import { gunzip, gzipSync } from "node:zlib";
+import { gunzip, gzip } from "node:zlib";
 import { extract, pack } from "tar-stream";
 import { isTransportFailure } from "../../lib/transport.js";
 import { shellQuote } from "../../lib/util.js";
@@ -11,8 +11,8 @@ import type { TaskEnvironment } from "./types.js";
 const DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
 const MAX_FILES = 10_000;
 
-/** Packs a local directory tree into a gzipped tar buffer (regular files only, preserving modes). */
-async function packDirectoryTarGz(localDir: string): Promise<Buffer> {
+/** Packs a local directory tree into a tar buffer (regular files only, preserving modes). */
+async function packDirectoryTar(localDir: string): Promise<Buffer> {
   const entries: Array<{ name: string; content: Buffer; mode: number }> = [];
   const walk = async (dir: string, prefix: string): Promise<void> => {
     const children = (await readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) =>
@@ -31,7 +31,7 @@ async function packDirectoryTarGz(localDir: string): Promise<Buffer> {
     }
   };
   await walk(localDir, "");
-  const tar = await new Promise<Buffer>((resolve, reject) => {
+  return await new Promise<Buffer>((resolve, reject) => {
     const packer = pack();
     const chunks: Buffer[] = [];
     packer.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -45,7 +45,6 @@ async function packDirectoryTarGz(localDir: string): Promise<Buffer> {
     }
     packer.finalize();
   });
-  return gzipSync(tar);
 }
 
 function safeTarget(root: string, name: string): string | undefined {
@@ -62,6 +61,7 @@ function safeTarget(root: string, name: string): string | undefined {
 
 // A burst of finished sandboxes must not expand every archive in memory at once. Hold the
 // permit through disk writes, not just decompression: tar entries still reference the buffer.
+const compress = promisify(gzip);
 const decompress = promisify(gunzip);
 function permits(available: number) {
   const waiting: Array<() => void> = [];
@@ -82,6 +82,8 @@ function permits(available: number) {
 // network reads and extraction. Never hold a permit while the sandbox produces its archive.
 const withDownload = permits(4);
 const withExtraction = permits(2);
+// Every file, the tar and its compressed copy are all in memory until the last part is sent.
+const withUpload = permits(4);
 
 /** Extracts a gzipped tar buffer into `localDir`, rejecting path traversal and symlinks. */
 export async function extractTarGz(
@@ -157,22 +159,24 @@ export async function uploadDirectoryViaTar(
   remoteDir: string,
   options?: { partBytes: number; onLog?: (line: string) => void },
 ): Promise<void> {
-  const archive = await packDirectoryTarGz(localDir);
   const prefix = `/tmp/.selfbench-up-${crypto.randomUUID()}`;
-  const size = options?.partBytes ?? archive.length;
-  if (!Number.isSafeInteger(size) || size <= 0) throw new Error("Invalid upload part size");
   const parts: string[] = [];
   try {
-    for (let offset = 0; offset < archive.length; offset += size) {
-      const path = `${prefix}.${parts.length}`;
-      parts.push(path);
-      const bytes = archive.subarray(offset, offset + size);
-      await env.writeFile(path, bytes).catch(async (error) => {
-        if (!options || !isTransportFailure(error)) throw error;
-        options.onLog?.(`Sandbox upload interrupted at byte ${offset}; retrying this part`);
-        await env.writeFile(path, bytes);
-      });
-    }
+    await withUpload(async () => {
+      const archive = await compress(await packDirectoryTar(localDir));
+      const size = options?.partBytes ?? archive.length;
+      if (!Number.isSafeInteger(size) || size <= 0) throw new Error("Invalid upload part size");
+      for (let offset = 0; offset < archive.length; offset += size) {
+        const path = `${prefix}.${parts.length}`;
+        parts.push(path);
+        const bytes = archive.subarray(offset, offset + size);
+        await env.writeFile(path, bytes).catch(async (error) => {
+          if (!options || !isTransportFailure(error)) throw error;
+          options.onLog?.(`Sandbox upload interrupted at byte ${offset}; retrying this part`);
+          await env.writeFile(path, bytes);
+        });
+      }
+    });
     const files = parts.map(shellQuote).join(" ");
     const extract = parts.length === 1 ? `tar -xzf ${files}` : `cat ${files} | tar -xzf -`;
     const res = await env.exec(
@@ -210,8 +214,14 @@ export async function downloadDirectoryViaTar(
   }
   try {
     await withDownload(async () => {
-      const bytes = await env.readFile(remoteTar);
-      if (bytes) await extractTarGz(bytes, localDir, maxBytes);
+      const read = () => env.readFile(remoteTar);
+      const bytes = await read().catch((error) => {
+        if (!isTransportFailure(error)) throw error;
+        return read();
+      });
+      // The archive was just written, so not finding it is a failure, not an empty folder.
+      if (!bytes) throw new Error(`Could not download ${remoteDir}`);
+      await extractTarGz(bytes, localDir, maxBytes);
     });
   } finally {
     await env.exec(`rm -f ${shellQuote(remoteTar)}`, { user: "root" }).catch(() => undefined);

@@ -1,7 +1,10 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
+import { sleep } from "../../lib/util.js";
 import type { TaskEnvironment } from "../../sandbox/task-env/index.js";
 import type { ParsedTask } from "./task-config.js";
+
+const RETRY_WAIT_MS = 1_000;
 
 function isVerifierInput(path: string) {
   return path === "/opt/selfbench/agent.patch" || path === "/opt/selfbench/agent-base";
@@ -35,8 +38,19 @@ export async function collectArtifacts(
     if (!localTarget.startsWith(`${baseDir}${sep}`)) continue;
     // Retry only the transfer, never the task's collect command. Empty patches are valid.
     const required = isVerifierInput(remotePath);
-    const read = () => env.readFile(remotePath).catch(() => undefined);
-    const bytes = (await read()) ?? (required ? await read() : undefined);
+    let bytes: Buffer | undefined;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        bytes = await env.readFile(remotePath);
+        // A file that really is missing gets one more look.
+        if (bytes !== undefined || !required || attempt > 1) break;
+      } catch (error) {
+        if (!required) break;
+        // A transfer that keeps failing says nothing about whether the agent left the file.
+        if (attempt >= 3) throw error;
+        await sleep(attempt * RETRY_WAIT_MS);
+      }
+    }
     if (bytes !== undefined) {
       await mkdir(dirname(localTarget), { recursive: true });
       await writeFile(localTarget, bytes);

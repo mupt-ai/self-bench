@@ -1,5 +1,6 @@
 import type { Sandbox } from "@daytonaio/sdk";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
+import { execOutput, outputTail } from "./output.js";
 import { type ExecOptions, type ExecResult, wrapBashCommand } from "./types.js";
 
 /** For installs, setup and cleanup, which name no limit of their own. */
@@ -37,11 +38,8 @@ export async function execInDaytona(
   const file = `/tmp/.selfbench-${session}`;
   const cwd = options.cwd ?? defaults.workdir;
   const user = options.user ?? defaults.user ?? "root";
-  const output = { stdout: [] as string[], stderr: [] as string[] };
-  const take = (stream: "stdout" | "stderr") => (chunk: string) => {
-    output[stream].push(chunk);
-    options.onOutput?.(stream, chunk);
-  };
+  const output = execOutput(options.onOutput);
+  const take = (stream: "stdout" | "stderr") => (chunk: string) => output.take(stream, chunk);
 
   const launch = async (): Promise<string> => {
     const script = wrapBashCommand(command, {
@@ -83,22 +81,30 @@ export async function execInDaytona(
   const launched = launch();
   try {
     const cmdId = await raceAbort(launched, signal);
-    let dropped = false;
+    let complete = false;
     const streamed = shell
       .getSessionCommandLogs(session, cmdId, take("stdout"), take("stderr"))
-      .catch(() => {
-        dropped = true;
-      });
+      .then(
+        () => {
+          complete = true;
+        },
+        () => undefined,
+      );
     const exitCode = await exitOf(cmdId);
     await Promise.race([streamed, sleep(LAST_OUTPUT_MS)]);
-    // A dropped stream missed some of it; Daytona keeps the whole output.
-    const whole = dropped
-      ? await raceAbort(shell.getSessionCommandLogs(session, cmdId), signal).catch(() => undefined)
-      : undefined;
+    // A stream that dropped, stalled or closed with nothing may have missed output; Daytona keeps
+    // the whole of it.
+    const silent = !output.text("stdout") && !output.text("stderr");
+    const whole =
+      !complete || silent
+        ? await raceAbort(shell.getSessionCommandLogs(session, cmdId), signal).catch(
+            () => undefined,
+          )
+        : undefined;
     // The session stays open: ending it would end any service the command started.
     return {
-      stdout: whole?.stdout ?? output.stdout.join(""),
-      stderr: whole?.stderr ?? output.stderr.join(""),
+      stdout: whole?.stdout ? outputTail(whole.stdout) : output.text("stdout"),
+      stderr: whole?.stderr ? outputTail(whole.stderr) : output.text("stderr"),
       exitCode,
     };
   } catch (error) {

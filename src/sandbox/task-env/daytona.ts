@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
-import { Daytona, DaytonaRateLimitError, Image, type Sandbox } from "@daytonaio/sdk";
+import { type Daytona, DaytonaNotFoundError, Image, type Sandbox } from "@daytonaio/sdk";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
 import { hideLinks } from "../registry-grant.js";
+import { defaultDaytonaClient, outOfRoom } from "./daytona-client.js";
 import { execInDaytona, imageUser, NOTE_IMAGE_USER } from "./daytona-exec.js";
 import { parseTaskDockerfile } from "./dockerfile.js";
 import { dockerfileEnv, fetchImageConfig } from "./registry-config.js";
@@ -35,17 +36,6 @@ export interface DaytonaDriverOptions {
   readonly fetch?: typeof fetch;
   readonly capacityWaitsMs?: readonly number[];
   readonly pollMs?: number;
-}
-
-function defaultDaytonaClient(env: NodeJS.ProcessEnv): Daytona {
-  const apiKey = env.DAYTONA_API_KEY?.trim();
-  const apiUrl = env.DAYTONA_API_URL?.trim();
-  const target = env.DAYTONA_TARGET?.trim();
-  return new Daytona({
-    ...(apiKey ? { apiKey } : {}),
-    ...(apiUrl ? { apiUrl } : {}),
-    ...(target ? { target } : {}),
-  });
 }
 
 /**
@@ -119,11 +109,6 @@ async function imageDefaults(source: TaskImageSource, login: RegistryLogin | und
   ]);
   return { profile: profileScript(env), workdir };
 }
-
-/** Daytona refuses a sandbox past the account's totals, and throttles; either way a slot may free. */
-const outOfRoom = (error: unknown) =>
-  error instanceof DaytonaRateLimitError ||
-  (error instanceof Error && /total .*(limit exceeded|quota)/i.test(error.message));
 
 /** Native Daytona JS SDK task environment driver. */
 export function createDaytonaTaskEnvDriver(
@@ -221,7 +206,8 @@ export function createDaytonaTaskEnvDriver(
               onLog?.("Daytona could not build the image; building it again");
               continue;
             }
-            const wait = waits[attempt];
+            // Trials run far longer than the first waits, so keep asking until the trial's limit.
+            const wait = waits[Math.min(attempt, waits.length - 1)];
             attempt += 1;
             if (wait === undefined || !outOfRoom(error)) throw error;
             onLog?.(`Daytona has no room for another sandbox; trying again in ${wait / 1000}s`);
@@ -268,7 +254,11 @@ function wrapDaytonaSandbox(
       await sandbox.fs.uploadFile(bytes, remotePath);
     },
     async readFile(remotePath) {
-      return sandbox.fs.downloadFile(remotePath).catch(() => undefined);
+      return sandbox.fs.downloadFile(remotePath).catch((error: unknown) => {
+        // Only a missing file is an answer; a failed transfer must not pass for one.
+        if (error instanceof DaytonaNotFoundError) return undefined;
+        throw error;
+      });
     },
     async uploadDir(localDir, remoteDir) {
       await uploadDirectoryViaTar(self, localDir, remoteDir);

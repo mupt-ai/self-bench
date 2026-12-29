@@ -115,10 +115,14 @@ export async function runCommand(
 }
 
 export class RollingOutput {
-  readonly #limit = 8 * 1024 * 1024;
+  readonly #limit: number;
   readonly #chunks: Buffer[] = [];
   #size = 0;
   #truncated = false;
+
+  constructor(limit = 8 * 1024 * 1024) {
+    this.#limit = limit;
+  }
 
   push(chunk: Buffer): void {
     if (chunk.byteLength >= this.#limit) {

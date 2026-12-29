@@ -68,6 +68,7 @@ The point of this task is the whole feature, not one function: the tests check w
 The Dockerfile's build context holds only `repo.tar.gz`, the base commit's files without Git history. Unpack it into /app with `ADD repo.tar.gz /app/`, then install and build what the repository needs. SelfBench builds the agent's image and the separate verifier's image from your Dockerfile, so both start from the same /app.
 
 - Derive it from the repository's CI, Dockerfiles, devcontainer, and lockfiles. Only literal, non-secret values.
+- The image is rebuilt from this Dockerfile long after today. Don't pin apt package versions (`git=1:2.39…`): Debian deletes a version once a newer one ships, and the build then fails for good. Don't run a build step that downloads data which changes over time, such as a model list generated from a live API, when the build works from what the base commit holds.
 - Name base images by tag (`node:22-bookworm`); the worker pins each tag to its current digest. Add `@sha256:` only when the repository itself pins that digest, copied exactly. Never write a digest yourself. `skopeo inspect docker://IMAGE` confirms a tag exists.
 - The image needs bash, git, pkill (procps), runuser and useradd (passwd), and tar. Leave /app without a .git directory.
 - Don't run `chown -R` or `chmod -R` over /app. On a large dependency tree each one copies every file into a layer of its own, which can take minutes and push the build past its limit. Install and build as root; the verifier takes ownership of /app when its tests start.

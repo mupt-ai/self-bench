@@ -1,13 +1,14 @@
 import { access, cp, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { HarborEnvironment } from "../../contracts/config/providers.js";
-import { isTransportFailure } from "../../lib/transport.js";
+import { failureMessage, isTransportFailure } from "../../lib/transport.js";
 import {
   defaultTaskEnvFactory,
   type TaskEnvFactory,
   type TaskEnvironment,
   type TaskImageSource,
 } from "../../sandbox/task-env/index.js";
+import { rollingLog } from "../../sandbox/task-env/output.js";
 import { CommandExitError, execChecked } from "./agent-setup.js";
 import { runClaudeCodeAgent } from "./agents/claude-code.js";
 import { runCodexAgent } from "./agents/codex.js";
@@ -67,13 +68,13 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
   }
 
   const startedAt = new Date().toISOString();
-  const logLines: string[] = [];
+  const logLines = rollingLog();
   const log = (line: string) => {
-    logLines.push(line);
+    logLines.add(line);
     options.onOutput?.("stdout", `${line}\n`);
   };
   const onOutput = (stream: "stdout" | "stderr", chunk: string) => {
-    logLines.push(chunk);
+    logLines.add(chunk);
     options.onOutput?.(stream, chunk);
   };
 
@@ -116,7 +117,7 @@ export async function runNativeRegrade(options: NativeRegradeOptions): Promise<N
     verifier_result: verifierRewards ? { rewards: verifierRewards } : null,
     exception_info: exceptionInfo ?? null,
   };
-  await writeFile(join(trialDir, "trial.log"), logLines.join("\n"));
+  await writeFile(join(trialDir, "trial.log"), logLines.text());
   await writeFile(join(trialDir, "result.json"), JSON.stringify(trialResult, null, 2));
   return { trialDir, result: trialResult };
 }
@@ -266,6 +267,6 @@ export function formatTrialException(error: unknown): {
     return { exception_type: "AgentTimeoutError", exception_message: error.message };
   }
   const name = error instanceof Error && error.name ? error.name : "TrialError";
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? failureMessage(error) : String(error);
   return { exception_type: name, exception_message: message };
 }

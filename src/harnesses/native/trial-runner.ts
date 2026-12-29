@@ -9,6 +9,7 @@ import {
   type TaskEnvFactory,
   type TaskEnvironment,
 } from "../../sandbox/task-env/index.js";
+import { rollingLog } from "../../sandbox/task-env/output.js";
 import { parseAgentArgs } from "./agent-setup.js";
 import { saveAgentWork } from "./agent-work.js";
 import { SmokeCheckFailed } from "./agents/contract-gates.js";
@@ -86,13 +87,13 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
   ]);
 
   const startedAt = new Date().toISOString();
-  const logLines: string[] = [];
+  const logLines = rollingLog();
   const log = (line: string) => {
-    logLines.push(line);
+    logLines.add(line);
     options.onOutput?.("stdout", `${line}\n`);
   };
   const onOutput = (stream: "stdout" | "stderr", chunk: string) => {
-    logLines.push(chunk);
+    logLines.add(chunk);
     options.onOutput?.(stream, chunk);
   };
 
@@ -284,7 +285,7 @@ export async function runNativeTrial(options: NativeTrialOptions): Promise<Nativ
     await verifierEnv?.close().catch(() => undefined);
   }
 
-  return saveTrialResult(options.jobName, trialDir, jobDir, logLines, {
+  return saveTrialResult(options.jobName, trialDir, jobDir, logLines.text(), {
     trial_name: trialName,
     task_name: task.name,
     started_at: startedAt,

@@ -85,6 +85,12 @@ export function applyVerifierScoring(
     throw new Error(
       String(record(parsed.exception_info).exception_message ?? "Harbor trial failed"),
     );
+  // The task's services start before the agent's patch is applied, so their failure is not its.
+  // (Older tasks report setup_completed=0 only along with a patch that did not apply.)
+  else if (trial.rewards.setup_completed === 0 && trial.rewards.patch_applied === 1) {
+    trial.rewards = {};
+    throw new Error("The task's services did not start, so its tests never ran");
+  }
   // Apply optional structured rubric when setup and patch succeeded (never override a failed patch
   // or broken service setup, and never override a verifier timeout).
   const rubricFile = [...files].find(([name]) => /\/verifier\/rubric\.json$/.test(name));

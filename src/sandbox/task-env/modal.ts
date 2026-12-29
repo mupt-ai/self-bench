@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Image, ModalClient, type Sandbox } from "modal";
 import { raceAbort, shellQuote, sleep } from "../../lib/util.js";
 import { type DeferredCopy, translateModalDockerfile } from "./dockerfile.js";
+import { execOutput } from "./output.js";
 import { downloadDirectoryViaTar, uploadDirectoryViaTar } from "./tar-transfer.js";
 import {
   type ExecOptions,
@@ -217,30 +218,24 @@ function wrapModalSandbox(
       ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
     });
     await proc.closeStdin().catch(() => undefined);
-    const stdoutChunks: string[] = [];
-    const stderrChunks: string[] = [];
-    const pump = async (
-      stream: ReadableStream<string | Uint8Array>,
-      kind: "stdout" | "stderr",
-      chunks: string[],
-    ) => {
+    const output = execOutput(options.onOutput);
+    const pump = async (stream: ReadableStream<string | Uint8Array>, kind: "stdout" | "stderr") => {
       const reader = stream.getReader();
       for (let next = await reader.read(); !next.done; next = await reader.read()) {
         const text =
           typeof next.value === "string" ? next.value : Buffer.from(next.value).toString("utf8");
-        chunks.push(text);
-        options.onOutput?.(kind, text);
+        output.take(kind, text);
       }
     };
     const work = Promise.all([
       proc.wait(),
-      pump(proc.stdout, "stdout", stdoutChunks),
-      pump(proc.stderr, "stderr", stderrChunks),
+      pump(proc.stdout, "stdout"),
+      pump(proc.stderr, "stderr"),
     ]);
     const [exitCode] = options.signal ? await raceAbort(work, options.signal) : await work;
     return {
-      stdout: stdoutChunks.join(""),
-      stderr: stderrChunks.join(""),
+      stdout: output.text("stdout"),
+      stderr: output.text("stderr"),
       exitCode,
     };
   };

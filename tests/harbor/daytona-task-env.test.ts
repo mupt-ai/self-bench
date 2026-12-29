@@ -236,11 +236,12 @@ test("a full account is waited for, and another refusal is not", async () => {
   const busy = fakeDaytona({
     create: () => {
       attempts += 1;
-      if (attempts < 3) throw new Error("Total CPU limit exceeded. Maximum allowed: 100");
+      // More refusals than there are waits (two): the last wait repeats.
+      if (attempts < 6) throw new Error("Total CPU limit exceeded. Maximum allowed: 100");
     },
   });
   await busy.start();
-  expect(attempts).toBe(3);
+  expect(attempts).toBe(6);
   const large = fakeDaytona({
     create: () => {
       throw new Error("Disk request 20GB exceeds maximum allowed per sandbox (10GB)");
