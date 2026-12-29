@@ -12,7 +12,7 @@ import { BatchState, batchPath } from "./presentation";
 export function BatchHistoryPage() {
   const { repoId, runs, statuses, errors, error, refreshing, refresh } = useBatches();
   const { search } = useLocation();
-  useDocumentTitle(`Batch History · ${repoId.fullName} · SelfBench`);
+  useDocumentTitle(`History · ${repoId.fullName} · SelfBench`);
   return (
     <PageContent>
       <Link
@@ -22,10 +22,7 @@ export function BatchHistoryPage() {
         <ArrowLeft className="size-3.5" aria-hidden="true" />
         Back to Dataset
       </Link>
-      <PageHeader
-        title="Batch History"
-        description="Track task generation and revisit past batches."
-      />
+      <PageHeader title="History" description="Track task generation and revisit past batches." />
       {error && (
         <Notice className="mb-4">
           {error}
@@ -34,7 +31,7 @@ export function BatchHistoryPage() {
           </Button>
         </Notice>
       )}
-      {!runs && !error && <ListSkeleton label="Loading Batch History" />}
+      {!runs && !error && <ListSkeleton label="Loading History" />}
       {runs?.length === 0 && (
         <EmptyState title="No Batches Yet" visual={<GhostBatches />}>
           Generate a batch to create tasks from repository changes.

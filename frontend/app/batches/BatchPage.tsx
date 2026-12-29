@@ -29,7 +29,7 @@ export function BatchPage() {
         className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" aria-hidden="true" />
-        Back to Batch History
+        Back to History
       </Link>
       <PageHeader
         title={

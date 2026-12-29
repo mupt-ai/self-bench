@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { SuggestionJob } from "../../../src/contracts/docs-suggestions";
 import { repoPath, requestJson, type TaskItem } from "../../shared/api/client";
 import {
@@ -34,10 +34,11 @@ export function GenerateDocsBatch({
   pages: string;
   secondary?: boolean;
 }) {
+  const { search } = useLocation();
   return (
     <Link
       className={secondary ? buttonStyles.secondary : buttonStyles.primary}
-      to={`${pages}/batches/new`}
+      to={`${pages}/batches/new${search}`}
     >
       <Layers aria-hidden />
       Generate Batch
@@ -72,6 +73,7 @@ export function useAddress() {
   return { pages, base: `${repoPath(org.login, label)}/docs-suggestions` };
 }
 export function DocsBatches() {
+  const { search } = useLocation();
   const { base, pages } = useAddress();
   const [jobs, setJobs] = useState<Summary[]>();
   const [error, setError] = useState("");
@@ -103,10 +105,7 @@ export function DocsBatches() {
   }, [base, revision]);
   return (
     <PageContent>
-      <PageHeader
-        title="Batch Generation"
-        description="Track task generation and revisit past batches."
-      >
+      <PageHeader title="History" description="Track task generation and revisit past batches.">
         <GenerateDocsBatch pages={pages} />
       </PageHeader>
       {(error || data.error) && (
@@ -122,7 +121,7 @@ export function DocsBatches() {
           </Button>
         </Notice>
       )}
-      {!jobs && !error && <ListSkeleton label="Loading Batch Generation" />}
+      {!jobs && !error && <ListSkeleton label="Loading History" />}
       {jobs?.length === 0 && (
         <EmptyState title="No Batches Yet" visual={<GhostBatches />}>
           Generate a batch to discover tasks in your docs.
@@ -137,7 +136,7 @@ export function DocsBatches() {
               <BatchRow
                 key={job.id}
                 id={job.id}
-                to={`${pages}/batches/${job.id}`}
+                to={`${pages}/batches/${job.id}${search}`}
                 date={new Date(job.createdAt).toISOString()}
                 detail={job.paths}
                 status={<DocsBatchState job={job} tasks={tasks} data={data} />}

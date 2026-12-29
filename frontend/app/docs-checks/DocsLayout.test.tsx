@@ -32,6 +32,10 @@ test("Documentation Review keeps the benchmark frame across dataset, run and res
     expect(html).toContain('aria-label="Repository Sections"');
     expect(html).toContain('href="/docs-checks"');
     expect(html).toContain("example/sdk");
+    expect(html).not.toContain("Batch Generation");
+    expect(html.split('aria-label="Repository Sections"')[1]?.split("</nav>")[0]).not.toContain(
+      "/batches",
+    );
     expect(html).not.toContain("evals/docs-123");
     expect(html).not.toContain("<dialog");
     expect(html).not.toContain('type="checkbox"');
@@ -40,6 +44,8 @@ test("Documentation Review keeps the benchmark frame across dataset, run and res
   const dataset = show("");
   expect(dataset).toContain("Add Custom Task");
   expect(dataset).toContain("Generate Batch");
+  expect(dataset).toContain(`href="${base}/batches/new"`);
+  expect(dataset).toContain('aria-label="History"');
   expect(dataset).toContain(`href="${base}/batches"`);
   expect(dataset).not.toContain('aria-label="Documentation"');
   expect(dataset).not.toContain("Enable GitHub Actions");

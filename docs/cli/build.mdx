@@ -119,7 +119,7 @@ Replace `RUN_ID/TASK_ID` with the ID printed by `docs tasks`. Review the files w
 
 Use the `id` from `docs run` as `BATCH_ID` to compare only that batch. `tasks` shows which tasks improved, regressed, stayed unchanged or were inconclusive. Both pass counts use the same `paired` denominator. Only tasks with eligible grades on both sides count. Omit `--batch` for dataset-wide results.
 
-`docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **Batch Generation** in the repository’s Documentation Review.
+`docs suggest` uploads the selected files, starts a separate sandbox and returns a job ID. The sandbox sends text excerpts to the author model. Model and sandbox usage apply. Close the terminal and come back with `docs suggestions --repo acme/sdk` to list jobs. Add the ID to check progress, or add `JOB_ID --retry` to restart a failed job. You can also open **History** on the repository’s Documentation Review dataset page.
 
 Review the ideas before generating any drafts. `--pick` uses numbers starting at 1 and the saved docs snapshot. No task is approved or run automatically. To skip suggestions, use `sbench docs add --repo acme/sdk "Send a message from a new project and verify delivery"`.
 

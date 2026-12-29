@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet, useLocation, useMatch } from "react-router";
 import { cn } from "../../shared/ui/cn";
 import { pageContainer, pageGutter } from "../../shared/ui/layout";
 import { Breadcrumbs } from "../../shared/ui/ui";
@@ -20,18 +20,17 @@ export interface ScopeTab {
  */
 export function ScopeLayout({
   runsEnabled = true,
-  datasetSubpage = false,
   afterDataset = [],
   afterResults = [],
 }: {
   runsEnabled?: boolean;
-  datasetSubpage?: boolean;
   afterDataset?: readonly ScopeTab[];
   afterResults?: readonly ScopeTab[];
 }) {
   const context = useOrg();
   const { search } = useLocation();
   const { url, pages, label, parent, repo, kind } = useEvaluationScope();
+  const datasetSubpage = useMatch(`${pages}/batches/*`);
   const tabs = [
     ...afterDataset,
     { path: "/run", label: "Run" },
