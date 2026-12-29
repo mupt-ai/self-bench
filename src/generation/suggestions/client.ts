@@ -35,6 +35,7 @@ export function suggestionClient(db: Database, client: Client, taskQueue: string
       try {
         await client.workflow.start(selfBenchDocsSuggestionsWorkflow, {
           workflowId: key.runId,
+          memo: { repoId: key.repoId, jobId: key.id },
           taskQueue,
           args: [key],
           workflowExecutionTimeout: "30 minutes",

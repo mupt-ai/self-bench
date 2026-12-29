@@ -43,6 +43,7 @@ import {
   taskImagesWorkflowId,
   taskReviewChanged,
 } from "../workflows/coding/build-task-images.js";
+import { activitySource } from "./activity.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createIndexNow } from "./indexnow.js";
 import { createRateLimiter } from "./rate-limit.js";
@@ -104,6 +105,7 @@ export async function openSite(
 ): Promise<Site> {
   const database = await openDatabase(auth.databaseUrl);
   artifacts = withEvaluationStore(artifacts, database.db);
+  const source = activitySource(client);
   const users = createUserStore(database.db, { secret: auth.sessionSecret });
   const apiKeys = createApiKeyStore(database.db);
   const managedOffering = managedOfferingEnabled();
@@ -228,7 +230,7 @@ export async function openSite(
           }),
         }
       : {}),
-    repos: createConnectedRepoRoutes({ db: database.db, config: auth, users, repos, batches }),
+    repos: createConnectedRepoRoutes({ db: database.db, config: auth, users, repos, source }),
     runArtifacts: createRepoRunArtifactRoutes({ users, repos, runs, tasks, artifacts }),
     batches: createBatchRoutes({
       config,

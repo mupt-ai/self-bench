@@ -1,6 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { BATCH_RPC_CONCURRENCY } from "../../contracts/config/execution-limits.js";
 import { canRelease } from "../../contracts/config/release.js";
 import {
   customEvals,
@@ -11,7 +10,6 @@ import {
   MAX_EVAL_NAME_LENGTH,
 } from "../../contracts/evals.js";
 import { isRepoList, onList, REPO_LISTS, type RepoListFlags } from "../../contracts/repo-lists.js";
-import { runningJobs } from "../../db/activity.js";
 import type { Database } from "../../db/client.js";
 import {
   type ConnectedRepo,
@@ -21,8 +19,8 @@ import {
 } from "../../db/repos.js";
 import type { User, UserStore } from "../../db/users.js";
 import { track } from "../../lib/telemetry/posthog.js";
-import { settleWithLimit } from "../../lib/util.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
+import { type ActivitySource, workspaceActivity } from "../activity.js";
 import type { AuthConfig } from "../auth/config.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson } from "../http.js";
@@ -44,7 +42,7 @@ const settingsSchema = z
 export interface ConnectedRepoRoutesOptions {
   readonly config: Pick<AuthConfig, "githubApiUrl">;
   readonly db: Database;
-  readonly batches: { isRunning(id: string): Promise<boolean> };
+  readonly source: ActivitySource;
   readonly users: UserStore;
   readonly repos: RepoStore;
   readonly fetchImpl?: typeof fetch;
@@ -82,18 +80,17 @@ export function createConnectedRepoRoutes(
       }
       if (activity) {
         response.setHeader("Cache-Control", "private, no-store");
-        const jobs = await runningJobs(options.db, tenant.id, user.id, canRelease(tenant));
-        // Terminated workflows leave their last unfinished phase in the batch record.
-        const live = await settleWithLimit(
-          jobs,
-          BATCH_RPC_CONCURRENCY,
-          async (job) => job.kind !== "generation" || options.batches.isRunning(job.id),
+        sendJson(
+          response,
+          200,
+          await workspaceActivity(
+            options.db,
+            options.source,
+            tenant.id,
+            user.id,
+            canRelease(tenant),
+          ),
         );
-        const verified = jobs.filter((_, i) => live[i]?.status === "fulfilled" && live[i].value);
-        sendJson(response, 200, {
-          jobs: verified,
-          incomplete: live.some((result) => result.status === "rejected"),
-        });
         return true;
       }
       if ((list || evals) && request.method === "GET") {

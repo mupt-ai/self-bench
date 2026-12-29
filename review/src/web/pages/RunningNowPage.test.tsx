@@ -32,7 +32,8 @@ test("Running Now links to each live job and shows trial counts and generation p
   expect(html).toContain("Example Model");
   expect(html).toContain("3/8 done");
   expect(html).toContain('href="/repos/org/repo/batches/batch-123"');
-  expect(html).toContain("Generating Tasks · Batch 123");
+  expect(html).toContain("Generating Tasks");
+  expect(html).toContain("Batch 123");
   expect(html).toContain('href="/code-review/org/repo/run"');
   expect(html).toContain("3 jobs · 2 active trials");
 });
@@ -59,6 +60,29 @@ test("loading and failed requests are not reported as idle", () => {
 test("partial activity keeps verified runs and never claims the workspace is idle", () => {
   const html = render([evaluation], true);
   expect(html).toContain("Example Model");
-  expect(html).toContain("Some generation batches couldn’t be checked.");
+  expect(html).toContain("Some background jobs couldn’t be checked.");
   expect(render([], true)).not.toContain("No Active Jobs");
+});
+
+test("mixed work is filterable and links to the task, docs batch, and results", () => {
+  const html = render([
+    {
+      ...job,
+      kind: "task",
+      runId: "single",
+      taskId: "fix-index",
+      stage: "verifying",
+      docs: false,
+      revision: false,
+    },
+    { ...job, kind: "suggestions", jobId: "ideas" },
+    { ...job, kind: "regrade", scope: "repo", runId: "abc" },
+  ]);
+  expect(html).toContain("Filter by Job Type");
+  expect(html).toContain("Task Generation");
+  expect(html).toContain("Verifying");
+  expect(html).toContain('href="/repos/org/repo/tasks/single/fix-index"');
+  expect(html).toContain('href="/docs-checks/org/repo/batches/ideas"');
+  expect(html).toContain('href="/repos/org/repo/results?run=abc"');
+  expect(html).not.toContain("0 active trials");
 });

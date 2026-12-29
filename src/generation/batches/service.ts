@@ -1,7 +1,6 @@
 import {
   type Client,
   WorkflowExecutionAlreadyStartedError,
-  type WorkflowExecutionStatusName,
   WorkflowNotFoundError,
 } from "@temporalio/client";
 import { WorkflowIdReusePolicy } from "@temporalio/common";
@@ -29,44 +28,6 @@ export class RunNotFoundError extends Error {
     super(`run ${runId} not found`);
     this.name = "RunNotFoundError";
   }
-}
-
-/** Share activity checks across tabs. Closed IDs cannot be reused; a missing
- * workflow, however, may still be starting. Never cache a transport error. */
-function batchActivity(client: Client) {
-  const terminal = new Set<WorkflowExecutionStatusName>([
-    "COMPLETED",
-    "FAILED",
-    "CANCELLED",
-    "TERMINATED",
-    "TIMED_OUT",
-  ]);
-  const checks = new Map<string, { until: number; result: Promise<boolean> }>();
-  return (id: string) => {
-    const cached = checks.get(id);
-    if (cached && cached.until > Date.now()) return cached.result;
-    checks.delete(id);
-    if (checks.size >= 4096) checks.delete(checks.keys().next().value ?? "");
-    const check = {
-      until: Infinity,
-      result: batchWorkflowStatus(client, id).then(
-        (status) => {
-          if (!status) {
-            check.until = 0;
-            return false;
-          }
-          check.until = Date.now() + (terminal.has(status) ? BATCH_LIFETIME_MS : 3000);
-          return status === "RUNNING";
-        },
-        (error) => {
-          if (checks.get(id) === check) checks.delete(id);
-          throw error;
-        },
-      ),
-    };
-    checks.set(id, check);
-    return check.result;
-  };
 }
 
 /** Starts, reads and cancels batches; each batch runs as its own selfBenchBatchWorkflow. */
@@ -117,7 +78,6 @@ export function createGenerationBatches(
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
       }
     },
-    isRunning: batchActivity(client),
     list: () => store.list(),
     read: (runId: string) => store.read(runId),
     async status(runId: string): Promise<BatchStatus> {

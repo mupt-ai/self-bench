@@ -13,6 +13,7 @@ import {
   evaluations as runs,
   trials,
 } from "./schema.js";
+import { type LiveWorkflow, workflowJobs } from "./workflow-activity.js";
 
 /** Only live work, without loading trial outputs, batch plans or model credentials. */
 export async function runningJobs(
@@ -20,11 +21,12 @@ export async function runningJobs(
   orgId: number,
   userId: number,
   includeGroups: boolean,
+  workflows: LiveWorkflow[],
 ): Promise<RunningJob[]> {
   const phase = sql<
     Extract<RunningJob, { kind: "generation" }>["phase"]
   >`${batches.state}->>'phase'`;
-  const [evaluations, generation, review] = await Promise.all([
+  const [evaluations, generation, review, jobs] = await Promise.all([
     db
       .select({
         id: runs.id,
@@ -85,8 +87,8 @@ export async function runningJobs(
           gt(reviews.expiresAt, new Date()),
         ),
       ),
+    workflowJobs(db, orgId, includeGroups, workflows),
   ]);
-  const jobs: RunningJob[] = [];
   const sources = new Map<string, string>();
   if (evaluations.some((row) => row.docs)) {
     const docs = await db
@@ -124,8 +126,12 @@ export async function runningJobs(
       active,
     });
   }
+  const liveBatches = new Set(
+    workflows.filter((w) => w.type === "selfBenchBatchWorkflow").map((w) => w.id),
+  );
   for (const row of generation)
-    jobs.push({ ...row, kind: "generation", createdAt: row.createdAt.toISOString() });
+    if (liveBatches.has(row.id))
+      jobs.push({ ...row, kind: "generation", createdAt: row.createdAt.toISOString() });
   for (const row of review)
     jobs.push({ ...row, kind: "review", createdAt: row.createdAt.toISOString() });
   return jobs.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));

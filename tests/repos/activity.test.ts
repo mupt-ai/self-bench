@@ -5,6 +5,7 @@ import {
   orgs,
   repoRuns,
   repos,
+  tasks,
   trials,
 } from "../../src/db/schema.js";
 import { signedIn } from "../support/sign-in.js";
@@ -13,13 +14,12 @@ import { run as request } from "../support/workflow-fixture.js";
 
 test("workspace activity shows only running trials, with progress and no secrets", async () => {
   const hub = fakeGitHub({ orgs: ["acme"], repos: [{ full_name: "acme/project" }] });
+  const workflows: import("../../src/db/workflow-activity.js").LiveWorkflow[] = [];
+  let incomplete = false;
   const site = await startAuthServer({
     config: testAuthConfig,
     fetchImpl: hub.fetch,
-    batchRunning: async (id) => {
-      if (id === "unknown") throw new Error("unavailable");
-      return id !== "closed";
-    },
+    activitySource: async () => ({ workflows, incomplete }),
   });
   try {
     const headers = await signedIn(site);
@@ -116,12 +116,58 @@ test("workspace activity shows only running trials, with progress and no secrets
         },
       });
     }
+    for (const id of ["live", "expired"])
+      workflows.push({ type: "selfBenchBatchWorkflow", id, started: createdAt });
+    incomplete = true;
     const partial = (await (await site.request(path, { headers })).json()) as {
       jobs: { id: string }[];
       incomplete: boolean;
     };
     expect(partial.incomplete).toBe(true);
     expect(partial.jobs.map((job) => job.id).sort()).toEqual([id, "live"].sort());
+    incomplete = false;
+    for (const [runId, owner] of [
+      ["single", repoId],
+      ["live", repoId],
+      ["hidden", foreign.id],
+      ["missing", repoId],
+    ] as const) {
+      const workflowId = `${runId}/candidate/a`;
+      await db.insert(tasks).values({
+        repoId: owner,
+        runId,
+        workflowId,
+        taskId: "fix-index",
+        candidateId: "a",
+        difficulty: "medium",
+        pipelineStatus: "in_progress",
+        stage: "Authoring",
+      });
+      if (runId !== "missing")
+        workflows.push({ type: "selfBenchAuthorWorkflow", id: workflowId, started: createdAt });
+    }
+    workflows.push(
+      {
+        type: "selfBenchRegradeWorkflow",
+        id: `evaluation/${repoId}/${id}/regrade`,
+        started: createdAt,
+      },
+      {
+        type: "selfBenchModelSummaryWorkflow",
+        id: `model-summaries/${foreign.id}`,
+        started: createdAt,
+      },
+    );
+    const mixed = (await (await site.request(path, { headers })).json()) as {
+      jobs: { kind: string; runId?: string }[];
+    };
+    expect(mixed.jobs.map((j) => j.kind).sort()).toEqual([
+      "evaluation",
+      "generation",
+      "regrade",
+      "task",
+    ]);
+    expect(mixed.jobs.find((j) => j.kind === "task")?.runId).toBe("single");
   } finally {
     await site.stop();
   }

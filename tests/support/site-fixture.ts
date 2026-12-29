@@ -152,7 +152,7 @@ export interface AuthServer {
 }
 
 export interface AuthServerOptions {
-  readonly batchRunning?: (id: string) => Promise<boolean>;
+  readonly activitySource?: import("../../src/api/activity.js").ActivitySource;
   readonly vault?: import("../../src/db/vault.js").Vault;
   readonly config?: AuthConfig;
   readonly fetchImpl?: typeof fetch;
@@ -194,9 +194,9 @@ export async function startAuthServer(options: AuthServerOptions = {}): Promise<
     },
   });
   const github = createGitHubRepoRoutes({ config, users, fetchImpl });
-  const batches = { isRunning: options.batchRunning ?? (async () => true) };
+  const source = options.activitySource ?? (async () => ({ workflows: [], incomplete: false }));
   const { db } = database;
-  const connected = createConnectedRepoRoutes({ db, config, users, repos, fetchImpl, batches });
+  const connected = createConnectedRepoRoutes({ db, config, users, repos, fetchImpl, source });
   const taskRoutes = options.artifacts
     ? createTaskRoutes({
         users,
