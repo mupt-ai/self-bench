@@ -36,6 +36,7 @@ export function SetupDialog({
   subscriptions = false,
   dockerSandbox = false,
   refresh,
+  onAgent,
   onClose,
 }: {
   org: string;
@@ -45,6 +46,8 @@ export function SetupDialog({
   /** The deployment runs sandboxes on its own Docker, so a sandbox credential is optional. */
   dockerSandbox?: boolean;
   refresh(): Promise<void>;
+  /** Goes back from the first step to the prompt for a coding agent. */
+  onAgent(): void;
   onClose(): void;
 }) {
   const coverage = setupCoverage(credentials, { sandbox: dockerSandbox });
@@ -172,11 +175,9 @@ export function SetupDialog({
         </div>
       </div>
       <footer className="flex items-center gap-2 border-t border-border bg-card px-5 py-4 sm:px-7">
-        {canManage && step > 0 && (
-          <Button variant="ghost" onClick={() => go(step - 1)}>
-            Back
-          </Button>
-        )}
+        <Button variant="ghost" onClick={() => (canManage && step > 0 ? go(step - 1) : onAgent())}>
+          {canManage && step > 0 ? "Back" : "Use Your Agent"}
+        </Button>
         <div className="ml-auto flex gap-2" key={step}>
           {step === 2 ? (
             <Button variant="primary" onClick={onClose}>

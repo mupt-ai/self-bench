@@ -14,6 +14,7 @@ import {
 } from "./evaluations.js";
 import { feedbackCommand } from "./feedback.js";
 import { groupCommand } from "./groups.js";
+import { guideCommand } from "./guide.js";
 import { ACTION_NOUNS, printHelp } from "./help.js";
 import { loginCommand, logoutCommand, orgCommand } from "./login.js";
 import { memberCommand, workspaceCommand } from "./members.js";
@@ -31,6 +32,7 @@ type Command = (args: string[]) => Promise<void>;
 const COMMANDS: Record<string, Command> = {
   login: loginCommand,
   logout: logoutCommand,
+  guide: guideCommand,
   org: orgCommand,
   whoami: whoamiCommand,
   activity: activityCommand,

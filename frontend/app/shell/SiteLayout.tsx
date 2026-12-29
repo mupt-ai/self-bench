@@ -6,8 +6,7 @@ import { pageGutter } from "../../shared/ui/layout";
 import { Button } from "../../shared/ui/ui";
 import { SidebarInset, SidebarTrigger } from "../primitives/sidebar";
 import { defaultOrg, rememberOrg, type SiteOrg, type SiteUser, useSession } from "../session";
-import { SetupDialog } from "../setup/SetupDialog";
-import { SetupUnavailable } from "../setup/SetupRows";
+import { SetupPopup } from "../setup/SetupPopup";
 import { SetupStatusContext, useSetupStatusSource } from "../setup/SetupStatus";
 import { MobileSidebar, SiteSidebar } from "./SiteSidebar";
 import { UserMenu } from "./UserMenu";
@@ -168,25 +167,7 @@ export function SiteLayout({
             onClose={() => setMenuOpen(false)}
           />
         )}
-        {setup.dialogOpen &&
-          (setup.credentials ? (
-            <SetupDialog
-              key={org.login}
-              org={org.login}
-              credentials={setup.credentials}
-              canManage={setup.canManage}
-              subscriptions={setup.subscriptions}
-              dockerSandbox={setup.dockerSandbox}
-              refresh={setup.refresh}
-              onClose={setup.closeDialog}
-            />
-          ) : (
-            <SetupUnavailable
-              error={setup.error}
-              onRetry={() => void setup.refresh()}
-              onClose={setup.closeDialog}
-            />
-          ))}
+        {setup.dialogOpen && <SetupPopup key={org.login} org={org.login} setup={setup} />}
       </div>
     </SetupStatusContext.Provider>
   );

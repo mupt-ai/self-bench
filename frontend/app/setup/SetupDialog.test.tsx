@@ -72,6 +72,7 @@ async function render(credentials: CredentialInfo[], canManage = true, subscript
           canManage={canManage}
           subscriptions={subscriptions}
           refresh={refresh}
+          onAgent={() => {}}
           onClose={onClose}
         />
       </MemoryRouter>,

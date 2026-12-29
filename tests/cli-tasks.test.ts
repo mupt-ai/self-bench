@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generationFromFlags } from "../src/api/cli/generation.js";
 import { runCli } from "../src/api/cli/main.js";
+import { generationSelectionSchema } from "../src/contracts/generation.js";
 import type { ScenarioCandidate } from "../src/contracts/index.js";
 import { createTaskStore } from "../src/db/tasks.js";
 import { mint } from "./support/api-keys.js";
@@ -178,6 +179,23 @@ test("generation flags default to the app's managed settings", () => {
     sandbox: "modal",
     sandboxCredentialId: "s",
   });
+});
+
+test("a workspace's own sandbox also verifies the tasks unless --harbor names another", () => {
+  const key = "80b30ea2-64bd-401d-a8db-5a30d9068712";
+  const own = (more: Record<string, string> = {}) =>
+    generationSelectionSchema.safeParse(
+      generationFromFlags({
+        "model-credential": key,
+        sandbox: "e2b",
+        "sandbox-credential": key,
+        ...more,
+      }),
+    );
+  expect(own().data).toMatchObject({ harborEnvironment: "e2b", harborCredentialId: key });
+  // Another provider needs its own credential; the sandbox's is never sent for it.
+  expect(own({ harbor: "modal" }).success).toBeFalse();
+  expect(own({ harbor: "modal", "harbor-credential": key }).success).toBeTrue();
 });
 
 test("a verifier override leaves the credential-specific author choice to the API", () => {

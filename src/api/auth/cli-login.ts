@@ -134,7 +134,7 @@ export function createCliLogin(options: CliLoginOptions) {
 button{font:inherit;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#0f9d76;color:#fff;cursor:pointer}
 code{background:#f2f2f2;padding:0 .3em;border-radius:3px}</style>
 <h1>Authorize the SelfBench CLI</h1>
-<p>Signed in as <b>${escapeHtml(user.login)}</b>. The CLI on <code>${escapeHtml(request.name)}</code> will get a personal API key that can do whatever you can in your workspaces${subscriptions ? ", including runs on your private Codex and Claude Code subscriptions" : ""}.</p>
+<p>Signed in as <b>${escapeHtml(user.login)}</b>. The CLI on <code>${escapeHtml(request.name)}</code> will get a personal API key that can do whatever you can in your workspaces${subscriptions ? ", including connecting, removing, and running on your private Codex and Claude Code subscriptions" : ""}.</p>
 <p>Only continue if you just ran <code>sbench login</code>.</p>
 <form method="post" action="/auth/cli">${hidden}<button type="submit">Authorize</button></form>`);
   };

@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { mayRunSubscriptions } from "../../db/api-keys.js";
+import { mayUseSubscriptions } from "../../db/api-keys.js";
 import { isSandboxKind } from "../../db/credential-kinds.js";
 import { credentialSchema, maxSandboxesSchema, savedModelsSchema } from "../../db/credentials.js";
 import { RecordStoreError } from "../../db/encrypted-records.js";
@@ -63,7 +63,7 @@ export async function credentialRoutes(
       const env = options.env ?? process.env;
       sendJson(response, 200, {
         credentials: await credentials.list(org.id),
-        ...(mayRunSubscriptions(user) && embedded(env)
+        ...(mayUseSubscriptions(user) && embedded(env)
           ? { privateAccounts: await accounts(vault, { orgId: org.id, userId: user.id }).list() }
           : {}),
         canManage: org.role === "admin",

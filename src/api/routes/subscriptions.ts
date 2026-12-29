@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { mayRunSubscriptions } from "../../db/api-keys.js";
+import { mayUseSubscriptions } from "../../db/api-keys.js";
 import type { User } from "../../db/users.js";
 import { accounts, embedded, plans } from "../../gateway/subscriptions/accounts.js";
-import { readBody } from "../http.js";
+import { readBody, sendJson } from "../http.js";
 import type { EvaluationRoutesOptions } from "./evaluations.js";
 import { openOrgScope } from "./org-scope.js";
 
@@ -26,14 +26,22 @@ export async function subscriptionRoutes(
   if (!match) return false;
   const limits = match[2] !== undefined;
   const env = options.env ?? process.env;
+  // Signing in again fixes this, so say so rather than hide the route.
+  if (!mayUseSubscriptions(user)) {
+    sendJson(response, 403, {
+      error:
+        "This API key can't use My Subscriptions. Run sbench login again, or create a write key with Use My Subscriptions on.",
+    });
+    request.resume();
+    return true;
+  }
   const scope = await openOrgScope(
     options,
     request,
     response,
     user,
     match[1] ?? "",
-    // A key that runs the accounts may see what is left of them; the rest is the browser's.
-    embedded(env) && !!options.vault && (limits ? mayRunSubscriptions(user) : !user.apiKey),
+    embedded(env) && !!options.vault,
   );
   if ("sent" in scope || !options.vault) return true;
   const { tenant, send } = scope;
