@@ -1,13 +1,27 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, History } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, type To } from "react-router";
+import { cn } from "../../shared/ui/cn";
+import { buttonStyles } from "../../shared/ui/ui";
 import { batchDate, batchName } from "./presentation";
+
+export function HistoryLink({ to }: { to: To }) {
+  return (
+    <Link
+      to={to}
+      className={cn(buttonStyles.ghost, "ml-auto px-2 text-muted-foreground hover:text-foreground")}
+    >
+      <History aria-hidden="true" />
+      History
+    </Link>
+  );
+}
 
 const columns =
   "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_10rem_12rem_1rem]";
 export function BatchHistory({ children }: { children: ReactNode }) {
   return (
-    <section className="panel" aria-label="Batch History">
+    <section className="panel" aria-label="History">
       <div
         className={`${columns} border-b border-border bg-muted px-4 py-2.5 text-xs font-medium text-faint max-md:hidden`}
         aria-hidden="true"

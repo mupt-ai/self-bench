@@ -1,4 +1,3 @@
-import { History } from "lucide-react";
 import React from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isEvalName } from "../../../src/contracts/evals";
@@ -8,8 +7,9 @@ import {
   fetchTasks,
   type TaskItem,
 } from "../../shared/api/client";
-import { Button, buttonStyles, EmptyState, Notice, PageContent } from "../../shared/ui/ui";
+import { Button, EmptyState, Notice, PageContent } from "../../shared/ui/ui";
 import { ActiveBatches } from "../batches/ActiveBatches";
+import { HistoryLink } from "../batches/BatchHistory";
 import { useBatches } from "../batches/BatchProvider";
 import { GenerateBatch } from "../batches/GenerateBatch";
 import { batchPath } from "../batches/presentation";
@@ -172,13 +172,6 @@ function RepoTasksPage() {
         />
         {!evalScope && (
           <>
-            <Link
-              className={buttonStyles.ghost}
-              to={{ pathname: batchPath(fullName), search: location.search }}
-            >
-              <History aria-hidden="true" />
-              Batch History
-            </Link>
             <GenerateBatch
               repoId={batches.repoId}
               disabled={deleting}
@@ -192,6 +185,7 @@ function RepoTasksPage() {
                 }
               }}
             />
+            <HistoryLink to={{ pathname: batchPath(fullName), search: location.search }} />
           </>
         )}
       </DatasetHeader>

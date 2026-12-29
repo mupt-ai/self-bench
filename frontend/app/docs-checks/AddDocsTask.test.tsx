@@ -94,7 +94,7 @@ test("suggesting does not create tasks; leave and reopen a job before generating
   try {
     await act(async () =>
       root.render(
-        <MemoryRouter initialEntries={["/docs-checks/acme/sdk/batches/new"]}>
+        <MemoryRouter initialEntries={["/docs-checks/acme/sdk/batches/new?q=guide"]}>
           <Routes>
             <Route element={<Outlet context={{ org: { login: "acme" }, orgs: [] }} />}>
               <Route
@@ -126,8 +126,17 @@ test("suggesting does not create tasks; leave and reopen a job before generating
       await click("Start Discovery");
       await wait();
     };
+    const currentTab = () =>
+      container.querySelector('nav[aria-label="Repository Sections"] a[aria-current="page"]')
+        ?.textContent;
+    expect(currentTab()).toBe("Dataset");
     await start();
+    expect(currentTab()).toBe("Dataset");
     await click("Dataset");
+    expect(container.querySelector('a[href$="/batches?q=guide"]')?.textContent).toBe("History");
+    await click("History");
+    expect(currentTab()).toBe("Dataset");
+    expect(container.querySelector("h1")?.textContent).toBe("History");
     await click("Generate Batch");
     await start();
     expect(attempts).toEqual([id, id]);
@@ -136,7 +145,10 @@ test("suggesting does not create tasks; leave and reopen a job before generating
     expect(datasets).toBe(0);
     expect(submitted).toEqual([]);
     expect(container.textContent).toContain("Reading Docs");
-    await click("Back to Batches");
+    expect(container.querySelector('a[href$="/batches?q=guide"]')?.textContent).toBe(
+      "Back to History",
+    );
+    await click("Back to History");
     expect(container.textContent).toContain("Discovering");
     ready = true;
     await click("Reading Docs");

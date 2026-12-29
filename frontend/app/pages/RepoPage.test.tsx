@@ -86,8 +86,8 @@ test("Dataset keeps its filters through batch history and details, and only show
     );
     await act(async () => link("View Progress").click());
     expect(container.textContent).toContain("Generating Tasks");
-    await act(async () => link("Back to Batch History").click());
-    expect(container.querySelector("h1")?.textContent).toBe("Batch History");
+    await act(async () => link("Back to History").click());
+    expect(container.querySelector("h1")?.textContent).toBe("History");
     expect(link("Batch build").getAttribute("href")).toBe(
       `${dataset}/batches/batch-build${search}`,
     );
@@ -103,7 +103,7 @@ test("Dataset keeps its filters through batch history and details, and only show
     phase = "complete";
     await refresh();
     expect(active()).toBeNull();
-    await act(async () => link("Batch History").click());
+    await act(async () => link("History").click());
     expect(link("Batch build").textContent).toContain("Complete");
   } finally {
     await act(async () => root.unmount());

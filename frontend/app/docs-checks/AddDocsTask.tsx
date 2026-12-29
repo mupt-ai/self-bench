@@ -96,7 +96,7 @@ export function AddDocsTask({ manual }: { manual: boolean }) {
       });
       if (!signal.aborted) {
         confirmed();
-        void navigate(`${pages}/batches/${id}`, { replace: true });
+        void navigate(`${pages}/batches/${id}${search}`, { replace: true });
       }
     } catch (cause) {
       if (!signal.aborted) setError((cause as Error).message);
@@ -135,7 +135,7 @@ export function AddDocsTask({ manual }: { manual: boolean }) {
             <>
               <Link
                 className={buttonStyles.secondary}
-                to={manual ? pages + search : `${pages}/batches`}
+                to={manual ? pages + search : `${pages}/batches${search}`}
               >
                 Cancel
               </Link>
