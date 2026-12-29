@@ -36,7 +36,7 @@ export function gatewayRoute(deps: SelfBenchGatewayDeps) {
       },
       rewriteBody: (payload) => callBody(payload, key),
       handle: async (call) =>
-        key?.subscription || key?.judge?.subscription
+        key?.subscription || key?.judge?.subscription || key?.generation
           ? (deps.subscription?.(key, call) ?? new Response(null, { status: 403 }))
           : gateway.fetch(call),
     });
@@ -57,8 +57,15 @@ function requestKey(headers: IncomingMessage["headers"], secret: string) {
 function callBody(payload: Record<string, unknown>, key: TrialKey | undefined) {
   // Judges too: an agent holding a judge's key could otherwise ask for search through it.
   let served = key?.webTools ? payload : withoutProviderNetworkTools(payload);
-  if (key?.subscription && key.thinking && key.tags.harness === "codex") {
-    const reasoning = typeof served.reasoning === "object" ? served.reasoning : {};
+  if (
+    key?.thinking &&
+    ((key.subscription && key.tags.harness === "codex") ||
+      (key.generation && key.generation.stage !== "docs-suggestions"))
+  ) {
+    const reasoning =
+      served.reasoning && typeof served.reasoning === "object" && !Array.isArray(served.reasoning)
+        ? served.reasoning
+        : {};
     served = { ...served, reasoning: { ...reasoning, effort: key.thinking } };
   }
   if (key?.judge) served = providerModelBody(served, key.judge.provider);

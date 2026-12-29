@@ -51,11 +51,14 @@ export async function buildEnvironment(
   }
   const verification =
     raw.generation && typeof raw.generation === "object" && "verificationOnly" in raw.generation;
-  const requested = await (verification ? requestedVerification : requestedGeneration)(
-    options,
-    { orgId: tenant.id, repoId: repo.id },
-    raw.generation,
-  );
+  const requested = verification
+    ? await requestedVerification(options, { orgId: tenant.id, repoId: repo.id }, raw.generation)
+    : await requestedGeneration(
+        options,
+        { orgId: tenant.id, repoId: repo.id },
+        raw.generation,
+        user,
+      );
   if ("status" in requested) {
     return reply(requested.status, requested.body);
   }

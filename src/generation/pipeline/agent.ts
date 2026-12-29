@@ -1,7 +1,6 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { ArtifactRef, RunRequest } from "../../contracts/index.js";
-import { type PiModelsFiles, piModelsFiles } from "../../gateway/pi-models.js";
-import { loadPiModelAuth, piModelAuthSecrets } from "../../harnesses/pi/model-auth.js";
+import type { PiModelsFiles } from "../../gateway/pi-models.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { SandboxExecutor, SandboxFile } from "../../sandbox/index.js";
 import type { SandboxJobOutcome } from "../../sandbox/jobs.js";
@@ -13,6 +12,7 @@ import {
   type AgentRunRecord,
   type AgentRunResult,
 } from "../runs/types.js";
+import { resolveAgentAuth } from "./agent-auth.js";
 import { artifactFile } from "./helpers.js";
 import { runSandboxJob } from "./sandbox-job.js";
 
@@ -29,6 +29,8 @@ export interface AgentRequest {
   readonly run: RunRequest;
   /** Sandbox label, e.g. `author-<candidate>-r2`. */
   readonly label: string;
+  /** Generation model stage (`author` by default; `verifier` for review rounds). */
+  readonly stage?: "author" | "verifier";
   /** Where this attempt's prompt, log, live feed, session, and outputs are written. */
   readonly prefix: string;
   readonly logName?: string;
@@ -84,9 +86,18 @@ const outputName = (path: string) => path.replace(/^\/work\//, "");
  */
 export async function startAgent(request: AgentRequest): Promise<SandboxJobOutcome> {
   const { store, run, prefix } = request;
-  const [auth, token] = await Promise.all([loadPiModelAuth(), githubToken()]);
+  const [auth, token] = await Promise.all([
+    resolveAgentAuth({
+      run,
+      label: request.label,
+      stage: request.stage ?? "author",
+      timeoutMs: request.timeoutMs,
+      callback: request.callback,
+    }),
+    githubToken(),
+  ]);
   const github = githubAgentAuth(run.repository.url, token);
-  const secrets = { ...piModelAuthSecrets(auth), ...github.secrets };
+  const secrets = { ...auth.secrets, ...github.secrets };
   await store.put(`${prefix}/prompt.md`, Buffer.from(request.prompt), "text/markdown");
   if (request.record) {
     await writeRecord(store, {
@@ -121,12 +132,10 @@ export async function startAgent(request: AgentRequest): Promise<SandboxJobOutco
           ...(request.workspace.kind === "clone"
             ? { SOURCE_COMMIT: request.workspace.commit }
             : {}),
-          AUTHOR_MODEL: run.authoring.model,
+          AUTHOR_MODEL: auth.model,
           AUTHOR_PROVIDER: auth.provider,
           AUTHOR_THINKING: run.authoring.reasoningEffort,
-          ...piModelsEnvironment(
-            run.authoring.piModels ?? piModelsFiles(auth.provider, run.authoring.model),
-          ),
+          ...piModelsEnvironment(auth.piModels),
         },
       },
       outputs: [...request.outputs, SESSION_OUTPUT].map((path) => ({

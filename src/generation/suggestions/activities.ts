@@ -62,7 +62,11 @@ async function run(
   if (!input || generation.ownerId !== orgId || generation.repoId !== repoId)
     throw new Error("Missing source");
   job.fileCount = input.value.fileCount;
-  await checkGenerationCredentials(vault.credentials, orgId, settings, managedOffer());
+  await checkGenerationCredentials(vault, orgId, settings, managedOffer(), process.env, {
+    ...(generation.subscriptionUserId !== undefined
+      ? { subscriptionUserId: generation.subscriptionUserId }
+      : {}),
+  });
   const env = await sandboxEnvironment(
     vault.credentials,
     generation,

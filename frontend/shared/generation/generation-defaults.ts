@@ -168,6 +168,32 @@ export function generationSettingsSummary(
   return `${model} · ${reasoning} · ${access} · ${sandbox}`;
 }
 
+/** Why the chosen model credential cannot run the chosen author/verifier models or reasoning. */
+export function generationModelProblem(
+  value: Pick<
+    GenerationSettings,
+    "authorModel" | "verifierModel" | "reasoning" | "modelAccess" | "modelCredentialId"
+  >,
+  options: Pick<GenerationOptions, "models" | "credentials">,
+): string | undefined {
+  if (value.modelAccess !== "credential") return undefined;
+  const selected = options.credentials.find((item) => item.id === value.modelCredentialId);
+  const chosen = chosenModels(value, options.models).filter(
+    (model): model is CatalogModel => model !== undefined,
+  );
+  if (!selected || !chosen.length) return undefined;
+  if (!chosen.every((model) => generationCredentialRuns(model, selected)))
+    return selected.subscription === "openai_codex"
+      ? "The selected Codex subscription cannot run the chosen author or verifier model."
+      : "The selected model credential cannot run both the author and verifier models.";
+  if (
+    selected.subscription === "openai_codex" &&
+    chosen.some((model) => model.thinking?.length && !model.thinking.includes(value.reasoning))
+  )
+    return `The selected Codex subscription does not support ${value.reasoning} reasoning for the chosen models.`;
+  return undefined;
+}
+
 /** Why the current selection cannot be submitted yet, for the panel's auto-expand and validity. */
 export function generationSelectionProblem(
   value: GenerationSettings,
@@ -182,12 +208,12 @@ export function generationSelectionProblem(
     if (options.managed?.models !== true) return "Choose a model credential.";
     if (!models.every((model) => model && managedRuns(model)))
       return "Choose models that managed access offers.";
-  } else if (
-    !options.credentials.some(
-      (item) => item.id === value.modelCredentialId && modelCredentialMatches(item, models),
-    )
-  )
-    return "Choose a model credential.";
+  } else {
+    const selected = options.credentials.find((item) => item.id === value.modelCredentialId);
+    if (!selected) return "Choose a model credential.";
+    const incompatibility = generationModelProblem(value, options);
+    if (incompatibility) return incompatibility;
+  }
   if (value.sandbox === "managed") {
     if (options.managed?.sandbox !== true) return "Choose a sandbox and its credential.";
   } else if (value.sandbox === "docker") {
@@ -228,8 +254,8 @@ export function generationSelectionProblem(
 export function generationHints(managed: { models: boolean; sandbox: boolean }, docker = false) {
   return {
     modelAccess: managed.models
-      ? "Managed runs on SelfBench's account — no credential needed, and usage is tracked per run. With My Credentials, the models run on a credential you store."
-      : "The models run on a credential you store.",
+      ? "Managed runs on SelfBench's account — no credential needed, and usage is tracked per run. With My Credentials, the models run on a saved API key or your own Codex subscription."
+      : "The models run on a saved API key or your own Codex subscription.",
     sandbox: [
       managed.sandbox
         ? "Managed sandboxes run on SelfBench's account — nothing to configure, usage tracked per run. The other options run on a credential you store."

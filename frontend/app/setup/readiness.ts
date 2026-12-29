@@ -2,6 +2,7 @@ import { HOSTED_EXECUTION_BACKENDS } from "../../../src/contracts/config/provide
 import { hostedSandboxes } from "../../../src/contracts/evaluation";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import { catalog } from "../../../src/gateway/catalog";
+import { linkedCatalogModels } from "../../../src/gateway/link-routes";
 import { generationCredentialRuns } from "../../../src/generation/settings/models";
 import { isSandbox } from "../credentials/credential-presentation";
 
@@ -15,8 +16,8 @@ type Credential = Pick<CredentialInfo, "kind" | "auth" | "linkModels" | "subscri
 
 /**
  * What an organization's credentials let it run, by the same rules the generation and
- * evaluation forms apply. Generation runs on API keys; a member's own subscription only
- * evaluates.
+ * evaluation forms apply. Generation runs on API keys or a member's own Codex subscription;
+ * Claude Code subscriptions only evaluate.
  * Both run on any hosted sandbox. Managed access, where offered, covers either half; so does a
  * deployment's own Docker (`sandbox`), which needs no credential.
  */
@@ -24,12 +25,13 @@ export function setupCoverage(
   credentials: readonly Credential[],
   managed: { models?: boolean; sandbox?: boolean } = {},
 ): { generate: Coverage; evaluate: Coverage } {
+  const models = [...catalog, ...linkedCatalogModels(catalog, credentials)];
   const has = (test: (credential: Credential) => boolean) => credentials.some(test);
   return {
     generate: {
       model:
         !!managed.models ||
-        has((credential) => catalog.some((model) => generationCredentialRuns(model, credential))),
+        has((credential) => models.some((model) => generationCredentialRuns(model, credential))),
       sandbox:
         !!managed.sandbox ||
         has(

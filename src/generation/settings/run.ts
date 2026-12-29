@@ -111,8 +111,10 @@ export function configureGenerationRun(
   // Provisional: the worker re-resolves the provider and the provider-specific model id
   // from the selected credential per stage before each agent invocation.
   run.authoring = {
-    provider: generation.settings.modelAccess === "managed" ? "openrouter" : "openai",
-    model: generation.settings.authorModel,
+    provider:
+      generation.routes?.author.provider ??
+      (generation.settings.modelAccess === "managed" ? "openrouter" : "openai"),
+    model: generation.routes?.author.model ?? generation.settings.authorModel,
     reasoningEffort: generation.settings.reasoning,
   };
   const settings = generation.settings;

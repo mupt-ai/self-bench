@@ -61,3 +61,9 @@ export const suggestionJob = z.object({
   pending: z.array(z.number()),
 });
 export type SuggestionJob = z.infer<typeof suggestionJob>;
+
+export const docsSuggestionJobPrefix = (orgId: number, repoId: number) =>
+  `organizations/${orgId}/docs-jobs/${repoId}/`;
+
+export const docsSuggestionJobPath = (key: { orgId: number; repoId: number; id: string }) =>
+  docsSuggestionJobPrefix(key.orgId, key.repoId) + key.id;

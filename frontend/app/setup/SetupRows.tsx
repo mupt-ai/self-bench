@@ -76,7 +76,9 @@ export function Status({
       label: "Generate Tasks",
       ready: covered(coverage.generate),
       missing: !coverage.generate.model
-        ? "Needs a model API key."
+        ? plans
+          ? "Needs a model API key or a Codex subscription."
+          : "Needs a model API key."
         : "Needs a Modal, E2B, Daytona, or Vercel sandbox.",
     },
     {

@@ -74,10 +74,19 @@ export async function reviewDrafts(
       docsEval: true,
     })) ?? (await repos.find(orgId, name));
   if (dataset?.kind !== "eval") throw new HttpError(409, "Cannot open the docs dataset.");
+  if (
+    job.generation.subscriptionUserId !== undefined &&
+    job.generation.subscriptionUserId !== user.id
+  )
+    throw new HttpError(
+      403,
+      "Only the owner of this private subscription can generate tasks from this job.",
+    );
   const requested = await requestedGeneration(
     options,
     { orgId, repoId: dataset.id },
     job.generation.settings,
+    user,
   );
   if ("status" in requested) throw new HttpError(requested.status, String(requested.body.error));
   const snapshot = await records.read<Snapshot>(job.source);

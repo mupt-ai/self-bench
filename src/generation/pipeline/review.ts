@@ -84,6 +84,7 @@ export async function startReviewRound(
     callback,
     run,
     label: `verify-${candidate.candidateId}-r${round}`,
+    stage: "verifier",
     prefix: `${roundPrefix(input)}/attempt-${attempt}`,
     record: { stage: "review", round, attempt },
     workspace: { kind: "task" },

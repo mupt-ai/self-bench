@@ -8,21 +8,33 @@ import type { Job } from "./store.js";
 export async function suggestInSandbox(
   executor: Pick<SandboxExecutor, "run">,
   api: SandboxCallback,
-  job: Pick<Job, "repo" | "runId" | "generation" | "fileCount">,
+  job: Pick<Job, "id" | "repo" | "runId" | "generation" | "fileCount">,
   archive: string,
   signal: AbortSignal,
 ) {
-  const { settings, routes, ownerId: orgId } = job.generation;
+  const { settings, routes, ownerId: orgId, repoId, subscriptionUserId } = job.generation;
   const author = routes?.author;
   const credentialId =
     settings.modelAccess === "managed" ? MANAGED_MODEL_CREDENTIAL : settings.modelCredentialId;
   if (!author || !credentialId) throw new Error("Model not available");
-  const model = `${author.provider}/${author.model}`;
+  const codex = subscriptionUserId !== undefined && author.provider === "openai-codex";
+  if (subscriptionUserId !== undefined && !codex) throw new Error("Model not available");
+  const model = codex ? author.model : `${author.provider}/${author.model}`;
   const key = signTrialKey(
     {
       orgId,
       credentialId,
       model,
+      ...(codex
+        ? {
+            generation: {
+              userId: subscriptionUserId,
+              runId: job.runId,
+              stage: "docs-suggestions" as const,
+              docsJob: { repoId, id: job.id },
+            },
+          }
+        : {}),
       expiresAt: Date.now() + 11 * 60000,
       tags: { run: job.runId, docsModel: settings.authorModel },
     },

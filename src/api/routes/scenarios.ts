@@ -124,6 +124,7 @@ export async function scenarioRoute(
     options,
     { orgId: tenant.id, repoId: repo.id },
     body.generation,
+    user,
   );
   if ("status" in requested) {
     sendJson(response, requested.status, requested.body);

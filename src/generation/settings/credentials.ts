@@ -17,7 +17,6 @@ import {
 import {
   credentialedSandbox,
   type GenerationReference,
-  type GenerationRoute,
   type GenerationSettings,
 } from "../../contracts/generation.js";
 import type { CredentialStore } from "../../db/credentials.js";
@@ -31,16 +30,16 @@ import {
   WORKER_PROVIDER_CREDENTIALS,
 } from "../../sandbox/provider-environment.js";
 import type { SandboxRuntimeOwner } from "../../sandbox/runtime-image.js";
-import { generationModelRoute } from "./model-route.js";
-import {
-  generationCredentialRuns,
-  generationModel,
-  isGenerationCredential,
-  managedModelPricing,
-  managedRuns,
-} from "./models.js";
-import { generationPiModels } from "./pi-models.js";
+import { isGenerationCredential } from "./models.js";
 import { generationRecordPath, readGenerationGitHubToken } from "./records.js";
+import {
+  credentialStoreOf,
+  type GenerationCredentialAccess,
+  type GenerationVault,
+  resolveGenerationModelCredential,
+} from "./subscription.js";
+
+export { generationRoutes, stageAuthoring } from "./routes.js";
 
 type AccessSettings = Omit<GenerationSettings, "authorModel" | "verifierModel">;
 
@@ -105,25 +104,33 @@ export function generationRuntimeOwner(
  * never depends on the gateways still listing its models.
  */
 export async function checkGenerationCredentials(
-  credentials: CredentialStore,
+  store: CredentialStore | GenerationVault,
   orgId: number,
   settings: AccessSettings,
   offer: ManagedOffer,
   env: NodeJS.ProcessEnv = process.env,
+  access: GenerationCredentialAccess = {},
 ) {
-  let model: Awaited<ReturnType<CredentialStore["find"]>>;
+  const credentials = credentialStoreOf(store);
+  let resolved: Awaited<ReturnType<typeof resolveGenerationModelCredential>>;
   if (settings.modelAccess === "managed") {
     if (!offer.models)
       throw new BadRequestError("Managed models are not available on this deployment.");
   } else {
-    model = await credentials.find(orgId, settings.modelCredentialId ?? "");
-    if (!model || !isGenerationCredential(model))
+    resolved = await resolveGenerationModelCredential(
+      store,
+      orgId,
+      settings.modelCredentialId ?? "",
+      env,
+      access,
+    );
+    if (!resolved || !isGenerationCredential(resolved.credential))
       throw new BadRequestError(
         "Choose a model credential that can run both the author and verifier models.",
       );
   }
   await checkSandboxCredentials(credentials, orgId, settings, offer, env);
-  return model;
+  return resolved?.credential;
 }
 
 /** Validate only the resources used for compiling and checking a frozen draft. */
@@ -145,80 +152,16 @@ export async function checkSandboxCredentials(
   }
 }
 
-/**
- * Resolves both stages' models against the live catalog at submission, refusing a model it no
- * longer offers or the run's model access cannot run. The run keeps the result (its `routes`).
- */
-export async function generationRoutes(
-  credentials: CredentialStore,
-  orgId: number,
-  settings: GenerationSettings,
-): Promise<NonNullable<GenerationReference["routes"]>> {
-  const credential =
-    settings.modelAccess === "managed"
-      ? undefined
-      : await credentials.find(orgId, settings.modelCredentialId ?? "");
-  if (settings.modelAccess !== "managed" && !credential)
-    throw new BadRequestError("Model credential is unavailable.");
-  const route = (id: string): GenerationRoute => {
-    const model = generationModel(id);
-    if (!model) throw new BadRequestError(`${id} is not an available model.`);
-    if (!credential && !managedRuns(model))
-      throw new BadRequestError(`${model.label} is not available with managed models.`);
-    if (credential && !generationCredentialRuns(model, credential))
-      throw new BadRequestError(
-        "Choose a model credential that can run both the author and verifier models.",
-      );
-    const route = generationModelRoute(id, credential);
-    const files = generationPiModels(id, route.provider, route.model);
-    const pricing = managedModelPricing(id);
-    return {
-      ...route,
-      ...(files ? { piModels: files } : {}),
-      ...(pricing
-        ? {
-            rates: {
-              input: pricing.input,
-              output: pricing.output,
-              cacheRead: pricing.cacheRead,
-              cacheWrite: pricing.cacheWrite,
-            },
-          }
-        : {}),
-    };
-  };
-  return { author: route(settings.authorModel), verifier: route(settings.verifierModel) };
-}
-
-/** The Pi provider and provider-specific model id one stage's model invocation uses. */
-export async function stageAuthoring(
-  credentials: CredentialStore,
-  reference: GenerationReference,
-  stage: "author" | "verifier",
-): Promise<GenerationRoute & { reasoningEffort: string }> {
-  const settings = reference.settings;
-  const resolved = reference.routes?.[stage];
-  if (resolved) return { ...resolved, reasoningEffort: settings.reasoning };
-  // Runs submitted before routes were frozen resolve against the live catalog.
-  const model = stage === "verifier" ? settings.verifierModel : settings.authorModel;
-  const credential =
-    settings.modelAccess === "managed"
-      ? undefined
-      : await credentials.find(credentialOrg(reference), settings.modelCredentialId ?? "");
-  if (settings.modelAccess !== "managed" && !credential)
-    throw new Error("Model credential is unavailable.");
-  return { ...generationModelRoute(model, credential), reasoningEffort: settings.reasoning };
-}
-
 /** Resolves this run's environment, including only the selected stage's model credential. */
 export async function generationEnvironment(
-  { records, credentials }: Pick<Vault, "records" | "credentials">,
+  vault: Pick<Vault, "records" | "credentials"> & Partial<Pick<Vault, "memberRecords">>,
   runId: string,
   reference: GenerationReference,
   base: NodeJS.ProcessEnv,
   /** Managed runs: the Harbor environment stamped on the run at creation. */
   managedHarbor: "modal" | "e2b" = managedHarborEnvironment(base),
 ): Promise<NodeJS.ProcessEnv> {
+  const { records, credentials } = vault;
   const saved = await records.read<GenerationReference>(generationRecordPath(runId));
   if (!saved || !isDeepStrictEqual(saved.value, reference))
     throw new Error("Generation does not match its saved configuration.");
@@ -226,37 +169,31 @@ export async function generationEnvironment(
   if (reference.verificationOnly)
     await checkSandboxCredentials(credentials, orgId, reference.settings, managedOffer(base), base);
   else
-    await checkGenerationCredentials(
-      credentials,
-      orgId,
-      reference.settings,
-      managedOffer(base),
-      base,
-    );
+    await checkGenerationCredentials(vault, orgId, reference.settings, managedOffer(base), base, {
+      ...(reference.subscriptionUserId !== undefined
+        ? { subscriptionUserId: reference.subscriptionUserId }
+        : {}),
+    });
   const settings = reference.settings;
   const env: NodeJS.ProcessEnv = { ...base };
   delete env.OPENAI_API_KEY;
   delete env.ANTHROPIC_API_KEY;
   delete env.META_API_KEY;
   for (const { keyVariable } of Object.values(gateways)) delete env[keyVariable];
-  // The platform OpenRouter key is not a run credential: managed runs re-inject it under
-  // its sandbox name below, and credential runs must resolve their own subscription auth.
   delete env.SELFBENCH_MANAGED_OPENROUTER_API_KEY;
   const github = await readGenerationGitHubToken(records, runId);
   if (github) env.GH_TOKEN = github;
-  // Model credential: managed platform access, or one stored credential per stage.
-  if (reference.verificationOnly) {
-    // Environment checks do not receive any model credential.
+  if (reference.verificationOnly || reference.subscriptionUserId !== undefined) {
+    // Environment checks need no model key; private Codex subscriptions route via gateway TrialKey.
   } else if (settings.modelAccess === "managed") {
     env.OPENROUTER_API_KEY = managedModelKey(base);
   } else {
     const credential = await credentials.find(orgId, settings.modelCredentialId ?? "");
-    if (!credential) throw new Error("Model credential is unavailable.");
-    if (credential.auth === "api-key") {
-      const secret = (await credentials.secret(orgId, credential.id))?.value;
-      if (!secret) throw new Error("Model credential is unavailable.");
-      env[modelApiKeyVariable(credential.kind)] = secret;
-    } else throw new Error("Model credential is unavailable.");
+    if (!credential || credential.auth !== "api-key")
+      throw new Error("Model credential is unavailable.");
+    const secret = (await credentials.secret(orgId, credential.id))?.value;
+    if (!secret) throw new Error("Model credential is unavailable.");
+    env[modelApiKeyVariable(credential.kind)] = secret;
   }
   return sandboxEnvironment(credentials, reference, env, base, managedHarbor);
 }

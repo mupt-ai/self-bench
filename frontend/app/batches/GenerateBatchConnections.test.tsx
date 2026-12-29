@@ -109,9 +109,91 @@ test("a workspace whose only model credential is a retired connection asks for a
     expect(button("Generate").disabled).toBe(true);
     expect(
       container.querySelector(
-        '[aria-label="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."]',
+        '[aria-label="Add a shared model API key or connect a Codex subscription to generate tasks."]',
       ),
     ).not.toBeNull();
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("generation runs on a Codex subscription and labels it clearly", async () => {
+  const codexId = "00000000-0000-4000-8000-000000000006";
+  const mounted = await mountGenerateBatch([
+    {
+      id: codexId,
+      name: "Work Codex",
+      kind: "dari-link",
+      auth: "codex-login",
+      subscription: "openai_codex",
+      linkModels: {
+        models: [
+          { id: "openai/gpt-6.2-sol", only: "codex" },
+          { id: "openai/gpt-6.3-astra", only: "codex" },
+        ],
+        prefixes: [],
+      },
+    },
+    modalSandbox,
+  ]);
+  try {
+    const { container, button } = mounted;
+    const select = container.querySelector<HTMLSelectElement>(
+      'select[aria-label="Model Credential"]',
+    );
+    expect(select?.value).toBe(codexId);
+    expect(select?.textContent).toContain("Codex · Work Codex");
+    expect(button("Generate").disabled).toBe(false);
+    await act(async () => button("Author Model").click());
+    const offered = [...container.querySelectorAll('[role="option"]')].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(offered).toEqual(expect.arrayContaining(["GPT-6.2 Sol", "GPT-6.3 Astra"]));
+    expect(offered).not.toContain("Claude Opus 5.5");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("incompatible Codex subscription and Claude model selection shows an alert and blocks submission", async () => {
+  const codexId = "00000000-0000-4000-8000-000000000006";
+  const anthropicId = "00000000-0000-4000-8000-000000000007";
+  const mounted = await mountGenerateBatch([
+    {
+      id: codexId,
+      name: "Work Codex",
+      kind: "dari-link",
+      auth: "codex-login",
+      subscription: "openai_codex",
+      linkModels: { models: [{ id: "openai/gpt-6.2-sol", only: "codex" }], prefixes: [] },
+    },
+    { id: anthropicId, name: "Anthropic", kind: "anthropic", auth: "api-key" },
+    modalSandbox,
+  ]);
+  try {
+    const { container, button } = mounted;
+    const select = container.querySelector<HTMLSelectElement>(
+      'select[aria-label="Model Credential"]',
+    );
+    if (!select) throw new Error("Missing Model Credential select");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set?.call(
+        select,
+        codexId,
+      );
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(select.value).toBe(codexId);
+    await act(async () => button("Verifier Model").click());
+    const claudeOption = [...container.querySelectorAll('[role="option"]')].find(
+      (item) => item.textContent?.trim() === "Claude Sonnet 5.5",
+    ) as HTMLElement | undefined;
+    if (!claudeOption) throw new Error("Missing Claude Sonnet 5.5 option");
+    await act(async () => claudeOption.click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "The selected Codex subscription cannot run the chosen author or verifier model.",
+    );
+    expect(button("Generate").disabled).toBe(true);
   } finally {
     await mounted.cleanup();
   }

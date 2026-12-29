@@ -67,7 +67,7 @@ export async function withGenerationRuntime<T>(
   try {
     authoring = run.generation.verificationOnly
       ? undefined
-      : await stageAuthoring(vault.credentials, run.generation, stage);
+      : await stageAuthoring(vault, run.generation, stage);
   } catch (error) {
     throw ApplicationFailure.nonRetryable(
       error instanceof Error ? error.message : "Generation credentials unavailable",

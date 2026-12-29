@@ -1,33 +1,57 @@
 import type { CredentialInfo } from "../../db/credentials.js";
 import { type CatalogModel, catalogModel } from "../../gateway/catalog.js";
-import { credentialRoute } from "../../gateway/link-routes.js";
+import { credentialRoute, linkedOnly } from "../../gateway/link-routes.js";
 import { isGateway } from "../../gateway/registry.js";
 import { modelRoutes, routeFor } from "../../gateway/routing.js";
 
 /** The credential a generation model runs on. */
-export type GenerationCredential = Pick<CredentialInfo, "kind" | "auth">;
+export type GenerationCredential = Pick<
+  CredentialInfo,
+  "kind" | "auth" | "linkModels" | "subscription"
+>;
+
+/** Whether a credential is a member's private Codex subscription, which can fund task generation. */
+export function isCodexGenerationSubscription(credential: GenerationCredential): boolean {
+  return (
+    credential.kind === "dari-link" &&
+    credential.auth === "codex-login" &&
+    credential.subscription === "openai_codex"
+  );
+}
 
 /**
  * Generation offers the run page's models: the curated catalog plus every model the gateways
- * list (evaluationCatalog). Authoring and verification run in Pi, which every route drives: a
- * model's native provider key (OpenAI or Anthropic), and any gateway that serves it.
+ * list (evaluationCatalog), and any Codex-only model listed on a connected Codex subscription.
+ * Authoring and verification run in Pi, driven by a native provider key (OpenAI or Anthropic),
+ * any gateway that serves the model, or a member's private Codex subscription via the gateway.
  */
-export function generationModel(id: string): CatalogModel | undefined {
-  return catalogModel(id);
+export function generationModel(
+  id: string,
+  credential?: GenerationCredential,
+): CatalogModel | undefined {
+  return catalogModel(id) ?? (credential ? linkedOnly(id, credential) : undefined);
 }
 
-/** Whether a stored credential can run a model in Pi: an API key Pi calls a provider with. */
-export function isGenerationCredential({ kind, auth }: GenerationCredential): boolean {
-  return auth === "api-key" && (kind === "openai" || kind === "anthropic" || isGateway(kind));
+/** Whether a stored credential can run a model in generation: a provider/gateway API key or Codex subscription. */
+export function isGenerationCredential(credential: GenerationCredential): boolean {
+  const { kind, auth } = credential;
+  return (
+    (auth === "api-key" && (kind === "openai" || kind === "anthropic" || isGateway(kind))) ||
+    isCodexGenerationSubscription(credential)
+  );
 }
 
 export function generationCredentialRuns(
   model: CatalogModel,
   credential: GenerationCredential,
 ): boolean {
-  // Pi calls a provider with one key; Bedrock's AWS signing goes only through the gateway.
+  // Pi calls a provider with one key; Bedrock's AWS signing goes only through the gateway,
+  // and Claude Code subscriptions are evaluation-only.
   if (!isGenerationCredential(credential)) return false;
-  return !!credentialRoute(model, credential)?.harnesses.includes("pi");
+  const route = credentialRoute(model, credential);
+  if (isCodexGenerationSubscription(credential))
+    return !!route && route.model.startsWith("openai/");
+  return !!route?.harnesses.includes("pi");
 }
 
 /**

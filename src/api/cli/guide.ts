@@ -43,7 +43,7 @@ A shared workspace takes a private repository only once its GitHub organization 
   sbench run models --repo OWNER/NAME
 In the second reply, managed.models and managed.sandbox say whether SelfBench supplies them.
 Otherwise the workspace needs:
-- To generate tasks: a model API key (openai, anthropic, or openrouter). A subscription can't do this.
+- To generate tasks: a model API key (openai, anthropic, or openrouter) or your own Codex subscription. A Claude subscription can't do this.
 - To run models: that key, or the user's own Codex or Claude subscription.
 - For both: one sandbox (e2b, modal, or daytona).
 
