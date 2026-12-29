@@ -96,11 +96,37 @@ test("docs API connects a scenario to the backing dataset and reuses the selecte
       });
     const result = await (await prepare()).json();
     expect(result).toEqual({ id: expect.any(Number), ready: false });
-    expect(await (await prepare()).json()).toEqual(result);
+    expect(await (await prepare()).json()).toEqual({ ...result, canRetry: true });
     expect(await (await post(endpoint, { action: "status", tasks, id: result.id })).json()).toEqual(
       result,
     );
     expect(started).toHaveLength(2);
+    const fail = async () => {
+      const detail = await (
+        await site.request(`${target}/environments/${result.id}`, { headers })
+      ).json();
+      const draft = started.at(-1)?.input.revision?.draft;
+      if (!draft) throw new Error("Missing docs variant");
+      await store.variants.settle(detail.tasks[0].runId, draft.candidateId, {
+        stage: "failed",
+        pipelineStatus: "infrastructure_failed",
+      });
+    };
+    const poll = { action: "status", tasks, id: result.id };
+    const retryGeneration = {
+      verificationOnly: true,
+      sandbox: "modal",
+      sandboxCredentialId: sandbox.id,
+    };
+    expect(await (await post(endpoint, { ...poll, retryGeneration })).json()).toEqual({
+      ...result,
+      canRetry: true,
+    });
+    await fail();
+    expect(await (await post(endpoint, { ...poll, retryGeneration })).json()).toEqual(result);
+    await fail();
+    expect((await post(endpoint, poll)).status).toBe(409);
+    expect(started).toHaveLength(3);
   } finally {
     await site.stop();
   }

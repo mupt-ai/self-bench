@@ -59,13 +59,16 @@ export async function taskFeedbackRoute(
   const connected = await connectedRepo({ users, repos }, user, org, `${owner}/${name}`, response);
   if (!connected) return true;
   const { tenant, repo } = connected;
-  const task = await tasks.find(repo.id, runId, taskId);
-  if (!task) {
-    sendJson(response, 404, { error: "task not found" });
-    return true;
-  }
-  const body = await feedbackRequest(request, response, artifacts, task, user.login, !!match[6]);
-  if (!body) return true;
+  const parsed = await feedbackRequest(
+    request,
+    response,
+    artifacts,
+    () => tasks.find(repo.id, runId, taskId),
+    user.login,
+    !!match[6],
+  );
+  if (!parsed) return true;
+  const { task, body } = parsed;
   const scenario = task.sourcePr === undefined && task.title !== undefined;
   if (task.sourcePr === undefined && !scenario) {
     sendJson(response, 409, {

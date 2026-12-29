@@ -21,7 +21,7 @@ export async function feedbackRequest(
   request: IncomingMessage,
   response: ServerResponse,
   artifacts: ArtifactStore,
-  task: TaskRecord,
+  findTask: () => Promise<TaskRecord | undefined>,
   author: string,
   auto: boolean,
 ) {
@@ -35,8 +35,9 @@ export async function feedbackRequest(
         draft: z.string().optional(),
       })
       .parse(JSON.parse((await readBody(request, BODY_LIMIT)).toString("utf8")));
-    if (auto && raw.deferGeneration && task.pipelineStatus !== "in_progress") {
-      sendJson(response, 200, { action: "generation-required" });
+    const task = await findTask();
+    if (!task) {
+      sendJson(response, 404, { error: "task not found" });
       return;
     }
     if (raw.fromAudit) {
@@ -62,12 +63,34 @@ ${audit.text}`,
         .join("\n\n");
     }
     const body = bodySchema.parse(raw);
-    if (task.pipelineStatus !== "in_progress") return body;
+    // Reading an audit may take longer than the remaining generation.
+    const current = raw.fromAudit ? await findTask() : task;
+    if (!current || current.id !== task.id) {
+      sendJson(response, 404, { error: "task not found" });
+      return;
+    }
+    if (current.pipelineStatus !== "in_progress") {
+      if (auto && raw.deferGeneration) {
+        sendJson(response, 200, { action: "generation-required" });
+        return;
+      }
+      return { body, task: current };
+    }
     if (!auto || body.draft !== undefined) {
       sendJson(response, 409, { error: "Wait for this task's generation to finish." });
       return;
     }
     const note = await addSteeringNote(artifacts, task, { feedback: body.feedback, author });
+    // Artifact storage and task settlement cannot commit atomically. Never promise
+    // delivery or start a duplicate revision if the author finished during the write.
+    const after = await findTask();
+    if (after?.id !== current.id || after.pipelineStatus !== "in_progress") {
+      sendJson(response, 409, {
+        error:
+          "Generation finished while saving feedback. Check the task and its notes before revising.",
+      });
+      return;
+    }
     sendJson(response, 201, { action: "steer", note });
   } catch (error) {
     if (!(error instanceof SyntaxError || error instanceof z.ZodError)) throw error;

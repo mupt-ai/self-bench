@@ -99,15 +99,14 @@ export async function feedbackCommand(args: string[]): Promise<void> {
   const written = await feedbackText(values, rest);
   const fromAudit = values["from-audit"] === true;
   if (!written && !fromAudit) throw new Error(`no feedback given\n${USAGE}`);
-  // Only read an explicit generation file if the server needs it for a revision.
+  // Steering never needs generation settings, including any file or JSON supplied for revisions.
   const input = { feedback: written, fromAudit };
   const path = `${task}/feedback/auto`;
-  const submit = async () =>
-    requestJson(path, "POST", { ...input, ...(await generation(values, repository)) });
-  const first = flag(values, "generation")?.startsWith("@")
-    ? await requestJson(path, "POST", { ...input, deferGeneration: true })
-    : await submit();
-  const reply = first.action === "generation-required" ? await submit() : first;
+  const first = await requestJson(path, "POST", { ...input, deferGeneration: true });
+  const reply =
+    first.action === "generation-required"
+      ? await requestJson(path, "POST", { ...input, ...(await generation(values, repository)) })
+      : first;
   if (reply.action === "steer") {
     return print(
       values,

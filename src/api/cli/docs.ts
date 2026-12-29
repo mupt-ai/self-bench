@@ -239,18 +239,26 @@ export async function docsCommand(args: string[]) {
   const path = `${target}/docs-comparison`;
   const { tasks } = selection;
   for (const snapshot of snapshots) {
-    const { id, ready } = await requestJson(path, "POST", {
+    const generation = environmentGeneration(plan);
+    let state = await requestJson(path, "POST", {
       action: "prepare",
       snapshot,
       tasks,
-      generation: environmentGeneration(plan),
+      generation,
     });
+    const { id } = state;
     if (typeof id !== "number") throw new Error("Missing docs environment.");
-    if (!ready) {
+    if (!state.ready) {
       for (let attempt = 0; ; attempt++) {
         if (attempt >= 720)
           throw new Error("The docs build is still running. Retry when it finishes.");
-        if ((await requestJson(path, "POST", { action: "status", id, tasks })).ready) break;
+        state = await requestJson(path, "POST", {
+          action: "status",
+          id,
+          tasks,
+          ...(state.canRetry === true ? { retryGeneration: generation } : {}),
+        });
+        if (state.ready) break;
         await new Promise((resolve) => setTimeout(resolve, 5000));
       }
     }

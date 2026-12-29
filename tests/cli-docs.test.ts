@@ -51,6 +51,7 @@ const replies: Record<string, unknown> = {
   [`POST ${target}/docs-comparison`]: ({ action }: { action: string }) => ({
     id: 1,
     ready: action === "status",
+    canRetry: action === "prepare",
   }),
 };
 const docs = (args: string[], extra: Record<string, unknown> = {}) =>
@@ -109,6 +110,9 @@ test("docs run compares only approved tasks against the baseline", async () => {
     "--harness",
     "codex",
   ]);
+  expect(
+    result.sent.find((item) => (item.body as { action?: string })?.action === "status")?.body,
+  ).toMatchObject({ retryGeneration: expect.any(Object) });
   expect(
     result.sent.find((item) => (item.body as { action?: string })?.action === "prepare")?.body,
   ).toMatchObject({

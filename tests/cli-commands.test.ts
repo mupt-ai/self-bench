@@ -42,16 +42,27 @@ test("feedback steers a task still generating, named by its page in the app", as
     "https://app.selfbench.dev/repos/evals/data-import-bugs/tasks/r-1/t-1?tab=files",
   ]) {
     const { sent } = await cli(
-      ["task", "feedback", page, "Keep", "the", "header.", "--org", "acme"],
+      [
+        "task",
+        "feedback",
+        page,
+        "Keep",
+        "the",
+        "header.",
+        "--org",
+        "acme",
+        "--generation",
+        "invalid",
+      ],
       {
-        [`GET ${custom}/generation-options?availability=true`]: { available: false },
         [`POST ${task}/feedback/auto`]: { action: "steer", note: { id: "n-1" } },
       },
     );
+    expect(sent).toHaveLength(1);
     expect(sent.at(-1)).toEqual({
       method: "POST",
       path: `${task}/feedback/auto`,
-      body: { fromAudit: false, feedback: "Keep the header." },
+      body: { fromAudit: false, feedback: "Keep the header.", deferGeneration: true },
     });
   }
 });
@@ -72,12 +83,15 @@ test("feedback revises a finished task from its latest audit and prints the revi
     ],
     {
       [`GET ${repo}/generation-options?availability=true`]: { available: false },
-      [`POST ${task}/feedback/auto`]: {
-        task: { runId: "r-2", taskId: "t-1", state: "in_progress" },
-      },
+      [`POST ${task}/feedback/auto`]: ({ deferGeneration }: { deferGeneration?: boolean }) =>
+        deferGeneration
+          ? { action: "generation-required" }
+          : {
+              task: { runId: "r-2", taskId: "t-1", state: "in_progress" },
+            },
     },
   );
-  const revised = sent.find((request) => request.path === `${task}/feedback/auto`);
+  const revised = sent.at(-1);
   expect(revised?.body).toEqual({ feedback: "Pin the version.", fromAudit: true });
   expect(printed.url).toBe("http://selfbench.test/repos/acme/app/tasks/r-2/t-1");
 });

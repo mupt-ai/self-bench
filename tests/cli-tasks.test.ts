@@ -106,10 +106,24 @@ test("the CLI creates a custom task, pulls its draft, and revises it from an edi
     ),
     "application/json",
   );
-  await createTaskStore(fixture.site.db).settle(task.runId, candidate.candidateId, {
-    stage: "accepted",
-    pipelineStatus: "accepted",
+  const put = fixture.artifacts.put.bind(fixture.artifacts);
+  const saving = spyOn(fixture.artifacts, "put").mockImplementation(async (...args) => {
+    if (args[0].includes("/steering/")) {
+      await createTaskStore(fixture.site.db).settle(task.runId, candidate.candidateId, {
+        stage: "accepted",
+        pipelineStatus: "accepted",
+      });
+    }
+    return put(...args);
   });
+  try {
+    await expect(
+      cli(["task", "feedback", ...repo, `${task.runId}/${task.taskId}`, "Late note."]),
+    ).rejects.toThrow("Generation finished while saving feedback");
+    expect(fixture.started).toHaveLength(1);
+  } finally {
+    saving.mockRestore();
+  }
 
   const listed = await cli(["tasks", ...repo]);
   expect(listed.tasks).toEqual([expect.objectContaining({ taskId: task.taskId })]);

@@ -33,10 +33,15 @@ const selection = z.discriminatedUnion("action", [
       fileCount: z.int().nonnegative(),
     }),
   }),
-  z.strictObject({ action: z.literal("status"), tasks, id: z.int().positive() }),
+  z.strictObject({
+    action: z.literal("status"),
+    tasks,
+    id: z.int().positive(),
+    retryGeneration: z.record(z.string(), z.unknown()).optional(),
+  }),
 ]);
 
-/** Freeze the approved cohort, then build or reuse each selected snapshot. Polls never start work. */
+/** Freeze the approved cohort, then build or reuse each selected snapshot. Only a reused build may be retried once by the caller. */
 export async function docsComparisonRoute(
   options: RevisionRouteOptions,
   request: IncomingMessage,
@@ -120,24 +125,34 @@ export async function docsComparisonRoute(
     const failed = builds.findIndex(
       (build) => !build || !["accepted", "in_progress"].includes(build.state),
     );
-    if (failed < 0)
-      return reply(200, {
-        id: environment.id,
-        ready: builds.every((build) => build?.state === "accepted"),
-      });
-    if (input.action === "status")
+    if (failed < 0) {
+      const ready = builds.every((build) => build?.state === "accepted");
+      const canRetry =
+        !ready && (input.action === "prepare" || input.retryGeneration !== undefined);
+      return reply(200, { id: environment.id, ready, ...(canRetry ? { canRetry: true } : {}) });
+    }
+    if (input.action === "status" && !input.retryGeneration)
       return reply(409, {
         error:
           builds[failed]?.reasonSummary ||
           `Could not build ${environment.name}. Review the task and retry.`,
       });
   }
-  if (input.action === "status") return reply(404, { error: "Environment not found." });
-  const { name, archive, archiveSha256 } = input.snapshot;
+  if (input.action === "status" && !environment)
+    return reply(404, { error: "Environment not found." });
+  const payload =
+    input.action === "prepare"
+      ? {
+          name: input.snapshot.name,
+          archive: input.snapshot.archive,
+          archiveSha256: input.snapshot.archiveSha256,
+          generation: input.generation,
+        }
+      : { generation: input.retryGeneration };
   const result = await buildEnvironment(
     options,
     { ...connected, user },
-    { name, archive, archiveSha256, generation: input.generation },
+    payload,
     !environment,
     environment,
   );
