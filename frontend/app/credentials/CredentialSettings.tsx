@@ -6,7 +6,6 @@ import { Button, fieldStyles, Input } from "../../shared/ui/ui";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { BuildLimitField } from "./BuildLimitField";
 import { isSandbox } from "./credential-presentation";
-import { ResourceLimitFields, type ResourceLimits, savedLimits } from "./ResourceLimitFields";
 
 /**
  * A credential's optional limit on sandboxes using it at once; blank means none, or `fallback` for
@@ -97,7 +96,6 @@ type Limits = {
   maxSandboxes?: number | undefined;
   maxBuilds?: number | undefined;
   maxTotalMemoryMb?: number | undefined;
-  resourceLimits?: ResourceLimits | undefined;
 };
 
 /** A credential's limits: on sandboxes, and on an E2B account's template builds. */
@@ -106,14 +104,12 @@ export function CredentialLimitFields({
   limits,
   fallback,
   onChange,
-  onDetect,
 }: {
   kind: CredentialInfo["kind"];
   limits: Limits;
   /** A new credential's sandbox limit when the field is left blank; editing has none. */
   fallback?: number | undefined;
   onChange(limits: Limits): void;
-  onDetect?: (() => Promise<{ limits?: ResourceLimits; source: string }>) | undefined;
 }) {
   return (
     <>
@@ -130,37 +126,30 @@ export function CredentialLimitFields({
         />
       )}
       {isSandbox(kind) && (
-        <>
-          <label className={fieldStyles} htmlFor="credential-max-total-memory">
-            <span className="flex items-center gap-1.5">
-              Max Total Memory (GiB)
-              <InfoTooltip label="Generation and evaluations share this memory limit across all active sandboxes on this credential. Leave blank for no limit." />
-            </span>
-            <Input
-              id="credential-max-total-memory"
-              aria-label="Max Total Memory (GiB)"
-              type="number"
-              inputMode="decimal"
-              min={1 / 1024}
-              max={MAX_TOTAL_MEMORY_MB / 1024}
-              step={1 / 1024}
-              placeholder="No Limit"
-              value={limits.maxTotalMemoryMb === undefined ? "" : limits.maxTotalMemoryMb / 1024}
-              onChange={(event) =>
-                onChange({
-                  ...limits,
-                  maxTotalMemoryMb:
-                    event.target.value === "" ? undefined : Number(event.target.value) * 1024,
-                })
-              }
-            />
-          </label>
-          <ResourceLimitFields
-            limits={limits.resourceLimits ?? {}}
-            onChange={(resourceLimits) => onChange({ ...limits, resourceLimits })}
-            {...(onDetect ? { onDetect } : {})}
+        <label className={fieldStyles} htmlFor="credential-max-total-memory">
+          <span className="flex items-center gap-1.5">
+            Max Total Memory (GiB)
+            <InfoTooltip label="Generation and evaluations share this memory limit across all active sandboxes on this credential. Leave blank for no limit." />
+          </span>
+          <Input
+            id="credential-max-total-memory"
+            aria-label="Max Total Memory (GiB)"
+            type="number"
+            inputMode="decimal"
+            min={1 / 1024}
+            max={MAX_TOTAL_MEMORY_MB / 1024}
+            step={1 / 1024}
+            placeholder="No Limit"
+            value={limits.maxTotalMemoryMb === undefined ? "" : limits.maxTotalMemoryMb / 1024}
+            onChange={(event) =>
+              onChange({
+                ...limits,
+                maxTotalMemoryMb:
+                  event.target.value === "" ? undefined : Number(event.target.value) * 1024,
+              })
+            }
           />
-        </>
+        </label>
       )}
     </>
   );
@@ -174,20 +163,15 @@ export interface CredentialSettings {
   maxTotalMemoryMb?: number | null;
   /** A custom endpoint's model IDs; an empty list clears them. */
   models?: string[];
-  /** A sandbox account's per-sandbox limits; null clears them. */
-  resourceLimits?: ResourceLimits | null;
 }
 
 export function EditCredentialDialog({
   credential,
   onSave,
-  onDetect,
   onClose,
 }: {
   credential: CredentialInfo;
   onSave(settings: CredentialSettings): Promise<void>;
-  /** Reads the sandbox account's limits from its provider with the saved key. */
-  onDetect?: () => Promise<{ limits?: ResourceLimits; source: string }>;
   onClose(): void;
 }) {
   const field = React.useRef<HTMLInputElement>(null);
@@ -195,7 +179,6 @@ export function EditCredentialDialog({
     maxSandboxes: credential.maxSandboxes,
     maxBuilds: credential.maxBuilds,
     maxTotalMemoryMb: credential.maxTotalMemoryMb,
-    resourceLimits: credential.resourceLimits,
   });
   const [name, setName] = React.useState(credential.name);
   const [models, setModels] = React.useState((credential.models ?? []).join(", "));
@@ -233,7 +216,6 @@ export function EditCredentialDialog({
               ...(isSandbox(credential.kind)
                 ? {
                     maxTotalMemoryMb: limits.maxTotalMemoryMb ?? null,
-                    resourceLimits: savedLimits(limits.resourceLimits ?? {}),
                   }
                 : {}),
             });
@@ -259,12 +241,7 @@ export function EditCredentialDialog({
               />
             </label>
             {credential.kind === "custom" && <ModelIdsField value={models} onChange={setModels} />}
-            <CredentialLimitFields
-              kind={credential.kind}
-              limits={limits}
-              onChange={setLimits}
-              onDetect={onDetect}
-            />
+            <CredentialLimitFields kind={credential.kind} limits={limits} onChange={setLimits} />
           </fieldset>
           {error && (
             <p role="alert" className="mt-4 text-sm text-destructive">

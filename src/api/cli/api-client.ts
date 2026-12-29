@@ -63,6 +63,7 @@ export async function requestJson(
   const response = await fetch(apiUrl(path), {
     method,
     headers,
+    ...(path.endsWith("/credentials") && method === "POST" ? { redirect: "error" as const } : {}),
     ...(signal && { signal }),
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
   });

@@ -95,7 +95,7 @@ export function credentialLimits(values: Values, clear = false) {
 
 /**
  * `credential add`: interactively, a page per choice; otherwise from flags. Secrets come from a
- * masked prompt, `--value-env NAME`, or `--value-stdin`, never from an argument.
+ * masked prompt, `--value-env NAME`, `--value-file PATH`, or `--value-stdin`, never from an argument.
  */
 export async function addCredential(
   base: string,
@@ -144,7 +144,8 @@ async function connect(base: string, values: Values, flow: Flow) {
   });
   const supplied = await suppliedSecret(values);
   if (supplied) return await requestJson(base, "POST", body(supplied));
-  if (!interactive()) throw new Error("pass the secret with --value-env NAME or --value-stdin");
+  if (!interactive())
+    throw new Error("pass the secret with --value-env NAME, --value-file PATH or --value-stdin");
   let saved: Record<string, unknown> | undefined;
   const entered = await ask(flow, provider.secretPrompt ?? `${provider.label}`, {
     secret: true,
@@ -187,12 +188,20 @@ async function pickProvider(values: Values, flow: Flow): Promise<Provider> {
 
 async function suppliedSecret(values: Values): Promise<string | undefined> {
   const variable = flag(values, "value-env");
-  if (variable) {
+  const file = flag(values, "value-file");
+  const stdin = values["value-stdin"] === true;
+  if (Number(file !== undefined) + Number(variable !== undefined) + Number(stdin) > 1)
+    throw new Error("Choose only one of --value-env, --value-file and --value-stdin");
+  if (variable !== undefined) {
     const value = process.env[variable]?.trim();
     if (!value) throw new Error(`${variable} is empty`);
     return value;
   }
-  if (values["value-stdin"] === true) return readFileSync(0, "utf8").trim() || undefined;
+  if (file !== undefined || stdin) {
+    const value = readFileSync(file ?? 0, "utf8").trim();
+    if (!value) throw new Error("The credential input is empty");
+    return value;
+  }
   return undefined;
 }
 

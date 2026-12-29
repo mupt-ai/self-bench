@@ -94,12 +94,19 @@ export const WORKSPACE: Group = {
               long: "Pick a provider and paste a key. Without a terminal, pass --kind and the value.\nSubscriptions connect in the app, under My Subscriptions.",
               flags: [
                 ["--kind KIND", "the provider"],
-                ["--value-env VAR | --value-stdin", "where to read the key"],
+                ["--value-env VAR | --value-stdin | --value-file PATH", "where to read the key"],
                 ["--name NAME", "a name for it"],
                 ["--token-id ID", "Modal token ID"],
                 ["--team-id ID --project-id ID", "Vercel team and project"],
                 ["--endpoint URL", "a custom endpoint"],
                 ...credentialLimits,
+              ],
+            },
+            {
+              name: "upload",
+              summary: "Save one credential from JSON and print its ID",
+              flags: [
+                ["--file PATH | --stdin", "read the credential request from a file or stdin"],
               ],
             },
             {
