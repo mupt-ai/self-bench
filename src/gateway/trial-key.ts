@@ -36,6 +36,22 @@ const keySchema = z
         index: z.number().int().nonnegative(),
       })
       .optional(),
+    /**
+     * A private Codex subscription funding a task-generation stage or docs-suggestion job, served
+     * only while its saved generation/job record matches the owner, credential, and model.
+     */
+    generation: z
+      .strictObject({
+        userId: z.number().int().positive(),
+        runId: z.string().min(1),
+        stage: z.enum(["author", "verifier", "docs-suggestions"]),
+        grant: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+        docsJob: z.strictObject({ repoId: z.number().int().positive(), id: z.uuid() }).optional(),
+      })
+      .optional(),
     credentialId: credentialId.optional(),
     model: model.optional(),
     subagent: z.strictObject({ model, credentialId, thinking }).optional(),
@@ -82,10 +98,27 @@ const keySchema = z
       (!!key.model &&
         !!key.credentialId &&
         key.credentialId !== MANAGED_MODEL_CREDENTIAL &&
+        !key.generation &&
         !key.subagent &&
         !key.judge &&
         !key.api &&
         !key.endpointEffort),
+  )
+  .refine(
+    (key) =>
+      !key.generation ||
+      (!!key.model &&
+        key.model.startsWith("openai/") &&
+        !!key.credentialId &&
+        key.credentialId !== MANAGED_MODEL_CREDENTIAL &&
+        !key.subscription &&
+        !key.subagent &&
+        !key.judge &&
+        !key.api &&
+        !key.endpointEffort &&
+        (key.generation.stage === "docs-suggestions"
+          ? Boolean(key.generation.docsJob) && !key.generation.grant
+          : !key.generation.docsJob && Boolean(key.generation.grant))),
   )
   .refine((key) => !key.judge?.subscription || (key.judge.provider === "openai" && !!key.tags.run))
   .refine((key) => !key.subagent || key.subagent.model !== key.model);

@@ -23,6 +23,7 @@ import {
   stageAuthoring,
 } from "../settings/credentials.js";
 import { generationConfigEnvironment } from "../settings/run.js";
+import { withGenerationRecords } from "./agent-auth.js";
 import { safeHeartbeat } from "./helpers.js";
 
 export async function withGenerationRuntime<T>(
@@ -67,7 +68,7 @@ export async function withGenerationRuntime<T>(
   try {
     authoring = run.generation.verificationOnly
       ? undefined
-      : await stageAuthoring(vault.credentials, run.generation, stage);
+      : await stageAuthoring(vault, run.generation, stage);
   } catch (error) {
     throw ApplicationFailure.nonRetryable(
       error instanceof Error ? error.message : "Generation credentials unavailable",
@@ -163,33 +164,35 @@ export async function withGenerationRuntime<T>(
       sandboxProvider: selected.execution.kind,
     },
   );
-  return withExecutionEnvironment(env, async () =>
-    withUsageLedger(
-      async (entry) =>
-        usage?.record({
-          ...entry,
-          runId: run.runId,
-          orgId: generation.orgId ?? generation.ownerId,
-        }),
-      async () => {
-        try {
-          if (work !== "harbor")
-            return await action(metered, selected.harborEnvironment, configuredRun);
-          // Harbor creates its own sandboxes outside the JS executor. Hold one shared slot for
-          // the entire check (nop and oracle run sequentially), including build and teardown.
-          return await holdingCapacity(
-            vault,
-            orgId,
-            [settings.harborCredentialId],
-            () => action(metered, selected.harborEnvironment, configuredRun),
-            true,
-            // Generation gates run the task.toml written by generation/task/render.ts.
-            TASK_LIMITS.memoryMb,
-          );
-        } finally {
-          metered.close();
-        }
-      },
+  return withGenerationRecords(vault.records, () =>
+    withExecutionEnvironment(env, async () =>
+      withUsageLedger(
+        async (entry) =>
+          usage?.record({
+            ...entry,
+            runId: run.runId,
+            orgId: generation.orgId ?? generation.ownerId,
+          }),
+        async () => {
+          try {
+            if (work !== "harbor")
+              return await action(metered, selected.harborEnvironment, configuredRun);
+            // Harbor creates its own sandboxes outside the JS executor. Hold one shared slot for
+            // the entire check (nop and oracle run sequentially), including build and teardown.
+            return await holdingCapacity(
+              vault,
+              orgId,
+              [settings.harborCredentialId],
+              () => action(metered, selected.harborEnvironment, configuredRun),
+              true,
+              // Generation gates run the task.toml written by generation/task/render.ts.
+              TASK_LIMITS.memoryMb,
+            );
+          } finally {
+            metered.close();
+          }
+        },
+      ),
     ),
   );
 }

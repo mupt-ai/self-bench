@@ -100,6 +100,7 @@ export function createBatchRoutes(options: BatchRoutesOptions): BatchRoutes {
           options,
           { orgId: tenant.id, repoId: repo.id },
           parsed.data.generation,
+          user,
         );
         if ("status" in requested) {
           sendJson(response, requested.status, requested.body);

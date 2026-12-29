@@ -196,7 +196,9 @@ test("generation popup keeps helper descriptions in tooltips", () => {
 test("a bring-your-own-key deployment never mentions managed access", () => {
   const html = render({ ...base, sandbox: "e2b", sandboxCredentialId: undefined });
   expect(html).not.toContain("Managed");
-  expect(html).toContain('aria-label="The models run on a credential you store."');
+  expect(html).toContain(
+    'aria-label="The models run on a saved API key or your own Codex subscription."',
+  );
   expect(html).toContain('aria-label="Sandboxes run on a credential you store."');
 });
 

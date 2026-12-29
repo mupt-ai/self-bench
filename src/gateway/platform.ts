@@ -61,7 +61,7 @@ export function selfBenchOptions(deps: SelfBenchGatewayDeps): StrictGatewayOptio
     ...(deps.servedModelCost && { servedModelCost: deps.servedModelCost }),
     resolveGrant({ token }) {
       const key = readTrialKey(token, deps.secret);
-      if (!key || key.subscription || key.judge?.subscription)
+      if (!key || key.subscription || key.judge?.subscription || key.generation)
         throw new HttpError(401, "Invalid or expired SelfBench gateway key.", "invalid_api_key");
       const { model, credentialId, thinking, api, endpointEffort, subagent, judge } = key;
       return {

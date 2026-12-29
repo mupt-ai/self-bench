@@ -4,23 +4,27 @@ import type { Database } from "../../db/client.js";
 import { evaluations, trials } from "../../db/evaluation-schema.js";
 import type { Vault } from "../../db/vault.js";
 import { servedModelCost } from "../live-catalog.js";
+import type { GatewayUsage } from "../platform.js";
 import type { TrialKey } from "../trial-key.js";
 import type { createGatewayUsageStore } from "../usage-store.js";
 import { accounts } from "./accounts.js";
+import { generationCall } from "./generation.js";
 import { judgeCall } from "./judge.js";
 import { serveSubscription } from "./serve.js";
 
 /**
- * A signed trial key is useful only while its exact solver attempt is active, or, for a judge's
- * key, while its trial is being graded (judge.ts).
+ * A signed trial key is useful only while its exact solver attempt is active, while its trial is
+ * being graded (judge.ts), or while its generation run is authorized (generation.ts).
  */
 export function subscriptionHandler(
   db: Database,
   vault: Vault,
   usage: ReturnType<typeof createGatewayUsageStore>,
+  recordUsage?: (entry: GatewayUsage) => void,
 ) {
   return async (key: TrialKey, request: Request) => {
     if (key.judge?.subscription) return judgeCall(db, vault, usage, key, request);
+    if (key.generation) return generationCall(db, vault, usage, key, request, recordUsage);
     const { orgId, model, subscription, credentialId, tags } = key;
     const refused = () =>
       Response.json({ error: { message: "Private subscription unavailable." } }, { status: 403 });

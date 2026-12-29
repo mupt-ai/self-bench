@@ -17,9 +17,45 @@ import { ModelPicker } from "../ui/ModelPicker";
 import { InfoTooltip } from "../ui/tooltip";
 import { fieldStyles, Input, Select } from "../ui/ui";
 import type { GenerationOptions } from "./GenerationFields";
-import { generationHints } from "./generation-defaults";
+import { generationHints, generationModelProblem } from "./generation-defaults";
 
 const pairRow = "grid min-w-0 gap-6 sm:grid-cols-2";
+
+function CredentialSelect({
+  id,
+  label,
+  value,
+  items,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string | undefined;
+  items: readonly GenerationOptions["credentials"][number][];
+  onChange: (id: string | undefined) => void;
+}) {
+  return (
+    <label htmlFor={id} className={`${fieldStyles} content-start`}>
+      {label}
+      <Select
+        id={id}
+        aria-label={label}
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value || undefined)}
+      >
+        <option value="">Choose a Credential</option>
+        {value && !items.some((item) => item.id === value) && (
+          <option value={value}>Unavailable Credential</option>
+        )}
+        {items.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.subscription === "openai_codex" ? `Codex · ${item.name}` : item.name}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
+}
 
 /** The advanced panel: every model, sandbox, and credential selection for a generation run. */
 export function AdvancedFields({
@@ -50,6 +86,7 @@ export function AdvancedFields({
   const modelCredentials = credentials.filter((item) =>
     models.some((model) => generationCredentialRuns(model, item)),
   );
+  const modelIncompatibility = options ? generationModelProblem(value, options) : undefined;
   return (
     <div className="grid min-w-0 gap-6">
       {!options?.available && (
@@ -118,30 +155,20 @@ export function AdvancedFields({
           </Select>
         </label>
         {value.modelAccess === "credential" && (
-          <label htmlFor="generation-model-key" className={`${fieldStyles} content-start`}>
-            Model Credential
-            <Select
-              id="generation-model-key"
-              aria-label="Model Credential"
-              value={value.modelCredentialId ?? ""}
-              onChange={(event) =>
-                onChange({ ...value, modelCredentialId: event.target.value || undefined })
-              }
-            >
-              <option value="">Choose a Credential</option>
-              {value.modelCredentialId &&
-                !modelCredentials.some((item) => item.id === value.modelCredentialId) && (
-                  <option value={value.modelCredentialId}>Unavailable Credential</option>
-                )}
-              {modelCredentials.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-          </label>
+          <CredentialSelect
+            id="generation-model-key"
+            label="Model Credential"
+            value={value.modelCredentialId}
+            items={modelCredentials}
+            onChange={(modelCredentialId) => onChange({ ...value, modelCredentialId })}
+          />
         )}
       </div>
+      {modelIncompatibility && (
+        <p role="alert" className="text-sm text-destructive">
+          {modelIncompatibility}
+        </p>
+      )}
       <div className={pairRow}>
         <label htmlFor="generation-sandbox" className={`${fieldStyles} content-start`}>
           <span className="flex items-center gap-1.5">
@@ -175,36 +202,16 @@ export function AdvancedFields({
           </Select>
         </label>
         {hosted && (
-          <label htmlFor="generation-sandbox-key" className={`${fieldStyles} content-start`}>
-            {generationSandboxLabels[value.sandbox]} Credential
-            <Select
-              id="generation-sandbox-key"
-              aria-label={`${generationSandboxLabels[value.sandbox]} Credential`}
-              value={value.sandboxCredentialId ?? ""}
-              onChange={(event) =>
-                onChange({ ...value, sandboxCredentialId: event.target.value || undefined })
-              }
-            >
-              <option value="">Choose a Credential</option>
-              {value.sandboxCredentialId &&
-                !options?.credentials.some(
-                  (item) =>
-                    item.id === value.sandboxCredentialId &&
-                    item.kind === generationExecutionBackend(value.sandbox),
-                ) && <option value={value.sandboxCredentialId}>Unavailable Credential</option>}
-              {options?.credentials
-                .filter(
-                  (item) =>
-                    item.kind === generationExecutionBackend(value.sandbox) &&
-                    item.auth === "api-key",
-                )
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </Select>
-          </label>
+          <CredentialSelect
+            id="generation-sandbox-key"
+            label={`${generationSandboxLabels[value.sandbox]} Credential`}
+            value={value.sandboxCredentialId}
+            items={credentials.filter(
+              (item) =>
+                item.kind === generationExecutionBackend(value.sandbox) && item.auth === "api-key",
+            )}
+            onChange={(sandboxCredentialId) => onChange({ ...value, sandboxCredentialId })}
+          />
         )}
       </div>
       {value.sandbox === "vercel" && (
@@ -252,33 +259,15 @@ export function AdvancedFields({
             </Select>
           </label>
           {value.harborEnvironment && (
-            <label htmlFor="generation-harbor-key" className={`${fieldStyles} content-start`}>
-              Harbor {harborEnvironmentLabels[value.harborEnvironment]} Credential
-              <Select
-                id="generation-harbor-key"
-                aria-label={`Harbor ${harborEnvironmentLabels[value.harborEnvironment]} Credential`}
-                value={value.harborCredentialId ?? ""}
-                onChange={(event) =>
-                  onChange({ ...value, harborCredentialId: event.target.value || undefined })
-                }
-              >
-                <option value="">Choose a Credential</option>
-                {value.harborCredentialId &&
-                  !options?.credentials.some(
-                    (item) =>
-                      item.id === value.harborCredentialId && item.kind === value.harborEnvironment,
-                  ) && <option value={value.harborCredentialId}>Unavailable Credential</option>}
-                {options?.credentials
-                  .filter(
-                    (item) => item.kind === value.harborEnvironment && item.auth === "api-key",
-                  )
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-              </Select>
-            </label>
+            <CredentialSelect
+              id="generation-harbor-key"
+              label={`Harbor ${harborEnvironmentLabels[value.harborEnvironment]} Credential`}
+              value={value.harborCredentialId}
+              items={credentials.filter(
+                (item) => item.kind === value.harborEnvironment && item.auth === "api-key",
+              )}
+              onChange={(harborCredentialId) => onChange({ ...value, harborCredentialId })}
+            />
           )}
         </div>
       )}

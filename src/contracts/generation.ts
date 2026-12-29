@@ -170,6 +170,8 @@ export const generationReferenceSchema = z
     verificationOnly: z.literal(true).optional(),
     ownerId: z.number().int().positive(),
     orgId: z.number().int().positive().optional(),
+    /** Bound to the authenticated member by the API for private subscriptions; never from input. */
+    subscriptionUserId: z.number().int().positive().optional(),
     repoId: z.number().int().positive(),
     settings: generationSettingsSchema,
     /** Absent on runs submitted before routes were resolved at submission. */
@@ -180,3 +182,13 @@ export const generationReferenceSchema = z
   })
   .strict();
 export type GenerationReference = z.infer<typeof generationReferenceSchema>;
+
+export function generationRecordPath(runId: string) {
+  if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(runId)) throw new Error("Invalid generation run ID");
+  return `generations/${runId}`;
+}
+
+export function generationGrantPath(runId: string, grant: string) {
+  if (!/^[a-f0-9]{64}$/.test(grant)) throw new Error("Invalid generation grant ID");
+  return `${generationRecordPath(runId)}/grants/${grant}`;
+}

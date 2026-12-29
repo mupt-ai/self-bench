@@ -1,9 +1,7 @@
-import type { GenerationReference } from "../../contracts/generation.js";
+import { type GenerationReference, generationRecordPath } from "../../contracts/generation.js";
 import type { EncryptedRecordStore } from "../../db/encrypted-records.js";
-export function generationRecordPath(runId: string) {
-  if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(runId)) throw new Error("Invalid generation run ID");
-  return `generations/${runId}`;
-}
+
+export { generationRecordPath };
 
 /** The submitter's GitHub token for this run; the hosted worker has no GH_TOKEN of its own. */
 function generationGitHubTokenPath(runId: string) {

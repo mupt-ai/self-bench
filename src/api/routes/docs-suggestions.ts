@@ -133,6 +133,11 @@ export async function docsSuggestionsRoute(
         return true;
       }
       if (job.status !== "failed") throw new HttpError(409, "Only failed jobs can be retried.");
+      if (
+        job.generation.subscriptionUserId !== undefined &&
+        job.generation.subscriptionUserId !== user.id
+      )
+        throw new HttpError(403, "Only the owner of this private subscription can retry this job.");
       // Never let a CLI key or a different member trigger an OAuth fetch as the original user.
       if (
         job.browserUser &&
@@ -150,6 +155,7 @@ export async function docsSuggestionsRoute(
       options,
       scope,
       input?.generation ?? previous?.generation.settings,
+      user,
     );
     if ("status" in requested) {
       sendJson(response, requested.status, requested.body);
@@ -157,13 +163,11 @@ export async function docsSuggestionsRoute(
     }
     const generation = requested.generation;
     const author = generation?.routes?.author;
-    if (
-      !generation ||
-      !author ||
-      author.provider === "dari-link" ||
-      author.provider === "openai-codex"
-    )
-      throw new HttpError(400, "Choose a managed model or model API key for suggestions.");
+    if (!generation || !author || author.provider === "dari-link")
+      throw new HttpError(
+        400,
+        "Choose a managed model, model API key, or Codex subscription for suggestions.",
+      );
     const runId = `suggest-${randomUUID()}`;
     const source = previous?.source ?? `organizations/${tenant.id}/docs-sources/${runId}`;
     let paths = input?.paths ?? previous?.paths ?? "";

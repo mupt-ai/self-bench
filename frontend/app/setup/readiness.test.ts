@@ -15,12 +15,24 @@ const subscription = (...ids: { id: string; only?: "claude-code" }[]) => ({
   linkModels: { models: ids, prefixes: [] },
 });
 
-test("private accounts count for trials but never generation", () => {
-  const coverage = setupCoverage([
+/** A member's own Codex subscription, serving these ids. */
+const codexSubscription = (...ids: { id: string; only?: "codex" }[]) => ({
+  kind: "dari-link" as const,
+  auth: "codex-login" as const,
+  subscription: "openai_codex" as const,
+  linkModels: { models: ids, prefixes: [] },
+});
+
+test("Claude subscriptions count for trials only, while Codex subscriptions cover both trials and generation", () => {
+  const claude = setupCoverage([
     subscription({ id: "anthropic/claude-sonnet-5-5", only: "claude-code" }),
   ]);
-  expect(coverage.evaluate.model).toBeTrue();
-  expect(coverage.generate.model).toBeFalse();
+  expect(claude.evaluate.model).toBeTrue();
+  expect(claude.generate.model).toBeFalse();
+
+  const codex = setupCoverage([codexSubscription({ id: "openai/gpt-6.2-sol", only: "codex" })]);
+  expect(codex.evaluate.model).toBeTrue();
+  expect(codex.generate.model).toBeTrue();
 });
 
 test("setup coverage follows what generation and evaluation each accept", () => {
@@ -31,6 +43,12 @@ test("setup coverage follows what generation and evaluation each accept", () => 
       [credential("dari-link", "dari-link"), credential("e2b")],
       {},
       "generate -s evaluate -s",
+    ],
+    [
+      "Codex subscription and E2B",
+      [codexSubscription({ id: "openai/gpt-6.2-sol", only: "codex" }), credential("e2b")],
+      {},
+      "generate ms evaluate ms",
     ],
     // A Claude plan serves only Claude Code, which generation never runs: it only evaluates.
     [

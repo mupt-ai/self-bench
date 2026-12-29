@@ -166,7 +166,7 @@ test("after connecting a Claude plan, a sandbox finishes evaluation but not gene
   ]);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(heading()).toBe("Almost There");
-  expect(container.textContent).toContain("Needs a model API key.");
+  expect(container.textContent).toContain("Needs a model API key or a Codex subscription.");
 });
 
 test("an OpenAI API key alone, with a sandbox, is ready to generate and evaluate", async () => {

@@ -1,4 +1,8 @@
-import type { SuggestionJob } from "../../contracts/docs-suggestions.js";
+import {
+  docsSuggestionJobPath,
+  docsSuggestionJobPrefix,
+  type SuggestionJob,
+} from "../../contracts/docs-suggestions.js";
 import type { GenerationReference } from "../../contracts/generation.js";
 import type { EncryptedRecordStore } from "../../db/encrypted-records.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -16,9 +20,8 @@ export type Job = Omit<SuggestionJob, "version"> & {
   submittingUntil: number;
 };
 export type Snapshot = { archive: string; fileCount: number };
-export const jobPrefix = (orgId: number, repoId: number) =>
-  `organizations/${orgId}/docs-jobs/${repoId}/`;
-export const jobPath = (key: JobKey) => jobPrefix(key.orgId, key.repoId) + key.id;
+export const jobPrefix = docsSuggestionJobPrefix;
+export const jobPath = docsSuggestionJobPath;
 const expired = (job: Job) =>
   (job.status === "queued" || job.status === "reading") && Date.now() > job.deadline;
 export const failed = (job: Job, error: string): Job => ({ ...job, status: "failed", error });

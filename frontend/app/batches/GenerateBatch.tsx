@@ -229,7 +229,7 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
               <SetupCallout
                 coverage={coverage}
                 action="generate tasks"
-                hint="Add a shared model API key to generate tasks. Private subscriptions are for evaluations only."
+                hint="Add a shared model API key or connect a Codex subscription to generate tasks."
                 onOpen={() => setOpen(false)}
               />
             ) : (

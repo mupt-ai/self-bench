@@ -4,6 +4,7 @@ import type { reviewRunClient } from "../../code-review/run/client.js";
 import type { SelfBenchConfig } from "../../contracts/config/index.js";
 import { managedOffer } from "../../contracts/config/managed.js";
 import { HOSTED_EXECUTION_BACKENDS } from "../../contracts/config/providers.js";
+import { mayUseSubscriptions } from "../../db/api-keys.js";
 import type { BillingStore } from "../../db/billing.js";
 import type { RepoStore } from "../../db/repos.js";
 import type { ReviewRunJobs } from "../../db/review-run-jobs.js";
@@ -11,7 +12,9 @@ import type { TaskStore } from "../../db/tasks.js";
 import type { User, UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
 import { evaluationCatalog } from "../../gateway/catalog.js";
+import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
+import { accounts, embedded } from "../../gateway/subscriptions/accounts.js";
 import type { datasetClient } from "../../generation/review/client.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import type { suggestionClient } from "../../generation/suggestions/client.js";
@@ -150,13 +153,25 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
         const billing = options.billing
           ? await options.billing.status(tenant.id)
           : { configured: false, eligible: true, status: "disabled", cancelAtPeriodEnd: false };
-        const credentials = options.vault ? await options.vault.credentials.list(tenant.id) : [];
+        const sharedCredentials = options.vault
+          ? await options.vault.credentials.list(tenant.id)
+          : [];
+        const privateAccounts =
+          options.vault?.memberRecords && embedded(process.env) && mayUseSubscriptions(user)
+            ? await accounts(options.vault, { orgId: tenant.id, userId: user.id }).list()
+            : [];
+        const codexAccounts = privateAccounts.filter(
+          (account) => account.subscription === "openai_codex",
+        );
+        const credentials = [...sharedCredentials, ...codexAccounts];
+        const baseModels = evaluationCatalog();
+        const models = [...baseModels, ...linkedCatalogModels(baseModels, codexAccounts)];
         const vercelImage =
           options.config.execution.kind === "vercel"
             ? options.config.execution.image
             : process.env.SELFBENCH_VERCEL_IMAGE?.trim();
         sendJson(response, 200, {
-          models: evaluationCatalog(),
+          models,
           sandboxes: offeredSandboxes(HOSTED_EXECUTION_BACKENDS),
           ...(vercelImage ? { vercelImage } : {}),
           credentials,
@@ -174,6 +189,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
         options,
         { orgId: tenant.id, repoId: repo.id },
         body.generation,
+        user,
       );
       if ("status" in requested) {
         sendJson(response, requested.status, requested.body);
