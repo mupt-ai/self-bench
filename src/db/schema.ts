@@ -3,6 +3,7 @@ export * from "./core-schema.js";
 export * from "./credential-schema.js";
 export * from "./evaluation-schema.js";
 export * from "./gateway-schema.js";
+export * from "./generation-schema.js";
 export * from "./group-schema.js";
 export * from "./registry-grant-schema.js";
 export * from "./review-run-schema.js";

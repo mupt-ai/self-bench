@@ -41,6 +41,13 @@ export const WORKSPACE: Group = {
   title: "Workspace",
   nouns: [
     {
+      name: "activity",
+      summary: "Show running jobs across the workspace",
+      args: "[--watch]",
+      long: "Show the same jobs as Running Now. A generation batch counts once, not once per task.\nWith --watch, JSON output is one snapshot per line.",
+      flags: [["--watch", "refresh every five seconds until Ctrl+C"]],
+    },
+    {
       name: "workspace",
       summary: "Manage the workspace, its members, and credentials",
       verbs: [

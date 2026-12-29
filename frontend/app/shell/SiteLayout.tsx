@@ -11,8 +11,10 @@ import { SetupUnavailable } from "../setup/SetupRows";
 import { SetupStatusContext, useSetupStatusSource } from "../setup/SetupStatus";
 import { MobileSidebar, SiteSidebar } from "./SiteSidebar";
 import { UserMenu } from "./UserMenu";
+import { type Activity, useActivity } from "./useActivity";
 
 export interface OrgContext {
+  activity?: Activity;
   org: SiteOrg;
   orgs: SiteOrg[];
 }
@@ -36,7 +38,9 @@ export function SiteLayout({
   const navigate = useNavigate();
   const location = useLocation();
   const [org, setOrg] = React.useState(() => defaultOrg(orgs));
+  const activity = useActivity(org.login);
   const setup = useSetupStatusSource(org.login, managedOffering);
+  const runningCount = activity && activity !== "error" ? activity.jobs.length : undefined;
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(() => {
     try {
@@ -68,7 +72,11 @@ export function SiteLayout({
     rememberOrg(next.login);
     setOrg(next);
     setMenuOpen(false);
-    if (location.pathname !== "/" && !location.pathname.startsWith("/settings/"))
+    if (
+      location.pathname !== "/running" &&
+      location.pathname !== "/" &&
+      !location.pathname.startsWith("/settings/")
+    )
       void navigate("/");
   };
   return (
@@ -90,6 +98,7 @@ export function SiteLayout({
           data-side="left"
         >
           <SiteSidebar
+            runningCount={runningCount}
             user={user}
             org={org}
             orgs={orgs}
@@ -143,11 +152,12 @@ export function SiteLayout({
             </div>
           </header>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-            <Outlet context={{ org, orgs } satisfies OrgContext} key={org.login} />
+            <Outlet context={{ org, orgs, activity } satisfies OrgContext} key={org.login} />
           </div>
         </SidebarInset>
         {menuOpen && (
           <MobileSidebar
+            runningCount={runningCount}
             user={user}
             org={org}
             orgs={orgs}

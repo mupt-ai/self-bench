@@ -936,6 +936,148 @@
         }
       }
     },
+    "/api/orgs/{org}/activity": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "operationId": "listWorkspaceActivity",
+        "summary": "List Running Jobs",
+        "description": "The same snapshot as Running Now and `sbench activity`. A generation batch is one job, excluding its individual children. Standalone tasks appear separately. Only your own code review runs are included.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Running jobs, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "jobs",
+                    "incomplete"
+                  ],
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "id",
+                          "name",
+                          "createdAt"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "evaluation",
+                              "generation",
+                              "task",
+                              "environment",
+                              "suggestions",
+                              "review",
+                              "dataset",
+                              "import",
+                              "regrade",
+                              "audit",
+                              "summary",
+                              "explanation"
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Repository, benchmark, or group name."
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "scope": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "phase": {
+                            "type": "string"
+                          },
+                          "stage": {
+                            "type": "string"
+                          },
+                          "taskId": {
+                            "type": "string"
+                          },
+                          "runId": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "jobId": {
+                            "type": "string"
+                          },
+                          "environment": {
+                            "type": "string"
+                          },
+                          "active": {
+                            "type": "integer"
+                          },
+                          "done": {
+                            "type": "integer"
+                          },
+                          "total": {
+                            "type": "integer"
+                          },
+                          "docs": {
+                            "type": "boolean"
+                          },
+                          "revision": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "incomplete": {
+                      "type": "boolean",
+                      "description": "Some background workflows could not be checked. The jobs returned are still available."
+                    }
+                  }
+                },
+                "example": {
+                  "jobs": [
+                    {
+                      "kind": "generation",
+                      "id": "batch-abc123",
+                      "name": "acme/app",
+                      "phase": "authoring",
+                      "createdAt": "2026-12-28T00:00:00Z"
+                    }
+                  ],
+                  "incomplete": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired401"
+          },
+          "404": {
+            "$ref": "#/components/responses/WorkspaceRepositoryOrRequestedResourceNotFound404"
+          }
+        }
+      }
+    },
     "/api/orgs/{org}/members": {
       "get": {
         "tags": [

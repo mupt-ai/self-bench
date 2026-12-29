@@ -5,6 +5,10 @@ import {
 } from "@temporalio/client";
 import { WorkflowIdReusePolicy } from "@temporalio/common";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import {
+  BATCH_LIFETIME_MS,
+  BATCH_START_GRACE_MS,
+} from "../../contracts/config/execution-limits.js";
 import type { RunRequest } from "../../contracts/index.js";
 import { createBatchStore } from "../../db/batches.js";
 import type { Database } from "../../db/client.js";
@@ -26,9 +30,6 @@ export class RunNotFoundError extends Error {
   }
 }
 
-/** A batch whose workflow is still missing this long after it was accepted never started. */
-const START_GRACE_MS = 5 * 60_000;
-
 /** Starts, reads and cancels batches; each batch runs as its own selfBenchBatchWorkflow. */
 export function createGenerationBatches(
   db: Database,
@@ -46,7 +47,7 @@ export function createGenerationBatches(
     if (isFinished(batch.phase)) return batch;
     const status = await batchWorkflowStatus(client, batch.run.runId).catch(() => "RUNNING");
     if (status === "RUNNING") return batch;
-    if (!status && Date.now() - (batch.acceptedAt ?? 0) < START_GRACE_MS) return batch;
+    if (!status && Date.now() - (batch.acceptedAt ?? 0) < BATCH_START_GRACE_MS) return batch;
     const abandoned = structuredClone(batch);
     abandon(abandoned, status);
     return abandoned;
@@ -70,7 +71,7 @@ export function createGenerationBatches(
           workflowId: run.runId,
           taskQueue,
           args: [run.runId],
-          workflowExecutionTimeout: "15 days",
+          workflowExecutionTimeout: BATCH_LIFETIME_MS,
           workflowIdReusePolicy: WorkflowIdReusePolicy.REJECT_DUPLICATE,
         });
       } catch (error) {

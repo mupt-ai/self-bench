@@ -12,7 +12,7 @@ export const batchDate = (date: string) =>
     hour: "numeric",
     minute: "2-digit",
   });
-const labels: Record<BatchStatus["phase"], string> = {
+export const batchPhaseLabels: Record<BatchStatus["phase"], string> = {
   queued: "Queued",
   preparing: "Preparing",
   discovering: "Discovering",
@@ -40,7 +40,7 @@ export function BatchState({ phase, label }: { phase?: BatchStatus["phase"]; lab
         tone,
       )}
     >
-      {phase ? (label ?? labels[phase]) : "Loading Status…"}
+      {phase ? (label ?? batchPhaseLabels[phase]) : "Loading Status…"}
     </span>
   );
 }

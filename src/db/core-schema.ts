@@ -232,14 +232,6 @@ export const apiKeys = pgTable(
   (table) => [index("api_keys_user_id").on(table.userId)],
 );
 
-/** Each batch's record, which its selfBenchBatchWorkflow writes and the batch page reads. */
-export const generationBatches = pgTable("generation_batches", {
-  runId: text("run_id").primaryKey(),
-  state: jsonb("state").$type<import("../generation/batches/types.js").GenerationBatch>().notNull(),
-  createdAt: timestamptz("created_at").notNull().defaultNow(),
-  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
-});
-
 /**
  * Public releases: append-only snapshots a workspace published for a public repository, a public
  * benchmark, or a repository group: its line (release-lines.ts). A line's current release is its newest row

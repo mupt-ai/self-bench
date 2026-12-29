@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { canRelease } from "../../contracts/config/release.js";
 import {
   customEvals,
   EVAL_OWNER,
@@ -9,6 +10,7 @@ import {
   MAX_EVAL_NAME_LENGTH,
 } from "../../contracts/evals.js";
 import { isRepoList, onList, REPO_LISTS, type RepoListFlags } from "../../contracts/repo-lists.js";
+import type { Database } from "../../db/client.js";
 import {
   type ConnectedRepo,
   docsDatasetName,
@@ -18,6 +20,7 @@ import {
 import type { User, UserStore } from "../../db/users.js";
 import { track } from "../../lib/telemetry/posthog.js";
 import { GitHubOAuthError } from "../../third_party/github/oauth.js";
+import { type ActivitySource, workspaceActivity } from "../activity.js";
 import type { AuthConfig } from "../auth/config.js";
 import { tenantFor } from "../auth/tenant.js";
 import { readBody, sendJson } from "../http.js";
@@ -25,6 +28,7 @@ import { lookupRepo } from "./github-repos.js";
 
 const ORG = "([A-Za-z0-9_.-]+)";
 const REPO = "([A-Za-z0-9_.-]+)";
+const activityRoute = new RegExp(`^/api/orgs/${ORG}/activity$`);
 const listRoute = new RegExp(`^/api/orgs/${ORG}/repos$`);
 const evalsRoute = new RegExp(`^/api/orgs/${ORG}/evals$`);
 const evalSchema = z.strictObject({ name: z.string().trim().min(1).max(MAX_EVAL_NAME_LENGTH) });
@@ -37,6 +41,8 @@ const settingsSchema = z
 
 export interface ConnectedRepoRoutesOptions {
   readonly config: Pick<AuthConfig, "githubApiUrl">;
+  readonly db: Database;
+  readonly source: ActivitySource;
   readonly users: UserStore;
   readonly repos: RepoStore;
   readonly fetchImpl?: typeof fetch;
@@ -64,11 +70,27 @@ export function createConnectedRepoRoutes(
       const list = listRoute.exec(url.pathname);
       const item = itemRoute.exec(url.pathname);
       const evals = evalsRoute.exec(url.pathname);
-      const orgLogin = list?.[1] ?? item?.[1] ?? evals?.[1];
+      const activity = request.method === "GET" ? activityRoute.exec(url.pathname) : null;
+      const orgLogin = activity?.[1] ?? list?.[1] ?? item?.[1] ?? evals?.[1];
       if (!orgLogin) return false;
       const tenant = await tenantFor(users, user, orgLogin);
       if (!tenant) {
         sendJson(response, 404, { error: "unknown organization" });
+        return true;
+      }
+      if (activity) {
+        response.setHeader("Cache-Control", "private, no-store");
+        sendJson(
+          response,
+          200,
+          await workspaceActivity(
+            options.db,
+            options.source,
+            tenant.id,
+            user.id,
+            canRelease(tenant),
+          ),
+        );
         return true;
       }
       if ((list || evals) && request.method === "GET") {

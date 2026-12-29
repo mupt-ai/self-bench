@@ -110,7 +110,11 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
   );
 }
 
-export function DataTable({ className, ...props }: ComponentProps<"table">) {
+export function DataTable({
+  className,
+  density,
+  ...props
+}: ComponentProps<"table"> & { density?: "compact" | "default" }) {
   return (
     <section
       className="panel min-w-0 overflow-x-auto"
@@ -121,7 +125,10 @@ export function DataTable({ className, ...props }: ComponentProps<"table">) {
       <table
         {...props}
         className={cn(
-          "w-full border-collapse text-left text-sm [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-faint [&_td]:border-t [&_td]:border-border [&_td]:px-4 [&_td]:py-2.5 [&_td]:align-middle [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent [&_small]:mt-0.5 [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground",
+          "w-full border-collapse text-left text-sm [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_td]:border-t [&_td]:border-border [&_td]:align-middle",
+          density === "compact"
+            ? "table-fixed [&_td]:px-3 [&_td]:py-2 [&_td]:whitespace-nowrap [&_th]:px-3 [&_th]:text-muted-foreground [&_thead]:bg-muted"
+            : "[&_th]:px-4 [&_th]:text-faint [&_td]:px-4 [&_td]:py-2.5 [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent [&_small]:mt-0.5 [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground",
           className,
         )}
       />

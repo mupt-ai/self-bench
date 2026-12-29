@@ -30,7 +30,7 @@ function renderSidebar(
 test("sidebar exposes labeled navigation and credentials", () => {
   const html = renderSidebar("/");
   const links = html.match(/<a[^>]*data-slot="sidebar-menu-button"[^>]*>/g) ?? [];
-  expect(links).toHaveLength(8);
+  expect(links).toHaveLength(9);
   expect(html).toContain('aria-label="Members"');
   expect(html).toContain('aria-label="Workspace Navigation"');
   expect(html).toContain('aria-label="Repositories"');
@@ -53,7 +53,7 @@ test("sidebar exposes labeled navigation and credentials", () => {
 
 test("sidebar sorts its pages into named sections, in order", () => {
   const html = renderSidebar("/");
-  const order = ["Benchmarks", "Repositories", "Harbor Benchmarks"]
+  const order = ["Benchmarks", "Running Now", "Repositories", "Harbor Benchmarks"]
     .concat(["Agents", "Harnesses", "Credentials"])
     .concat(["Workspace", "Members", "API Keys", "Billing"])
     .map((label) => html.indexOf(`>${label}</`));
@@ -66,7 +66,7 @@ test("sidebar sorts its pages into named sections, in order", () => {
 
 test("sidebar leaves out Billing without the managed offering", () => {
   const html = renderSidebar("/", "org", false);
-  expect(html.match(/<a[^>]*data-slot="sidebar-menu-button"[^>]*>/g) ?? []).toHaveLength(7);
+  expect(html.match(/<a[^>]*data-slot="sidebar-menu-button"[^>]*>/g) ?? []).toHaveLength(8);
   expect(html).not.toContain("Billing");
 });
 
@@ -85,10 +85,12 @@ test("sidebar supports the compact icon mode", () => {
         onSelect={() => {}}
         onSignOut={async () => {}}
         billing
+        runningCount={5}
         collapsed
       />
     </MemoryRouter>,
   );
+  expect(html).toContain('aria-label="Running Now: 5"');
   expect(html).not.toContain(">Repositories</span>");
   expect(html).not.toContain(">Credentials</span>");
   expect(html).not.toContain(">API Keys</span>");
@@ -100,6 +102,7 @@ test("sidebar supports the compact icon mode", () => {
 
 test("sidebar preserves active navigation across repository and settings routes", () => {
   for (const [path, href] of [
+    ["/running", "/running"],
     ["/repos", "/repos"],
     ["/docs-checks", "/repos"],
     ["/docs-checks/example/sdk/results", "/repos"],
