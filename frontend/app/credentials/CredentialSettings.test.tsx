@@ -26,6 +26,7 @@ test("Edit Credential starts from the credential's name and limits", () => {
   const add = renderToStaticMarkup(
     <CredentialEditor kind="daytona" org="team" onSave={async () => {}} onCancel={() => {}} />,
   );
+  for (const markup of [html, add]) expect(markup).not.toContain("Sandbox Resource Limits");
   expect(add).toContain('aria-label="Max Total Memory (GiB)"');
   expect(html).toMatch(/id="edit-credential-name"[^>]*value="Team"/);
   expect(html).toMatch(/id="credential-max-sandboxes"[^>]*value="20"/);

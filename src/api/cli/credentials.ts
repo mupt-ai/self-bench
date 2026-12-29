@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { type AccountLimits, windowLabel } from "../../gateway/subscriptions/limits.js";
-import { requestJson } from "./api-client.js";
+import { ApiResponseError, requestJson } from "./api-client.js";
 import { flag, org, parse, positional, type Values } from "./args.js";
 import { addCredential, credentialLimits, savedLine } from "./credential-add.js";
 import { print, table } from "./output.js";
@@ -12,6 +13,7 @@ import {
 const FLAGS = {
   kind: { type: "string" },
   name: { type: "string" },
+  "value-file": { type: "string" },
   "value-env": { type: "string" },
   "value-stdin": { type: "boolean", default: false },
   "token-id": { type: "string" },
@@ -52,9 +54,37 @@ function limitsTable(accounts: AccountLimits[]): string {
   ]);
 }
 
-/** `credential list|limits|add|limit|rename|remove|connect|finish|disconnect`: the workspace's saved keys and your accounts. */
+/** `credential list|limits|add|upload|limit|rename|remove|connect|finish|disconnect`: the workspace's saved keys and your accounts. */
 export async function credentialCommand(args: string[]): Promise<void> {
   const [action, ...rest] = args;
+  if (action === "upload") {
+    const { values, positionals } = parse(rest, {
+      file: { type: "string" },
+      stdin: { type: "boolean" },
+    });
+    const file = flag(values, "file");
+    const fromFile = file !== undefined;
+    const fromStdin = values.stdin === true;
+    if (positionals.length || fromFile === fromStdin || (fromFile && !file))
+      throw new Error("Choose --file PATH or --stdin for one credential JSON object.");
+    const base = basePath(values);
+    let body: unknown;
+    try {
+      body = JSON.parse(readFileSync(fromFile ? file : 0, "utf8"));
+    } catch {
+      throw new Error("Could not read the credential JSON. Check the input and file permissions.");
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      throw new Error("Expected one credential JSON object.");
+    const saved = await requestJson(base, "POST", body).catch((error: unknown) => {
+      const status = error instanceof ApiResponseError ? ` (HTTP ${error.status})` : "";
+      throw new Error(`Credential upload failed${status}. Check the fields and workspace access.`);
+    });
+    const { id } = saved;
+    if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id))
+      throw new Error("Missing credential ID. Check the saved credentials before retrying.");
+    return print(values, { id }, () => `Connected credential ${id}.`);
+  }
   const { values, positionals } = parse(rest, FLAGS);
   const base = basePath(values);
   const subscriptions = base.replace(/credentials$/, "subscriptions");
@@ -110,7 +140,7 @@ export async function credentialCommand(args: string[]): Promise<void> {
       return await disconnectSubscription(subscriptions, values, positionals);
     default:
       throw new Error(
-        "usage: sbench workspace credential list|limits|add | workspace credential limit|rename|remove ID | workspace credential connect codex|claude | workspace credential finish ATTEMPT | workspace credential disconnect ID",
+        "usage: sbench workspace credential list|limits|add|upload | workspace credential limit|rename|remove ID | workspace credential connect codex|claude | workspace credential finish ATTEMPT | workspace credential disconnect ID",
       );
   }
 }

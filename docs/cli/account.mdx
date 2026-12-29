@@ -51,7 +51,8 @@ Workspace admins connect the model access and sandboxes runs use. Secrets never 
 | `workspace credential list` | Saved credentials, with the IDs flags take (`--credential ID`). Your [private accounts](/concepts/credentials#my-subscriptions) follow |
 | `workspace credential limits` | How much of each private account's limits is used, and when they reset |
 | `workspace credential add` | Pick a provider, then paste its key (masked) |
-| `workspace credential add --kind KIND (--value-env VAR \| --value-stdin) [--name NAME]` | Add a key without prompts |
+| `workspace credential add --kind KIND (--value-env VAR \| --value-stdin \| --value-file PATH) [--name NAME]` | Add a key without prompts |
+| `workspace credential upload (--file PATH \| --stdin)` | Save one [credential request](/api/account#upload-a-credential) as JSON and print its ID |
 | `workspace credential rename ID NAME` · `workspace credential remove ID` | Rename or remove one |
 | `workspace credential connect codex\|claude [--name NAME]` | Connect your own [subscription](/concepts/credentials#my-subscriptions). Without a terminal, returns the sign-in URL and an attempt ID at once |
 | `workspace credential finish ATTEMPT [--code CODE]` | Finish that sign-in: waits for Codex, or takes the code Claude shows |
@@ -61,5 +62,8 @@ Workspace admins connect the model access and sandboxes runs use. Secrets never 
 
 ```bash
 sbench workspace credential add --kind anthropic --value-env ANTHROPIC_API_KEY --name "Team Anthropic"
+sbench workspace credential add --kind openai --value-file ./openai.key
+sbench workspace credential upload --file ./credential.json
+sbench workspace credential upload --stdin < ./credential.json
 sbench workspace credential connect claude
 ```
