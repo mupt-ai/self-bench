@@ -45,7 +45,7 @@ test("Documentation Review keeps the benchmark frame across dataset, run and res
   expect(dataset).toContain("Add Custom Task");
   expect(dataset).toContain("Generate Batch");
   expect(dataset).toContain(`href="${base}/batches/new"`);
-  expect(dataset).toContain("History</a>");
+  expect(dataset).toContain('aria-label="History"');
   expect(dataset).toContain(`href="${base}/batches"`);
   expect(dataset).not.toContain('aria-label="Documentation"');
   expect(dataset).not.toContain("Enable GitHub Actions");

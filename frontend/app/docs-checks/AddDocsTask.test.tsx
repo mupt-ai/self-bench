@@ -133,7 +133,9 @@ test("suggesting does not create tasks; leave and reopen a job before generating
     await start();
     expect(currentTab()).toBe("Dataset");
     await click("Dataset");
-    expect(container.querySelector('a[href$="/batches?q=guide"]')?.textContent).toBe("History");
+    const history = container.querySelector('a[href$="/batches?q=guide"][aria-label="History"]');
+    expect(history?.textContent).toBe("");
+    expect(history?.querySelector("svg")).toBeTruthy();
     await click("History");
     expect(currentTab()).toBe("Dataset");
     expect(container.querySelector("h1")?.textContent).toBe("History");

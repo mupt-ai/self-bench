@@ -103,7 +103,10 @@ test("Dataset keeps its filters through batch history and details, and only show
     phase = "complete";
     await refresh();
     expect(active()).toBeNull();
-    await act(async () => link("History").click());
+    const history = container.querySelector<HTMLAnchorElement>('a[aria-label="History"]');
+    expect(history?.textContent).toBe("");
+    expect(history?.querySelector("svg")).toBeTruthy();
+    await act(async () => history?.click());
     expect(link("Batch build").textContent).toContain("Complete");
   } finally {
     await act(async () => root.unmount());

@@ -9,10 +9,14 @@ export function HistoryLink({ to }: { to: To }) {
   return (
     <Link
       to={to}
-      className={cn(buttonStyles.ghost, "ml-auto px-2 text-muted-foreground hover:text-foreground")}
+      aria-label="History"
+      title="History"
+      className={cn(
+        buttonStyles.ghost,
+        "ml-auto w-9 px-0 text-muted-foreground hover:text-foreground",
+      )}
     >
       <History aria-hidden="true" />
-      History
     </Link>
   );
 }
