@@ -8,7 +8,7 @@ import type { createGatewayUsageStore } from "../usage-store.js";
  */
 export function serveSubscription(
   request: Request,
-  usage: ReturnType<typeof createGatewayUsageStore>,
+  usage: Pick<ReturnType<typeof createGatewayUsageStore>, "record">,
   call: {
     orgId: number;
     credentialId: string;

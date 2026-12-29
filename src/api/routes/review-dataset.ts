@@ -104,7 +104,7 @@ export async function reviewDataset(
     const abort = () => disconnect.abort();
     response.once("close", abort);
     try {
-      const models = await batchModels(gateway, key, row.value.scope);
+      const models = await batchModels(gateway, key, row.value.scope, options.vault);
       const reviewers = generationReviewers(
         gateway,
         key,

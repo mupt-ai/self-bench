@@ -11,7 +11,10 @@ export const datasetHelp: Noun = {
       args: R,
       summary: "Mine fixes and reverts and verify pre-merge regressions",
       flags: [
-        ["--reviewer MODEL@CREDENTIAL", "choose three model vendors with saved API keys (repeat)"],
+        [
+          "--reviewer MODEL@CREDENTIAL",
+          "choose three vendors using hosted keys or your Codex plan for OpenAI (repeat)",
+        ],
         ["--limit N", "scan up to 20 follow-up PRs (default 10)"],
         [
           "--max-cost-usd USD",
