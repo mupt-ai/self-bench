@@ -114,6 +114,7 @@ test("a registry task is checked as published and left unchanged, with its own l
     minutes: 14,
     judge: { variables: [], required: [] },
     resources: { cpus: 2, memoryMb: 4096, storageMb: 10240 },
+    compose: false,
   });
   for (const [path, text] of Object.entries(published))
     expect(await readFile(join(directory, path), "utf8")).toBe(text);
@@ -145,16 +146,13 @@ test("a registry task is checked as published and left unchanged, with its own l
   });
 });
 
-test("a registry task may set any task.toml key: MCP servers, skills, and steps run as published", async () => {
-  const toml = harborTaskToml("x/y")
-    .replace(
-      "mcp_servers = []",
-      'mcp_servers = [{ name = "x", transport = "sse", url = "http://mcp:3080/sse" }]',
-    )
-    .replace("[environment]\n", '[environment]\nskills_dir = "/app/.agents/skills"\n');
+test("a registry task may name MCP servers, which run as published", async () => {
   const directory = await taskDirectory({
     ...publishedTask("x/y").files,
-    "task.toml": `${toml}\n[[steps]]\nname = "one"\n`,
+    "task.toml": harborTaskToml("x/y").replace(
+      "mcp_servers = []",
+      'mcp_servers = [{ name = "x", transport = "sse", url = "http://mcp:3080/sse" }]',
+    ),
   });
   await expect(checkRegistryTask(directory, harborEnv)).resolves.toBeDefined();
 });

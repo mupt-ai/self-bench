@@ -9,6 +9,7 @@ import {
   assertHostSafeTask,
   readTaskConfig,
 } from "../harbor/tasks/task-safety.js";
+import { assertComposeRuns, UnsupportedHarborTaskError } from "../harbor/tasks/unsupported.js";
 import { checkResources, requestedResources } from "../sandbox/resources.js";
 import { credentialExecution } from "./execution.js";
 import { unpackTrialTask } from "./task-bundle.js";
@@ -18,6 +19,11 @@ import type { RunnerOptions } from "./trials/runner.js";
 import type { EvaluationInput } from "./types.js";
 
 const PREPARE_TIMEOUT_MS = 60 * 60 * 1000;
+
+/** A task we can't run fails its trials with why, before any spends. */
+function refusedImages(error: unknown): never {
+  throw error instanceof UnsupportedHarborTaskError ? taskImagesFailed(error.message) : error;
+}
 
 /**
  * Pre-builds the images of the one task in `input` natively with the evaluation's own sandbox
@@ -48,8 +54,9 @@ export async function prepareTaskImages(
       ...(options.snapshotLink ? { snapshotLink: options.snapshotLink } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
     });
-    if (task.registry) await assertHostSafePublishedTask(taskPath, child);
+    if (task.registry) await assertHostSafePublishedTask(taskPath, child).catch(refusedImages);
     else await assertHostSafeTask(taskPath, child);
+    await assertComposeRuns(taskPath, input.sandbox).catch(refusedImages);
     const fit = checkResources(
       requestedResources(await readTaskConfig(taskPath)),
       execution.sandboxLimits,

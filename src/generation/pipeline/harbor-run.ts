@@ -43,7 +43,10 @@ export async function harborRun(
   const agent = run === "nop" ? "smoke" : "oracle";
   const jobName = `${taskId}-${run}-${crypto.randomUUID().slice(0, 8)}`;
   const env = providerEnvironment(executionEnvironment(), environment);
-  const harbor = await prepareHarborRun(taskDirectory, root, env, signal).catch(refuseWithoutRetry);
+  const harbor = await prepareHarborRun(taskDirectory, root, env, {
+    sandbox: environment,
+    signal,
+  }).catch(refuseWithoutRetry);
   const pull = pulling
     ? await startFromTaskImages(taskDirectory, pulling.images, environment, pulling.serving)
     : {};

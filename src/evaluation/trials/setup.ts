@@ -154,14 +154,12 @@ export async function setUpTrial(
     stagedContract,
   );
   const extraAllowedHosts = allowedHosts(gateway, judgeConnection);
-  const prepared = await prepareHarborRun(
-    taskPath,
-    trialRoot,
-    gateway.child,
-    options.signal,
+  const prepared = await prepareHarborRun(taskPath, trialRoot, gateway.child, {
+    sandbox: run.sandbox,
     // A registry task runs exactly as published, with its own limits.
-    { published: !!task.registry },
-  ).catch(refuseWithoutRetry);
+    published: !!task.registry,
+    signal: options.signal,
+  }).catch(refuseWithoutRetry);
   // A registry task's env tables read their host variables from the judge credential alone.
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
   if (judgeConfig && execution.judgeCredential) {

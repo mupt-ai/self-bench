@@ -251,8 +251,10 @@ async function setUpGrading(
         })
       : undefined;
   if (judgeConnection) secrets.push(judgeConnection.key);
-  const prepared = await prepareHarborRun(taskPath, trialRoot, child, options.signal, {
+  const prepared = await prepareHarborRun(taskPath, trialRoot, child, {
+    sandbox: input.sandbox,
     published: !!task.registry,
+    signal: options.signal,
   }).catch(refuseWithoutRetry);
   const judgeConfig = task.registry ? await readTaskConfig(taskPath) : undefined;
   const incompatible =

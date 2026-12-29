@@ -82,7 +82,7 @@ test("registry tasks freeze once each, unchanged, into bundles a trial runs exac
   const taskPath = await unpackTrialTask(store, { sandbox: "docker" }, task, trialRoot, {});
   expect(taskPath).toBe(join(trialRoot, "task", "harbor-task"));
   const worker = { PATH: "/usr/bin", MODAL_TOKEN_SECRET: "as-secret" };
-  await prepareHarborRun(taskPath, trialRoot, worker, undefined, { published: true });
+  await prepareHarborRun(taskPath, trialRoot, worker, { sandbox: "docker", published: true });
   for (const [path, text] of Object.entries(build.files))
     expect(await readFile(join(taskPath, path), "utf8")).toBe(text);
   // The `harbor run` around it is bounded by those limits, not a repository's agent time.

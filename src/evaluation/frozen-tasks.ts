@@ -136,6 +136,7 @@ export async function freezeHarborTask(
       minutes: checked.minutes,
       ...(Object.keys(checked.resources).length ? { resources: checked.resources } : {}),
       ...(checked.judge.variables.length ? { judge: checked.judge } : {}),
+      ...(checked.compose ? { compose: true as const } : {}),
     },
   };
 }

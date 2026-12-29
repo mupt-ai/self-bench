@@ -9,6 +9,7 @@ import { type ResourceRequest, requestedResources } from "../../sandbox/resource
 import { extractTarGz } from "../sandboxes/tar-transfer.js";
 import { type JudgeNeeds, judgeNeeds } from "../tasks/host-variables.js";
 import { assertHostSafePublishedTask, UnsafeHarborTaskError } from "../tasks/task-safety.js";
+import { usesCompose } from "../tasks/unsupported.js";
 
 /** One downloaded registry task: its package name, content digest, and directory. */
 export interface RegistryTask {
@@ -112,7 +113,7 @@ export async function downloadRegistryTasks(
         );
       }
       const targetDir = join(packagesDir, item.org, item.name, hash);
-      const archiveUrl = `${base}/storage/v1/object/public/packages/${resolved.archive_path.replace(/^\/+/, "")}`;
+      const archiveUrl = `${base}/storage/v1/object/packages/${resolved.archive_path.replace(/^\/+/, "")}`;
       const archiveResp = await call(archiveUrl, { headers: { apikey: apiKey }, signal });
       if (!archiveResp.ok) {
         throw new Error(
@@ -268,7 +269,7 @@ const HARBOR_DEFAULT_SECONDS = { build: 600, verifier: 600 } as const;
 export async function checkRegistryTask(
   directory: string,
   harborEnv: NodeJS.ProcessEnv,
-): Promise<{ minutes: number; judge: JudgeNeeds; resources: ResourceRequest }> {
+): Promise<{ minutes: number; judge: JudgeNeeds; resources: ResourceRequest; compose: boolean }> {
   for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
     const stats = await lstat(join(entry.parentPath, entry.name));
     if (!stats.isFile() && !stats.isDirectory()) {
@@ -289,5 +290,6 @@ export async function checkRegistryTask(
     minutes: Math.ceil(total / 60),
     judge: judgeNeeds(config),
     resources: requestedResources(config),
+    compose: await usesCompose(directory),
   };
 }
