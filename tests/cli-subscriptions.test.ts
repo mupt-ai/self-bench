@@ -60,6 +60,10 @@ test("finish polls Codex until approved, redeems Claude's code, and fails once e
   expect(codex.reply).toEqual({ status: "connected", id: "a1" });
   const claude = await credential(["finish", "a2", "--code", "x#y"], [{ status: "connected" }]);
   expect(claude.sent).toEqual([{ attempt: "a2", code: "x#y" }]);
+  // A code the server hasn't settled is never reported as connected.
+  await expect(
+    credential(["finish", "a2", "--code", "x#y"], [{ status: "pending", retryAfter: 5 }]),
+  ).rejects.toThrow("isn't finished");
   await expect(credential(["finish", "a1"], [{ status: "expired" }])).rejects.toThrow("expired");
 });
 

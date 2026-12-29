@@ -27,7 +27,7 @@ export async function subscriptionRoutes(
   const limits = match[2] !== undefined;
   const env = options.env ?? process.env;
   // Signing in again fixes this, so say so rather than hide the route.
-  if (!mayUseSubscriptions(user)) {
+  if (embedded(env) && !mayUseSubscriptions(user)) {
     sendJson(response, 403, {
       error:
         "This API key can't use My Subscriptions. Run sbench login again, or create a write key with Use My Subscriptions on.",

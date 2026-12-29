@@ -93,7 +93,9 @@ function connected(outcome: Outcome): boolean {
 }
 
 async function redeem(base: string, attempt: string, code: string): Promise<void> {
-  connected((await requestJson(base, "POST", { attempt, code: code.trim() })) as Outcome);
+  const outcome = (await requestJson(base, "POST", { attempt, code: code.trim() })) as Outcome;
+  if (!connected(outcome))
+    throw new Error("the sign-in isn't finished yet; submit the code again in a few seconds");
 }
 
 /** The server ends an attempt by its own deadline, so this always stops. */

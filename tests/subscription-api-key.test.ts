@@ -184,3 +184,18 @@ test("a key with subscriptions runs its owner's private account; other keys and 
     await site.close();
   }
 });
+
+test("a deployment without subscriptions never tells a key to sign in again for them", async () => {
+  const site = await evaluationServer();
+  try {
+    const { secret } = await site.apiKeys.create(site.user.id, { name: "plain", scope: "write" });
+    const reply = await site.request(
+      path,
+      { headers: { authorization: `Bearer ${secret}` } },
+      null,
+    );
+    expect(reply.status).toBe(404);
+  } finally {
+    await site.close();
+  }
+});
