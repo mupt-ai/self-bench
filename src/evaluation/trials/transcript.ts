@@ -158,6 +158,12 @@ function piMessageSteps(messages: readonly Record<string, unknown>[]): SolverSte
  * and a retry's leaves out the attempts before it (see cost.ts).
  */
 export function piSteps(text: string): SolverStep[] {
+  return piMessageSteps(piMessages(text).messages).slice(-MAX_STEPS);
+}
+
+export function piMessages(text: string) {
+  let complete = true;
+  let finished = false;
   const ended: Record<string, unknown>[] = [];
   let whole: unknown[] = [];
   for (const line of text.split("\n")) {
@@ -165,13 +171,16 @@ export function piSteps(text: string): SolverStep[] {
     try {
       event = record(JSON.parse(line));
     } catch {
+      if (line.trim()) complete = false;
       continue;
     }
+    if (event.type === "agent_end" || event.type === "message_end")
+      finished = event.type === "agent_end";
     if (event.type === "agent_end" && Array.isArray(event.messages)) whole = event.messages;
     if (event.type === "message_end") ended.push(record(event.message));
   }
   const messages = whole.length > ended.length ? whole.map(record) : ended;
-  return piMessageSteps(messages).slice(-MAX_STEPS);
+  return { messages, complete: complete && finished };
 }
 
 /**
