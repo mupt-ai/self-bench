@@ -6,11 +6,9 @@ import { harnessLabel } from "../../gateway/routing.js";
 import { recordedModelLabel } from "../model-label.js";
 import { listRuns } from "../run-list.js";
 import { evaluationPrefix, getEvaluation, live } from "../store.js";
-import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun, EvaluationTrial } from "../types.js";
-import { explanationModel, headerSecrets } from "./explanation-model.js";
+import { type AskOptions, askModel, chosenModel } from "./ask-model.js";
 import { excerpt, timeLimit, VERIFIER_FILE } from "./failure-material.js";
-import { askModel, type FailureSummaryOptions, modelFailure } from "./failure-summary.js";
 import { evaluationPrompt } from "./prompts.js";
 
 /** The longest audit kept; the prompt asks for a verdict and a few sentences. */
@@ -85,12 +83,6 @@ export async function readTaskAudit(
   };
 }
 
-/** A provider's own error message when its reply carries one, as gateways' JSON errors do. */
-export function failureMessage(detail: string): string {
-  const message = /"message"\s*:\s*"((?:[^"\\]|\\.)+)"/.exec(detail)?.[1];
-  return (message ?? detail).slice(0, 500);
-}
-
 /** A scored attempt that failed its tests. */
 export const failedAttempt = ({ trial }: TaskAttempt) =>
   trial.status === "completed" && trialScore(trial) !== undefined && !trialPassed(trial);
@@ -121,7 +113,7 @@ export function taskAttempts(
 export async function auditTask(
   store: ArtifactStore,
   request: TaskAuditRequest,
-  options: FailureSummaryOptions,
+  options: AskOptions,
 ): Promise<void> {
   const fail = (message: string) =>
     store.put(
@@ -132,56 +124,31 @@ export async function auditTask(
       "application/json",
     );
   try {
-    if (!(await judge(store, request, options)))
-      await fail("The model gave no answer. Try again in a few minutes.");
+    await judge(store, request, options);
   } catch (error) {
-    await fail(error instanceof Error ? failureMessage(error.message) : "The audit failed.");
+    await fail(error instanceof Error ? error.message.slice(0, 500) : "The audit failed.");
     throw error;
   }
 }
 
-/** Writes the audit; false when the model gave no answer. */
+/** Writes the audit. */
 async function judge(
   store: ArtifactStore,
   request: TaskAuditRequest,
-  options: FailureSummaryOptions,
-): Promise<boolean> {
-  const environment = options.env ?? process.env;
-  const { orgId, credentialId, model } = request.audit;
+  options: AskOptions,
+): Promise<void> {
   const scope = scopeOf(request);
-  if ((await options.vault?.scopeOrg?.(scope)) !== orgId)
-    throw new Error("Audit repository or benchmark is unavailable in this organization.");
-  const credential = await options.vault?.credentials.find(orgId, credentialId);
-  if (!credential) throw new Error("Audit API key is unavailable.");
-  const secret = await options.vault?.credentials.secret(orgId, credentialId);
-  const selected = explanationModel(credential, model, environment, secret?.headers);
-  const key = secret?.value;
-  if (!key) throw new Error("Audit API key is unavailable.");
-
+  const asked = await chosenModel("Audit", scope, request.audit, options);
   const attempts = taskAttempts(((await listRuns(store, scope)).runs ?? []).filter(live), request);
   const failures = attempts.filter(failedAttempt);
-  if (!failures.length) return true;
-  const secrets = [key, ...headerSecrets(selected)];
-  const redact = (text: string) => options.redact(redactOutput(text, secrets));
-  const material = redact(
-    await auditMaterial(store, scope, await taskFiles(store, request), attempts),
-  );
+  if (!failures.length) return;
+  const material = await auditMaterial(store, scope, await taskFiles(store, request), attempts);
   const answer = await askModel(
+    asked,
     material,
-    key,
-    environment,
-    { ...options, redact },
-    {
-      system: evaluationPrompt("audit-task"),
-      ask: "Is this task fair?",
-      limit: AUDIT_CHARS,
-      async onFailure(detail) {
-        throw await modelFailure(detail, selected.provider, key, options.fetch);
-      },
-    },
-    selected,
+    { system: evaluationPrompt("audit-task"), ask: "Is this task fair?", limit: AUDIT_CHARS },
+    options,
   );
-  if (!answer) return false;
   const audit: TaskAudit = {
     ...verdictOf(answer.text),
     model: answer.model,
@@ -190,7 +157,6 @@ async function judge(
     auditedAt: new Date().toISOString(),
   };
   await store.put(taskAuditKey(request), Buffer.from(JSON.stringify(audit)), "application/json");
-  return true;
 }
 
 /** The verdict line the prompt asks for, and the rest; Unclear when the model gave none. */

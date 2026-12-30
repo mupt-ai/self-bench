@@ -40,7 +40,7 @@ export const prepareActivities = () =>
 
 export const evaluationRecords = proxyActivities<EvaluationActivities>(record({ final: REFUSED }));
 
-// One Pi call, which gives up after five minutes, and the write of what it said.
+// One model call, which gives up after five minutes, and the write of what it said.
 export const explainingEvaluationActivities = proxyActivities<EvaluationActivities>(
   task({ timeout: "10 minutes", attempts: 2 }),
 );
@@ -50,7 +50,7 @@ export const askedEvaluationActivities = proxyActivities<EvaluationActivities>(
   task({ timeout: "10 minutes", attempts: 1 }),
 );
 
-// One Pi call over every chosen configuration's evidence, which may take up to twelve minutes.
+// One model call over every chosen configuration's evidence, which may take up to twelve minutes.
 export const summarizingEvaluationActivities = proxyActivities<EvaluationActivities>(
   task({ timeout: "15 minutes", attempts: 1 }),
 );

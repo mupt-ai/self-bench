@@ -5,7 +5,7 @@ import {
   CompleteAsyncError,
   type Context,
 } from "@temporalio/activity";
-import { ModelKeyRejectedError } from "../src/evaluation/summaries/failure-summary.js";
+import { ModelKeyRejectedError } from "../src/gateway/complete.js";
 import { activityErrorInterceptor } from "../src/temporal/activity-errors.js";
 
 function run(failure: unknown, attempt: number) {

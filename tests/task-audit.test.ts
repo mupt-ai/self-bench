@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
@@ -12,13 +12,16 @@ import {
   verdictOf,
 } from "../src/evaluation/summaries/task-audit.js";
 import type { EvaluationRun } from "../src/evaluation/types.js";
-import type { CommandOptions } from "../src/lib/process.js";
 import { evaluationEnv, evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { completion, modelReplies } from "./support/model-replies.js";
 import { type TestDatabase, testDatabase } from "./support/test-database.js";
 
 let database: TestDatabase | undefined;
+let models: ReturnType<typeof modelReplies> | undefined;
 afterEach(async () => {
+  models?.restore();
+  models = undefined;
   await database?.close();
   database = undefined;
 });
@@ -160,7 +163,7 @@ test("an audit keeps the model's verdict, or why the model gave none, through th
   const key = "byok-audit-provider-secret";
   const credential = await vault.credentials.create(
     7,
-    { name: "My Key", kind: "openai", auth: "api-key", value: key },
+    { name: "My Key", kind: "openrouter", auth: "api-key", value: key },
     {},
   );
   const task = { repoId: Number(input.repoId), runId: "run-one", taskId: "task-one" };
@@ -169,36 +172,24 @@ test("an audit keeps the model's verdict, or why the model gave none, through th
     filesKey,
     audit: { orgId: 7, credentialId: credential.id, model: "gpt-6-sol" },
   };
-  let reply = { exitCode: 0, stdout: "Verdict: Unfair\nThe tests want a format.", stderr: "" };
-  const prompts: string[] = [];
-  const command = async (_name: string, args: readonly string[], options?: CommandOptions) => {
-    expect(options?.env?.OPENAI_API_KEY).toBe(key);
-    const material = args.find((arg) => arg.startsWith("@"));
-    prompts.push(`${args.join(" ")}\n${material ? await readFile(material.slice(1), "utf8") : ""}`);
-    return reply;
-  };
-  const options = {
-    vault,
-    command,
-    env: {},
-    redact: (text: string) => text,
-    fetch: (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch,
-  };
+  let reply = () => completion("Verdict: Unfair\nThe tests want a format.");
+  models = modelReplies(() => reply());
+  const options = { vault, env: {}, redact: (text: string) => text };
   await auditTask(store, request, options);
-  expect(prompts[0]).toContain("Is this task fair?");
-  expect(prompts[0]).toContain("AssertionError: expected trailing comma");
+  const [asked] = models.requests;
+  expect(asked?.url).toStartWith("https://openrouter.ai/");
+  expect(asked?.authorization).toBe(`Bearer ${key}`);
+  const prompt = JSON.stringify(asked?.body);
+  expect(prompt).toContain("Is this task fair?");
+  expect(prompt).toContain("AssertionError: expected trailing comma");
   expect(await readTaskAudit(store, task)).toMatchObject({
     audit: { verdict: "unfair", text: "The tests want a format.", attempts: 1, failures: 1 },
   });
 
-  reply = {
-    exitCode: 1,
-    stdout: "",
-    stderr: '401 {"error":{"message":"Authentication failed.","type":"authentication_error"}}',
-  };
+  reply = () => Response.json({ error: { message: "Authentication failed." } }, { status: 401 });
   await expect(auditTask(store, request, options)).rejects.toMatchObject({
     name: "ModelKeyRejectedError",
-    message: reply.stderr,
+    message: "Authentication failed.",
   });
   const { audit, failure } = await readTaskAudit(store, task);
   expect(audit?.verdict).toBe("unfair");

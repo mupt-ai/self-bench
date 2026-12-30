@@ -1,9 +1,7 @@
-import { createGateway } from "@mupt-ai/dari-gateway";
-import { z } from "zod";
 import { catalogModel } from "../gateway/catalog.js";
-import { type SelfBenchGatewayDeps, selfBenchOptions } from "../gateway/platform.js";
+import { completeModel } from "../gateway/complete.js";
+import type { SelfBenchGatewayDeps } from "../gateway/platform.js";
 import { routeFor } from "../gateway/routing.js";
-import { signTrialKey } from "../gateway/trial-key.js";
 import type { Completion } from "./runner.js";
 
 export const REVIEW_MODEL_CALL_TIMEOUT_MS = 180_000;
@@ -52,47 +50,24 @@ export async function reviewModel(
     let costUsd: number | null = null;
     let checkpoint: Promise<void> | undefined;
     let checkpointError = false;
-    const gateway = createGateway(
-      selfBenchOptions({
-        ...deps,
-        recordUsage(entry) {
-          costUsd = entry.costUsd;
-          if (meter && costUsd !== null && Number.isFinite(costUsd) && costUsd >= 0) {
-            checkpoint ??= meter.record(costUsd).catch(() => {
-              checkpointError = true;
-            });
-          }
-          deps.recordUsage(entry);
-        },
-      }),
-    );
     let text: string;
     try {
-      const response = await gateway.fetch(
-        new Request("https://gateway.invalid/v1/chat/completions", {
-          method: "POST",
-          signal: reviewModelCallSignal(deadline),
-          headers: {
-            authorization: `Bearer ${signTrialKey(grant, deps.secret)}`,
-            "content-type": "application/json",
+      text = await completeModel(
+        {
+          ...deps,
+          recordUsage(entry) {
+            costUsd = entry.costUsd;
+            if (meter && costUsd !== null && Number.isFinite(costUsd) && costUsd >= 0) {
+              checkpoint ??= meter.record(costUsd).catch(() => {
+                checkpointError = true;
+              });
+            }
+            deps.recordUsage(entry);
           },
-          body: JSON.stringify({
-            model: `dari/model/${model}`,
-            messages: [{ role: "user", content: prompt }],
-            max_tokens: 8192,
-            stream: false,
-          }),
-        }),
+        },
+        grant,
+        { prompt, maxTokens: 8192, signal: reviewModelCallSignal(deadline) },
       );
-      // Usage may be reported only when the body is drained, including on non-OK responses.
-      const body: unknown = await response.json().catch(() => undefined);
-      if (!response.ok) throw new Error(`Model request failed (${response.status}).`);
-      const answer = z
-        .object({
-          choices: z.array(z.object({ message: z.object({ content: z.string() }) })).nonempty(),
-        })
-        .parse(body);
-      text = answer.choices[0]?.message.content ?? "";
     } finally {
       // Do not allow the next call (or terminal status) to race the durable spend checkpoint.
       await checkpoint;
