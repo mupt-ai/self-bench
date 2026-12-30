@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { trialEvents } from "../src/evaluation/trials/events.js";
 import { collectOutput, wholeTranscripts } from "../src/evaluation/trials/output.js";
+import { finalizeAgentLogs } from "../src/harbor/agents/trajectories.js";
 
 test("capture precedes artifact and display clipping, retains no message or command", async () => {
   const dir = await mkdtemp(join(tmpdir(), "events-"));
@@ -60,4 +61,50 @@ test("Pi preserves missing times, includes cache, and recovers final messages on
   ]);
   expect(capture(`truncated\n${text}`).coverage).toBe("partial");
   expect(trialEvents(new Map(), new Set()).coverage).toBe("unknown");
+});
+
+test("Pi keeps reported input when optional cache counters are absent", () => {
+  const name = "agent/pi.txt";
+  const text = JSON.stringify({
+    type: "agent_end",
+    messages: [{ role: "assistant", usage: { input: 19, output: 3 } }],
+  });
+  expect(trialEvents(new Map([[name, text]]), new Set([name])).events).toEqual([
+    { kind: "usage", promptTokens: 19, outputTokens: 3 },
+  ]);
+});
+
+test("Codex token observations stay in order without adding display steps", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "events-"));
+  try {
+    await mkdir(join(dir, "sessions"));
+    const rows = [
+      {
+        type: "response_item",
+        payload: { type: "function_call", name: "read_file", arguments: "{}" },
+      },
+      {
+        type: "event_msg",
+        timestamp: "2026-01-01T00:00:00Z",
+        payload: {
+          type: "token_count",
+          info: { last_token_usage: { input_tokens: 42, output_tokens: 2 } },
+        },
+      },
+    ];
+    await writeFile(
+      join(dir, "sessions", "a.jsonl"),
+      rows.map((r) => JSON.stringify(r)).join("\n"),
+    );
+    await finalizeAgentLogs("codex", dir);
+    const text = await readFile(join(dir, "trajectory.json"), "utf8");
+    expect(JSON.parse(text).steps).toHaveLength(1);
+    const file = "agent/trajectory.json";
+    expect(trialEvents(new Map([[file, text]]), new Set([file])).events).toEqual([
+      { kind: "tool", tool: "read_file", signature: 0 },
+      { kind: "usage", at: "2026-01-01T00:00:00.000Z", promptTokens: 42, outputTokens: 2 },
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -82,9 +82,20 @@ export function trialEvents(
   }
   try {
     if (atif) {
-      const steps = record(JSON.parse(text)).steps;
+      const trajectory = record(JSON.parse(text));
+      const steps = trajectory.steps;
+      const samples = record(trajectory.extra).token_samples;
       if (!Array.isArray(steps)) return { ...result, coverage: "partial" };
-      for (const raw of steps) {
+      let next = 0;
+      for (let i = 0; i <= steps.length; i++) {
+        while (Array.isArray(samples) && next < samples.length) {
+          const sample = record(samples[next]);
+          if (sample.afterStep !== i) break;
+          usage(sample.prompt_tokens, sample.completion_tokens, sample.timestamp);
+          next++;
+        }
+        if (i === steps.length) break;
+        const raw = steps[i];
         const step = record(raw);
         if (!Object.keys(step).length) result.coverage = "partial";
         const metrics = record(step.metrics);
@@ -93,16 +104,23 @@ export function trialEvents(
           for (const call of step.tool_calls) tool(call, step.timestamp);
         else if (step.tool_calls != null) result.coverage = "partial";
       }
+      if (Array.isArray(samples) && next !== samples.length) result.coverage = "partial";
+      if (
+        record(trajectory.final_metrics).total_prompt_tokens &&
+        !result.events.some((e) => e.promptTokens !== undefined)
+      )
+        result.coverage = "partial";
     } else {
       const { messages, complete } = piMessages(text);
       if (!complete) result.coverage = "partial";
       for (const message of messages) {
         if (message.role !== "assistant") continue;
         const m = record(message.usage);
-        const prompt =
-          count(m.input) && count(m.cacheRead) && count(m.cacheWrite)
-            ? m.input + m.cacheRead + m.cacheWrite
-            : undefined;
+        const prompt = count(m.input)
+          ? m.input +
+            (count(m.cacheRead) ? m.cacheRead : 0) +
+            (count(m.cacheWrite) ? m.cacheWrite : 0)
+          : undefined;
         usage(prompt, m.output, message.timestamp);
         if (Array.isArray(message.content))
           for (const block of message.content) {
