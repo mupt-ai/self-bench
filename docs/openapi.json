@@ -8241,7 +8241,7 @@
                       "maxLength": 1000
                     },
                     "minItems": 1,
-                    "maxItems": 12
+                    "maxItems": 24
                   },
                   "summary": {
                     "$ref": "#/components/schemas/EvalAnalysisModel"

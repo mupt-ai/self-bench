@@ -14,7 +14,7 @@ import { evaluationPrompt } from "./prompts.js";
 import { failureMessage } from "./task-audit.js";
 
 /** The longest reply kept: an overview and a few sentences per configuration. */
-const REPORT_CHARS = 16_000;
+const REPORT_CHARS = 32_000;
 /** One reply reads every configuration's evidence, so it is given longer than one explanation. */
 const TIMEOUT_MS = 12 * 60_000;
 
