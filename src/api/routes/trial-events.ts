@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import { gatewayRequests as calls } from "../../db/gateway-schema.js";
 import { scopedRun } from "../../evaluation/scoped-runs.js";
-import { evaluationPrefix } from "../../evaluation/store.js";
+import { evaluationPrefix, requireEvaluations } from "../../evaluation/store.js";
 import { EVENT_FILE, type TrialEvents, trialEvents } from "../../evaluation/trials/events.js";
 import { gatewayTrialTag } from "../../evaluation/trials/gateway.js";
 import { sendJson } from "../http.js";
@@ -38,7 +38,8 @@ export async function trialEventsRoute(options: EvaluationRoutesOptions, scoped:
   response.setHeader("cache-control", "no-store");
   if (request.method !== "GET") return sendJson(response, 405, { error: "Method not allowed" });
   const missing = () => sendJson(response, 404, { error: "Trial not found" });
-  if (id || !section || !/^[0-9a-f-]{36}$/.test(section)) return missing();
+  if (id || !section || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(section))
+    return missing();
   const params = url.searchParams;
   const start = params.get("offset") ?? "0";
   const size = params.get("limit") ?? "100";
@@ -96,6 +97,24 @@ export async function trialEventsRoute(options: EvaluationRoutesOptions, scoped:
       if (text) files.set(name, text);
     }
     trace = trialEvents(files, new Set());
+    // A truncated ATIF head can be invalid JSON even when the trial kept display steps.
+    // Those steps have no reliable timestamps and may omit the beginning of the trial.
+    if (!trace.events.length) {
+      const detail = await requireEvaluations(options.artifacts).getTrial(run, run.id, index, {
+        includeOutput: true,
+      });
+      const tools = detail?.steps.flatMap((step) => step.tools) ?? [];
+      if (tools.length) {
+        const seen = new Map<string, number>();
+        const events = tools.map(({ name, input }) => {
+          const key = JSON.stringify([name, input]);
+          const signature = seen.get(key) ?? seen.size;
+          seen.set(key, signature);
+          return { kind: "tool", tool: name, signature };
+        });
+        return page("steps", "partial", events.slice(offset, offset + limit + 1));
+      }
+    }
   }
   return page(trace.source, trace.coverage, trace.events.slice(offset, offset + limit + 1));
 }

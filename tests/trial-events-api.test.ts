@@ -83,12 +83,21 @@ test("read keys can page a visible trial without crossing repositories, tenants 
 test("old runs never claim complete event history", async () => {
   const f = await evaluationServer();
   try {
-    for (const legacy of [false, true]) {
+    for (const legacy of ["missing", "artifact", "steps"]) {
       const input = { ...evaluationInput(), repoId: f.repo.id };
       const run = initialEvaluation(input, input.modelName);
       const trial = run.trials[0];
       if (!trial) throw Error("no trial");
-      if (legacy)
+      if (legacy === "steps")
+        trial.steps = [
+          {
+            id: "123",
+            role: "agent",
+            text: "private",
+            tools: [{ name: "read", id: "a", input: "private", output: "private" }],
+          },
+        ];
+      if (legacy === "artifact")
         trial.artifacts = await saveTrialArtifacts(
           f.artifacts,
           run,
@@ -99,8 +108,14 @@ test("old runs never claim complete event history", async () => {
         );
       await saveEvaluation(f.artifacts, run);
       const page = await (await f.request(`${f.base}/${run.id}/trials/0/events`)).json();
-      expect(page.coverage).toBe(legacy ? "partial" : "unknown");
-      expect(page.events.length).toBe(legacy ? 1 : 0);
+      expect(page.coverage).toBe(legacy === "missing" ? "unknown" : "partial");
+      if (legacy === "steps")
+        expect(page).toEqual({
+          source: "steps",
+          coverage: "partial",
+          events: [{ kind: "tool", tool: "read", signature: 0 }],
+        });
+      expect(page.events.length).toBe(legacy === "missing" ? 0 : 1);
     }
   } finally {
     await f.close();

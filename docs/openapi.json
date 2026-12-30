@@ -15441,6 +15441,7 @@
             "enum": [
               "atif",
               "pi",
+              "steps",
               "gateway",
               "unavailable"
             ]
