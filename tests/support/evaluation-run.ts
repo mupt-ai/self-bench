@@ -7,7 +7,6 @@ import { trialInput } from "../../src/evaluation/trials/input.js";
 import { environmentSecrets, redactOutput } from "../../src/evaluation/trials/output.js";
 import { executeTrial, type RunnerOptions } from "../../src/evaluation/trials/runner.js";
 import type { EvaluationInput } from "../../src/evaluation/types.js";
-import { runCommand } from "../../src/lib/process.js";
 import { runEvaluationTrials } from "../../src/workflows/evaluation/guarded-run.js";
 import { testGateway } from "./evaluation-gateway.js";
 
@@ -42,7 +41,6 @@ export function runEvaluation(
           store,
           { ...scopeOf(input), id: input.id, index },
           {
-            command: options.command ?? runCommand,
             env: options.env,
             redact: (text) => redactOutput(text, environmentSecrets(options.env ?? {})),
           },

@@ -10,7 +10,7 @@ import { credentialProvider, isSandbox } from "../credentials/credential-present
 import { credentialRunsAll, customModel } from "../run/model-selection";
 import type { ExplanationSelection } from "./useFailureExplanation";
 
-/** Saved keys only: an explanation uses Pi, independently of the trial's solver harness. */
+/** Saved keys only: an explanation's model is independent of the trial's. */
 function compatibleModels(credential: CredentialInfo, models: CatalogModel[]): CatalogModel[] {
   if (credential.auth !== "api-key" || isSandbox(credential.kind)) return [];
   if (credential.kind === "custom") return [customModel];

@@ -5,6 +5,7 @@ import {
   CompleteAsyncError,
   type Context,
 } from "@temporalio/activity";
+import { ModelKeyRejectedError } from "../src/gateway/complete.js";
 import { activityErrorInterceptor } from "../src/temporal/activity-errors.js";
 
 function run(failure: unknown, attempt: number) {
@@ -61,6 +62,7 @@ test.each([
     1,
     false,
   ],
+  ["a saved key its provider refused", new ModelKeyRejectedError("401"), 1, false],
 ])("%s", async (_, failure, attempt, reported) => {
   const { result, reports } = run(failure, attempt);
   await expect(result).rejects.toBe(failure);

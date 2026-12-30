@@ -1,14 +1,12 @@
-import { expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { afterEach, expect, test } from "bun:test";
 import { getEvaluation } from "../src/evaluation/store.js";
 import { explainTrialFailure } from "../src/evaluation/summaries/failure-summary.js";
 import type { EvaluationInput, EvaluationTrial } from "../src/evaluation/types.js";
-import type { CommandOptions, CommandResult } from "../src/lib/process.js";
 import { runEvaluation } from "./support/evaluation-run.js";
 import { runnerFixture } from "./support/evaluation-runner-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
 import { createFakeTaskEnv } from "./support/fake-task-env.js";
+import { completion, type ModelRequest, modelReplies } from "./support/model-replies.js";
 
 const PLATFORM_KEY = "sk-or-platform-key-never-publish";
 const MANAGED = {
@@ -23,22 +21,27 @@ const TASK_FILES = {
   "solution/gold.patch": "+chunks.sort(byPath)\n",
 };
 
+let models: ReturnType<typeof modelReplies> | undefined;
+afterEach(() => {
+  models?.restore();
+  models = undefined;
+});
+
 /** The gateway key the last trial's Harbor was given. */
 let trialKey = "";
 
-interface PiCall {
-  args: readonly string[];
-  env: NodeJS.ProcessEnv;
+interface ModelCall extends ModelRequest {
+  /** What it was asked: the material, then the question. */
   material: string;
-  /** The trial as saved when Pi started. */
+  /** The trial as saved when the model was asked. */
   saved?: EvaluationTrial;
 }
 
-/** Harbor scoring `reward`, then Pi answering with `pi` when the runner asks it. */
+/** Harbor scoring `reward`, then the model answering with `reply` when it is asked. */
 async function evaluate(
   env: NodeJS.ProcessEnv,
   reward: number,
-  pi: CommandResult = { stdout: "", stderr: "", exitCode: 0 },
+  reply: () => Response = () => completion(""),
   explainFailures = true,
   benchmarkId?: number,
 ) {
@@ -50,18 +53,17 @@ async function evaluate(
     }
   };
   const { store, input, vault } = await runnerFixture(undefined, consent, TASK_FILES);
-  const calls: PiCall[] = [];
-  const command = async (_name: string, args: readonly string[], options?: CommandOptions) => {
-    const material = args.find((arg) => arg.startsWith("@"))?.slice(1) ?? "";
+  const calls: ModelCall[] = [];
+  models?.restore();
+  models = modelReplies(async (request) => {
     const saved = (await getEvaluation(store, input, input.id))?.trials[0];
     calls.push({
-      args,
-      env: options?.env ?? {},
-      material: await readFile(material, "utf8"),
+      ...request,
+      material: request.body.messages.at(-1)?.content ?? "",
       ...(saved ? { saved } : {}),
     });
-    return pi;
-  };
+    return reply();
+  });
   const fake = createFakeTaskEnv({
     onStart: (opts, files) => {
       trialKey = opts.env.OPENAI_API_KEY ?? "";
@@ -77,13 +79,12 @@ async function evaluate(
   await runEvaluation(store, input, {
     env,
     vault,
-    command,
     taskEnvFactory: fake.factory,
     pollMs: 5,
     progressMs: 0,
   });
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
-  return { trial, calls, store, input, command };
+  return { trial, calls, store, input };
 }
 
 /** The solver's transcript: one edit, the only trace of its changes once Harbor's run is gone. */
@@ -105,38 +106,28 @@ const TRAJECTORY = {
   ],
 };
 
-const LUNA: CommandResult = {
-  stdout: `The agent reversed the chunks instead of sorting them by path. ${PLATFORM_KEY}\n`,
-  stderr: "",
-  exitCode: 0,
-};
+const LUNA = () =>
+  completion(`The agent reversed the chunks instead of sorting them by path. ${PLATFORM_KEY}\n`);
 
-test("a trial that fails its tests is explained by Pi running GPT-6 Luna on the platform key", async () => {
+test("a trial that fails its tests is explained by GPT-6 Luna on the platform key", async () => {
   const { trial, calls } = await evaluate(MANAGED, 0, LUNA);
   expect(trial?.status).toBe("completed");
   expect(trial?.failureSummary).toEqual({
-    text: "The agent reversed the chunks instead of sorting them by path. [redacted]",
+    text: "The agent reversed the chunks instead of sorting them by path. …",
     model: "gpt-6-luna",
   });
   const [call] = calls;
-  if (!call) throw new Error("Pi was not run");
-  // The scored result is saved before Pi starts, so a lost worker never loses it.
+  if (!call) throw new Error("The model was not asked");
+  // The scored result is saved before the model is asked, so a lost worker never loses it.
   expect(call.saved).toMatchObject({ status: "completed", rewards: { reward: 0 } });
   expect(call.saved?.finishedAt).toBeString();
-  const flag = (name: string) => call.args[call.args.indexOf(name) + 1];
-  expect([flag("--provider"), flag("--model"), flag("--thinking")]).toEqual([
-    "openrouter",
-    "openai/gpt-6-luna",
-    "high",
-  ]);
-  expect(call.args).toContain("--no-tools");
-  // Pi sees the platform key and nothing else of the worker's environment.
-  expect(call.env).toEqual({
-    PATH: MANAGED.PATH,
-    HOME: expect.any(String),
-    LANG: "C.UTF-8",
-    OPENROUTER_API_KEY: PLATFORM_KEY,
+  expect(call.url).toStartWith("https://openrouter.ai/");
+  expect(call.authorization).toBe(`Bearer ${PLATFORM_KEY}`);
+  expect(call.body).toMatchObject({
+    model: "openai/gpt-6-luna",
+    reasoning: { effort: "high" },
   });
+  expect(call.body.tools).toBeUndefined();
   for (const evidence of [
     "Order the chunks by path.",
     "expected [a, b], got [b, a]",
@@ -170,15 +161,15 @@ test("a summary never holds up or changes a trial's result", async () => {
       runs: 0,
     },
     {
-      name: "Pi failing",
+      name: "a refused key",
       env: MANAGED,
       reward: 0,
       runs: 1,
-      pi: { stdout: "", stderr: "401 unauthorized", exitCode: 1 },
+      reply: () => Response.json({ error: { message: "unauthorized" } }, { status: 401 }),
     },
   ];
   for (const entry of cases) {
-    const { trial, calls } = await evaluate(entry.env, entry.reward, entry.pi, entry.explain);
+    const { trial, calls } = await evaluate(entry.env, entry.reward, entry.reply, entry.explain);
     expect({ name: entry.name, runs: calls.length, status: trial?.status }).toEqual({
       name: entry.name,
       runs: entry.runs,
@@ -195,7 +186,7 @@ test("BYOK explanations resolve the selected key in the worker, redact it, and n
   const key = "byok-sensitive-provider-secret";
   const credential = await vault.credentials.create(
     7,
-    { name: "My Key", kind: "openai", auth: "api-key", value: key },
+    { name: "My Key", kind: "openrouter", auth: "api-key", value: key },
     {},
   );
   const request = {
@@ -205,19 +196,8 @@ test("BYOK explanations resolve the selected key in the worker, redact it, and n
     bundleKey: input.tasks[0]?.bundleKey ?? "",
     explanation: { orgId: 7, credentialId: credential.id, model: "gpt-6-sol" },
   };
-  const command = async (_name: string, args: readonly string[], options?: CommandOptions) => {
-    expect(options?.env?.OPENAI_API_KEY).toBe(key);
-    expect(options?.env?.OPENROUTER_API_KEY).toBeUndefined();
-    expect(args[args.indexOf("--provider") + 1]).toBe("openai");
-    expect(args).not.toContain(key);
-    const home = options?.env?.HOME ?? "";
-    const settings = JSON.parse(await readFile(join(home, ".pi/agent/settings.json"), "utf8"));
-    expect(settings.retry).toMatchObject({ enabled: false, provider: { maxRetries: 0 } });
-    return { exitCode: 0, stdout: `It reversed the chunks. ${key}`, stderr: "" };
-  };
   const options = {
     vault,
-    command,
     env: { ...MANAGED, SELFBENCH_MANAGED_OFFERING: "false" },
     redact: (text: string) => text,
   };
@@ -235,24 +215,28 @@ test("BYOK explanations resolve the selected key in the worker, redact it, and n
       options,
     ),
   ).rejects.toThrow("API key");
+  models?.restore();
+  models = modelReplies(() => completion(`It reversed the chunks. ${key}`));
   await explainTrialFailure(store, request, options);
+  expect(models.requests.map((sent) => sent.authorization)).toEqual([`Bearer ${key}`]);
+  expect(models.requests[0]?.body.model).toBe("openai/gpt-6-sol");
   expect((await getEvaluation(store, input, input.id))?.trials[0]?.failureSummary).toEqual({
-    text: "It reversed the chunks. [redacted]",
+    text: "It reversed the chunks. …",
     model: "gpt-6-sol",
   });
   expect(calls).toHaveLength(0);
 });
 
 test("Explain Failure explains a trial that kept no material from what its evaluation stored", async () => {
-  // Run without consent, as every trial before this feature did: nothing kept, Pi never asked.
-  const { calls, store, input, command } = await evaluate(MANAGED, 0, LUNA, false);
+  // Run without consent, as every trial before this feature did: nothing kept, no model asked.
+  const { calls, store, input } = await evaluate(MANAGED, 0, LUNA, false);
   expect(calls).toHaveLength(0);
   const request = { repoId: Number(input.repoId), id: input.id, index: 0 };
   const bundleKey = input.tasks[0]?.bundleKey ?? "";
   const redact = (text: string) => text.split(PLATFORM_KEY).join("[redacted]");
-  await explainTrialFailure(store, { ...request, bundleKey }, { command, env: MANAGED, redact });
+  await explainTrialFailure(store, { ...request, bundleKey }, { env: MANAGED, redact });
   const [call] = calls;
-  if (!call) throw new Error("Pi was not run");
+  if (!call) throw new Error("The model was not asked");
   for (const evidence of [
     "Order the chunks by path.",
     "expected [a, b], got [b, a]",
@@ -266,6 +250,6 @@ test("Explain Failure explains a trial that kept no material from what its evalu
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   expect(trial?.failureSummary?.text).toStartWith("The agent reversed the chunks");
   // Asked again, an explained trial is left as it is.
-  await explainTrialFailure(store, { ...request, bundleKey }, { command, env: MANAGED, redact });
+  await explainTrialFailure(store, { ...request, bundleKey }, { env: MANAGED, redact });
   expect(calls).toHaveLength(1);
 });

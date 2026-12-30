@@ -11,14 +11,18 @@ import {
   reportSections,
   summarizeModels,
 } from "../src/evaluation/summaries/model-summary.js";
+import { evaluationPrompt } from "../src/evaluation/summaries/prompts.js";
 import type { EvaluationInput, EvaluationRun } from "../src/evaluation/types.js";
-import type { CommandOptions } from "../src/lib/process.js";
 import { evaluationEnv, evaluationInput, evaluationServer } from "./support/evaluation-fixture.js";
 import { memoryVault } from "./support/evaluation-vault.js";
+import { completion, modelReplies } from "./support/model-replies.js";
 import { type TestDatabase, testDatabase } from "./support/test-database.js";
 
 let database: TestDatabase | undefined;
+let models: ReturnType<typeof modelReplies> | undefined;
 afterEach(async () => {
+  models?.restore();
+  models = undefined;
   await database?.close();
   database = undefined;
 });
@@ -93,7 +97,7 @@ test("one report compares the chosen configurations, and keeps what the model sa
   const key = "byok-summary-provider-secret";
   const credential = await vault.credentials.create(
     7,
-    { name: "My Key", kind: "openai", auth: "api-key", value: key },
+    { name: "My Key", kind: "openrouter", auth: "api-key", value: key },
     {},
   );
   const request: ModelSummaryRequest = {
@@ -107,28 +111,24 @@ test("one report compares the chosen configurations, and keeps what the model sa
     })),
     summary: { orgId: 7, credentialId: credential.id, model: "gpt-6-sol" },
   };
-  let reply = {
-    exitCode: 0,
-    stdout:
+  let reply = () =>
+    completion(
       "### Overall\nBoth skip edge cases; C2 less so.\n### C1\nStrong on parsing.\n### C2\nStrong on caching.",
-    stderr: "",
-  };
-  const materials: string[] = [];
-  const command = async (_name: string, args: readonly string[], options?: CommandOptions) => {
-    expect(options?.env?.OPENAI_API_KEY).toBe(key);
-    const path = args.find((arg) => arg.startsWith("@"))?.slice(1);
-    if (path) materials.push(await Bun.file(path).text());
-    return reply;
-  };
-  const options = { vault, command, env: {}, redact: (text: string) => text };
+    );
+  models = modelReplies(() => reply());
+  const options = { vault, env: {}, redact: (text: string) => text };
   await summarizeModels(store, request, options);
-  expect(materials).toHaveLength(1);
-  expect(materials[0]).toContain('<configuration label="C1" passed="1/2" ran_out_of_time="0">');
-  expect(materials[0]).toContain('<task id="parser" outcomes="C1 passed, C2 failed">');
-  expect(materials[0]).toContain('<failures configuration="C1">');
-  expect(materials[0]).toContain("It never invalidated the cache.");
-  expect(materials[0]).not.toContain("outside");
-  expect(materials[0]).not.toContain("C3");
+  expect(models.requests).toHaveLength(1);
+  expect(models.requests[0]?.authorization).toBe(`Bearer ${key}`);
+  const [system, user] = models.requests[0]?.body.messages ?? [];
+  expect(system?.content).toBe(evaluationPrompt("model-summaries"));
+  const material = user?.content;
+  expect(material).toContain('<configuration label="C1" passed="1/2" ran_out_of_time="0">');
+  expect(material).toContain('<task id="parser" outcomes="C1 passed, C2 failed">');
+  expect(material).toContain('<failures configuration="C1">');
+  expect(material).toContain("It never invalidated the cache.");
+  expect(material).not.toContain("outside");
+  expect(material).not.toContain("C3");
   expect(await readModelSummaries(store, { repoId: 1 })).toMatchObject({
     report: {
       overview: "Both skip edge cases; gpt-other · high reasoning · Codex less so.",
@@ -151,17 +151,17 @@ test("one report compares the chosen configurations, and keeps what the model sa
     },
   });
 
-  reply = {
-    exitCode: 1,
-    stdout: "",
-    stderr: '401 {"error":{"message":"Authentication failed.","type":"authentication_error"}}',
-  };
-  await expect(summarizeModels(store, request, options)).rejects.toThrow("Authentication failed.");
+  const refuse = (status: number, error: object) => () => Response.json({ error }, { status });
+  reply = refuse(401, { message: "Authentication failed.", type: "authentication_error" });
+  await expect(summarizeModels(store, request, options)).rejects.toMatchObject({
+    name: "ModelKeyRejectedError",
+    message: "Authentication failed.",
+  });
   const { report, failure } = await readModelSummaries(store, { repoId: 1 });
   expect(report?.overview).toStartWith("Both skip edge cases;");
   expect(failure?.message).toBe("Authentication failed.");
   // A reply without the sections asked for keeps no report.
-  reply = { exitCode: 0, stdout: "They are all fine.", stderr: "" };
+  reply = () => completion("They are all fine.");
   await summarizeModels(store, request, options);
   expect((await readModelSummaries(store, { repoId: 2 })).report).toBeUndefined();
   expect((await readModelSummaries(store, { repoId: 1 })).failure?.message).toContain(

@@ -5,13 +5,10 @@ import { type EvaluationScope, scopeKey, scopeOf } from "../../contracts/evaluat
 import { trialPassed } from "../../contracts/scoring.js";
 import { resultsBySetting, type SettingResults } from "../../public/release-results.js";
 import { listEvaluations } from "../store.js";
-import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun } from "../types.js";
-import { explanationModel, headerSecrets } from "./explanation-model.js";
-import { askModel, type FailureSummaryOptions } from "./failure-summary.js";
+import { type AskOptions, askModel, chosenModel } from "./ask-model.js";
 import { configurationName, labelOf, summaryMaterial } from "./model-summary-material.js";
 import { evaluationPrompt } from "./prompts.js";
-import { failureMessage } from "./task-audit.js";
 
 /** One reply reads every configuration's evidence, so it is given longer than one explanation. */
 const TIMEOUT_MS = 12 * 60_000;
@@ -137,7 +134,7 @@ export function reportSections(text: string): Map<string, string> {
 export async function summarizeModels(
   store: ArtifactStore,
   request: ModelSummaryRequest,
-  options: FailureSummaryOptions,
+  options: AskOptions,
 ): Promise<void> {
   const fail = (message: string) => {
     const failedAt = new Date().toISOString();
@@ -151,29 +148,19 @@ export async function summarizeModels(
     if (!(await summarize(store, request, options)))
       await fail("The model gave no usable answer. Try again in a few minutes.");
   } catch (error) {
-    await fail(error instanceof Error ? failureMessage(error.message) : "The summary failed.");
+    await fail(error instanceof Error ? error.message.slice(0, 500) : "The summary failed.");
     throw error;
   }
 }
 
-/** Writes the report; false when the model gave no answer, or none for any configuration. */
+/** Writes the report; false when the answer has none for any configuration. */
 async function summarize(
   store: ArtifactStore,
   request: ModelSummaryRequest,
-  options: FailureSummaryOptions,
+  options: AskOptions,
 ): Promise<boolean> {
-  const environment = options.env ?? process.env;
   const scope = scopeOf(request);
-  const { orgId, credentialId, model } = request.summary;
-  if ((await options.vault?.scopeOrg?.(scope)) !== orgId)
-    throw new Error("Summary repository or benchmark is unavailable in this organization.");
-  const credential = await options.vault?.credentials.find(orgId, credentialId);
-  if (!credential) throw new Error("Summary API key is unavailable.");
-  const secret = await options.vault?.credentials.secret(orgId, credentialId);
-  const selected = explanationModel(credential, model, environment, secret?.headers);
-  const key = secret?.value;
-  if (!key) throw new Error("Summary API key is unavailable.");
-
+  const asked = await chosenModel("Summary", scope, request.summary, options);
   const settings = summarizable(await listEvaluations(store, scope), request.tasks);
   const chosen = request.configurations.flatMap((configuration) => {
     const entry = settings.get(configuration);
@@ -181,25 +168,16 @@ async function summarize(
   });
   if (!chosen.length)
     throw new Error("None of the chosen configurations has a scored result on the accepted tasks.");
-  const secrets = [key, ...headerSecrets(selected)];
-  const redact = (text: string) => options.redact(redactOutput(text, secrets));
-  const material = redact(await summaryMaterial(store, scope, request.tasks, chosen));
   const answer = await askModel(
-    material,
-    key,
-    environment,
-    { ...options, redact },
+    asked,
+    await summaryMaterial(store, scope, request.tasks, chosen),
     {
       system: evaluationPrompt("model-summaries"),
       ask: "Write routing advice for these configurations.",
       timeoutMs: TIMEOUT_MS,
-      onFailure(detail) {
-        throw new Error(detail);
-      },
     },
-    selected,
+    options,
   );
-  if (!answer) return false;
   const sections = reportSections(answer.text);
   const summaries = chosen.flatMap(({ configuration, results }, index) => {
     const text = sections.get(labelOf(index));

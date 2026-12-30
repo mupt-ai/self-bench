@@ -3,7 +3,6 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationBlocked, TrialGuardOutcome } from "../contracts/evaluation-guard.js";
 import type { Vault } from "../db/vault.js";
 import { createE2BTaskEnvDriver } from "../harbor/sandboxes/e2b.js";
-import { runCommand } from "../lib/process.js";
 import { holdingBuildSlot, holdingCapacity, templateLease } from "../sandbox/capacity.js";
 import type { SandboxCallback } from "../sandbox/contracts.js";
 import type { TrialGateway } from "./cost/gateway.js";
@@ -115,9 +114,8 @@ export function createEvaluationActivities(
     if (!vault || !orgId) return run();
     return holdingBuildSlot(vault, orgId, input.credentials?.sandboxCredentialId, run);
   };
-  // How the failure explanation, task audit and model summary run their model command.
+  // How the failure explanation, task audit and model summary ask their model.
   const summarizing = () => ({
-    command: runCommand,
     ...(vault ? { vault } : {}),
     redact: (text: string) => redactOutput(text, environmentSecrets(process.env)),
     signal: Context.current().cancellationSignal,
