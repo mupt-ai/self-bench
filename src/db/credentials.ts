@@ -187,6 +187,24 @@ export function createCredentialStore(db: Database, key: string) {
         .set({ models: parsed.length ? parsed : null })
         .where(live(orgId, id));
     },
+    /** Replace only the sealed secret and its key identifier, retaining the credential's identity. */
+    async replaceSecret(
+      orgId: number,
+      id: string,
+      secret: CredentialSecret,
+      named?: KeyName,
+    ): Promise<void> {
+      const [updated] = await db
+        .update(credentials)
+        .set({
+          secret: seal(id, secret),
+          keyLast4: named?.last4 ?? null,
+          keyFingerprint: named?.fingerprint ?? null,
+        })
+        .where(live(orgId, id))
+        .returning({ id: credentials.id });
+      if (!updated) throw new BadRequestError("Credential not found");
+    },
     /** Renames a credential; work saved with it keeps its ID, so it shows the new name. */
     async rename(orgId: number, id: string, name: string): Promise<void> {
       const [renamed] = await db

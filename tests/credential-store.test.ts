@@ -200,3 +200,39 @@ test("a Dari credential's router id, none for the default router", () => {
   expect(dariRouterId("https://routing.dari.dev/v1")).toBeUndefined();
   expect(dariRouterId("https://routing.dari.dev/rtr_abc/chat/completions")).toBe("rtr_abc");
 });
+
+test("replacing a sealed key retains its row and metadata", async () => {
+  const database = await testDatabase();
+  try {
+    const store = createVault(database.db, key).credentials;
+    const saved = await store.create(
+      1,
+      {
+        name: "Team",
+        kind: "custom",
+        auth: "api-key",
+        value: "old-synthetic",
+        endpoint: "https://example.com/v1",
+        headers: { "X-Test": "synthetic-header" },
+        models: ["example"],
+        maxSandboxes: 4,
+      },
+      { SELFBENCH_CUSTOM_MODEL_HOSTS: "example.com" },
+    );
+    await store.replaceSecret(1, saved.id, {
+      value: "new-synthetic",
+      headers: { "X-Test": "synthetic-header" },
+    });
+    expect(await store.find(1, saved.id)).toEqual(saved);
+    expect(await store.secret(1, saved.id)).toEqual({
+      value: "new-synthetic",
+      headers: { "X-Test": "synthetic-header" },
+    });
+    await expect(store.replaceSecret(2, saved.id, { value: "wrong" })).rejects.toThrow(
+      "Credential not found",
+    );
+    expect((await store.secret(1, saved.id))?.value).toBe("new-synthetic");
+  } finally {
+    await database.close();
+  }
+});

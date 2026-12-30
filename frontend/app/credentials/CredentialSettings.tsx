@@ -6,6 +6,7 @@ import { Button, fieldStyles, Input } from "../../shared/ui/ui";
 import { Dialog, DialogBody, DialogFooter, DialogHeader } from "../primitives/Dialog";
 import { BuildLimitField } from "./BuildLimitField";
 import { isSandbox } from "./credential-presentation";
+import { ReplacementKeyFields } from "./ReplacementKeyFields";
 
 /**
  * A credential's optional limit on sandboxes using it at once; blank means none, or `fallback` for
@@ -158,6 +159,8 @@ export function CredentialLimitFields({
 /** What the edit dialog saves: the name, and limits where null clears one (builds: E2B only). */
 export interface CredentialSettings {
   name: string;
+  value?: string;
+  tokenId?: string;
   maxSandboxes: number | null;
   maxBuilds?: number | null;
   maxTotalMemoryMb?: number | null;
@@ -169,8 +172,10 @@ export function EditCredentialDialog({
   credential,
   onSave,
   onClose,
+  bedrockExternalId = null,
 }: {
   credential: CredentialInfo;
+  bedrockExternalId?: string | null;
   onSave(settings: CredentialSettings): Promise<void>;
   onClose(): void;
 }) {
@@ -181,6 +186,9 @@ export function EditCredentialDialog({
     maxTotalMemoryMb: credential.maxTotalMemoryMb,
   });
   const [name, setName] = React.useState(credential.name);
+  const [replaceKey, setReplaceKey] = React.useState(false);
+  const [value, setValue] = React.useState("");
+  const [tokenId, setTokenId] = React.useState("");
   const [models, setModels] = React.useState((credential.models ?? []).join(", "));
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -210,6 +218,7 @@ export function EditCredentialDialog({
           try {
             await onSave({
               name: name.trim(),
+              ...(replaceKey ? { value, ...(credential.kind === "modal" ? { tokenId } : {}) } : {}),
               maxSandboxes: limits.maxSandboxes ?? null,
               ...(credential.kind === "e2b" ? { maxBuilds: limits.maxBuilds ?? null } : {}),
               ...(credential.kind === "custom" ? { models: parseModelIds(models) } : {}),
@@ -240,6 +249,16 @@ export function EditCredentialDialog({
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
+            <ReplacementKeyFields
+              credential={credential}
+              tokenId={tokenId}
+              onTokenId={setTokenId}
+              replace={replaceKey}
+              value={value}
+              externalId={bedrockExternalId}
+              onReplace={setReplaceKey}
+              onChange={setValue}
+            />
             {credential.kind === "custom" && <ModelIdsField value={models} onChange={setModels} />}
             <CredentialLimitFields kind={credential.kind} limits={limits} onChange={setLimits} />
           </fieldset>
@@ -254,7 +273,13 @@ export function EditCredentialDialog({
             <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={busy}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={
+                busy || (replaceKey && (!value || (credential.kind === "modal" && !tokenId)))
+              }
+            >
               {busy ? "Saving…" : "Save"}
             </Button>
           </div>

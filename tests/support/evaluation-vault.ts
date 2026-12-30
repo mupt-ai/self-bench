@@ -93,6 +93,18 @@ export function memoryVault(records: EncryptedRecordStore = new MemoryRecords())
       });
       return (await find(orgId, id)) as CredentialInfo;
     },
+    async replaceSecret(orgId, id, secret, named) {
+      const row = live(orgId, id);
+      if (!row) throw new BadRequestError("Credential not found");
+      row.secret = structuredClone(secret);
+      if (named) {
+        row.last4 = named.last4;
+        row.fingerprint = named.fingerprint;
+      } else {
+        delete row.last4;
+        delete row.fingerprint;
+      }
+    },
     async setResourceLimits(orgId, id, limits) {
       const row = live(orgId, id);
       if (!row) throw new Error("Credential not found");

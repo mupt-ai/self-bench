@@ -79,3 +79,71 @@ test("organization credentials are shared by members, isolated per organization 
     await site.close();
   }
 });
+
+test("updating an API key preserves identity, metadata, and the old secret on rejection", async () => {
+  const vault = memoryVault();
+  const site = await evaluationServer(vault);
+  const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
+  const team = { githubId: 20, login: "team", role: "admin" as const };
+  try {
+    await site.users.upsert({
+      githubId: 1,
+      login: "avyay",
+      token: "github-secret",
+      scopes: "repo",
+      orgs: [team],
+    });
+    await site.users.upsert({
+      githubId: 2,
+      login: "outsider",
+      token: "other-secret",
+      scopes: "repo",
+      orgs: [{ ...team, role: "member" }],
+    });
+    const org = (await site.users.orgsFor(site.user.id)).find((item) => item.login === "team");
+    if (!org) throw new Error("Missing team");
+    const old = "sk-proj-abcdefghijklmnop1111";
+    const next = "sk-proj-abcdefghijklmnop2222";
+    const saved = await vault.credentials.create(
+      org.id,
+      { name: "Shared", kind: "openai", auth: "api-key", value: old, maxSandboxes: 8 },
+      {},
+    );
+    const url = `/api/orgs/team/credentials/${saved.id}/update`;
+    expect((await site.request(url, post({ value: next }), 2)).status).toBe(403);
+    expect(
+      (await site.request(`/api/orgs/avyay/credentials/${saved.id}/update`, post({ value: next })))
+        .status,
+    ).toBe(400);
+    expect((await site.request(url, post({ value: "bad" }))).status).toBe(400);
+    expect(await vault.credentials.secret(org.id, saved.id)).toEqual({ value: old });
+    expect(await vault.credentials.find(org.id, saved.id)).toEqual(saved);
+    const modal = await vault.credentials.create(
+      org.id,
+      { name: "Modal", kind: "modal", auth: "api-key", tokenId: "old-id", value: "old-secret" },
+      {},
+    );
+    const modalUrl = `/api/orgs/team/credentials/${modal.id}/update`;
+    expect((await site.request(modalUrl, post({ value: "new-secret" }))).status).toBe(400);
+    expect(await vault.credentials.secret(org.id, modal.id)).toEqual({
+      tokenId: "old-id",
+      value: "old-secret",
+    });
+    expect(
+      (await site.request(modalUrl, post({ value: "new-secret", tokenId: "new-id" }))).status,
+    ).toBe(200);
+    expect(await vault.credentials.secret(org.id, modal.id)).toEqual({
+      tokenId: "new-id",
+      value: "new-secret",
+    });
+    const response = await site.request(url, post({ value: next }));
+    expect(response.status).toBe(200);
+    const updated = await response.json();
+    expect(updated).toMatchObject({ ...saved, last4: "2222" });
+    expect(updated.fingerprint).toMatch(/^[0-9a-f]{16}$/);
+    expect(JSON.stringify(updated)).not.toContain(next);
+    expect(await vault.credentials.secret(org.id, saved.id)).toEqual({ value: next });
+  } finally {
+    await site.close();
+  }
+});
