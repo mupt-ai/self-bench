@@ -7,6 +7,7 @@ import { datasetPhase } from "../workflows/code-review/generate-dataset.js";
 
 // Ask visibility for the job types we display, not thousands of solver trials or discovery shards.
 const types = [
+  "EvaluationRun",
   "Author",
   "Batch",
   "DocsSuggestions",

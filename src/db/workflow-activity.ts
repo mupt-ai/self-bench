@@ -31,7 +31,10 @@ export async function workflowJobs(
   const jobs: RunningJob[] = [];
   const authors = workflows.filter((w) => w.type === "selfBenchAuthorWorkflow").map((w) => w.id);
   const others = workflows.filter(
-    (w) => w.type !== "selfBenchAuthorWorkflow" && w.type !== "selfBenchBatchWorkflow",
+    (w) =>
+      w.type !== "selfBenchAuthorWorkflow" &&
+      w.type !== "selfBenchBatchWorkflow" &&
+      w.type !== "selfBenchEvaluationRunWorkflow",
   );
   if (!authors.length && !others.length) return jobs;
   const [repositories, publicSets, groups, individual, variants] = await Promise.all([

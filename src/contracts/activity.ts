@@ -3,6 +3,10 @@ export type JobScope = { scope: "repo" | "public" | "docs" | "group"; slug?: str
 export type RunningJob = { id: string; name: string; createdAt: string } & (
   | (JobScope & {
       kind: "evaluation";
+      /** `starting` until a first trial runs; `blocked` while paused until someone resumes it. */
+      state: "starting" | "running" | "blocked";
+      /** Why a blocked run paused. */
+      reason?: string;
       model: string;
       done: number;
       total: number;

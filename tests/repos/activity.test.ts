@@ -12,7 +12,7 @@ import { signedIn } from "../support/sign-in.js";
 import { fakeGitHub, startAuthServer, testAuthConfig } from "../support/site-fixture.js";
 import { run as request } from "../support/workflow-fixture.js";
 
-test("workspace activity shows only running trials, with progress and no secrets", async () => {
+test("workspace activity shows only live runs, with progress and no secrets", async () => {
   const hub = fakeGitHub({ orgs: ["acme"], repos: [{ full_name: "acme/project" }] });
   const workflows: import("../../src/db/workflow-activity.js").LiveWorkflow[] = [];
   let incomplete = false;
@@ -80,7 +80,7 @@ test("workspace activity shows only running trials, with progress and no secrets
     const id = await run({});
     await run({ repoId: foreign.id });
     await run({ deletedAt: new Date() });
-    await run({ config: { blocked: { reason: "test" } } });
+    await run({ config: { blocked: { reason: "test" } } }, false);
     await run({ status: "completed" });
     await run({ status: "queued" }, false);
     await run({}, false);
@@ -94,6 +94,7 @@ test("workspace activity shows only running trials, with progress and no secrets
           id,
           name: "acme/project",
           scope: "repo",
+          state: "running",
           model: "Example",
           active: 1,
           done: 2,
@@ -102,6 +103,49 @@ test("workspace activity shows only running trials, with progress and no secrets
         },
       ],
     });
+    // With no trial running, only a run whose workflow is live is listed.
+    const blocked = await run({ config: { blocked: { reason: "Key rejected" } } }, false);
+    const starting = crypto.randomUUID();
+    await db.insert(evaluations).values({
+      id: starting,
+      repoId,
+      createdAt,
+      model: "model",
+      modelLabel: "Example",
+      modelName: "example",
+      sandbox: "test",
+      tenant: "test",
+      startedBy: "user",
+      status: "queued",
+      config: {},
+    });
+    await db.insert(trials).values({
+      evaluationId: starting,
+      trialIndex: 0,
+      taskId: "task-0",
+      runId: "source",
+      harness: "test",
+      status: "queued",
+    });
+    const hidden = await run({ repoId: foreign.id }, false);
+    const finished = await run({ status: "completed" }, false);
+    for (const runId of [blocked, starting, hidden, finished])
+      workflows.push({
+        type: "selfBenchEvaluationRunWorkflow",
+        id: `evaluation/${repoId}/${runId}`,
+        started: createdAt,
+      });
+    const idle = (await (await site.request(path, { headers })).json()) as {
+      jobs: { id: string; state: string; reason?: string }[];
+    };
+    expect(new Map(idle.jobs.map((job) => [job.id, [job.state, job.reason]]))).toEqual(
+      new Map([
+        [id, ["running", undefined]],
+        [blocked, ["blocked", "Key rejected"]],
+        [starting, ["starting", undefined]],
+      ]),
+    );
+    workflows.length = 0;
     for (const runId of ["closed", "unknown", "expired", "live"]) {
       await db.insert(repoRuns).values({ repoId, runId, attachedBy: repo.connectedBy });
       await db.insert(generationBatches).values({
