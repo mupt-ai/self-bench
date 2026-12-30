@@ -120,7 +120,19 @@ test("one report compares the chosen configurations, and keeps what the model sa
     if (path) materials.push(await Bun.file(path).text());
     return reply;
   };
-  const options = { vault, command, env: {}, redact: (text: string) => text };
+  // What the provider answers when asked whether it takes the key.
+  let keyStatus = 401;
+  const asked: string[] = [];
+  const options = {
+    vault,
+    command,
+    env: {},
+    redact: (text: string) => text,
+    fetch: (async (url: string | URL | Request) => {
+      asked.push(String(url));
+      return new Response("{}", { status: keyStatus });
+    }) as typeof fetch,
+  };
   await summarizeModels(store, request, options);
   expect(materials).toHaveLength(1);
   expect(materials[0]).toContain('<configuration label="C1" passed="1/2" ran_out_of_time="0">');
@@ -156,10 +168,18 @@ test("one report compares the chosen configurations, and keeps what the model sa
     stdout: "",
     stderr: '401 {"error":{"message":"Authentication failed.","type":"authentication_error"}}',
   };
-  await expect(summarizeModels(store, request, options)).rejects.toThrow("Authentication failed.");
+  expect(asked).toEqual([]);
+  await expect(summarizeModels(store, request, options)).rejects.toMatchObject({
+    name: "ModelKeyRejectedError",
+    message: reply.stderr,
+  });
+  expect(asked).toEqual(["https://api.openai.com/v1/models"]);
   const { report, failure } = await readModelSummaries(store, { repoId: 1 });
   expect(report?.overview).toStartWith("Both skip edge cases;");
   expect(failure?.message).toBe("Authentication failed.");
+  // The same failure is SelfBench's to look at while the provider takes the key, or cannot say.
+  for (keyStatus of [200, 503])
+    await expect(summarizeModels(store, request, options)).rejects.toMatchObject({ name: "Error" });
   // A reply without the sections asked for keeps no report.
   reply = { exitCode: 0, stdout: "They are all fine.", stderr: "" };
   await summarizeModels(store, request, options);

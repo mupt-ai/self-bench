@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { checkProviderKey } from "@mupt-ai/dari-gateway/platform";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { platformModelKey } from "../../contracts/config/managed.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
@@ -28,22 +29,31 @@ export interface FailureSummaryOptions {
   readonly env?: NodeJS.ProcessEnv | undefined;
   readonly redact: (text: string) => string;
   readonly signal?: AbortSignal | undefined;
+  /** Asks a provider whether it takes a key (`modelFailure`); the global fetch by default. */
+  readonly fetch?: typeof fetch;
 }
 
 /**
- * The provider refused the saved key a person chose: it is invalid, lacks access, or is out of
- * credit. The page tells them so; it is not a SelfBench failure (activity-errors.ts).
+ * A model call failed and its provider refuses the saved key a person chose. The page tells them
+ * so; it is not a SelfBench failure (activity-errors.ts).
  */
-class ModelKeyRejectedError extends Error {
+export class ModelKeyRejectedError extends Error {
   override name = "ModelKeyRejectedError";
 }
 
-/** Pi's error output opens with the HTTP status: `401 {…}`, `401: {…}` or `OpenAI API error (401): …`. */
-const KEY_REJECTED_RE = /^(?:[\w ]+ \()?40[123]\b/m;
-
-/** `askModel`'s `onFailure` for a model a person asked: throws what went wrong. */
-export function throwModelFailure(detail: string): never {
-  throw KEY_REJECTED_RE.test(detail) ? new ModelKeyRejectedError(detail) : new Error(detail);
+/**
+ * What a model call a person asked for failed with. Pi reports a failure only as text, so the
+ * provider is asked whether it takes the key. One it gives no answer on, or that has no check
+ * (a custom endpoint), counts as taken, so the failure is still reported.
+ */
+export async function modelFailure(
+  detail: string,
+  provider: string,
+  key: string,
+  request: typeof fetch = fetch,
+): Promise<Error> {
+  const { result } = await checkProviderKey({ provider, key, fetch: request });
+  return result === "rejected" ? new ModelKeyRejectedError(detail) : new Error(detail);
 }
 
 /**
@@ -130,7 +140,7 @@ export async function askModel(
     /** How long Pi may take; five minutes by default. */
     timeoutMs?: number;
     /** Told what went wrong when Pi gives no answer: its error output, redacted. */
-    onFailure?(detail: string): void;
+    onFailure?(detail: string): Promise<void>;
   },
   selected?: ReturnType<typeof explanationModel>,
 ): Promise<FailureSummary | undefined> {
@@ -198,7 +208,7 @@ export async function askModel(
     if (result.exitCode !== 0 || !text) {
       const stderr = options.redact(result.stderr.trim()).slice(0, 500);
       console.warn(`Pi ended with status ${result.exitCode}: ${stderr}`);
-      prompt.onFailure?.(stderr || `Pi ended with status ${result.exitCode} and no answer.`);
+      await prompt.onFailure?.(stderr || `Pi ended with status ${result.exitCode} and no answer.`);
       return undefined;
     }
     return { text, model: selected?.summaryModel ?? FAILURE_SUMMARY_MODEL };

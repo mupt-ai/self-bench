@@ -177,7 +177,13 @@ test("an audit keeps the model's verdict, or why the model gave none, through th
     prompts.push(`${args.join(" ")}\n${material ? await readFile(material.slice(1), "utf8") : ""}`);
     return reply;
   };
-  const options = { vault, command, env: {}, redact: (text: string) => text };
+  const options = {
+    vault,
+    command,
+    env: {},
+    redact: (text: string) => text,
+    fetch: (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch,
+  };
   await auditTask(store, request, options);
   expect(prompts[0]).toContain("Is this task fair?");
   expect(prompts[0]).toContain("AssertionError: expected trailing comma");
@@ -190,7 +196,10 @@ test("an audit keeps the model's verdict, or why the model gave none, through th
     stdout: "",
     stderr: '401 {"error":{"message":"Authentication failed.","type":"authentication_error"}}',
   };
-  await expect(auditTask(store, request, options)).rejects.toThrow("Authentication failed.");
+  await expect(auditTask(store, request, options)).rejects.toMatchObject({
+    name: "ModelKeyRejectedError",
+    message: reply.stderr,
+  });
   const { audit, failure } = await readTaskAudit(store, task);
   expect(audit?.verdict).toBe("unfair");
   expect(failure?.message).toBe("Authentication failed.");

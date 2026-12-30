@@ -5,7 +5,7 @@ import {
   CompleteAsyncError,
   type Context,
 } from "@temporalio/activity";
-import { throwModelFailure } from "../src/evaluation/summaries/failure-summary.js";
+import { ModelKeyRejectedError } from "../src/evaluation/summaries/failure-summary.js";
 import { activityErrorInterceptor } from "../src/temporal/activity-errors.js";
 
 function run(failure: unknown, attempt: number) {
@@ -26,15 +26,6 @@ function run(failure: unknown, attempt: number) {
   if (!execute) throw new Error("no inbound interceptor");
   const result = execute({ args: [], headers: {} }, async () => Promise.reject(failure));
   return { result, reports };
-}
-
-/** What an audit or summary fails with when Pi ends with this error output. */
-function modelFailure(detail: string): unknown {
-  try {
-    throwModelFailure(detail);
-  } catch (error) {
-    return error;
-  }
 }
 
 test("a first failed attempt is reported with what failed, then rethrown for Temporal to retry", async () => {
@@ -71,24 +62,7 @@ test.each([
     1,
     false,
   ],
-  [
-    "a saved key its provider refused",
-    modelFailure('401 {"error":{"message":"Authentication failed."}}'),
-    1,
-    false,
-  ],
-  [
-    "a saved key out of credit",
-    modelFailure("OpenAI API error (402): Insufficient credits"),
-    1,
-    false,
-  ],
-  [
-    "a request the provider could not take",
-    modelFailure('400 {"error":{"message":"At most 401 messages."}}'),
-    1,
-    true,
-  ],
+  ["a saved key its provider refused", new ModelKeyRejectedError("401"), 1, false],
 ])("%s", async (_, failure, attempt, reported) => {
   const { result, reports } = run(failure, attempt);
   await expect(result).rejects.toBe(failure);
