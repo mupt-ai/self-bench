@@ -7,9 +7,9 @@ import {
 import type { ReviewCase } from "../../code-review/history/index.js";
 import type { Member } from "../../db/member-records.js";
 import type { Vault } from "../../db/vault.js";
+import type { DatasetPhase } from "../../workflows/code-review/find-cases.js";
 import {
   cancelDataset,
-  type DatasetPhase,
   type DatasetResult,
   datasetPhase,
   decideDataset,
@@ -33,6 +33,8 @@ export type DatasetStatus =
       phase: "discovery" | "mining" | "verification";
       total: number;
       completed: number;
+      /** Original pull requests found so far. */
+      found: number;
     }
   | { status: "AWAITING_APPROVAL"; id: string; cases: ReviewCase[] }
   | {
@@ -117,7 +119,7 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
         return { id: key.id };
       } catch (error) {
         if (error instanceof WorkflowExecutionAlreadyStartedError) {
-          await records.destroy([]);
+          await records.destroy();
           return undefined;
         }
         throw error;
@@ -134,21 +136,14 @@ export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
           const cases = await ownerCases(owner, live);
           return { status: "AWAITING_APPROVAL", id: live.run, cases };
         }
-        if (live && live.phase !== "closed")
-          return {
-            status: "RUNNING",
-            id: live.run,
-            phase: live.phase,
-            total: live.total,
-            completed: live.completed,
-          };
         if (live)
           return {
             status: "RUNNING",
             id: live.run,
-            phase: "verification",
+            phase: live.phase === "closed" ? "verification" : live.phase,
             total: live.total,
             completed: live.completed,
+            found: live.found,
           };
         const { status, runId } = await handle(orgId, repoId).describe();
         if (status.name !== "COMPLETED")

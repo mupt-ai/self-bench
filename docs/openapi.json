@@ -6264,6 +6264,10 @@
                         },
                         "completed": {
                           "type": "integer"
+                        },
+                        "found": {
+                          "type": "integer",
+                          "description": "Original pull requests found so far."
                         }
                       },
                       "required": [
@@ -6271,7 +6275,8 @@
                         "id",
                         "phase",
                         "total",
-                        "completed"
+                        "completed",
+                        "found"
                       ]
                     },
                     {
@@ -6342,8 +6347,9 @@
                   "status": "RUNNING",
                   "id": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
                   "phase": "verification",
-                  "total": 15,
-                  "completed": 12
+                  "total": 10,
+                  "completed": 4,
+                  "found": 10
                 }
               }
             }
@@ -6433,7 +6439,7 @@
             "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
           }
         },
-        "description": "Scan merged fixes and reverts. Choose three reviewers from distinct vendors. Providers receive repository code. A call in progress may exceed the budget.",
+        "description": "Trace merged fixes and reverts to the pull requests that introduced the bugs, then verify those. Choose three reviewers from distinct vendors. Providers receive repository code. A call in progress may exceed the budget.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6441,8 +6447,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "scanLimit": {
+                  "limit": {
                     "type": "integer",
+                    "description": "The most original pull requests to verify.",
                     "minimum": 1,
                     "maximum": 20
                   },
@@ -6468,14 +6475,14 @@
                   }
                 },
                 "required": [
-                  "scanLimit",
+                  "limit",
                   "reviewers",
                   "confirmModelAccess"
                 ],
                 "additionalProperties": false
               },
               "example": {
-                "scanLimit": 5,
+                "limit": 5,
                 "reviewers": [
                   {
                     "credentialId": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",

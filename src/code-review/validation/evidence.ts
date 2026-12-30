@@ -1,4 +1,4 @@
-import type { FollowupLead } from "../history/followups.js";
+import type { FollowupLead } from "../history/index.js";
 
 interface Claim {
   path: string;

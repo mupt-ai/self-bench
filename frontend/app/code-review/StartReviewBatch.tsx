@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import {
+  FIX_SCAN_LIMIT,
   VALIDATION_BATCH_LIMIT,
   VALIDATION_CALLS_PER_PR,
   validationModelVendor,
@@ -22,7 +23,7 @@ const reviewerLabels = ["Reviewer 1", "Reviewer 2", "Reviewer 3"] as const;
 
 type Reviewers = [ReviewModel, ReviewModel, ReviewModel];
 export type BatchRequest = {
-  scanLimit: number;
+  limit: number;
   reviewers: Reviewers;
   confirmModelAccess: true;
 };
@@ -69,8 +70,7 @@ export function StartReviewBatch({
       canGenerate={distinct}
       onClose={close}
       onGenerate={() => {
-        if (!busy && distinct)
-          start({ scanLimit: Number(limit), reviewers, confirmModelAccess: true });
+        if (!busy && distinct) start({ limit: Number(limit), reviewers, confirmModelAccess: true });
       }}
       summary={
         <>
@@ -79,7 +79,7 @@ export function StartReviewBatch({
               {error || modelsError}
             </p>
           )}
-          <span className="text-sm text-muted-foreground">{`Scan up to ${limit || 0} ${Number(limit) === 1 ? "PR" : "PRs"}`}</span>
+          <span className="text-sm text-muted-foreground">{`Verify up to ${limit || 0} ${Number(limit) === 1 ? "PR" : "PRs"}`}</span>
         </>
       }
     >
@@ -87,12 +87,14 @@ export function StartReviewBatch({
         <div className="grid gap-3">
           <label htmlFor={limitId} className={fieldStyles}>
             <span className="flex items-center gap-1.5">
-              Scan Limit
-              <InfoTooltip label="Search the newest merged fixes and reverts for earlier pull requests that introduced bugs. This limits how many follow-up pull requests SelfBench scans, not how many tasks it generates." />
+              Pull Requests to Verify
+              <InfoTooltip
+                label={`SelfBench reads up to ${FIX_SCAN_LIMIT} recently merged fixes and reverts and traces each to the pull request that introduced the bug. It stops once it has found this many. Some won't pass verification, so you may get fewer tasks.`}
+              />
             </span>
             <Input
               id={limitId}
-              aria-label="Scan Limit"
+              aria-label="Pull Requests to Verify"
               type="number"
               min={1}
               max={VALIDATION_BATCH_LIMIT}
@@ -106,7 +108,7 @@ export function StartReviewBatch({
           <div className="flex items-center gap-1.5">
             <h3 className="text-sm font-medium">Verification Models</h3>
             <InfoTooltip
-              label={`Choose three different model vendors. Where available, Codex subscriptions use plan allowance for listed OpenAI models. A gateway key can cover all three vendors. Providers receive repository code and may charge for requests. They look for additional bugs and check whether each failure would occur after the change but not before (up to ${VALIDATION_CALLS_PER_PR} requests per original pull request). Only pull requests with a critical or severe bug make it to approval.`}
+              label={`Choose three different model vendors. Where available, Codex subscriptions use plan allowance for listed OpenAI models. A gateway key can cover all three vendors. Providers receive repository code and may charge for requests. They trace each fix to its original pull request, look for additional bugs, and check whether each failure would occur after the change but not before (up to ${VALIDATION_CALLS_PER_PR} requests to verify each original pull request, plus the tracing). Only pull requests with a critical or severe bug make it to approval.`}
             />
           </div>
           {addKey && <AddReviewKey onAdd={addKey} />}

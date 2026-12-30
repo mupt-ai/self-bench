@@ -123,7 +123,7 @@ test("review dataset lifecycle targets the selected repository and exact run", a
   ];
   await expect(command("start", ...selections)).rejects.toThrow("--confirm-model-access");
   expect(await command("start", ...selections, "--confirm-model-access")).toEqual([
-    `POST ${base} {"reviewers":[{"model":"openai/first","credentialId":"a"},{"model":"anthropic/second","credentialId":"b"},{"model":"google/third","credentialId":"c"}],"maxCostUsd":3,"scanLimit":10,"confirmModelAccess":true}`,
+    `POST ${base} {"reviewers":[{"model":"openai/first","credentialId":"a"},{"model":"anthropic/second","credentialId":"b"},{"model":"google/third","credentialId":"c"}],"maxCostUsd":3,"limit":10,"confirmModelAccess":true}`,
   ]);
   expect(await command("status")).toEqual([`GET ${base}`]);
   expect(await command("decide", "run", "--accept", "a", "--reject", "b")).toEqual([

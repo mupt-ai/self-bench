@@ -2,6 +2,7 @@ import { REVIEW_PROMPT } from "./grading/index.js";
 import type { ReviewSnapshot } from "./snapshot/index.js";
 import { hasSensitiveReviewDiff } from "./snapshot/privacy.js";
 import { inspectSnapshot } from "./tools.js";
+import { REVIEW_DIFF_LIMIT } from "./validation/contracts.js";
 
 export type Completion = (prompt: string) => Promise<{ text: string; costUsd: number | null }>;
 export type ReviewContext = "diff" | "files" | "agent" | "agent-plus";
@@ -29,8 +30,8 @@ export async function inspectAndAnswer(
 
 export function runReview(snapshot: ReviewSnapshot, reviewer: Completion): Promise<string> {
   const { diff } = snapshot;
-  if (!diff.trim() || diff.length > 120_000)
-    throw new Error("Expected a nonempty diff of at most 120,000 characters.");
+  if (!diff.trim() || diff.length > REVIEW_DIFF_LIMIT)
+    throw new Error(`Expected a nonempty diff of at most ${REVIEW_DIFF_LIMIT} characters.`);
   if (hasSensitiveReviewDiff(diff))
     throw new Error("The review diff contains possible credentials.");
   return inspectAndAnswer(

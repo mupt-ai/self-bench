@@ -12,15 +12,23 @@ import { type BatchRequest, StartReviewBatch } from "./StartReviewBatch";
 
 const phases = {
   discovery: "Looking for recently merged fixes and reverts…",
-  mining: "Tracing fixes back to the pull requests that introduced the bugs…",
+  mining: "Tracing later fixes back to the pull requests that introduced the bugs…",
   verification: "Checking proposed bugs against the code before and after each change…",
 };
 const finished = {
-  empty: "No pull requests met the evidence requirements. Nothing was added to your dataset.",
+  empty: "No pull requests qualified, so nothing was added to your dataset. The reasons are below.",
   expired: "This batch expired before it was approved. Nothing was added to your dataset.",
   cancelled: "Batch discarded. Nothing was added to your dataset.",
   published: "",
 };
+
+/** Groups what did not qualify by why, most common first. */
+function byReason(rejected: { pull: number; reason: string }[]) {
+  const groups = new Map<string, number[]>();
+  for (const { pull, reason } of rejected)
+    groups.set(reason, [...(groups.get(reason) ?? []), pull]);
+  return [...groups].sort(([, a], [, b]) => b.length - a.length);
+}
 
 export function ReviewDataset() {
   const { base, reload, repository } = useCodeReview();
@@ -130,7 +138,11 @@ export function ReviewDataset() {
           <h2 className="font-medium">Batch in Progress</h2>
           <p role="status" className="text-sm text-muted-foreground">
             {phases[batch.phase]}
-            {batch.total ? ` ${batch.completed} of ${batch.total} checked.` : ""}
+            {batch.phase === "mining"
+              ? ` ${batch.completed} checked, ${batch.found} found.`
+              : batch.total
+                ? ` ${batch.completed} of ${batch.total} checked.`
+                : ""}
           </p>
           {!!batch.total && (
             <progress
@@ -163,26 +175,29 @@ export function ReviewDataset() {
         </Notice>
       )}
       {summary && (
-        <details className="panel mb-4 text-sm">
+        <details className="panel mb-4 text-sm" open={outcome === "empty"}>
           <summary className="cursor-pointer px-4 py-3 font-medium">Batch Summary</summary>
           <div className="space-y-2 border-t border-border p-4 text-muted-foreground">
             <p>
-              {summary.scanned} follow-up PRs checked · {summary.candidates} proposed ·{" "}
+              {summary.scanned} later PRs checked · {summary.candidates} proposed ·{" "}
               {summary.rejected.length} did not qualify · {summary.failed.length} could not be
               checked
             </p>
-            {summary.rejected.map(({ pull, reason }) => (
-              <p key={`${pull}-${reason}`}>
-                #{pull}: {reason}
+            {[...byReason(summary.rejected)].map(([reason, pulls]) => (
+              <p key={reason}>
+                {reason} ({pulls.length}): {pulls.map((pull) => `#${pull}`).join(", ")}
               </p>
             ))}
-            {summary.failed.map((pull) => (
-              <p key={pull}>#{pull}: could not be checked.</p>
-            ))}
+            {summary.failed.length > 0 && (
+              <p>
+                Could not be checked ({summary.failed.length}):{" "}
+                {summary.failed.map((pull) => `#${pull}`).join(", ")}
+              </p>
+            )}
             {summary.stopped && (
               <p>
-                Verification stopped early because of spending limits, unavailable access, or a
-                model request that could not be checked.
+                The batch stopped early because of spending limits, unavailable access, or a model
+                request that could not be checked.
               </p>
             )}
             {refused > 0 && (

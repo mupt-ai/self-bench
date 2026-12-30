@@ -59,13 +59,13 @@ Under `{repo}/code-review/dataset`, start one private batch from later merged fi
 
 | Method | Route | Body or Result |
 | --- | --- | --- |
-| `POST` | `{repo}/code-review/dataset` | `{ scanLimit, reviewers: [{ credentialId, model }, …], maxCostUsd, confirmModelAccess: true }` → `202 { id }` |
-| `GET` | `{repo}/code-review/dataset` | `IDLE`, `RUNNING` with `phase`, `completed`, and `total`, `AWAITING_APPROVAL` with `id` and `cases`, `COMPLETED` with `outcome` and `summary`, or `FAILED` |
+| `POST` | `{repo}/code-review/dataset` | `{ limit, reviewers: [{ credentialId, model }, …], maxCostUsd, confirmModelAccess: true }` → `202 { id }` |
+| `GET` | `{repo}/code-review/dataset` | `IDLE`, `RUNNING` with `phase`, `completed`, `total`, and `found`, `AWAITING_APPROVAL` with `id` and `cases`, `COMPLETED` with `outcome` and `summary`, or `FAILED` |
 | `POST` | `{repo}/code-review/dataset/decide` | `{ id, accept: [CASE_ID, …], reject: [CASE_ID, …] }`; include each exact version once |
 | `POST` | `{repo}/code-review/dataset/cancel` | `{ id }`; discard pending candidates without saving a case |
 | `GET` | `{repo}/code-review/{caseId}/files` | Private diff, rubric, and provenance for a saved case |
 
-`scanLimit` bounds the number of follow-up PRs checked, from 1 to 20. Inference runs serially, up to seven calls per qualifying original PR. The positive USD cap is checked before each model call; an in-flight call may exceed it. The chosen model providers receive repository code during generation. Generation does not run or score an evaluation attempt. Old cases and results stay readable; they are not eligible for new runs.
+`limit` is the most original PRs to verify, from 1 to 20. The run reads up to 100 recently merged fixes and reverts until it has traced that many; `found` counts them. Inference runs serially: usually one call to trace a fix that names its cause, up to 19 to search the history for one that does not, and up to seven to verify each original PR. The positive USD cap is checked before each model call; an in-flight call may exceed it. The chosen model providers receive repository code during generation. Generation does not run or score an evaluation attempt. Old cases and results stay readable; they are not eligible for new runs.
 
 Run an approved Validation Bench case asynchronously. Choose one Anthropic and one OpenAI judge. The positive USD budget is checked before each serial model request; one in-flight request may exceed it. Unknown metering stops subsequent requests.
 

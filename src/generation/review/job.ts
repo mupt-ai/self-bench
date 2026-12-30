@@ -29,19 +29,20 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
         return numbers;
       });
     },
-    async claimInference(pull: number) {
+    /** True for the one caller that may run a step that calls models. */
+    async claimStep(op: string, pull: number) {
       return use(key, async (r) => {
         const row = await r.read<DatasetJob>(root);
         if (
           !row ||
           row.value.expires < Date.now() ||
           row.value.halted ||
-          row.value.startedPulls?.includes(pull)
+          row.value.startedSteps?.some((step) => step.op === op && step.pull === pull)
         )
           return false;
         await r.write(
           root,
-          { ...row.value, startedPulls: [...(row.value.startedPulls ?? []), pull] },
+          { ...row.value, startedSteps: [...(row.value.startedSteps ?? []), { op, pull }] },
           row.version,
         );
         return true;
@@ -69,10 +70,15 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
         return rows.map((row) => row?.value ?? {});
       });
     },
-    /** Removes the run's job record and the given PRs' records. Idempotent. */
-    async destroy(pulls: readonly number[]) {
+    /** Removes the run's job record and the record of every PR it worked on. Idempotent. */
+    async destroy() {
       await use(key, async (r) => {
-        await Promise.all([r.destroy(root), ...pulls.map((pull) => r.destroy(pullPath(pull)))]);
+        const row = await r.read<DatasetJob>(root);
+        const pulls = new Set(row?.value.startedSteps?.map(({ pull }) => pull));
+        await Promise.all([
+          r.destroy(root),
+          ...[...pulls].map((pull) => r.destroy(pullPath(pull))),
+        ]);
       });
     },
   };

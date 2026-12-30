@@ -4,98 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
 import { reviewAttempt } from "../src/code-review/attempt.js";
-import type { FollowupLead } from "../src/code-review/history/followups.js";
-import type { ReviewSnapshot } from "../src/code-review/snapshot/index.js";
 import { reviewStore } from "../src/code-review/store.js";
-import {
-  type GenerationReviewer,
-  generateValidationCase,
-} from "../src/code-review/validation/generate.js";
+import { generateValidationCase } from "../src/code-review/validation/generate.js";
 import type { Vault } from "../src/db/vault.js";
 import { reviewDatasetActivities } from "../src/generation/review/activities.js";
 import { checkDecision } from "../src/generation/review/decision.js";
 import { datasetJob } from "../src/generation/review/job.js";
 import { scopeProblem } from "../src/generation/review/scope.js";
-import type { DatasetScope } from "../src/generation/review/types.js";
-
-const scope: DatasetScope = {
-  protocol: "validationbench-v1",
-  repository: "org/project",
-  githubId: 7,
-  scanLimit: 5,
-  maxCostUsd: 2,
-  reviewers: ["openai/fixture", "anthropic/fixture", "google/fixture"].map((model, i) => ({
-    model,
-    credentialId: `credential-${i}`,
-  })),
-};
-const point = { repository: scope.repository, baseSha: "a".repeat(40), headSha: "b".repeat(40) };
-const snapshot: ReviewSnapshot = {
-  point,
-  diff: "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -1 +1 @@\n-return subtotal + fee\n+return subtotal - fee\n",
-  files: new Map([["app.ts", Buffer.from("return subtotal - fee\n")]]),
-  modes: new Map(),
-};
-const lead: FollowupLead = {
-  ...point,
-  pullNumber: 7,
-  proof: { fixPullNumber: 30, fixSha: "f".repeat(40), method: "revert" },
-  context: "Reverts #7: totals decrease instead of increasing",
-  patch: "-return subtotal - fee\n+return subtotal + fee",
-};
-const issue = {
-  path: "app.ts",
-  line: 1,
-  mechanism: "The fee is subtracted",
-  impact: "Payment totals too low",
-};
-const preexisting = { ...issue, mechanism: "Formatting lacks currency prefix" };
-
-function fakeReviewers(severity = "P1", actuallyFixed = true) {
-  const phases: string[] = [];
-  const reviewers: GenerationReviewer[] = scope.reviewers.map(({ model }, i) => ({
-    model,
-    async complete(system, evidence, role) {
-      phases.push(`${i}:${role}`);
-      expect(system).toContain("untrusted data");
-      expect(JSON.stringify(evidence)).not.toContain("credential-");
-      if (role === "discovery") {
-        expect(evidence).not.toHaveProperty("followups");
-        return JSON.stringify([issue, preexisting]);
-      }
-      if (role === "deduplication")
-        return JSON.stringify([
-          { ...issue, reports: [0, 2, 4], followups: [30] },
-          { ...preexisting, reports: [1, 3, 5], followups: [] },
-        ]);
-      expect(JSON.stringify(evidence)).not.toContain("openai/fixture");
-      expect(JSON.stringify(evidence)).not.toContain('"reports"');
-      const causal = {
-        bug: 0,
-        regression: true,
-        severity: i === 0 ? "P0" : severity,
-        trigger: "Check out with a nonzero fee",
-        prior: "The fee increased total",
-        head: "The fee decreases total",
-        followups: actuallyFixed && i > 0 ? [30] : [],
-        anchor: { path: "app.ts", quote: "return subtotal - fee" },
-      };
-      return JSON.stringify([
-        causal,
-        {
-          ...causal,
-          bug: 1,
-          regression: false,
-          severity: null,
-          anchor: null,
-          followups: [],
-          prior: "No currency prefix either",
-        },
-      ]);
-    },
-  }));
-  return { phases, reviewers };
-}
+import { fakeReviewers, issue, lead, scope, snapshot } from "./support/review-fixture.js";
 
 test("one bounded scope requires three independent vendors and validates an optional spend cap", () => {
   const { maxCostUsd, ...uncapped } = scope;
@@ -109,7 +25,7 @@ test("one bounded scope requires three independent vendors and validates an opti
       ),
     }),
   ).toMatch(/different/);
-  expect(scopeProblem({ ...scope, scanLimit: 21 })).toMatch(/limit/);
+  expect(scopeProblem({ ...scope, limit: 21 })).toMatch(/limit/);
   expect(scopeProblem({ ...scope, maxCostUsd: 0 })).toMatch(/cap/);
 });
 
@@ -146,6 +62,32 @@ test("blind enrichment, deduplication and independent causal votes produce a pri
   await expect(
     generateValidationCase([lead], snapshot, fakeReviewers("P1", false).reviewers),
   ).rejects.toThrow("No verified regression tied");
+});
+
+test("one incomplete or ungrounded yes counts as a no; two leave the bug unverified", async () => {
+  const spoil = (voters: number[], change: object) =>
+    fakeReviewers().reviewers.map((reviewer, i) => ({
+      ...reviewer,
+      async complete(system: string, evidence: unknown, role: string) {
+        const text = await reviewer.complete(system, evidence, role);
+        if (role !== "causality" || !voters.includes(i)) return text;
+        const [first, ...rest] = JSON.parse(text);
+        return JSON.stringify([{ ...first, ...change }, ...rest]);
+      },
+    }));
+  for (const change of [
+    { trigger: null },
+    { severity: null },
+    { followups: [99] },
+    { anchor: { path: "app.ts", quote: "not in the change" } },
+  ]) {
+    const kept = await generateValidationCase([lead], snapshot, spoil([0], change));
+    const votes = Object.values(kept.validation?.bugs ?? {})[0]?.votes;
+    expect(votes?.map((vote) => vote.regression)).toEqual([false, true, true]);
+    await expect(generateValidationCase([lead], snapshot, spoil([0, 1], change))).rejects.toThrow(
+      "No verified regression",
+    );
+  }
 });
 
 test("dated worker grants cannot look up jobs if expired or from the old protocol", async () => {
@@ -210,21 +152,21 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
       vault,
       artifacts,
       port: {
-        discover: async () => [30],
-        mine: async () => ({ original: 7 }),
+        discover: async () => ({ fixes: [30], limit: 5 }),
+        trace: async () => ({ status: "ok", original: 7 }),
         generate: async () => {
           await job.updatePull(7, () => ({ candidate }));
-          return { ok: true };
+          return { status: "ok" };
         },
         authorizePublish: async () => {
           if (!allowed) throw new Error("Access lost");
         },
       },
     });
-    expect(await a.discoverFollowups(key)).toEqual([30]);
-    expect(await a.mineFollowup(key, 30)).toEqual({ original: 7 });
-    expect(await job.claimInference(7)).toBe(true);
-    expect(await job.claimInference(7)).toBe(false);
+    expect(await job.claimStep("generate", 7)).toBe(true);
+    expect(await job.claimStep("generate", 7)).toBe(false);
+    // One pull request can be both a later fix and the original of another.
+    expect(await job.claimStep("trace", 7)).toBe(true);
     await a.generateValidationCase(key, 7, [30]);
     const [first] = await a.listCases(key, [7]);
     if (!first) throw Error("missing case");
@@ -283,8 +225,8 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
     await store.decide(first.id, "reject", 2);
     expect((await a.publishCases(key, [7], decision)).refused).toBe(1);
     await job.haltInference();
-    expect(await job.claimInference(9)).toBe(false);
-    await a.clearDataset(key, [7]);
+    expect(await job.claimStep("trace", 9)).toBe(false);
+    await a.clearDataset(key);
     expect(table.size).toBe(0);
   } finally {
     await rm(root, { recursive: true, force: true });
