@@ -28,6 +28,20 @@ export function draftProject(files: TaskFiles): TaskFiles {
   };
 }
 
+const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+
+/** A path as a patch header writes it: unusual ones are quoted, their UTF-8 bytes in octal. */
+function unquote(path: string): string {
+  if (!path.startsWith('"')) return path;
+  const bytes: number[] = [];
+  for (const [part, escaped] of path.slice(1, -1).matchAll(/\\([0-7]{3}|.)|[^\\]+/g)) {
+    if (escaped === undefined) bytes.push(...new TextEncoder().encode(part));
+    else if (escaped.length === 3) bytes.push(Number.parseInt(escaped, 8));
+    else bytes.push(ESCAPES[escaped] ?? escaped.charCodeAt(0));
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
 /** The files the reference solution's Git patch touches, by their path in the starting project. */
 export function solutionChanges(patch = ""): Map<string, SolutionChange> {
   const changes = new Map<string, SolutionChange>();
@@ -35,21 +49,29 @@ export function solutionChanges(patch = ""): Map<string, SolutionChange> {
     if (!section.startsWith("diff --git ")) continue;
     // Only the header: a hunk's lines can look like one.
     const header = section.split("\n@@", 1)[0] ?? section;
-    const renamed = /^rename from (.+)$/m.exec(header)?.[1];
-    const path =
-      renamed ??
-      /^\+\+\+ b\/(.+?)\t?$/m.exec(header)?.[1] ??
-      /^--- a\/(.+?)\t?$/m.exec(header)?.[1] ??
-      // Binary and empty files have no ---/+++ lines.
-      /^diff --git a\/.+? b\/(.+)$/m.exec(header)?.[1];
+    const line = (pattern: RegExp) => {
+      const found = pattern.exec(header)?.[1];
+      return found === undefined ? undefined : unquote(found);
+    };
+    const renamed = line(/^rename from (.+)$/m);
+    if (renamed) {
+      changes.set(renamed, { label: "Renamed", patch: section });
+      const to = line(/^rename to (.+)$/m);
+      if (to) changes.set(to, { label: "Added", patch: section });
+      continue;
+    }
+    // Git ends a name with spaces with a tab. Binary and empty files have no ---/+++ lines.
+    const path = (
+      line(/^\+\+\+ ("?b\/.+?)\t?$/m) ??
+      line(/^--- ("?a\/.+?)\t?$/m) ??
+      line(/^diff --git .+? ("b\/.+"|b\/.+)$/m)
+    )?.slice(2);
     if (!path) continue;
-    const label = renamed
-      ? "Renamed"
-      : /^new file mode /m.test(header)
-        ? "Added"
-        : /^deleted file mode /m.test(header)
-          ? "Deleted"
-          : "Changed";
+    const label = /^new file mode /m.test(header)
+      ? "Added"
+      : /^deleted file mode /m.test(header)
+        ? "Deleted"
+        : "Changed";
     changes.set(path, { label, patch: section });
   }
   return changes;

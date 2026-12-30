@@ -33,17 +33,16 @@ export function useProject({
     files?: TaskFiles;
     error?: string;
   }>();
-  const [retry, setRetry] = React.useState(0);
   // The open file, and whether it shows the solution's change to it or how it starts.
   const [opened, setOpened] = React.useState<{ key: string; path: string }>();
   const [starting, setStarting] = React.useState(false);
 
-  const have = fetched?.key === key && !!fetched.files;
+  // An answer, files or an error, is kept until Try Again clears it.
+  const answered = fetched?.key === key;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry repeats the same request.
   React.useEffect(() => {
-    // A status poll hands in a new source; the project of the same bundle is not read again.
-    if (!wanted || have || kind !== "compiled" || !bundleKey) return;
+    // A status poll hands in a new source; the same bundle's project is not asked for again.
+    if (!wanted || answered || kind !== "compiled" || !bundleKey) return;
     let cancelled = false;
     source.loadProject?.(bundleKey).then(
       (loaded) => {
@@ -57,7 +56,7 @@ export function useProject({
     return () => {
       cancelled = true;
     };
-  }, [wanted, have, kind, bundleKey, source, retry]);
+  }, [wanted, answered, kind, bundleKey, source]);
 
   const draft = React.useMemo(
     () => (kind === "draft" && files ? draftProject(files) : undefined),
@@ -111,7 +110,7 @@ export function useProject({
   const status = error ? (
     <p className={`${notice} !text-destructive`}>
       {error}{" "}
-      <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>
+      <button type="button" className="underline" onClick={() => setFetched(undefined)}>
         Try Again
       </button>
     </p>

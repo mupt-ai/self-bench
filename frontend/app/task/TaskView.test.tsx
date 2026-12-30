@@ -139,6 +139,7 @@ test("the Project tab shows a written task's starting files and what the solutio
     "diff --git a/old.txt b/old.txt\ndeleted file mode 100644\n--- a/old.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n",
   ].join("");
   const requested: string[] = [];
+  let failing = true;
   const written = (scenario: boolean): TaskSource => ({
     ...source,
     artifacts: async () => ({
@@ -162,6 +163,7 @@ test("the Project tab shows a written task's starting files and what the solutio
     }),
     loadProject: async (key) => {
       requested.push(key);
+      if (failing) throw new Error("no project");
       return {
         taskId: "task",
         files: [
@@ -195,7 +197,13 @@ test("the Project tab shows a written task's starting files and what the solutio
     await render(written(true));
     expect(requested).toEqual([]);
     await press("Project");
+    // A status poll hands in a new source; a failed load is not repeated until asked for.
+    await render(written(true));
+    expect(container.textContent).toContain("no project");
     expect(requested).toEqual(["bundle-true"]);
+    failing = false;
+    await press("Try Again");
+    expect(requested).toEqual(["bundle-true", "bundle-true"]);
     expect(container.textContent).toContain("# Demo");
     expect(button("app.ts")?.textContent).toBe("app.tsChanged by Solution");
     expect(button("old.txt")?.textContent).toBe("old.txtDeleted by Solution");
@@ -212,7 +220,7 @@ test("the Project tab shows a written task's starting files and what the solutio
     await render(written(false));
     expect(button("Project")).toBeUndefined();
     expect(container.querySelector('[aria-selected="true"]')?.textContent).toContain("File");
-    expect(requested).toEqual(["bundle-true"]);
+    expect(requested).toEqual(["bundle-true", "bundle-true"]);
     await act(async () => root.unmount());
   } finally {
     uninstall();
