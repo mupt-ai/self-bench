@@ -4,6 +4,8 @@ import { BedrockFields } from "./BedrockFields";
 
 export function ReplacementKeyFields({
   credential,
+  tokenId,
+  onTokenId,
   replace,
   value,
   externalId,
@@ -11,6 +13,8 @@ export function ReplacementKeyFields({
   onChange,
 }: {
   credential: CredentialInfo;
+  tokenId: string;
+  onTokenId(value: string): void;
   replace: boolean;
   value: string;
   externalId: string | null;
@@ -31,6 +35,19 @@ export function ReplacementKeyFields({
         />
         Update API Key
       </label>
+      {replace && credential.kind === "modal" && (
+        <label className={fieldStyles} htmlFor="replacement-token-id">
+          Modal Token ID
+          <Input
+            id="replacement-token-id"
+            required
+            autoComplete="off"
+            maxLength={4096}
+            value={tokenId}
+            onChange={(event) => onTokenId(event.target.value)}
+          />
+        </label>
+      )}
       {replace &&
         (credential.kind === "amazon-bedrock" ? (
           <BedrockFields externalId={externalId} onChange={onChange} />

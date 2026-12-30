@@ -30,6 +30,7 @@ const updateSchema = z
   .object({
     name: credentialSchema.shape.name.optional(),
     value: z.string().min(1).max(24_000).optional(),
+    tokenId: z.string().min(1).max(4096).optional(),
     maxSandboxes: maxSandboxesSchema.nullable().optional(),
     maxBuilds: maxSandboxesSchema.nullable().optional(),
     maxTotalMemoryMb: credentialSchema.shape.maxTotalMemoryMb.nullable().optional(),
@@ -78,8 +79,18 @@ export async function credentialRoutes(
           : null,
       });
     } else if (mutation && credentialId && (action === "update" || action === "limit")) {
-      const { name, value, maxSandboxes, maxBuilds, maxTotalMemoryMb, models, resourceLimits } =
-        updateSchema.parse(JSON.parse((await readBody(request, 40_000)).toString()));
+      const {
+        name,
+        value,
+        tokenId,
+        maxSandboxes,
+        maxBuilds,
+        maxTotalMemoryMb,
+        models,
+        resourceLimits,
+      } = updateSchema.parse(JSON.parse((await readBody(request, 40_000)).toString()));
+      if (tokenId !== undefined && value === undefined)
+        throw new BadRequestError("A token ID requires a new secret");
       if (value !== undefined) {
         if (
           [name, maxSandboxes, maxBuilds, maxTotalMemoryMb, models, resourceLimits].some(
@@ -92,12 +103,15 @@ export async function credentialRoutes(
         if (!current || !secret) throw new BadRequestError("Credential not found");
         if (current.auth !== "api-key" || current.kind === "dari-link")
           throw new BadRequestError("Only API key credentials can be updated");
+        if ((current.kind === "modal") !== (tokenId !== undefined))
+          throw new BadRequestError("Modal requires a new token ID and secret");
         const parsed = credentialSchema.parse({
           name: current.name,
           kind: current.kind,
           auth: current.auth,
           ...secret,
           value,
+          ...(tokenId !== undefined ? { tokenId } : {}),
           ...(current.endpoint ? { endpoint: current.endpoint } : {}),
         });
         const { draft, named } = await verifiedKey(
@@ -109,7 +123,7 @@ export async function credentialRoutes(
         await credentials.replaceSecret(
           org.id,
           credentialId,
-          { ...secret, value: draft.value },
+          { ...secret, value: draft.value, ...(tokenId !== undefined ? { tokenId } : {}) },
           named,
         );
       }

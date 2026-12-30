@@ -47,6 +47,8 @@ test("replacement key input is blank and masked, without reading the saved key",
   const html = renderToStaticMarkup(
     <ReplacementKeyFields
       credential={credential}
+      tokenId=""
+      onTokenId={() => {}}
       replace
       value=""
       externalId={null}
@@ -57,4 +59,17 @@ test("replacement key input is blank and masked, without reading the saved key",
   expect(html).toContain('type="password"');
   expect(html).toContain('value=""');
   expect(html).not.toContain("1234");
+  const modal = renderToStaticMarkup(
+    <ReplacementKeyFields
+      credential={{ ...credential, kind: "modal" }}
+      tokenId=""
+      onTokenId={() => {}}
+      replace
+      value=""
+      externalId={null}
+      onReplace={() => {}}
+      onChange={() => {}}
+    />,
+  );
+  expect(modal).toContain("Modal Token ID");
 });

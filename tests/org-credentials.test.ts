@@ -118,6 +118,24 @@ test("updating an API key preserves identity, metadata, and the old secret on re
     expect((await site.request(url, post({ value: "bad" }))).status).toBe(400);
     expect(await vault.credentials.secret(org.id, saved.id)).toEqual({ value: old });
     expect(await vault.credentials.find(org.id, saved.id)).toEqual(saved);
+    const modal = await vault.credentials.create(
+      org.id,
+      { name: "Modal", kind: "modal", auth: "api-key", tokenId: "old-id", value: "old-secret" },
+      {},
+    );
+    const modalUrl = `/api/orgs/team/credentials/${modal.id}/update`;
+    expect((await site.request(modalUrl, post({ value: "new-secret" }))).status).toBe(400);
+    expect(await vault.credentials.secret(org.id, modal.id)).toEqual({
+      tokenId: "old-id",
+      value: "old-secret",
+    });
+    expect(
+      (await site.request(modalUrl, post({ value: "new-secret", tokenId: "new-id" }))).status,
+    ).toBe(200);
+    expect(await vault.credentials.secret(org.id, modal.id)).toEqual({
+      tokenId: "new-id",
+      value: "new-secret",
+    });
     const response = await site.request(url, post({ value: next }));
     expect(response.status).toBe(200);
     const updated = await response.json();

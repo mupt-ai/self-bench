@@ -160,6 +160,7 @@ export function CredentialLimitFields({
 export interface CredentialSettings {
   name: string;
   value?: string;
+  tokenId?: string;
   maxSandboxes: number | null;
   maxBuilds?: number | null;
   maxTotalMemoryMb?: number | null;
@@ -187,6 +188,7 @@ export function EditCredentialDialog({
   const [name, setName] = React.useState(credential.name);
   const [replaceKey, setReplaceKey] = React.useState(false);
   const [value, setValue] = React.useState("");
+  const [tokenId, setTokenId] = React.useState("");
   const [models, setModels] = React.useState((credential.models ?? []).join(", "));
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -216,7 +218,7 @@ export function EditCredentialDialog({
           try {
             await onSave({
               name: name.trim(),
-              ...(replaceKey ? { value } : {}),
+              ...(replaceKey ? { value, ...(credential.kind === "modal" ? { tokenId } : {}) } : {}),
               maxSandboxes: limits.maxSandboxes ?? null,
               ...(credential.kind === "e2b" ? { maxBuilds: limits.maxBuilds ?? null } : {}),
               ...(credential.kind === "custom" ? { models: parseModelIds(models) } : {}),
@@ -249,6 +251,8 @@ export function EditCredentialDialog({
             </label>
             <ReplacementKeyFields
               credential={credential}
+              tokenId={tokenId}
+              onTokenId={setTokenId}
               replace={replaceKey}
               value={value}
               externalId={bedrockExternalId}
@@ -269,7 +273,13 @@ export function EditCredentialDialog({
             <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={busy || (replaceKey && !value)}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={
+                busy || (replaceKey && (!value || (credential.kind === "modal" && !tokenId)))
+              }
+            >
               {busy ? "Saving…" : "Save"}
             </Button>
           </div>
