@@ -12,6 +12,9 @@ const screenPrompt = `You are building a private benchmark of functional softwar
 Return only strict JSON: {"fix":true,"original":123}.`;
 const screenAnswer = z.object({ fix: z.boolean(), original: z.int().positive().nullable() });
 
+/** The API ends a request after 15 minutes; this leaves room for a last model call and its reads. */
+const SEARCH_MS = 10 * 60_000;
+
 /**
  * Traces a later pull request to the one that introduced the bug it corrects. A named cause is
  * taken from the description; otherwise every model must find the same one in the history. Either
@@ -22,6 +25,7 @@ export async function traceFix(
   fix: Fix,
   models: readonly GenerationReviewer[],
 ): Promise<FollowupLead> {
+  const deadline = Date.now() + SEARCH_MS;
   // Spread the single-model work over the vendors.
   const start = fix.pull.number % models.length;
   const [first, ...others] = [...models.slice(start), ...models.slice(0, start)];
@@ -44,11 +48,11 @@ export async function traceFix(
   const named = fix.mentioned.find(({ number }) => number === original);
   if (named) return leadFrom(api, fix, named.number);
   const suspects = await findSuspects(api, fix);
-  const found = await searchHistory(api, fix, suspects, first);
+  const found = await searchHistory(api, fix, suspects, first, deadline);
   requireEvidence(found, "No original pull request found");
   for (const model of others)
     requireEvidence(
-      (await searchHistory(api, fix, suspects, model)) === found,
+      (await searchHistory(api, fix, suspects, model, deadline)) === found,
       "The models did not agree on the original pull request",
     );
   return leadFrom(api, fix, found);
