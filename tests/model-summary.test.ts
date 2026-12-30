@@ -241,8 +241,16 @@ test("Model Summaries start for configurations scored on accepted tasks, through
     ]);
     expect(JSON.stringify(started)).not.toContain("sk-test-own-key");
 
-    const top = await post({ configurations: "top", summary });
-    expect(await top.json()).toEqual({ configurations: [configuration("gpt-own")] });
+    const many = Array.from({ length: 30 }, (_, index) => `gpt-many-${index}`);
+    for (const model of many)
+      await saveEvaluation(
+        fixture.artifacts,
+        scoredRun(model, { "task-one": 0 }, (input) => {
+          input.repoId = fixture.repo.id;
+        }),
+      );
+    const { configurations } = await (await post({ configurations: "top", summary })).json();
+    expect(configurations.sort()).toEqual(["gpt-own", ...many].map(configuration).sort());
     running = [configuration("gpt-own")];
     expect((await (await fixture.request(url)).json()).running).toEqual([configuration("gpt-own")]);
     expect((await post({ configurations: [configuration("gpt-own")], summary })).status).toBe(409);

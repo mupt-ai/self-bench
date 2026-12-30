@@ -8240,8 +8240,7 @@
                       "minLength": 1,
                       "maxLength": 1000
                     },
-                    "minItems": 1,
-                    "maxItems": 12
+                    "minItems": 1
                   },
                   "summary": {
                     "$ref": "#/components/schemas/EvalAnalysisModel"

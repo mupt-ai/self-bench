@@ -109,7 +109,8 @@ export async function askModel(
   prompt: {
     system: string;
     ask: string;
-    limit: number;
+    /** The most characters of the answer kept; all of it by default. */
+    limit?: number;
     /** How long Pi may take; five minutes by default. */
     timeoutMs?: number;
     /** Told what went wrong when Pi gives no answer: its error output, redacted. */

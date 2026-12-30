@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
-import { MAX_SUMMARY_CONFIGURATIONS } from "../../contracts/model-summary-limit.js";
 import type { User } from "../../db/users.js";
 import { resultsReport } from "../../evaluation/results-report.js";
 import { listEvaluations } from "../../evaluation/store.js";
@@ -23,8 +22,9 @@ const BUSY = "Summaries are already being written here. Try again once they fini
 
 const requestSchema = z.strictObject({
   configurations: z.union([
+    // Every configuration, best first.
     z.literal("top"),
-    z.array(z.string().min(1).max(1_000)).min(1).max(MAX_SUMMARY_CONFIGURATIONS),
+    z.array(z.string().min(1).max(1_000)).min(1),
   ]),
   summary: explanationSelectionSchema,
 });
@@ -77,7 +77,7 @@ export async function modelSummariesRoute(
   } catch (error) {
     if (error instanceof z.ZodError || error instanceof SyntaxError) {
       sendJson(response, 400, {
-        error: `Choose up to ${MAX_SUMMARY_CONFIGURATIONS} configurations and a model.`,
+        error: "Choose at least one configuration and a model.",
       });
       return;
     }
@@ -106,9 +106,7 @@ export async function modelSummariesRoute(
   const settings = summarizable(runs, counted);
   const chosen =
     asked.configurations === "top"
-      ? resultsReport(settings, counted)
-          .configurations.slice(0, MAX_SUMMARY_CONFIGURATIONS)
-          .map((row) => row.key)
+      ? resultsReport(settings, counted).configurations.map((row) => row.key)
       : asked.configurations;
   const configurations = [...new Set(chosen)].filter((key) => settings.has(key));
   if (!configurations.length) {
