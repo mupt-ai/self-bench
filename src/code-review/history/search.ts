@@ -78,9 +78,14 @@ async function look(api: GitHub, fix: Fix, lookup: Lookup, shown: Set<number>) {
 /** The commits behind the lines a fix changes or inserts next to, most lines first. */
 export async function findSuspects(api: GitHub, fix: Fix): Promise<Suspect[]> {
   const lines = new Map<string, Suspect>();
-  for (const file of fix.files.filter((f) => isSource(f.filename)).slice(0, 5)) {
-    const touched = touchedLines(file.patch ?? "");
-    const ranges = await api.blame(fix.baseSha, file.previous_filename ?? file.filename);
+  const files = fix.files.filter((f) => isSource(f.filename)).slice(0, 5);
+  const blames = await Promise.all(
+    files.map(async (file) => ({
+      touched: touchedLines(file.patch ?? ""),
+      ranges: await api.blame(fix.baseSha, file.previous_filename ?? file.filename),
+    })),
+  );
+  for (const { touched, ranges } of blames) {
     for (const { startingLine, endingLine, commit } of ranges) {
       const count = touched.filter((n) => n >= startingLine && n <= endingLine).length;
       if (!count || excluded(commit.messageHeadline)) continue;
