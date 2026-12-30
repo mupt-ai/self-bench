@@ -2,7 +2,7 @@ import { z } from "zod";
 import { parseReviewJson } from "../grading/index.js";
 import type { GenerationReviewer } from "../validation/generate.js";
 import { type Fix, precedes } from "./fix.js";
-import { type Commit, type FileChange, type GitHub, Reject, requireEvidence } from "./github.js";
+import { type Commit, type FileChange, type GitHub, Reject } from "./github.js";
 import { excluded, isSource, sharedPatch } from "./share.js";
 
 const LOOKUPS = 5;
@@ -26,7 +26,6 @@ export async function searchHistory(
   fix: Fix,
   suspects: Suspect[],
   model: GenerationReviewer,
-  deadline: number,
 ): Promise<number | null> {
   const evidence = {
     fix: { title: fix.pull.title, description: fix.description.slice(0, 3000) },
@@ -36,10 +35,6 @@ export async function searchHistory(
   const log: unknown[] = [];
   const shown = new Set<number>();
   for (let left = LOOKUPS; left >= 0; left--) {
-    requireEvidence(
-      Date.now() < deadline,
-      "The search for the original pull request took too long",
-    );
     const answer = reply.parse(
       parseReviewJson(
         await model.complete(searchPrompt, { ...evidence, log, lookupsLeft: left }, "tracing"),

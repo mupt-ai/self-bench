@@ -14,6 +14,23 @@ import type { DatasetJob, DatasetKey } from "./types.js";
 
 export class GenerationStopped extends Error {}
 
+/** The API ends a request after 15 minutes. This leaves room for one last 3-minute call and its reads. */
+const STEP_MS = 10 * 60_000;
+
+/** Starts no call late in a request, so a slow PR fails alone instead of being cut off mid-call. */
+export function withinRequest(
+  reviewers: readonly GenerationReviewer[],
+  started: number,
+): GenerationReviewer[] {
+  return reviewers.map((reviewer) => ({
+    ...reviewer,
+    async complete(...question) {
+      if (Date.now() - started > STEP_MS) throw new Error("The step ran out of time");
+      return reviewer.complete(...question);
+    },
+  }));
+}
+
 export async function batchModels(
   deps: SelfBenchGatewayDeps,
   key: Pick<DatasetKey, "orgId" | "userId">,

@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { discoverFixes } from "../src/code-review/history/discovery.js";
 import { readFix } from "../src/code-review/history/fix.js";
 import { GitHub } from "../src/code-review/history/github.js";
@@ -176,31 +176,6 @@ test("an unnamed cause needs every model to find the same pull request after rea
   await expect(trace(history(), [screen, { original: 7 }], [], [])).rejects.toThrow(
     "No original pull request found",
   );
-});
-
-test("a slow search gives up on its own before the API request would be cut off", async () => {
-  const { asked, reviewers } = models([
-    { fix: true, original: null },
-    ...Array(5).fill({ tool: "history", path: "src/items.ts" }),
-  ]);
-  const slow = reviewers.map((reviewer) => ({
-    ...reviewer,
-    complete: (...question: Parameters<GenerationReviewer["complete"]>) => {
-      setSystemTime(Date.now() + 180_000);
-      return reviewer.complete(...question);
-    },
-  }));
-  const history = api({ "pulls/30": { ...fix, body: null } });
-  const started = Date.now();
-  try {
-    await expect(traceFix(history, await readFix(history, repository, 30), slow)).rejects.toThrow(
-      "took too long",
-    );
-    expect(asked).toHaveLength(4);
-    expect(Date.now() - started).toBeLessThan(15 * 60_000);
-  } finally {
-    setSystemTime();
-  }
 });
 
 test("changes that cannot be a fix or its cause are rejected with the reason", async () => {

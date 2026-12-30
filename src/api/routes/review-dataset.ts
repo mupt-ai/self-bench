@@ -19,6 +19,7 @@ import {
   batchModels,
   GenerationStopped,
   generationReviewers,
+  withinRequest,
 } from "../../generation/review/models.js";
 import {
   DATASET_GRANT,
@@ -63,6 +64,7 @@ export async function reviewDataset(
   response: ServerResponse,
   options: ReviewDatasetOptions,
 ) {
+  const started = Date.now();
   response.setHeader("cache-control", "private, no-store");
   const denied = () => sendJson(response, 403, { error: "Review dataset unavailable." });
   const parsed = grant.safeParse(
@@ -102,9 +104,9 @@ export async function reviewDataset(
           !!current && !current.value.halted && !!(await ownerAccess(options, key, current.value))
         );
       };
-      return await work(
-        generationReviewers(gateway, key, scope, pull, models, live, disconnect.signal),
-      );
+      const { signal } = disconnect;
+      const reviewers = generationReviewers(gateway, key, scope, pull, models, live, signal);
+      return await work(withinRequest(reviewers, started));
     } catch (error) {
       if (error instanceof Reject) return { status: "rejected", reason: error.message };
       if (error instanceof GenerationStopped || disconnect.signal.aborted) {

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,8 +10,30 @@ import type { Vault } from "../src/db/vault.js";
 import { reviewDatasetActivities } from "../src/generation/review/activities.js";
 import { checkDecision } from "../src/generation/review/decision.js";
 import { datasetJob } from "../src/generation/review/job.js";
+import { withinRequest } from "../src/generation/review/models.js";
 import { scopeProblem } from "../src/generation/review/scope.js";
 import { fakeReviewers, issue, lead, scope, snapshot } from "./support/review-fixture.js";
+
+test("a slow step starts no model call it could not finish within the API request", async () => {
+  const started = Date.now();
+  const { phases, reviewers } = fakeReviewers();
+  const slow = reviewers.map((reviewer) => ({
+    ...reviewer,
+    async complete(...question: Parameters<typeof reviewer.complete>) {
+      setSystemTime(Date.now() + 180_000);
+      return reviewer.complete(...question);
+    },
+  }));
+  try {
+    await expect(
+      generateValidationCase([lead], snapshot, withinRequest(slow, started)),
+    ).rejects.toThrow("ran out of time");
+    expect(phases).toHaveLength(4);
+    expect(Date.now() - started).toBeLessThan(15 * 60_000);
+  } finally {
+    setSystemTime();
+  }
+});
 
 test("one bounded scope requires three independent vendors and validates an optional spend cap", () => {
   const { maxCostUsd, ...uncapped } = scope;
