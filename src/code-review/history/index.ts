@@ -1,7 +1,7 @@
 import type { ReviewBug } from "../grading/index.js";
 import type { ValidationEvidence } from "../validation/evidence.js";
 
-export interface Evidence {
+interface Evidence {
   fixPullNumber: number;
   fixSha: string;
   method:
@@ -38,13 +38,12 @@ export interface ReviewCase {
   confidence: "high" | "medium";
   provenance: Evidence[];
 }
-export interface HistoryOptions {
-  repository: string;
-  token?: string;
-  githubApiUrl?: string;
-  fetchImpl?: typeof fetch;
-}
-export type Candidate = Omit<ReviewCase, "id" | "repository" | "bugs" | "provenance"> & {
-  bug: Omit<ReviewBug, "id">;
+/** A later fix traced to the pull request it corrects: a lead, never verification. */
+export interface FollowupLead {
+  pullNumber: number;
+  baseSha: string;
+  headSha: string;
   proof: Evidence;
-};
+  context: string;
+  patch: string;
+}

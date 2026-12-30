@@ -3,7 +3,7 @@ import { request as https } from "node:https";
 import { json } from "node:stream/consumers";
 import { Context } from "@temporalio/activity";
 import { z } from "zod";
-import { VALIDATION_BATCH_LIMIT } from "../../code-review/validation/contracts.js";
+import { FIX_SCAN_LIMIT, VALIDATION_BATCH_LIMIT } from "../../code-review/validation/contracts.js";
 import { signToken } from "../../lib/signed-token.js";
 import type { SandboxCallback } from "../../sandbox/contracts.js";
 import type { ReviewSourcePort } from "./port.js";
@@ -15,8 +15,21 @@ function activitySignal() {
   return AbortSignal.any([cancellationSignal, AbortSignal.timeout(info.startToCloseTimeoutMs)]);
 }
 
-const gate = <T extends z.ZodType>(value: T) =>
-  z.union([value, z.strictObject({ rejected: z.string().min(1).max(500) })]);
+const pull = z.int().positive();
+const scan = z.object({
+  fixes: z.array(pull).max(FIX_SCAN_LIMIT),
+  limit: z.int().min(1).max(VALIDATION_BATCH_LIMIT),
+});
+const step = <T extends z.ZodRawShape>(ok: T) =>
+  z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok"), ...ok }),
+    z.object({ status: z.literal("rejected"), reason: z.string().min(1).max(500) }),
+    z.object({ status: z.literal("failed") }),
+    z.object({ status: z.literal("stopped") }),
+  ]);
+const traced = step({ original: pull });
+const generated = step({});
+
 /**
  * The worker's side of the port: one POST per call to the API, carrying a grant that names the
  * dataset, the operation and the PR. Node's request, not fetch, so a slow GitHub history call can
@@ -47,22 +60,10 @@ export function reviewCallback(api: SandboxCallback): ReviewSourcePort {
     return res;
   }
   return {
-    async discover(key) {
-      const output = await json(await call(key, "discover", {}));
-      return z
-        .object({ numbers: z.array(z.int().positive()).max(VALIDATION_BATCH_LIMIT) })
-        .parse(output).numbers;
-    },
-    async mine(key, pull) {
-      return gate(z.object({ original: z.int().positive() })).parse(
-        await json(await call(key, "mine", { pull })),
-      );
-    },
-    async generate(key, pull, fixes) {
-      return gate(
-        z.union([z.object({ ok: z.literal(true) }), z.object({ stopped: z.literal(true) })]),
-      ).parse(await json(await call(key, "generate", { pull, fixes })));
-    },
+    discover: async (key) => scan.parse(await json(await call(key, "discover", {}))),
+    trace: async (key, fix) => traced.parse(await json(await call(key, "trace", { fix }))),
+    generate: async (key, pull, fixes) =>
+      generated.parse(await json(await call(key, "generate", { pull, fixes }))),
     async authorizePublish(key) {
       z.object({ ok: z.literal(true) }).parse(await json(await call(key, "authorize-publish", {})));
     },

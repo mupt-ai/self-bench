@@ -201,7 +201,7 @@ test("dataset inference meters the run cap and stops before sending code after a
       protocol: "validationbench-v1" as const,
       repository: "fixture/data",
       githubId: 12,
-      scanLimit: 1,
+      limit: 1,
       maxCostUsd: 0.01,
       reviewers: [{ credentialId: CREDENTIAL, model: "openai/gpt-6.2-sol" }],
     };

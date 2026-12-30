@@ -12,7 +12,12 @@ export function verificationPlanModel(id: string, account: CredentialInfo) {
     return name;
 }
 
+/** The most later pull requests one batch reads while looking for original ones. */
+export const FIX_SCAN_LIMIT = 100;
+/** The most original pull requests one batch verifies. */
 export const VALIDATION_BATCH_LIMIT = 20;
+/** The longest diff, in characters, that reviewers are asked to read. */
+export const REVIEW_DIFF_LIMIT = 120_000;
 export const VALIDATION_CALLS_PER_PR = 7;
 
 /** Identify the underlying model, not its gateway or API key. Unknown/dynamic routers cannot vote. */

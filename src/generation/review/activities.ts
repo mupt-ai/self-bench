@@ -18,8 +18,8 @@ export function reviewDatasetActivities({
 }) {
   const job = (key: DatasetKey) => datasetJob(vault, key);
   return {
-    discoverFollowups: (key: DatasetKey) => port.discover(key),
-    mineFollowup: (key: DatasetKey, pull: number) => port.mine(key, pull),
+    discoverFixes: (key: DatasetKey) => port.discover(key),
+    traceFix: (key: DatasetKey, fix: number) => port.trace(key, fix),
     generateValidationCase: (key: DatasetKey, pull: number, fixes: number[]) =>
       port.generate(key, pull, fixes),
     async listCases(key: DatasetKey, pulls: readonly number[]): Promise<CaseRef[]> {
@@ -46,6 +46,6 @@ export function reviewDatasetActivities({
       }
       return { published, declined: decision.reject.length, refused };
     },
-    clearDataset: (key: DatasetKey, pulls: readonly number[]) => job(key).destroy(pulls),
+    clearDataset: (key: DatasetKey) => job(key).destroy(),
   };
 }

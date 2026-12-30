@@ -3,7 +3,7 @@ import { type IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { reviewDataset } from "../src/api/routes/review-dataset.js";
 import { reviewDatasetRoute } from "../src/api/routes/review-datasets.js";
-import type { FollowupLead } from "../src/code-review/history/followups.js";
+import type { FollowupLead } from "../src/code-review/history/index.js";
 import { createVault } from "../src/db/vault.js";
 import { gatewayDependencies } from "../src/gateway/serve.js";
 import { accounts } from "../src/gateway/subscriptions/accounts.js";
@@ -40,7 +40,7 @@ test("verification calls the owner's Codex plan without a model key and stops on
       protocol: "validationbench-v1" as const,
       repository: "fixture/data",
       githubId: 12,
-      scanLimit: 1,
+      limit: 1,
       reviewers: [selection],
     };
     expect(scopeProblem({ ...scope, reviewers: [selection, selection, selection] })).toContain(
@@ -145,7 +145,7 @@ test("a mixed verification batch requires subscription permission and its signed
     } as unknown as Parameters<typeof reviewDatasetRoute>[0];
     const submit = async (subscriptions: boolean) => {
       const request = Object.assign(
-        Readable.from([JSON.stringify({ reviewers, scanLimit: 1, confirmModelAccess: true })]),
+        Readable.from([JSON.stringify({ reviewers, limit: 1, confirmModelAccess: true })]),
         { method: "POST" },
       ) as IncomingMessage;
       const response = new ServerResponse(request);

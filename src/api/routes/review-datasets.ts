@@ -16,7 +16,9 @@ import { reviewAccess } from "./review-source.js";
 
 const caseId = z.string().regex(/^[a-f0-9]{64}$/);
 const start = z.strictObject({
-  scanLimit: z.int().min(1).max(VALIDATION_BATCH_LIMIT),
+  limit: z.int().min(1).max(VALIDATION_BATCH_LIMIT).optional(),
+  /** The name for `limit` that CLIs already installed send. */
+  scanLimit: z.int().min(1).max(VALIDATION_BATCH_LIMIT).optional(),
   reviewers: z.tuple([
     explanationSelectionSchema,
     explanationSelectionSchema,
@@ -37,7 +39,7 @@ const address =
 
 /**
  * The repository's dataset run: GET …/code-review/dataset shows it; POST starts one (a body of
- * scan limit, three model selections, optional spend cap and access confirmation); POST …/decide
+ * limit, three model selections, optional spend cap and access confirmation); POST …/decide
  * names the awaiting cases to publish; POST …/cancel ends the run without publishing. Only the
  * owner who started a run can read its candidates or decide on them.
  */
@@ -96,7 +98,7 @@ export async function reviewDatasetRoute(
         protocol: "validationbench-v1",
         repository: access.current.fullName,
         githubId: access.current.githubId,
-        scanLimit: body.scanLimit,
+        limit: body.limit ?? body.scanLimit ?? 0,
         reviewers: body.reviewers,
         ...(body.maxCostUsd !== undefined && { maxCostUsd: body.maxCostUsd }),
       };

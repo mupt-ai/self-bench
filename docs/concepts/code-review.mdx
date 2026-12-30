@@ -8,12 +8,12 @@ Open **Repositories → Code Review** and connect a GitHub.com repository. Its *
 
 ## Generate and Approve a Batch
 
-1. Open **Dataset** and choose **Generate Batch**. Set the **Scan Limit** to how many recently merged fixes and reverts to check, up to 20. Those pull requests are leads: the tasks are the earlier pull requests that introduced the bugs, so the batch can yield fewer tasks than you scanned.
-2. Choose three models from different vendors using saved workspace API keys. SelfBench uses the final version of each original pull request before merge and compares it with the code before the change. The models look for additional bugs and independently check that each reported failure happens after the change but not before. Duplicate reports are combined. Only pull requests with at least one critical (P0) or severe (P1) bug qualify; verified minor bugs (P2) are kept too.
-3. Choose **Generate**. One saved gateway key can serve all three models if it supports them. Providers receive repository code and may charge for up to seven requests per original pull request. Workspace limits apply. Verification stops if SelfBench cannot confirm a request’s cost or repository access.
+1. Open **Dataset** and choose **Generate Batch**. Set **Pull Requests to Verify**, up to 20. SelfBench reads up to 100 recently merged fixes and reverts and traces each one to the pull request that introduced the bug, until it has found that many. Those earlier pull requests become the tasks. Some won't pass verification, so you may get fewer tasks.
+2. Choose three models from different vendors using saved workspace API keys. One model reads each later pull request to decide whether it may correct a bug and whether it names the cause. If it doesn't name one, all three models search the file history and must agree. SelfBench then takes the final version of each original pull request before merge and compares it with the code before the change. The models look for additional bugs and independently check that each reported failure happens after the change but not before. Duplicate reports are combined. Only pull requests with at least one critical (P0) or severe (P1) bug qualify; verified minor bugs (P2) are kept too.
+3. Choose **Generate**. One saved gateway key can serve all three models if it supports them. Providers receive repository code and may charge for up to seven requests to verify each original pull request, plus the requests to trace it. Workspace limits apply. Verification stops if SelfBench cannot confirm a request’s cost or repository access.
 4. **Dataset** shows progress as it finds, traces, and checks the pull requests. You can leave and return later. When the batch asks for approval, open **View Evidence** to see the reported behavior, what changed, and how it was checked. Approve or exclude each task, then **Save Decisions**. Only the approved versions enter your dataset. The person who started the batch has seven days to decide.
 
-A pull request that could not be checked is not the same as one that did not qualify. See **Batch Summary** for the difference. Discarding a batch does not undo provider charges.
+A pull request that could not be checked is not the same as one that did not qualify. **Batch Summary** groups them by reason. Discarding a batch does not undo provider charges.
 
 ## Check Batch Progress
 

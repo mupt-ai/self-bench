@@ -14,12 +14,8 @@ export function scopeProblem(scope: DatasetScope): string | undefined {
     scope.githubId < 1
   )
     return "Invalid repository identity.";
-  if (
-    !Number.isSafeInteger(scope.scanLimit) ||
-    scope.scanLimit < 1 ||
-    scope.scanLimit > VALIDATION_BATCH_LIMIT
-  )
-    return `Choose a scan limit between 1 and ${VALIDATION_BATCH_LIMIT}.`;
+  if (!Number.isSafeInteger(scope.limit) || scope.limit < 1 || scope.limit > VALIDATION_BATCH_LIMIT)
+    return `Choose a limit between 1 and ${VALIDATION_BATCH_LIMIT} pull requests.`;
   if (
     scope.maxCostUsd !== undefined &&
     (!Number.isFinite(scope.maxCostUsd) || scope.maxCostUsd <= 0 || scope.maxCostUsd > 1_000_000)

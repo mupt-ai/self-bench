@@ -1,10 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { discoverFollowups, mineFollowup } from "../../code-review/history/followups.js";
+import { discoverFixes } from "../../code-review/history/discovery.js";
+import { readFix } from "../../code-review/history/fix.js";
 import { GitHub, Reject, requireEvidence } from "../../code-review/history/github.js";
+import { traceFix } from "../../code-review/history/trace.js";
 import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
-import { VALIDATION_BATCH_LIMIT } from "../../code-review/validation/contracts.js";
-import { generateValidationCase } from "../../code-review/validation/generate.js";
+import { FIX_SCAN_LIMIT } from "../../code-review/validation/contracts.js";
+import {
+  type GenerationReviewer,
+  generateValidationCase,
+} from "../../code-review/validation/generate.js";
 import { isCodeReview, type RepoStore } from "../../db/repos.js";
 import type { UserStore } from "../../db/users.js";
 import type { Vault } from "../../db/vault.js";
@@ -14,8 +19,14 @@ import {
   batchModels,
   GenerationStopped,
   generationReviewers,
+  withinRequest,
 } from "../../generation/review/models.js";
-import { DATASET_GRANT, type DatasetJob, type DatasetKey } from "../../generation/review/types.js";
+import {
+  DATASET_GRANT,
+  type DatasetJob,
+  type DatasetKey,
+  type StepResult,
+} from "../../generation/review/types.js";
 import { readToken } from "../../lib/signed-token.js";
 import { sendJson } from "../http.js";
 import { reviewAccess } from "./review-source.js";
@@ -30,11 +41,11 @@ const identity = z.object({
 const pull = z.int().positive();
 const grant = z.discriminatedUnion("op", [
   identity.extend({ op: z.literal("discover") }),
-  identity.extend({ op: z.literal("mine"), pull }),
+  identity.extend({ op: z.literal("trace"), fix: pull }),
   identity.extend({
     op: z.literal("generate"),
     pull,
-    fixes: z.array(pull).min(1).max(VALIDATION_BATCH_LIMIT),
+    fixes: z.array(pull).min(1).max(FIX_SCAN_LIMIT),
   }),
   identity.extend({ op: z.literal("authorize-publish") }),
 ]);
@@ -53,6 +64,7 @@ export async function reviewDataset(
   response: ServerResponse,
   options: ReviewDatasetOptions,
 ) {
+  const started = Date.now();
   response.setHeader("cache-control", "private, no-store");
   const denied = () => sendJson(response, 403, { error: "Review dataset unavailable." });
   const parsed = grant.safeParse(
@@ -66,58 +78,74 @@ export async function reviewDataset(
   if (row?.value.scope.protocol !== "validationbench-v1") return denied();
   const access = await ownerAccess(options, key, row.value);
   if (!access) return denied();
-  const { repository } = row.value.scope;
+  const { gateway } = options;
+  const { scope, discovered } = row.value;
+  const { repository } = scope;
   const api = new GitHub({ repository, token: access.token });
   const data = parsed.data;
-  try {
-    if (data.op === "authorize-publish") return sendJson(response, 200, { ok: true });
-    if (data.op === "discover") {
-      const numbers =
-        row.value.discovered ??
-        (await job.rememberDiscovery(
-          await discoverFollowups(api, repository, row.value.scope.scanLimit),
-        ));
-      return sendJson(response, 200, { numbers });
-    }
-    if (data.op === "mine") {
-      if (!row.value.discovered?.includes(data.pull)) return denied();
-      const [existing] = await job.readPulls([data.pull]);
-      const lead = existing?.lead ?? (await mineFollowup(api, repository, data.pull));
-      if (!existing?.lead) await job.updatePull(data.pull, (r) => ({ ...r, lead }));
-      return sendJson(response, 200, { original: lead.pullNumber });
-    }
-    const gateway = options.gateway;
-    if (
-      !gateway ||
-      !data.fixes.every((n) => row.value.discovered?.includes(n)) ||
-      new Set(data.fixes).size !== data.fixes.length
-    )
-      return denied();
-    const leads = (await job.readPulls(data.fixes)).flatMap((r) => (r.lead ? [r.lead] : []));
-    const first = leads[0];
-    requireEvidence(
-      first && leads.length === data.fixes.length && leads.every((l) => l.pullNumber === data.pull),
-      "No matching follow-up evidence",
-    );
-    if (!(await job.claimInference(data.pull))) return sendJson(response, 200, { stopped: true });
+  const known = (fixes: number[]) => fixes.every((fix) => discovered?.includes(fix));
+
+  /** Runs a step that calls models: once, with metered reviewers, until the worker hangs up. */
+  async function modelStep(
+    pull: number,
+    work: (reviewers: GenerationReviewer[]) => Promise<StepResult>,
+  ): Promise<StepResult> {
+    if (!gateway || !(await job.claimStep(data.op, pull))) return { status: "stopped" };
     const disconnect = new AbortController();
     const abort = () => disconnect.abort();
     response.once("close", abort);
     try {
-      const models = await batchModels(gateway, key, row.value.scope, options.vault);
-      const reviewers = generationReviewers(
-        gateway,
-        key,
-        row.value.scope,
-        data.pull,
-        models,
-        async () => {
-          const current = await job.read().catch(() => undefined);
-          return (
-            !!current && !current.value.halted && !!(await ownerAccess(options, key, current.value))
-          );
-        },
-        disconnect.signal,
+      const models = await batchModels(gateway, key, scope, options.vault).catch(() => {
+        throw new GenerationStopped("A selected model or credential is no longer available");
+      });
+      const live = async () => {
+        const current = await job.read().catch(() => undefined);
+        return (
+          !!current && !current.value.halted && !!(await ownerAccess(options, key, current.value))
+        );
+      };
+      const { signal } = disconnect;
+      const reviewers = generationReviewers(gateway, key, scope, pull, models, live, signal);
+      return await work(withinRequest(reviewers, started));
+    } catch (error) {
+      if (error instanceof Reject) return { status: "rejected", reason: error.message };
+      if (error instanceof GenerationStopped || disconnect.signal.aborted) {
+        await job.haltInference();
+        return { status: "stopped" };
+      }
+      // Every model call so far has a confirmed cost; only this pull request goes unchecked.
+      console.error(`Review dataset ${data.op} failed`, error);
+      return { status: "failed" };
+    } finally {
+      response.off("close", abort);
+    }
+  }
+
+  if (data.op === "authorize-publish") return sendJson(response, 200, { ok: true });
+  if (data.op === "discover") {
+    const fixes = discovered ?? (await job.rememberDiscovery(await discoverFixes(api, repository)));
+    return sendJson(response, 200, { fixes, limit: scope.limit });
+  }
+  if (!gateway) return denied();
+  let result: StepResult;
+  if (data.op === "trace") {
+    if (!known([data.fix])) return denied();
+    result = await modelStep(data.fix, async (reviewers) => {
+      const fix = await readFix(api, repository, data.fix);
+      const lead = await traceFix(api, fix, reviewers);
+      await job.updatePull(data.fix, (r) => ({ ...r, lead }));
+      return { status: "ok", original: lead.pullNumber };
+    });
+  } else {
+    if (!known(data.fixes) || new Set(data.fixes).size !== data.fixes.length) return denied();
+    result = await modelStep(data.pull, async (reviewers) => {
+      const leads = (await job.readPulls(data.fixes)).flatMap((r) => (r.lead ? [r.lead] : []));
+      const first = leads[0];
+      requireEvidence(
+        first &&
+          leads.length === data.fixes.length &&
+          leads.every((l) => l.pullNumber === data.pull),
+        "No matching follow-up evidence",
       );
       const candidate = await withReviewSnapshot(
         { repository, baseSha: first.baseSha, headSha: first.headSha },
@@ -125,21 +153,10 @@ export async function reviewDataset(
         (snapshot) => generateValidationCase(leads, snapshot, reviewers),
       );
       await job.updatePull(data.pull, (r) => ({ ...r, candidate }));
-      return sendJson(response, 200, { ok: true });
-    } catch (error) {
-      if (error instanceof GenerationStopped || disconnect.signal.aborted) {
-        await job.haltInference();
-        if (!response.destroyed) return sendJson(response, 200, { stopped: true });
-        return;
-      }
-      throw error;
-    } finally {
-      response.off("close", abort);
-    }
-  } catch (error) {
-    if (!(error instanceof Reject)) throw error;
-    return sendJson(response, 200, { rejected: error.message });
+      return { status: "ok" };
+    });
   }
+  if (!response.destroyed) sendJson(response, 200, result);
 }
 
 async function ownerAccess(options: ReviewDatasetOptions, key: DatasetKey, job: DatasetJob) {

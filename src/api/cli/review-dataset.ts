@@ -9,13 +9,13 @@ export const datasetHelp: Noun = {
     {
       name: "start",
       args: R,
-      summary: "Mine fixes and reverts and verify pre-merge regressions",
+      summary: "Trace later fixes to the PRs that introduced the bugs and verify them",
       flags: [
         [
           "--reviewer MODEL@CREDENTIAL",
           "choose three vendors using hosted keys or your Codex plan for OpenAI (repeat)",
         ],
-        ["--limit N", "scan up to 20 follow-up PRs (default 10)"],
+        ["--limit N", "verify up to 20 original PRs (default 10)"],
         [
           "--max-cost-usd USD",
           "stop before the next call at this budget; in-flight calls can exceed it",
@@ -74,7 +74,7 @@ export function datasetCommand([verb, ...args]: string[]) {
     return passthrough("POST", base, {
       reviewers,
       maxCostUsd,
-      scanLimit: Number(flag(values, "limit") ?? 10),
+      limit: Number(flag(values, "limit") ?? 10),
       confirmModelAccess: true,
     });
   }

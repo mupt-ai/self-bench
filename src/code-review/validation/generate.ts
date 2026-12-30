@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { validateValidationBenchRubric } from "../grading/validationbench.js";
-import type { FollowupLead } from "../history/followups.js";
-import { excluded, requireEvidence } from "../history/github.js";
-import type { ReviewCase } from "../history/index.js";
+import { requireEvidence } from "../history/github.js";
+import type { FollowupLead, ReviewCase } from "../history/index.js";
+import { excluded } from "../history/share.js";
 import type { ReviewSnapshot } from "../snapshot/index.js";
 import {
   hasPossibleReviewSecret,
@@ -11,6 +11,7 @@ import {
   isReviewablePath,
 } from "../snapshot/privacy.js";
 import { changedLines } from "./changed-lines.js";
+import { REVIEW_DIFF_LIMIT } from "./contracts.js";
 import type { ValidationEvidence } from "./evidence.js";
 
 const claim = z.strictObject({
@@ -29,17 +30,19 @@ const groups = z
     }),
   )
   .max(16);
-const vote = z.strictObject({
-  bug: z.int().nonnegative(),
-  regression: z.boolean(),
-  severity: z.enum(["P0", "P1", "P2"]).nullable(),
+const vote = z.looseObject({ bug: z.int().nonnegative(), regression: z.boolean() });
+const reasons = z.object({
   trigger: z.string().trim().min(1).max(800),
   prior: z.string().trim().min(1).max(800),
   head: z.string().trim().min(1).max(800),
+});
+const cause = reasons.extend({
+  severity: z.enum(["P0", "P1", "P2"]),
   followups: followupsSchema,
-  anchor: z
-    .strictObject({ path: z.string().min(1).max(400), quote: z.string().trim().min(1).max(500) })
-    .nullable(),
+  anchor: z.object({
+    path: z.string().min(1).max(400),
+    quote: z.string().trim().min(1).max(500),
+  }),
 });
 export interface GenerationReviewer {
   model: string;
@@ -59,7 +62,7 @@ function parse<T>(schema: z.ZodType<T>, text: string): T {
 /** Bounded, exact diff plus full small changed files. The diff includes pre-change code. */
 function reviewContext(snapshot: ReviewSnapshot) {
   requireEvidence(
-    snapshot.diff.length <= 42000 && !excluded(snapshot.diff),
+    snapshot.diff.length <= REVIEW_DIFF_LIMIT && !excluded(snapshot.diff),
     "Review diff too large or out of scope",
   );
   requireEvidence(!hasSensitiveReviewDiff(snapshot.diff), "Review diff contains possible secrets");
@@ -84,6 +87,32 @@ function safeClaim(c: z.infer<typeof claim>, snapshot: ReviewSnapshot) {
   const bytes = snapshot.files.get(c.path);
   if (!bytes?.length || bytes.length > 1024 * 1024 || bytes.includes(0)) return false;
   return c.line <= bytes.toString().replace(/\n$/, "").split("\n").length;
+}
+
+/** Only a complete, safe cause grounded in the change is a yes. Anything less is one no, not an error. */
+function countedVote(
+  answer: Record<string, unknown>,
+  linked: ReadonlySet<number>,
+  grounded: ReturnType<typeof changedLines>,
+): Omit<ValidationEvidence["bugs"][string]["votes"][number], "model"> {
+  const { data: explained } = reasons.safeParse(answer);
+  const text = explained && `${explained.trigger}\n${explained.prior}\n${explained.head}`;
+  const safe = text && !excluded(text) && !hasPossibleReviewSecret(text);
+  const { data: found } = cause.safeParse(answer.regression ? answer : undefined);
+  if (safe && found && grounded(found.anchor) && found.followups.every((n) => linked.has(n)))
+    return { regression: true, ...found };
+  const rejected = {
+    trigger: "Causal evidence rejected",
+    prior: "Not verified",
+    head: "Not verified",
+  };
+  return {
+    ...(safe && !answer.regression ? explained : rejected),
+    regression: false,
+    severity: null,
+    followups: [],
+    anchor: null,
+  };
 }
 
 export async function generateValidationCase(
@@ -175,33 +204,9 @@ export async function generateValidationCase(
     const seen = new Set<number>();
     for (const { bug, ...answer } of judged) {
       const values = byBug[bug];
-      const explanation = `${answer.trigger}\n${answer.prior}\n${answer.head}`;
-      if (
-        !values ||
-        seen.has(bug) ||
-        answer.regression !== (answer.severity !== null && answer.anchor !== null) ||
-        (!answer.regression && (answer.severity !== null || answer.anchor !== null)) ||
-        !answer.followups.every((n) => linked.has(n)) ||
-        (!answer.regression && answer.followups.length)
-      )
-        throw new Error("Invalid benchmark causal verdict");
+      if (!values || seen.has(bug)) throw new Error("Invalid benchmark causal verdict");
       seen.add(bug);
-      const unsafe = excluded(explanation) || hasPossibleReviewSecret(explanation);
-      const unsupported = answer.anchor && !groundsVote(answer.anchor);
-      values.push(
-        unsafe || unsupported
-          ? {
-              model: reviewer.model,
-              regression: false,
-              severity: null,
-              followups: [],
-              anchor: null,
-              trigger: "Causal evidence rejected",
-              prior: "Not verified",
-              head: "Not verified",
-            }
-          : { model: reviewer.model, ...answer },
-      );
+      values.push({ model: reviewer.model, ...countedVote(answer, linked, groundsVote) });
     }
   }
   const evidence: ValidationEvidence = {

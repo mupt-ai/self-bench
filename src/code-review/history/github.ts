@@ -1,11 +1,5 @@
 import { apiHeaders, GitHubOAuthError } from "../../third_party/github/oauth.js";
-import type { HistoryOptions } from "./index.js";
 
-export function excluded(text: string) {
-  return /\b(?:security|vulnerabilit\w*|cve|exploit|xss|csrf|rce|injection|prototype[\s_-]*pollution|bypass authentication)\b/i.test(
-    text.replace(/\*\*Security review:\*\*[ \t]+not needed:/gi, ""),
-  );
-}
 export class Reject extends Error {}
 export function requireEvidence(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new Reject(reason);
@@ -16,135 +10,101 @@ export interface Pull {
   body: string | null;
   merged_at: string | null;
   merge_commit_sha: string;
-  commits: number;
-  review_comments: number;
-  user: { login: string; type: string } | null;
-  base: { sha: string; ref: string };
+  changed_files: number;
+  base: { ref: string };
   head: { sha: string };
 }
 export interface FileChange {
-  previous_filename?: string;
   filename: string;
-  status: string;
+  previous_filename?: string;
   patch?: string;
-  additions: number;
-  deletions: number;
 }
 export interface Commit {
   sha: string;
   parents: { sha: string }[];
-  commit: { committer: { date: string } };
+  commit: { message: string; committer: { date: string } };
 }
-interface Comparison {
-  status: string;
-  merge_base_commit: { sha: string };
-  files: FileChange[];
+interface BlameRange {
+  startingLine: number;
+  endingLine: number;
+  commit: { oid: string; messageHeadline: string; committedDate: string };
 }
+export interface HistoryOptions {
+  repository: string;
+  token?: string;
+  fetchImpl?: typeof fetch;
+}
+
+const BLAME = `query($owner:String!,$name:String!,$sha:GitObjectID!,$path:String!){repository(owner:$owner,name:$name){object(oid:$sha){...on Commit{blame(path:$path){ranges{startingLine endingLine commit{oid messageHeadline committedDate}}}}}}}`;
+
+/** Read-only GitHub.com history for one repository. Answers are cached for one step's lifetime. */
 export class GitHub {
-  readonly root: string;
-  private headers: Record<string, string>;
   private cache = new Map<string, unknown>();
-  constructor(private options: HistoryOptions) {
-    this.root = (options.githubApiUrl ?? "https://api.github.com").replace(/\/$/, "");
-    this.headers = apiHeaders(options.token ?? "");
-    if (!options.token) delete this.headers.authorization;
-  }
+  constructor(private options: HistoryOptions) {}
+
   async get<T>(path: string): Promise<T> {
     if (this.cache.has(path)) return this.cache.get(path) as T;
-    const url = path.startsWith("/search/") ? path : `/repos/${this.options.repository}/${path}`;
-    const response = await (this.options.fetchImpl ?? fetch)(this.root + url, {
-      headers: this.headers,
+    const data = await this.request<T>(
+      path.startsWith("/") ? path : `/repos/${this.options.repository}/${path}`,
+    );
+    this.cache.set(path, data);
+    return data;
+  }
+
+  /** A merged pull request. */
+  async pull(number: number) {
+    const pr = await this.get<Pull>(`pulls/${number}`);
+    requireEvidence(pr.merged_at && pr.merge_commit_sha, "Not a merged pull request");
+    return pr;
+  }
+
+  /** The merged pull request a commit on the base branch came from. */
+  async pullOf(sha: string) {
+    const merged = (await this.get<Pull[]>(`commits/${sha}/pulls`)).filter((pr) => pr.merged_at);
+    const found =
+      merged.find((pr) => pr.merge_commit_sha === sha) ??
+      (merged.length === 1 ? merged[0] : undefined);
+    return found && this.pull(found.number);
+  }
+
+  /** A pull request's own changes: its final head against the commit it left its base branch at. */
+  async change(pr: Pull) {
+    const landed = await this.get<Commit>(`commits/${pr.merge_commit_sha}`);
+    const before = landed.parents[0]?.sha;
+    requireEvidence(before, "Merge history unavailable");
+    const { merge_base_commit, files } = await this.get<{
+      merge_base_commit: { sha: string };
+      files?: FileChange[];
+    }>(`compare/${before}...${pr.head.sha}?per_page=1`);
+    // A fast-forward leaves only the last commit after `before`, and GitHub lists at most 300 files.
+    requireEvidence(
+      files?.length && files.length === pr.changed_files,
+      "Pull request changes could not be read in full",
+    );
+    return { baseSha: merge_base_commit.sha, files };
+  }
+
+  async blame(sha: string, path: string): Promise<BlameRange[]> {
+    const [owner, name] = this.options.repository.split("/");
+    const { data } = await this.request<{
+      data?: { repository?: { object?: { blame?: { ranges: BlameRange[] } } } };
+    }>("/graphql", { query: BLAME, variables: { owner, name, sha, path } });
+    return data?.repository?.object?.blame?.ranges ?? [];
+  }
+
+  private async request<T>(path: string, body?: unknown): Promise<T> {
+    const { token, fetchImpl = fetch } = this.options;
+    const { authorization, ...headers } = apiHeaders(token ?? "");
+    const response = await fetchImpl(`https://api.github.com${path}`, {
+      headers: { ...headers, ...(token && { authorization }) } as Record<string, string>,
       redirect: "error",
       signal: AbortSignal.timeout(30000),
+      ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }),
     });
     if (response.status === 404 || response.status === 422)
       throw new Reject(`History unavailable (${response.status})`);
     if (!response.ok)
       throw new GitHubOAuthError(`GitHub history failed (${response.status})`, response.status);
-    const data = (await response.json()) as T;
-    this.cache.set(path, data);
-    return data;
+    return (await response.json()) as T;
   }
-  async all<T>(path: string) {
-    const rows: T[] = [];
-    for (let page = 1; page <= 10; page++) {
-      const batch = await this.get<T[]>(`${path}?per_page=100&page=${page}`);
-      rows.push(...batch);
-      if (batch.length < 100) return rows;
-    }
-    // A full last page is not itself evidence of truncation.
-    const next = await this.get<T[]>(`${path}?per_page=100&page=11`);
-    if (!next.length) return rows;
-    throw new Reject("History exceeds pagination limit");
-  }
-  async pull(number: number) {
-    const pr = await this.get<Pull>(`pulls/${number}`);
-    requireEvidence(
-      pr.number === number && pr.merged_at && pr.merge_commit_sha && pr.user?.type === "User",
-      "Expected merged human pull request",
-    );
-    return pr;
-  }
-  async compare(base: string, head: string) {
-    const diff = await this.get<Comparison>(`compare/${base}...${head}?per_page=1`);
-    requireEvidence(diff.files?.length < 300, "Comparison unavailable or truncated");
-    return diff;
-  }
-  async delta(base: string, head: string) {
-    const diff = await this.compare(base, head);
-    requireEvidence(
-      diff.status === "ahead" && diff.merge_base_commit.sha === base,
-      "Nonlinear ancestry",
-    );
-    return diff.files;
-  }
-  async landing(pr: Pull) {
-    const merge = await this.get<Commit>(`commits/${pr.merge_commit_sha}`);
-    const parent = merge.parents[0]?.sha;
-    requireEvidence(
-      parent &&
-        merge.parents.length <= 2 &&
-        (!merge.parents[1] || merge.parents[1].sha === pr.head.sha),
-      "Ambiguous merge",
-    );
-    // A multi-commit squash and the tip of a rebase both have one parent.
-    // Only use that parent if its delta covers the entire original PR, not
-    // just the final replayed commit. Ambiguous or unavailable patches fail closed.
-    if (merge.parents.length === 1 && pr.commits !== 1) {
-      const original = await this.all<FileChange>(`pulls/${pr.number}/files`);
-      const landed = await this.delta(parent, pr.merge_commit_sha);
-      const byPath = new Map(landed.map((file) => [file.filename, file]));
-      requireEvidence(
-        original.length > 0 &&
-          original.length === landed.length &&
-          original.every((file) => sameChanges(file, byPath.get(file.filename))),
-        "Single-parent landing does not match the complete PR",
-      );
-    }
-    return parent;
-  }
-}
-
-// A squash onto a newer base may shift lines and change surrounding context.
-// Match the ordered additions/removals verbatim, including whitespace, and
-// check the totals on both sides so a truncated patch never proves coverage.
-function sameChanges(original: FileChange, landed: FileChange | undefined) {
-  if (
-    !landed ||
-    original.status !== landed.status ||
-    original.previous_filename !== landed.previous_filename ||
-    original.additions !== landed.additions ||
-    original.deletions !== landed.deletions
-  )
-    return false;
-  function rows(file: FileChange) {
-    if (!file.patch?.startsWith("@@ ")) return;
-    const changes = file.patch.split("\n").filter((line) => /^[+-]/.test(line));
-    const added = changes.filter((line) => line.startsWith("+")).length;
-    if (changes.length && added === file.additions && changes.length - added === file.deletions)
-      return changes;
-  }
-  const expected = rows(original),
-    actual = rows(landed);
-  return expected && actual && expected.every((line, index) => line === actual[index]);
 }
