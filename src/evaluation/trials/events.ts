@@ -3,7 +3,7 @@ import { piMessages } from "./transcript.js";
 
 export const EVENT_FILE = "events-v1.json";
 
-export interface TrialEvent {
+interface TrialEvent {
   kind: "tool" | "usage";
   at?: string;
   tool?: string;
@@ -48,6 +48,10 @@ export function trialEvents(
     else result.events.push(event);
   };
   function tool(raw: unknown, timestamp: unknown) {
+    if (result.events.length >= 50000) {
+      result.coverage = "partial";
+      return;
+    }
     const call = record(raw);
     const tool = call.function_name ?? call.name;
     if (typeof tool !== "string" || !tool || tool.length > 128) {
@@ -82,6 +86,7 @@ export function trialEvents(
       if (!Array.isArray(steps)) return { ...result, coverage: "partial" };
       for (const raw of steps) {
         const step = record(raw);
+        if (!Object.keys(step).length) result.coverage = "partial";
         const metrics = record(step.metrics);
         usage(metrics.prompt_tokens, metrics.completion_tokens, step.timestamp);
         if (Array.isArray(step.tool_calls))
