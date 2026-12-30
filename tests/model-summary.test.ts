@@ -249,10 +249,8 @@ test("Model Summaries start for configurations scored on accepted tasks, through
           input.repoId = fixture.repo.id;
         }),
       );
-    for (const word of ["all", "top"]) {
-      const { configurations } = await (await post({ configurations: word, summary })).json();
-      expect(configurations.sort()).toEqual(["gpt-own", ...many].map(configuration).sort());
-    }
+    const { configurations } = await (await post({ configurations: "top", summary })).json();
+    expect(configurations.sort()).toEqual(["gpt-own", ...many].map(configuration).sort());
     running = [configuration("gpt-own")];
     expect((await (await fixture.request(url)).json()).running).toEqual([configuration("gpt-own")]);
     expect((await post({ configurations: [configuration("gpt-own")], summary })).status).toBe(409);

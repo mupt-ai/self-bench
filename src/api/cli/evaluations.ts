@@ -259,7 +259,7 @@ export async function summaryCommand(args: string[]): Promise<void> {
   if (!model || !credentialId) throw new Error("summary create needs --model and --credential");
   const configurations = list(values, "config");
   const started = await requestJson(path, "POST", {
-    configurations: configurations.length ? configurations : "all",
+    configurations: configurations.length ? configurations : "top",
     summary: { credentialId, model },
   });
   if (values.wait !== true)

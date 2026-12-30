@@ -22,8 +22,8 @@ const BUSY = "Summaries are already being written here. Try again once they fini
 
 const requestSchema = z.strictObject({
   configurations: z.union([
-    // CLIs up to 0.4.182 say "top" for every configuration.
-    z.enum(["all", "top"]),
+    // Every configuration, best first.
+    z.literal("top"),
     z.array(z.string().min(1).max(1_000)).min(1),
   ]),
   summary: explanationSelectionSchema,
@@ -105,7 +105,7 @@ export async function modelSummariesRoute(
   const [runs, counted] = await Promise.all([listEvaluations(options.artifacts, scope), tasks()]);
   const settings = summarizable(runs, counted);
   const chosen =
-    typeof asked.configurations === "string"
+    asked.configurations === "top"
       ? resultsReport(settings, counted).configurations.map((row) => row.key)
       : asked.configurations;
   const configurations = [...new Set(chosen)].filter((key) => settings.has(key));
