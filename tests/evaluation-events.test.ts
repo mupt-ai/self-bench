@@ -78,30 +78,40 @@ test("Codex token observations stay in order without adding display steps", asyn
   const dir = await mkdtemp(join(tmpdir(), "events-"));
   try {
     await mkdir(join(dir, "sessions"));
+    const sample = (total: number) => ({
+      type: "event_msg",
+      timestamp: "2026-01-01T00:00:00Z",
+      payload: {
+        type: "token_count",
+        info: {
+          total_token_usage: { total_tokens: total },
+          last_token_usage: { input_tokens: 42, output_tokens: 2 },
+        },
+      },
+    });
     const rows = [
       {
         type: "response_item",
         payload: { type: "function_call", name: "read_file", arguments: "{}" },
       },
-      {
-        type: "event_msg",
-        timestamp: "2026-01-01T00:00:00Z",
-        payload: {
-          type: "token_count",
-          info: { last_token_usage: { input_tokens: 42, output_tokens: 2 } },
-        },
-      },
+      sample(44),
+      sample(44),
+      sample(88),
     ];
     await writeFile(
       join(dir, "sessions", "a.jsonl"),
       rows.map((r) => JSON.stringify(r)).join("\n"),
     );
-    await finalizeAgentLogs("codex", dir);
+    expect(await finalizeAgentLogs("codex", dir)).toMatchObject({
+      n_input_tokens: 84,
+      n_output_tokens: 4,
+    });
     const text = await readFile(join(dir, "trajectory.json"), "utf8");
     expect(JSON.parse(text).steps).toHaveLength(1);
     const file = "agent/trajectory.json";
     expect(trialEvents(new Map([[file, text]]), new Set([file])).events).toEqual([
       { kind: "tool", tool: "read_file", signature: 0 },
+      { kind: "usage", at: "2026-01-01T00:00:00.000Z", promptTokens: 42, outputTokens: 2 },
       { kind: "usage", at: "2026-01-01T00:00:00.000Z", promptTokens: 42, outputTokens: 2 },
     ]);
   } finally {
