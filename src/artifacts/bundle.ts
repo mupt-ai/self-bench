@@ -70,13 +70,32 @@ function remember(identity: string, files: TaskFiles): void {
   }
 }
 
-async function expand(store: BundleStore, key: string): Promise<TaskFiles> {
+/** Read only named inline text files, without populating the task viewer's cache. */
+export function readBundleTextFiles(
+  store: BundleStore,
+  key: string,
+  paths: readonly string[],
+): Promise<TaskFiles> {
+  return expand(
+    store,
+    key,
+    (name, size) =>
+      isInlineCandidate(name, size) &&
+      paths.some((path) => name === path || name === `harbor-task/${path}`),
+  );
+}
+
+async function expand(
+  store: BundleStore,
+  key: string,
+  keep = isInlineCandidate,
+): Promise<TaskFiles> {
   const light = await withoutSnapshots(store, key);
   if (light) {
-    const files = await readArchive(store, light.key);
+    const files = await readArchive(store, light.key, keep);
     if (files) return taskFilesFromBundle([...files, ...light.snapshots], taskIdFromKey(key));
   }
-  const files = await readArchive(store, key);
+  const files = await readArchive(store, key, keep);
   if (!files) throw new BundleNotFoundError(key);
   return taskFilesFromBundle(files, taskIdFromKey(key));
 }

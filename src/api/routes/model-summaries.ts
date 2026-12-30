@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
 import type { User } from "../../db/users.js";
-import { resultsReport } from "../../evaluation/results-report.js";
+import { rankedConfigurations } from "../../evaluation/results-report.js";
 import { listEvaluations } from "../../evaluation/store.js";
 import {
   explanationModel,
@@ -106,7 +106,7 @@ export async function modelSummariesRoute(
   const settings = summarizable(runs, counted);
   const chosen =
     asked.configurations === "top"
-      ? resultsReport(settings, counted).configurations.map((row) => row.key)
+      ? rankedConfigurations(settings).map((row) => row.key)
       : asked.configurations;
   const configurations = [...new Set(chosen)].filter((key) => settings.has(key));
   if (!configurations.length) {

@@ -87,10 +87,10 @@ export async function getEvaluation(
   return requireEvaluations(store).get(scope, id, options);
 }
 
-/** The scope's runs, newest first, leaving out deleted ones. */
+/** The scope's live runs, newest first, without loading trial logs or transcripts. */
 export async function listEvaluations(
   store: ArtifactStore,
   scope: EvaluationScope,
 ): Promise<EvaluationRun[]> {
-  return requireEvaluations(store).list(scope, { includeOutput: true });
+  return requireEvaluations(store).list(scope);
 }

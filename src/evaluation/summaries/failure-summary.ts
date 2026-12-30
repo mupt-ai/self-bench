@@ -1,7 +1,7 @@
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { scopeOf } from "../../contracts/evaluation-scope.js";
 import { trialPassed, trialScore } from "../../contracts/scoring.js";
-import { getEvaluation, requireEvaluations } from "../store.js";
+import { requireEvaluations } from "../store.js";
 import type { EvaluationTrial, FailedTrial, FailureSummary } from "../types.js";
 import { type AskOptions, askModel, chosenModel, platformModel } from "./ask-model.js";
 import { materialKey, storedFailureMaterial } from "./failure-material.js";
@@ -34,18 +34,24 @@ export async function explainTrialFailure(
   request: FailedTrial,
   options: AskOptions,
 ): Promise<void> {
-  const run = await getEvaluation(store, request, request.id);
-  const trial = run?.trials[request.index];
+  const evaluations = requireEvaluations(store);
+  const trial = await evaluations.getTrial(request, request.id, request.index);
   if (!trial || !explainable(trial)) return;
   const asked = request.explanation
     ? await chosenModel("Explanation", scopeOf(request), request.explanation, options)
     : platformModel(options);
   if (!asked) return;
   const kept = await store.getByKey(materialKey(request));
-  const material = kept
-    ? Buffer.from(kept).toString("utf8")
-    : request.bundleKey &&
-      options.redact(await storedFailureMaterial(store, request, request.bundleKey, trial));
+  let material = kept ? Buffer.from(kept).toString("utf8") : undefined;
+  if (!kept && request.bundleKey) {
+    const detailed = await evaluations.getTrial(request, request.id, request.index, {
+      includeOutput: true,
+    });
+    if (!detailed || !explainable(detailed)) return;
+    material = options.redact(
+      await storedFailureMaterial(store, request, request.bundleKey, detailed),
+    );
+  }
   if (!material) return;
   let summary: FailureSummary;
   try {
@@ -64,5 +70,5 @@ export async function explainTrialFailure(
     console.warn(`No explanation: ${error instanceof Error ? error.message : error}`);
     return;
   }
-  await requireEvaluations(store).setFailureSummary(request, request.id, request.index, summary);
+  await evaluations.setFailureSummary(request, request.id, request.index, summary);
 }

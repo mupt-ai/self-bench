@@ -59,18 +59,11 @@ export interface ResultsReport {
   taskResults: TaskResults[];
 }
 
-/**
- * The report for settings already narrowed to the counted tasks (`summarizable`), which take each
- * task's latest scored result, as the chart, model summaries and releases do. Configurations sort
- * by pass rate, best first; tasks by how many configurations passed them, fewest first.
- */
-export function resultsReport(
+/** Configurations in Results order, without constructing the per-task result matrix. */
+export function rankedConfigurations(
   settings: ReadonlyMap<string, SettingResults>,
-  tasks: readonly Pick<SummaryTask, "runId" | "taskId" | "difficulty">[],
-): ResultsReport {
-  const configurations: ConfigurationResult[] = [];
-  const byTask = new Map<string, TrialResult[]>();
-  for (const { setting, results } of settings.values()) {
+): ConfigurationResult[] {
+  return Array.from(settings.values(), ({ setting, results }) => {
     const trials = [...results.values()].map((result) => result.trial);
     const passed = trials.filter((trial) => trialPassed(trial)).length;
     const scores = trials.map((trial) => trialScore(trial) ?? 0);
@@ -78,7 +71,7 @@ export function resultsReport(
       (trial) => trial.rubric !== undefined || (trialScore(trial) !== 0 && trialScore(trial) !== 1),
     );
     const { perTask } = costTotal(trials);
-    configurations.push({
+    return {
       key: setting.key,
       name: configurationName(setting),
       model: setting.modelName,
@@ -92,7 +85,21 @@ export function resultsReport(
         ? { meanScore: (scores.reduce((sum, value) => sum + value, 0) / trials.length) * 100 }
         : {}),
       ...(perTask !== undefined ? { costPerTaskUsd: perTask } : {}),
-    });
+    };
+  }).sort((a, b) => b.passRate - a.passRate || a.name.localeCompare(b.name));
+}
+
+/**
+ * The report for settings already narrowed to the counted tasks (`summarizable`), which take each
+ * task's latest scored result, as the chart, model summaries and releases do. Configurations sort
+ * by pass rate, best first; tasks by how many configurations passed them, fewest first.
+ */
+export function resultsReport(
+  settings: ReadonlyMap<string, SettingResults>,
+  tasks: readonly Pick<SummaryTask, "runId" | "taskId" | "difficulty">[],
+): ResultsReport {
+  const byTask = new Map<string, TrialResult[]>();
+  for (const { setting, results } of settings.values()) {
     for (const [task, { trial, run }] of results) {
       const list = byTask.get(task) ?? [];
       byTask.set(task, list);
@@ -125,9 +132,7 @@ export function resultsReport(
   const passShare = (task: TaskResults) => (task.scored ? task.passed / task.scored : 1);
   return {
     tasks: tasks.length,
-    configurations: configurations.sort(
-      (a, b) => b.passRate - a.passRate || a.name.localeCompare(b.name),
-    ),
+    configurations: rankedConfigurations(settings),
     taskResults: taskResults.sort(
       (a, b) => passShare(a) - passShare(b) || a.taskId.localeCompare(b.taskId),
     ),

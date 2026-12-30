@@ -3,6 +3,7 @@ import type { ArtifactStore } from "../artifacts/index.js";
 import type { EvaluationInput, EvaluationRun } from "../contracts/evaluation.js";
 import type { EvaluationScope } from "../contracts/evaluation-scope.js";
 import type { Database } from "./client.js";
+import { createEvaluationDetail } from "./evaluation-detail.js";
 import {
   ensureLegacyImported,
   hydrateUnhydratedInScope,
@@ -73,6 +74,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
 
   return {
     ...createTrialOperations(db, artifacts, ensureImported),
+    ...createEvaluationDetail(db, artifacts, ensureImported),
 
     createIfAbsent: (run: EvaluationRun) => insertEvaluationIfAbsent(db, artifacts, run, run),
 
@@ -109,22 +111,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
     hasUnfinished: (scope: EvaluationScope, ids: string[]) =>
       hasUnfinishedEvaluations(db, artifacts, scope, ids),
 
-    async get(scope: EvaluationScope, id: string, { includeOutput = true } = {}) {
-      await ensureImported(scope, id);
-      const [evalRow] = await db
-        .select()
-        .from(evaluations)
-        .where(and(eq(evaluations.id, id), scopeMatch(scope)));
-      if (!evalRow) return undefined;
-      const trialRows = await loadTrials(db, id);
-      const outputs = includeOutput ? await readTrialOutputs(artifacts, trialRows) : undefined;
-      return evaluationFromRows(evalRow, trialRows, outputs);
-    },
-
-    async list(
-      scope: EvaluationScope,
-      { includeDeleted = false, includeOutput = false } = {},
-    ): Promise<EvaluationRun[]> {
+    async list(scope: EvaluationScope, { includeDeleted = false } = {}): Promise<EvaluationRun[]> {
       await hydrateUnhydratedInScope(db, artifacts, scope);
       const evalRows = await db
         .select()
@@ -152,13 +139,7 @@ function createEvaluationStore(db: Database, artifacts: ArtifactStore) {
         list.push(trial);
         byEval.set(trial.evaluationId, list);
       }
-      return Promise.all(
-        evalRows.map(async (row) => {
-          const rows = byEval.get(row.id) ?? [];
-          const outputs = includeOutput ? await readTrialOutputs(artifacts, rows) : undefined;
-          return evaluationFromRows(row, rows, outputs);
-        }),
-      );
+      return evalRows.map((row) => evaluationFromRows(row, byEval.get(row.id) ?? []));
     },
 
     async revisions(scope: EvaluationScope): Promise<Map<string, number>> {

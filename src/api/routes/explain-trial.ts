@@ -154,7 +154,7 @@ async function explainableTrial(
       status: 409,
       error: "Failure explanations are unavailable on this deployment.",
     };
-  const run = await getEvaluation(options.artifacts, scope, evaluationId);
+  const run = await getEvaluation(options.artifacts, scope, evaluationId, { includeOutput: false });
   const index =
     run?.trials.findIndex(
       (trial) =>
