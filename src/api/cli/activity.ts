@@ -15,7 +15,7 @@ const plain = (text: string) => stripVTControlCharacters(text).replace(/\p{Cc}/g
 function details(job: RunningJob) {
   switch (job.kind) {
     case "evaluation":
-      return job.model;
+      return job.reason ? `${job.model} · ${job.reason}` : job.model;
     case "task":
       return `${job.runId}/${job.taskId}`;
     case "environment":
@@ -30,7 +30,9 @@ function details(job: RunningJob) {
 function progress(job: RunningJob) {
   switch (job.kind) {
     case "evaluation":
-      return `${job.active} active · ${job.done}/${job.total} done`;
+      return job.state === "running"
+        ? `${job.active} active · ${job.done}/${job.total} done`
+        : `${job.state} · ${job.done}/${job.total} done`;
     case "generation":
       return job.phase;
     case "task":

@@ -15,6 +15,7 @@ const job = { id: "run-id", name: "org/repo", createdAt: "2026-12-28T00:00:00Z" 
 const evaluation = {
   ...job,
   kind: "evaluation",
+  state: "running",
   model: "Example Model",
   scope: "repo",
   active: 2,
@@ -36,6 +37,18 @@ test("Running Now links to each live job and shows trial counts and generation p
   expect(html).toContain("Batch 123");
   expect(html).toContain('href="/code-review/org/repo/run"');
   expect(html).toContain("3 jobs · 2 active trials");
+});
+
+test("a run that is starting or blocked says so, and a blocked one says why", () => {
+  const html = render([
+    { ...evaluation, id: "new", state: "starting", active: 0, done: 0 },
+    { ...evaluation, state: "blocked", reason: "API key rejected", active: 0, done: 1 },
+  ]);
+  expect(html).toContain("Starting");
+  expect(html).toContain("Blocked");
+  expect(html).toContain("API key rejected");
+  expect(html).toContain("2 jobs · 1 blocked");
+  expect(html).not.toContain("0 active");
 });
 
 test("evaluation links follow the scope and reveal the exact run", () => {

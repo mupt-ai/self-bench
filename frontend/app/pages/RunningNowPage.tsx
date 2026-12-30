@@ -19,6 +19,7 @@ import { useDocumentTitle } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import type { Activity } from "../shell/useActivity";
 import { taskPagePath } from "../task/review-queue";
+import { EvaluationProgress } from "./EvaluationProgress";
 
 const stages = new Map([
   ["authoring", "Authoring"],
@@ -168,6 +169,7 @@ function ActivityTable({ jobs }: { jobs: RunningJob[] }) {
           <tbody>
             {visible.map((job) => {
               const { to, detail, status } = jobLink(job);
+              const reason = job.kind === "evaluation" ? job.reason : undefined;
               return (
                 <tr
                   key={`${job.kind}:${job.name}:${job.id}`}
@@ -182,27 +184,22 @@ function ActivityTable({ jobs }: { jobs: RunningJob[] }) {
                       <span className="block text-xs font-normal text-muted-foreground md:sr-only">
                         {jobType(job)}
                         {detail && ` · ${detail}`}
+                        {reason && <span className="mt-0.5 line-clamp-2 md:hidden">{reason}</span>}
                       </span>
                     </Link>
                   </td>
                   <td className="max-md:hidden">{jobType(job)}</td>
                   <td className="max-md:hidden whitespace-normal! text-muted-foreground [overflow-wrap:anywhere]">
                     {detail ?? "—"}
+                    {reason && (
+                      <span className="mt-0.5 line-clamp-2 text-xs" title={reason}>
+                        {reason}
+                      </span>
+                    )}
                   </td>
                   <td className="whitespace-normal!">
                     {job.kind === "evaluation" ? (
-                      <div className="grid gap-1.5 text-xs text-muted-foreground tabular-nums">
-                        <span>
-                          <span className="font-medium text-foreground">{job.active} active</span> ·{" "}
-                          {job.done}/{job.total} done
-                        </span>
-                        <span className="h-1 overflow-hidden rounded-full bg-muted">
-                          <span
-                            className="block h-full bg-brand"
-                            style={{ width: `${(100 * job.done) / job.total}%` }}
-                          />
-                        </span>
-                      </div>
+                      <EvaluationProgress job={job} />
                     ) : status ? (
                       <span className="text-xs font-medium">{status}</span>
                     ) : (
@@ -231,13 +228,16 @@ export function RunningNow({ activity }: { activity: Activity }) {
   const active = Array.isArray(jobs)
     ? jobs.reduce((total, job) => total + (job.kind === "evaluation" ? job.active : 0), 0)
     : 0;
+  const blocked = Array.isArray(jobs)
+    ? jobs.filter((job) => job.kind === "evaluation" && job.state === "blocked").length
+    : 0;
   return (
     <PageFrame>
       <PageHeader
         title="Running Now"
         description={
           Array.isArray(jobs) && jobs.length
-            ? `${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}${active ? ` · ${active} active ${active === 1 ? "trial" : "trials"}` : ""}`
+            ? `${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}${active ? ` · ${active} active ${active === 1 ? "trial" : "trials"}` : ""}${blocked ? ` · ${blocked} blocked` : ""}`
             : undefined
         }
       />

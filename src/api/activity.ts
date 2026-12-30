@@ -7,6 +7,7 @@ import { datasetPhase } from "../workflows/code-review/generate-dataset.js";
 
 // Ask visibility for the job types we display, not thousands of solver trials or discovery shards.
 const types = [
+  "EvaluationRun",
   "Author",
   "Batch",
   "DocsSuggestions",
@@ -39,6 +40,10 @@ export function activitySource(client: Client): ActivitySource {
             ...(info.type === "selfBenchDocsSuggestionsWorkflow" && {
               repoId: info.memo?.repoId,
               jobId: info.memo?.jobId,
+            }),
+            ...(info.type === "selfBenchEvaluationRunWorkflow" && {
+              model: info.memo?.model,
+              trials: info.memo?.trials,
             }),
           };
           if (info.type === "selfBenchValidationBenchDatasetWorkflow") {

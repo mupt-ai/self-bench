@@ -8,6 +8,7 @@ import { type EvaluationScope, scopeKey } from "../contracts/evaluation-scope.js
 import { productionRegistryCatalog } from "../harbor/registry/registry-catalog.js";
 import type { BenchmarkAddInput } from "./benchmarks/add.js";
 import type { StopEvaluation } from "./cancel.js";
+import { initialEvaluation } from "./store.js";
 import type { ModelSummaryRequest } from "./summaries/model-summary.js";
 import type { TaskAuditRequest, TaskRef } from "./summaries/task-audit.js";
 import type { EvaluationInput, FailedTrial } from "./types.js";
@@ -22,12 +23,15 @@ export function evaluationStarter(
   env: NodeJS.ProcessEnv = process.env,
 ) {
   return async (input: EvaluationInput): Promise<void> => {
+    const { modelLabel, trials } = initialEvaluation(input, input.modelName);
     try {
       await client.workflow.start("selfBenchEvaluationRunWorkflow", {
         workflowId: evaluationWorkflowId(input, input.id),
         taskQueue: env.SELFBENCH_EVAL_TASK_QUEUE ?? fallbackQueue,
         args: [input],
         workflowExecutionTimeout: "73 hours",
+        // Running Now shows these until a worker writes the run's record.
+        memo: { model: modelLabel, trials: trials.length },
         workflowIdReusePolicy: WorkflowIdReusePolicy.REJECT_DUPLICATE,
       });
     } catch (error) {

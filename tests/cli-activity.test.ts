@@ -24,6 +24,7 @@ const jobs = [
     ...base,
     id: "abc",
     kind: "evaluation",
+    state: "running",
     model: "Example",
     scope: "repo",
     done: 2,
@@ -54,6 +55,12 @@ test("the activity table shows mixed progress and distinguishes idle from incomp
     "3 active · 2/5 done",
   ])
     expect(text).toContain(part);
+  const blocked = activityTable("acme", {
+    jobs: [{ ...jobs[2], state: "blocked", reason: "API key rejected", active: 0 }],
+    incomplete: false,
+  });
+  expect(blocked).toContain("Example · API key rejected");
+  expect(blocked).toContain("blocked · 2/5 done");
   expect(activityTable("acme", { jobs: [], incomplete: false })).toContain("No active jobs");
   expect(activityTable("acme", { jobs: [], incomplete: true })).not.toContain("No active jobs");
 });

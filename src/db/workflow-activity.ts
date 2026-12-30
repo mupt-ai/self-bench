@@ -19,6 +19,8 @@ export interface LiveWorkflow {
   started: Date;
   repoId?: unknown;
   jobId?: unknown;
+  model?: unknown;
+  trials?: unknown;
 }
 
 /** Resolve only active workflow IDs against the workspace. Never return workflow arguments or memos. */
@@ -158,7 +160,8 @@ export async function workflowJobs(
   }
   const byRepo = new Map(repositories.map((repo) => [repo.id, repo]));
   const runs: { scope: string; runId: string; job: RunningJob }[] = [];
-  for (const { type, id, started, repoId, jobId } of others) {
+  const submitted: RunningJob[] = [];
+  for (const { type, id, started, repoId, jobId, model, trials } of others) {
     const base = { id, createdAt: started.toISOString() };
     if (
       type === "selfBenchDocsSuggestionsWorkflow" &&
@@ -190,6 +193,22 @@ export async function workflowJobs(
       !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(runId)
     )
       continue;
+    if (
+      type === "selfBenchEvaluationRunWorkflow" &&
+      typeof model === "string" &&
+      typeof trials === "number"
+    )
+      submitted.push({
+        ...base,
+        ...scope,
+        kind: "evaluation",
+        id: runId,
+        state: "starting",
+        model,
+        done: 0,
+        total: trials,
+        active: 0,
+      });
     if (type === "selfBenchRegradeWorkflow")
       runs.push({ scope: key, runId, job: { ...base, ...scope, kind: "regrade", runId } });
     if (type === "selfBenchFailedTrialWorkflow")
@@ -234,6 +253,20 @@ export async function workflowJobs(
       ]),
     );
     for (const run of runs) if (keys.get(run.runId) === run.scope) jobs.push(run.job);
+  }
+  if (submitted.length) {
+    // Once a run has a record, even a deleted one, the record decides whether it is listed.
+    const recorded = await db
+      .select({ id: evaluations.id })
+      .from(evaluations)
+      .where(
+        inArray(
+          evaluations.id,
+          submitted.map((job) => job.id),
+        ),
+      );
+    const ids = new Set(recorded.map((row) => row.id));
+    jobs.push(...submitted.filter((job) => !ids.has(job.id)));
   }
   return jobs;
 }

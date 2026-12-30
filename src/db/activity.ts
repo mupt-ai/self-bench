@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { RunningJob } from "../contracts/activity.js";
 import { BATCH_LIFETIME_MS, BATCH_START_GRACE_MS } from "../contracts/config/execution-limits.js";
 import type { Database } from "./client.js";
@@ -26,7 +26,12 @@ export async function runningJobs(
   const phase = sql<
     Extract<RunningJob, { kind: "generation" }>["phase"]
   >`${batches.state}->>'phase'`;
-  const [evaluations, generation, review, jobs] = await Promise.all([
+  // A run with no trial running is starting, between trials, or blocked; only its live workflow
+  // tells it from one that was abandoned.
+  const liveRuns = workflows
+    .filter((w) => w.type === "selfBenchEvaluationRunWorkflow")
+    .map((w) => w.id.split("/").at(-1) ?? "");
+  const [evaluations, generation, review, background] = await Promise.all([
     db
       .select({
         id: runs.id,
@@ -37,6 +42,7 @@ export async function runningJobs(
         benchmark: benchmarks.name,
         group: groups.name,
         slug: groups.slug,
+        blocked: sql<string | null>`${runs.config}->'blocked'->>'reason'`,
         total: sql<number>`count(*)::int`,
         done: sql<number>`(count(*) filter (where ${trials.status} in ('completed','failed')))::int`,
         active: sql<number>`(count(*) filter (where ${trials.status} = 'running'))::int`,
@@ -48,9 +54,11 @@ export async function runningJobs(
       .innerJoin(trials, eq(trials.evaluationId, runs.id))
       .where(
         and(
-          sql`${runs.status} = 'running'`,
+          or(
+            sql`${runs.status} = 'running'`,
+            and(eq(runs.status, "queued"), inArray(runs.id, liveRuns)),
+          ),
           isNull(runs.deletedAt),
-          sql`${runs.config}->>'blocked' is null`,
           or(
             eq(repos.orgId, orgId),
             eq(benchmarks.orgId, orgId),
@@ -59,7 +67,7 @@ export async function runningJobs(
         ),
       )
       .groupBy(runs.id, repos.id, benchmarks.id, groups.id)
-      .having(sql`bool_or(${trials.status} = 'running')`),
+      .having(or(sql`bool_or(${trials.status} = 'running')`, inArray(runs.id, liveRuns))),
     db
       .select({ id: batches.runId, name: repos.fullName, createdAt: batches.createdAt, phase })
       .from(repos)
@@ -89,6 +97,9 @@ export async function runningJobs(
       ),
     workflowJobs(db, orgId, includeGroups, workflows),
   ]);
+  // A run recorded while these were read concurrently may come back from both.
+  const recorded = new Set(evaluations.map((row) => row.id));
+  const jobs = background.filter((job) => job.kind !== "evaluation" || !recorded.has(job.id));
   const sources = new Map<string, string>();
   if (evaluations.some((row) => row.docs)) {
     const docs = await db
@@ -106,6 +117,7 @@ export async function runningJobs(
     benchmark,
     group,
     slug,
+    blocked,
     model,
     done,
     total,
@@ -120,6 +132,8 @@ export async function runningJobs(
       name,
       scope: docs ? "docs" : benchmark ? "public" : group ? "group" : "repo",
       ...(slug ? { slug } : {}),
+      state: blocked !== null ? "blocked" : active + done === 0 ? "starting" : "running",
+      ...(blocked !== null ? { reason: blocked } : {}),
       model,
       done,
       total,

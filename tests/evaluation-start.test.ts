@@ -18,6 +18,10 @@ test("solver runs use the evaluation queue, falling back to the default and neve
       taskQueue: env.SELFBENCH_EVAL_TASK_QUEUE ?? "default",
       args: [input],
       workflowExecutionTimeout: "73 hours",
+      memo: {
+        model: input.modelLabel ?? input.modelName,
+        trials: input.tasks.length * input.harnesses.length,
+      },
       workflowIdReusePolicy: "REJECT_DUPLICATE",
     });
   }

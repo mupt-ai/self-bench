@@ -1030,6 +1030,19 @@
                           "environment": {
                             "type": "string"
                           },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "starting",
+                              "running",
+                              "blocked"
+                            ],
+                            "description": "Evaluations only. A blocked run paused after an error and waits to be resumed or cancelled."
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Why a blocked evaluation paused."
+                          },
                           "active": {
                             "type": "integer"
                           },
