@@ -107,7 +107,7 @@ export async function writeTrialOutput(
 }
 
 /** Reads `{ log, steps }` from an immutable trial output key, defaulting to empty when absent. */
-async function readTrialOutput(
+export async function readTrialOutput(
   artifacts: ArtifactStore,
   outputKey: string | null,
 ): Promise<{ log: string; steps: SolverStep[] }> {

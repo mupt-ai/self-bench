@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { LocalArtifactStore } from "../src/artifacts/local.js";
-import { initialEvaluation } from "../src/evaluation/store.js";
+import { evaluationPrefix, initialEvaluation } from "../src/evaluation/store.js";
 import { summarizable } from "../src/evaluation/summaries/model-summary.js";
 import { summaryMaterial } from "../src/evaluation/summaries/model-summary-material.js";
 import type { EvaluationInput, EvaluationTrial } from "../src/evaluation/types.js";
@@ -108,4 +109,65 @@ test("the material gives each configuration its rates by difficulty and change s
   // How each failure went, from its checks.
   expect(material).toContain('<failed_task id="wide" how="broke existing behavior">');
   expect(material).toContain('<failed_task id="tiny" how="its change did not apply">');
+});
+
+test("large verifier fallbacks are streamed one at a time while preserving the excerpt", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "selfbench-verifier-excerpt-"));
+  try {
+    const scope = { repoId: 1 };
+    const stdout = "0/verifier/test-stdout.txt";
+    const stderr = "0/verifier/test-stderr.txt";
+    const runs = ["alpha", "beta"].map((name) =>
+      run(name, { task: fail({}, { artifacts: [stdout, stderr, "0/solver/result.json"] }) }),
+    );
+    const tasks = [{ runId: "run-one", taskId: "task", bundleKey: "missing.tar.gz" }];
+    const store = new LocalArtifactStore(directory);
+    const read = store.openReadByKey.bind(store);
+    let active = 0;
+    let peak = 0;
+    const opened: string[] = [];
+    const middle = Buffer.alloc(64 * 1024, "x");
+    // Split an emoji across chunks to exercise streaming UTF-8 decode.
+    const ending = Buffer.from(`🏁 ${"y".repeat(700)}`);
+    store.openReadByKey = async (key) => {
+      if (!key.includes("/artifacts/")) return read(key);
+      opened.push(key);
+      active += 1;
+      peak = Math.max(peak, active);
+      return Readable.from(
+        (async function* () {
+          try {
+            if (key.endsWith(stderr)) {
+              yield Buffer.from("first error\n");
+              for (let i = 0; i < 512; i += 1) yield middle;
+            } else {
+              yield ending.subarray(0, 2);
+              yield ending.subarray(2);
+              yield Buffer.from("   \n");
+            }
+          } finally {
+            active -= 1;
+          }
+        })(),
+      );
+    };
+    store.getByKey = async () => {
+      throw new Error("Verifier output must be streamed");
+    };
+    const material = await summaryMaterial(store, scope, tasks, [
+      ...summarizable(runs, tasks).values(),
+    ]);
+    expect(peak).toBe(1);
+    expect(opened).toEqual(
+      runs.flatMap((entry) =>
+        [stderr, stdout].map((path) => `${evaluationPrefix(scope, entry.id)}artifacts/${path}`),
+      ),
+    );
+    const head = "test-stderr.txt:\nfirst error\n";
+    const total = head.length + middle.length * 512 + "\n\ntest-stdout.txt:\n🏁 ".length + 700;
+    const excerpt = `${head}${"x".repeat(400 - head.length)}\n[… ${total - 1_000} characters omitted …]\n${"y".repeat(600)}`;
+    expect(material.split(`<verifier_output>\n${excerpt}\n</verifier_output>`)).toHaveLength(3);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

@@ -1,4 +1,4 @@
-import { expandBundle } from "../../artifacts/bundle.js";
+import { readBundleTextFiles } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import { evaluationTaskKey } from "../../contracts/evaluation.js";
 import type { EvaluationScope } from "../../contracts/evaluation-scope.js";
@@ -10,6 +10,7 @@ import { evaluationPrefix } from "../store.js";
 import type { EvaluationTrial } from "../types.js";
 import { excerpt, VERIFIER_FILE } from "./failure-material.js";
 import type { SummaryTask } from "./model-summary.js";
+import { streamedExcerpt } from "./streamed-excerpt.js";
 
 /**
  * The most failures read per configuration. Failures the other configurations passed come first,
@@ -93,11 +94,16 @@ async function shapes(
   for (let start = 0; start < tasks.length; start += READS_AT_ONCE) {
     await Promise.all(
       tasks.slice(start, start + READS_AT_ONCE).map(async (task) => {
-        const files = (await expandBundle(store, task.bundleKey).catch(() => undefined))?.files;
+        const files = (
+          await readBundleTextFiles(store, task.bundleKey, [
+            "instruction.md",
+            "solution/gold.patch",
+          ]).catch(() => undefined)
+        )?.files;
         const text = (path: string) => files?.find((file) => file.path === path)?.text;
         const [instruction, patch] = [text("instruction.md"), text("solution/gold.patch")];
         found.set(evaluationTaskKey(task.runId, task.taskId), {
-          ...(instruction ? { instruction } : {}),
+          ...(instruction ? { instruction: opening(instruction, 250) } : {}),
           ...(patch ? patchSize(patch) : {}),
         });
       }),
@@ -194,24 +200,22 @@ export async function summaryMaterial(
       shared.has(key) ? `shared_failure="true"` : "",
       `outcomes="${line}"`,
     ].filter(Boolean);
-    return `<task ${attributes.join(" ")}>${opening(instruction ?? "", 250)}</task>`;
+    return `<task ${attributes.join(" ")}>${instruction ?? ""}</task>`;
   });
 
   const passedBy = (key: string) => trialsOn(key).filter(passed).length;
-  const failures = await Promise.all(
-    chosen.map(async ({ results }, index) => {
-      const failed = [...results]
-        .filter(([key, { trial }]) => !passed(trial) && !shared.has(key))
-        .sort(([a], [b]) => passedBy(b) - passedBy(a))
-        .slice(0, MAX_FAILURES);
-      const evidence = await Promise.all(
-        failed.map(([, { run, trial }]) => failedTask(store, scope, run.id, trial)),
-      );
-      return [`<failures configuration="${labelOf(index)}">`, ...evidence, "</failures>"].join(
-        "\n\n",
-      );
-    }),
-  );
+  const failures: string[] = [];
+  for (const [index, { results }] of chosen.entries()) {
+    const failed = [...results]
+      .filter(([key, { trial }]) => !passed(trial) && !shared.has(key))
+      .sort(([a], [b]) => passedBy(b) - passedBy(a))
+      .slice(0, MAX_FAILURES);
+    const evidence = [`<failures configuration="${labelOf(index)}">`];
+    for (const [, { run, trial }] of failed) {
+      evidence.push(await failedTask(store, scope, run.id, trial));
+    }
+    failures.push([...evidence, "</failures>"].join("\n\n"));
+  }
   return [configurations.join("\n"), `<tasks>\n${outcomes.join("\n")}\n</tasks>`, ...failures].join(
     "\n\n",
   );
@@ -232,24 +236,26 @@ async function failedTask(
   const explained = trial.failureSummary?.text;
   const prefix = `${evaluationPrefix(scope, runId)}artifacts/`;
   const output = explained
-    ? []
-    : await Promise.all(
-        trial.artifacts
-          .filter((artifact) => VERIFIER_FILE.test(artifact))
-          .sort()
-          .map(async (artifact) => {
-            const bytes = await store.getByKey(`${prefix}${artifact}`);
-            return `${artifact.split("/").at(-1)}:\n${Buffer.from(bytes ?? []).toString("utf8")}`;
-          }),
-      );
+    ? ""
+    : await streamedExcerpt(verifierOutput(store, prefix, trial), 1_000);
   const kind = failureKind(trial);
   return [
     `<failed_task id="${trial.taskId}"${kind ? ` how="${kind}"` : ""}>`,
     section("verifier_checks", JSON.stringify(trial.rewards), 300),
     section("explanation", explained, 700),
-    section("verifier_output", output.join("\n\n"), 1_000),
+    output ? `<verifier_output>\n${output}\n</verifier_output>` : "",
     "</failed_task>",
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Files in their original order, with only one verifier stream open at a time. */
+async function* verifierOutput(store: ArtifactStore, prefix: string, trial: EvaluationTrial) {
+  const artifacts = trial.artifacts.filter((artifact) => VERIFIER_FILE.test(artifact)).sort();
+  for (const [index, artifact] of artifacts.entries()) {
+    yield `${index ? "\n\n" : ""}${artifact.split("/").at(-1)}:\n`;
+    const body = await store.openReadByKey(`${prefix}${artifact}`);
+    if (body) yield* body.setEncoding("utf8");
+  }
 }
