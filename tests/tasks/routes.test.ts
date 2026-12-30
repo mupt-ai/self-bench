@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { taskState } from "../../src/db/task-record.js";
+import { runCommand } from "../../src/lib/process.js";
 import { seededTaskSite } from "../support/ingest-tasks.js";
 import type { AuthServer } from "../support/site-fixture.js";
 
@@ -127,6 +131,27 @@ describe("task routes", () => {
       bundles: [expect.objectContaining({ stage: "review" })],
     });
     expect((await site.request("/api/orgs/mupt-ai/repos/x/y/tasks", { headers })).status).toBe(404);
+  });
+
+  test("serves a bundle's starting project only under its own run", async () => {
+    const { site, headers, artifacts, ingest } = await signedIn();
+    await ingest();
+    const directory = "runs/run-one/verify/c1/r1/compile/attempt-1";
+    const root = await mkdtemp(join(tmpdir(), "selfbench-project-"));
+    await writeFile(join(root, "README.md"), "# Demo\n");
+    const snapshot = join(root, "repo.tar.gz");
+    await runCommand("tar", ["-czf", snapshot, "-C", root, "README.md"]);
+    await artifacts.putFile(`${directory}/repo.tar.gz`, snapshot, "application/gzip");
+    const project = (key: string) =>
+      site.request(`${REPO}/runs/run-one/bundle?key=${encodeURIComponent(key)}&project=1`, {
+        headers,
+      });
+
+    const found = await project(`${directory}/harbor-task.tar.gz`);
+    expect(await found.json()).toMatchObject({ files: [{ path: "README.md", text: "# Demo\n" }] });
+    expect((await project("runs/other/x/harbor-task.tar.gz")).status).toBe(400);
+    expect((await project("runs/run-one/x/harbor-task.tar.gz")).status).toBe(404);
+    await rm(root, { recursive: true, force: true });
   });
 
   test("pure helpers: PR fallback and task state", () => {

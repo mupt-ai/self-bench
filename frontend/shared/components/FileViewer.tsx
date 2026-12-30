@@ -10,6 +10,8 @@ export interface OpenFile {
   sizeBytes?: number;
   text?: string;
   error?: string;
+  /** `text` is a patch of this file, shown as a diff. */
+  diff?: boolean;
 }
 
 // The diff renderer and its highlighter are most of the viewer's weight; only patches load it.
@@ -76,7 +78,7 @@ export function FileViewer({
       </Block>
     );
   } else {
-    const kind = fileKind(file.path);
+    const kind = file.diff ? "patch" : fileKind(file.path);
     const kindLabel = KIND_LABELS[kind] ?? kind;
     const shown = kind === "json" ? prettyJson(file.text) : file.text;
     const lines = shown.replace(/\n$/, "").split("\n").length;

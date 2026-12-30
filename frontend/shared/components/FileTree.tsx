@@ -13,10 +13,13 @@ export function FileTree({
   files,
   current,
   onOpen,
+  marks,
 }: {
   files: readonly TaskFileEntry[];
   current: string | null;
   onOpen: (path: string) => void;
+  /** Words shown beside some files in place of their size. */
+  marks?: ReadonlyMap<string, string>;
 }) {
   const root = React.useMemo(() => buildTree(files), [files]);
   const list = React.useRef<HTMLUListElement>(null);
@@ -33,7 +36,14 @@ export function FileTree({
   return (
     <ul ref={list} className="list-none py-2 font-mono">
       {root.children.map((node) => (
-        <TreeNode key={node.path} node={node} depth={0} current={current} onOpen={onOpen} />
+        <TreeNode
+          key={node.path}
+          node={node}
+          depth={0}
+          current={current}
+          onOpen={onOpen}
+          marks={marks}
+        />
       ))}
     </ul>
   );
@@ -44,29 +54,35 @@ function TreeNode({
   depth,
   current,
   onOpen,
+  marks,
 }: {
   node: Node;
   depth: number;
   current: string | null;
   onOpen: (path: string) => void;
+  marks: ReadonlyMap<string, string> | undefined;
 }) {
   const style = { "--depth": depth } as React.CSSProperties;
   const chosen = current === node.path;
   if (node.file) {
     const binary = node.file.text === undefined;
+    const mark = marks?.get(node.path);
     return (
       <li>
         <button
           type="button"
-          className={`flex min-h-8 touch:min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 border-l-2 border-transparent py-1 pr-4 pl-[calc(14px+var(--depth)*14px)] text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-current:border-foreground aria-current:bg-foreground/[0.06] aria-current:font-medium aria-current:text-foreground [&_span:first-child]:min-w-0 [&_span:first-child]:truncate ${binary ? "opacity-50" : ""}`}
+          className={`flex min-h-8 touch:min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 border-l-2 border-transparent py-1 pr-4 pl-[calc(14px+var(--depth)*14px)] text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-current:border-foreground aria-current:bg-foreground/[0.06] aria-current:font-medium aria-current:text-foreground [&_span:first-child]:min-w-0 [&_span:first-child]:truncate ${binary ? "opacity-50" : ""} ${mark ? "flex-col items-start! gap-0!" : ""}`}
           style={style}
           aria-current={chosen}
           onClick={() => onOpen(node.path)}
           title={node.path}
         >
           <span>{node.name}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {formatBytes(node.file.sizeBytes)}
+          {/* Under the name, so a long mark never crowds it out of a narrow list. */}
+          <span
+            className={`shrink-0 text-xs ${mark ? "font-sans font-semibold text-foreground" : "text-muted-foreground"}`}
+          >
+            {mark ?? formatBytes(node.file.sizeBytes)}
           </span>
         </button>
       </li>
@@ -88,6 +104,7 @@ function TreeNode({
             depth={depth + 1}
             current={current}
             onOpen={onOpen}
+            marks={marks}
           />
         ))}
       </ul>

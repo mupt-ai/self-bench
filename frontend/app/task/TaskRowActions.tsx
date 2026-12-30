@@ -16,7 +16,10 @@ export function TaskRowActions(
   ),
 ) {
   const { disabled } = props;
-  const label = "task" in props ? `${props.task.taskId} from ${props.task.runId}` : props.label;
+  const label =
+    "task" in props
+      ? `${props.task.title ?? props.task.taskId} from ${props.task.runId}`
+      : props.label;
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   return (

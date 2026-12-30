@@ -68,3 +68,28 @@ test("review rows use the dataset table without requiring generation or deletion
   expect(html).toContain("</a><button");
   expect(html).not.toMatch(/Difficulty|Delete Task/);
 });
+
+test("rows lead with a task's title and add the run ID only to tell two apart", () => {
+  const task = (runId: string, title: string) =>
+    ({ runId, taskId: `scenario-${runId}`, title, state: "accepted" }) as TaskItem;
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <TaskList
+        fullName="owner/repo"
+        tasks={[task("one", "Export IDs"), task("two", "Rename"), task("three", "Rename")]}
+        back="/repos/owner/repo"
+        selected={new Set()}
+        busy={false}
+        onSelect={() => {}}
+        onDelete={() => {}}
+      />
+    </MemoryRouter>,
+  );
+  const text = (html.match(/<a\b[^>]*>.*?<\/a>/g) ?? []).map((link) =>
+    link.replace(/<[^>]+>/g, " "),
+  );
+  expect(text[0]).toContain("Export IDs");
+  expect(text[0]).not.toMatch(/scenario-one|\bone\b/);
+  expect(text[1]).toContain("two");
+  expect(text[2]).toContain("three");
+});

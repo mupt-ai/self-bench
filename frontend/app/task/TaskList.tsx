@@ -84,13 +84,24 @@ export function TaskTable<T extends ListTask>({
   name?: (task: T) => string;
 }) {
   const linkState = queueState(tasks, back, "Dataset");
+  // A run ID only helps tell two tasks of the same title apart.
+  const titles = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { title } of tasks) {
+    if (!title) continue;
+    if (titles.has(title)) repeated.add(title);
+    titles.add(title);
+  }
   return (
     <div>
       <TaskListHeader heading={heading ?? "Difficulty"} />
       <ul className="list-none divide-y divide-border" aria-label="Dataset Tasks">
         {tasks.map((task) => {
-          const title = name?.(task) ?? task.taskId;
+          // A written title says what the task does; its ID is only that title slugged.
+          const titled = name ? undefined : task.title;
+          const title = name?.(task) ?? titled ?? task.taskId;
           const detail = subtitle?.(task) ?? task.runId;
+          const showDetail = !titled || !!subtitle || repeated.has(titled);
           const disabled = busy || task.pipelineStatus === "in_progress";
           return (
             <li
@@ -116,27 +127,34 @@ export function TaskTable<T extends ListTask>({
               >
                 <span className="flex min-w-0 flex-col gap-1">
                   <span
-                    className="line-clamp-2 font-mono text-sm leading-6 font-medium wrap-anywhere md:line-clamp-1"
+                    className={cn(
+                      "line-clamp-2 text-sm leading-6 font-medium wrap-anywhere md:line-clamp-1",
+                      !titled && "font-mono",
+                    )}
                     title={title}
                   >
                     {title}
                   </span>
-                  <span className="flex min-w-0 items-center gap-2 text-xs leading-5 text-muted-foreground">
-                    {task.sourcePr ? (
-                      <span className="shrink-0 font-mono xl:hidden">
-                        PR #{task.sourcePr}
-                        <span className="ml-2 text-input">/</span>
-                      </span>
-                    ) : task.title ? (
-                      <span className="min-w-0 truncate xl:hidden" title={task.title}>
-                        {task.title}
-                        <span className="ml-2 text-input">/</span>
-                      </span>
-                    ) : null}
-                    <span className="truncate font-mono" title={detail}>
-                      {detail}
+                  {(task.sourcePr || showDetail) && (
+                    <span
+                      className={cn(
+                        "flex min-w-0 items-center gap-2 text-xs leading-5 text-muted-foreground",
+                        !showDetail && "xl:hidden",
+                      )}
+                    >
+                      {task.sourcePr ? (
+                        <span className="shrink-0 font-mono xl:hidden">
+                          PR #{task.sourcePr}
+                          {showDetail && <span className="ml-2 text-input">/</span>}
+                        </span>
+                      ) : null}
+                      {showDetail && (
+                        <span className="truncate font-mono" title={detail}>
+                          {detail}
+                        </span>
+                      )}
                     </span>
-                  </span>
+                  )}
                   {task.state === "in_progress" ? (
                     <span className="truncate text-xs leading-5 text-muted-foreground">
                       {task.stage}

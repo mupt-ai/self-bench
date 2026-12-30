@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { BundleNotFoundError, expandBundle } from "../../artifacts/bundle.js";
 import type { ArtifactStore } from "../../artifacts/index.js";
+import { readProject } from "../../artifacts/project.js";
 import { rewriteTaskToml } from "../../artifacts/rewrite-archive.js";
 import { editTaskToml } from "../../artifacts/task-toml.js";
 import type { RepoStore } from "../../db/repos.js";
@@ -79,6 +80,10 @@ export function createRepoRunArtifactRoutes(
         }
         return true;
       }
+      if (kind === "bundle" && url.searchParams.has("project")) {
+        await serveProject(response, artifacts, runId, url.searchParams.get("key") ?? "");
+        return true;
+      }
       // The task's own bundle shows the limits it runs with now, which edits keep on its row.
       const key = url.searchParams.get("key");
       const task = key?.endsWith(".tar.gz")
@@ -113,6 +118,21 @@ export async function handleRunArtifactRoute(
     match[2] as "artifacts" | "bundle",
   );
   return true;
+}
+
+async function serveProject(
+  response: ServerResponse,
+  store: ArtifactStore,
+  runId: string,
+  key: string,
+): Promise<void> {
+  if (!isRunArtifactKey(runId, key) || !key.endsWith(".tar.gz")) {
+    sendJson(response, 400, { error: "invalid bundle key" });
+    return;
+  }
+  const project = await readProject(store, key, runId);
+  if (project) sendJson(response, 200, project);
+  else sendJson(response, 404, { error: "project files are not available" });
 }
 
 async function serveRunArtifact(

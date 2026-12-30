@@ -15,6 +15,8 @@ export interface TaskSource {
   loadFiles(id: string): Promise<TaskFiles>;
   artifacts?(id: string): Promise<CandidateArtifacts>;
   loadBundle?(key: string): Promise<TaskFiles>;
+  /** The starting files of the task in the bundle at `key`. */
+  loadProject?(key: string): Promise<TaskFiles>;
   bundleVideoUrl?(key: string, path: string): string;
   readArtifact?(key: string, options?: { start?: number }): Promise<string>;
 }

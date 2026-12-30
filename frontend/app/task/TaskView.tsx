@@ -8,8 +8,9 @@ import { AgentWorkSheet } from "../sheets/AgentWorkSheet";
 import { EnvironmentSheet } from "../sheets/EnvironmentSheet";
 import type { TaskSource } from "../sources/types";
 import { useFeedbackRequest } from "./feedback-link";
+import { useProject } from "./useProject";
 
-type Tab = "file" | "environment" | "pipeline" | "feedback";
+type Tab = "file" | "project" | "environment" | "pipeline" | "feedback";
 
 /**
  * The file review: bundle tree on the left, file / environment / pipeline on the right, and
@@ -93,6 +94,16 @@ export function TaskView({
     }
   }, [files, openFile, tab]);
 
+  const project = useProject({
+    source,
+    bundleKey: loadedKey.current,
+    files,
+    goldPatch: model?.goldPatch,
+    wanted: tab === "project",
+  });
+  // The next task in the queue may have no project to stay on.
+  const shown = tab === "project" && !project ? "file" : tab;
+
   const openPath = (path: string) => {
     const entry = model?.byPath.get(path);
     setOpenFile(
@@ -109,6 +120,7 @@ export function TaskView({
 
   const tabs: [Tab, string][] = [
     ["file", openFile ? `File · ${openFile.path.split("/").pop()}` : "File"],
+    ...(project ? ([["project", "Project"]] as [Tab, string][]) : []),
     ["environment", "Environment"],
     ["pipeline", "Pipeline"],
     ...(feedback ? ([["feedback", "Feedback"]] as [Tab, string][]) : []),
@@ -120,23 +132,35 @@ export function TaskView({
         className="flex min-h-0 flex-col border-r border-b border-border bg-background md:border-b-0"
         aria-label="Files"
       >
-        <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-border px-4">
-          <span className="text-xs font-medium text-muted-foreground">Files</span>
-          {files && <span className="text-xs text-faint tabular-nums">{files.files.length}</span>}
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto">
-          {files ? (
-            files.files.length === 0 ? (
-              <p className={notice}>No files available yet.</p>
-            ) : (
-              <FileTree files={files.files} current={openFile?.path ?? null} onOpen={openPath} />
-            )
-          ) : error ? (
-            <p className={`${notice} !text-destructive`}>{error}</p>
-          ) : (
-            <p className={notice}>Loading files…</p>
-          )}
-        </div>
+        {shown === "project" && project ? (
+          project.tree
+        ) : (
+          <>
+            <div className="flex h-11 shrink-0 items-center gap-2.5 border-b border-border px-4">
+              <span className="text-xs font-medium text-muted-foreground">Files</span>
+              {files && (
+                <span className="text-xs text-faint tabular-nums">{files.files.length}</span>
+              )}
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto">
+              {files ? (
+                files.files.length === 0 ? (
+                  <p className={notice}>No files available yet.</p>
+                ) : (
+                  <FileTree
+                    files={files.files}
+                    current={openFile?.path ?? null}
+                    onOpen={openPath}
+                  />
+                )
+              ) : error ? (
+                <p className={`${notice} !text-destructive`}>{error}</p>
+              ) : (
+                <p className={notice}>Loading files…</p>
+              )}
+            </div>
+          </>
+        )}
       </aside>
       <section className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)]">
         <div
@@ -149,16 +173,18 @@ export function TaskView({
               type="button"
               role="tab"
               className={viewerTab}
-              aria-selected={tab === key}
+              aria-selected={shown === key}
               onClick={() => setTab(key)}
             >
               {label}
             </button>
           ))}
         </div>
-        {tab === "feedback" && feedback ? (
+        {shown === "project" && project ? (
+          project.view
+        ) : shown === "feedback" && feedback ? (
           feedback
-        ) : error && tab !== "pipeline" ? (
+        ) : error && shown !== "pipeline" ? (
           <p className={`${notice} !text-destructive`}>
             {error}{" "}
             {review && (
@@ -167,9 +193,9 @@ export function TaskView({
               </button>
             )}
           </p>
-        ) : tab === "pipeline" ? (
+        ) : shown === "pipeline" ? (
           (evidence ?? <AgentWorkSheet source={source} row={row} />)
-        ) : tab === "file" ? (
+        ) : shown === "file" ? (
           <FileViewer
             key={openFile?.path ?? ""}
             file={openFile}
