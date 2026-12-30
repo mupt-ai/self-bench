@@ -13,8 +13,6 @@ import { configurationName, labelOf, summaryMaterial } from "./model-summary-mat
 import { evaluationPrompt } from "./prompts.js";
 import { failureMessage } from "./task-audit.js";
 
-/** The longest reply kept: an overview and a few sentences per configuration. */
-const REPORT_CHARS = 32_000;
 /** One reply reads every configuration's evidence, so it is given longer than one explanation. */
 const TIMEOUT_MS = 12 * 60_000;
 
@@ -194,7 +192,6 @@ async function summarize(
     {
       system: evaluationPrompt("model-summaries"),
       ask: "Write routing advice for these configurations.",
-      limit: REPORT_CHARS,
       timeoutMs: TIMEOUT_MS,
       onFailure(detail) {
         throw new Error(detail);

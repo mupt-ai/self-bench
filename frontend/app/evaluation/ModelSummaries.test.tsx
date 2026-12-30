@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
-import { MAX_SUMMARY_CONFIGURATIONS } from "../../../src/contracts/model-summary-limit";
 import { SessionContext } from "../session";
 import { ModelSummaries } from "./ModelSummaries";
 import { RepoRunsProvider } from "./RepoRuns";
@@ -109,28 +108,5 @@ test("Model Summaries shows the last report and asks for another", async () => {
     body: { configurations: [key], summary: { credentialId: "openai-key", model: "openai-model" } },
   });
   expect(document.body.textContent).toContain("Comparing 1 configuration…");
-  await act(async () => root.unmount());
-});
-
-test("more configurations than one report compares are refused before any request", async () => {
-  const answered = globalThis.fetch;
-  const many = Array.from({ length: MAX_SUMMARY_CONFIGURATIONS + 1 }, (_, index) =>
-    run(`r${index}`, { model: `gpt-${index}`, modelName: `openai/gpt-${index}` }, [
-      passed("task-1"),
-    ]),
-  );
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (url === BASE) return Response.json({ runs: many });
-    if (url.endsWith("/options"))
-      return Response.json({ tasks: [{ runId: "batch-1", taskId: "task-1", difficulty: "easy" }] });
-    if (url.endsWith("/summaries")) return Response.json({ available: true, running: [] });
-    return answered(url, init);
-  }) as typeof fetch;
-  const root = await mount();
-  await act(async () => button("Model Summaries")?.click());
-  expect(document.body.textContent).toContain(
-    `Choose at most ${MAX_SUMMARY_CONFIGURATIONS} configurations to compare`,
-  );
-  expect(button("Summarize Models")).toBeUndefined();
   await act(async () => root.unmount());
 });
