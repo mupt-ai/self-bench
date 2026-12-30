@@ -31,6 +31,22 @@ export interface FailureSummaryOptions {
 }
 
 /**
+ * The provider refused the saved key a person chose: it is invalid, lacks access, or is out of
+ * credit. The page tells them so; it is not a SelfBench failure (activity-errors.ts).
+ */
+class ModelKeyRejectedError extends Error {
+  override name = "ModelKeyRejectedError";
+}
+
+/** Pi's error output opens with the HTTP status: `401 {…}`, `401: {…}` or `OpenAI API error (401): …`. */
+const KEY_REJECTED_RE = /^(?:[\w ]+ \()?40[123]\b/m;
+
+/** `askModel`'s `onFailure` for a model a person asked: throws what went wrong. */
+export function throwModelFailure(detail: string): never {
+  throw KEY_REJECTED_RE.test(detail) ? new ModelKeyRejectedError(detail) : new Error(detail);
+}
+
+/**
  * Whether a trial completed, failed its tests, and has no explanation yet. A trial a cyber
  * classifier blocked is not explained: its error already says why.
  */

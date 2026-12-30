@@ -8,7 +8,7 @@ import { listEvaluations } from "../store.js";
 import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun } from "../types.js";
 import { explanationModel, headerSecrets } from "./explanation-model.js";
-import { askModel, type FailureSummaryOptions } from "./failure-summary.js";
+import { askModel, type FailureSummaryOptions, throwModelFailure } from "./failure-summary.js";
 import { configurationName, labelOf, summaryMaterial } from "./model-summary-material.js";
 import { evaluationPrompt } from "./prompts.js";
 import { failureMessage } from "./task-audit.js";
@@ -193,9 +193,7 @@ async function summarize(
       system: evaluationPrompt("model-summaries"),
       ask: "Write routing advice for these configurations.",
       timeoutMs: TIMEOUT_MS,
-      onFailure(detail) {
-        throw new Error(detail);
-      },
+      onFailure: throwModelFailure,
     },
     selected,
   );

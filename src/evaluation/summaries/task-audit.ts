@@ -10,7 +10,7 @@ import { redactOutput } from "../trials/output.js";
 import type { EvaluationRun, EvaluationTrial } from "../types.js";
 import { explanationModel, headerSecrets } from "./explanation-model.js";
 import { excerpt, timeLimit, VERIFIER_FILE } from "./failure-material.js";
-import { askModel, type FailureSummaryOptions } from "./failure-summary.js";
+import { askModel, type FailureSummaryOptions, throwModelFailure } from "./failure-summary.js";
 import { evaluationPrompt } from "./prompts.js";
 
 /** The longest audit kept; the prompt asks for a verdict and a few sentences. */
@@ -175,9 +175,7 @@ async function judge(
       system: evaluationPrompt("audit-task"),
       ask: "Is this task fair?",
       limit: AUDIT_CHARS,
-      onFailure(detail) {
-        throw new Error(detail);
-      },
+      onFailure: throwModelFailure,
     },
     selected,
   );
