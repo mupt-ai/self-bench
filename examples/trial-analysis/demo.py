@@ -33,11 +33,16 @@ def reader(org, repo, origin="https://app.selfbench.dev"):
 
 def pages(get, path, stream):
     events, offset = [], 0
+    provenance = None
     while True:
         page = get(f"{path}?stream={stream}&offset={offset}&limit=500")
+        current = (page["source"], page["coverage"])
+        if provenance and provenance != current:
+            raise ValueError("Event source changed during collection. Retry on a finished run.")
+        provenance = current
         events.extend(page["events"])
         if "nextOffset" not in page:
-            return page["coverage"], events
+            return (*provenance, events)
         if page["nextOffset"] <= offset:
             raise ValueError("Event pagination did not advance")
         offset = page["nextOffset"]
@@ -106,14 +111,15 @@ def rows(get, repo, labels):
                     ref[1], ref[2], result["harness"]):
                 raise ValueError("Task changed during collection. Refresh the report.")
             path = f"/{run_id}/trials/{index}/events"
-            coverage, trace = pages(get, path, "trace")
-            _, calls = pages(get, path, "gateway")
+            source, coverage, trace = pages(get, path, "trace")
+            gateway, gateway_coverage, calls = pages(get, path, "gateway")
             key = result["configuration"]
             setting = settings[key]
             condition = run.get("condition") or {}
             tokens = trial.get("tokenUsage", {})
             yield dict(project=repo, task=ref, language=label.get("language"),
-                       evaluationId=run_id, trialIndex=index,
+                       evaluationId=run_id, trialIndex=index, traceSource=source,
+                       gatewaySource=gateway, gatewayCoverage=gateway_coverage,
                        configuration=key, model=setting["model"], harness=setting["harness"],
                        reasoning=setting["reasoning"], condition=condition.get("id"),
                        configuredSkills=condition.get("skills", []),

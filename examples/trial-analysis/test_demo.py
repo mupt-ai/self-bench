@@ -18,11 +18,11 @@ def fixture(path):
         return dict(configurations=configs, taskResults=tasks)
     if "/events?" in path:
         if "stream=gateway" in path:
-            return dict(coverage="unknown", events=[
+            return dict(source="gateway", coverage="unknown", events=[
                 dict(model="main", status="completed", input=n, cacheRead=2, cacheWrite=0)
                 for n in (8, 18)])
         edit = dict(kind="tool", tool="apply_patch", signature=2, at="2026-01-01T00:00:06Z")
-        return dict(coverage="recorded", events=[
+        return dict(source="atif", coverage="recorded", events=[
             dict(kind="tool", tool="Read", signature=1, path="src/a.py", at="2026-01-01T00:00:02Z"),
             edit, edit])
     skill = path.endswith("skill")
@@ -62,8 +62,9 @@ class DemoTest(unittest.TestCase):
     def test_missing(self):
         for coverage, expected in [("recorded", "none_observed"), ("partial", "unknown")]:
             self.assertEqual(behavior({}, coverage, [], [], [])["firstEditCall"]["state"], expected)
-        pages_in = iter([dict(events=[1], nextOffset=1), dict(events=[2], coverage="partial")])
-        self.assertEqual(pages(lambda _: next(pages_in), "/events", "trace"), ("partial", [1, 2]))
+        pages_in = iter([dict(source="pi", coverage="partial", events=[1], nextOffset=1),
+                         dict(source="pi", coverage="partial", events=[2])])
+        self.assertEqual(pages(lambda _: next(pages_in), "/events", "trace"), ("pi", "partial", [1, 2]))
 
 
 if __name__ == "__main__":
