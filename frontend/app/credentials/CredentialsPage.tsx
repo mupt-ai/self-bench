@@ -166,9 +166,13 @@ function CredentialsContent({ org }: { org: string }) {
       {changing && (
         <EditCredentialDialog
           credential={changing}
+          bedrockExternalId={data?.bedrockExternalId ?? null}
           onClose={() => setChanging(undefined)}
           onSave={async (settings) => {
-            await evaluationRequest(`${url}/${changing.id}/update`, settings);
+            const { value, ...otherSettings } = settings;
+            await evaluationRequest(`${url}/${changing.id}/update`, otherSettings);
+            if (value !== undefined)
+              await evaluationRequest(`${url}/${changing.id}/update`, { value });
             setChanging(undefined);
             setNotice("Credential saved.");
             await refresh();

@@ -29,9 +29,10 @@ const pattern =
 const updateSchema = z
   .object({
     name: credentialSchema.shape.name.optional(),
+    value: z.string().min(1).max(24_000).optional(),
     maxSandboxes: maxSandboxesSchema.nullable().optional(),
     maxBuilds: maxSandboxesSchema.nullable().optional(),
-    maxTotalMemoryMb: credentialSchema.shape.maxTotalMemoryMb.nullable(),
+    maxTotalMemoryMb: credentialSchema.shape.maxTotalMemoryMb.nullable().optional(),
     models: savedModelsSchema.optional(),
     resourceLimits: resourceLimitsSchema.nullable().optional(),
   })
@@ -77,8 +78,41 @@ export async function credentialRoutes(
           : null,
       });
     } else if (mutation && credentialId && (action === "update" || action === "limit")) {
-      const { name, maxSandboxes, maxBuilds, maxTotalMemoryMb, models, resourceLimits } =
-        updateSchema.parse(JSON.parse((await readBody(request, 8192)).toString()));
+      const { name, value, maxSandboxes, maxBuilds, maxTotalMemoryMb, models, resourceLimits } =
+        updateSchema.parse(JSON.parse((await readBody(request, 40_000)).toString()));
+      if (value !== undefined) {
+        if (
+          [name, maxSandboxes, maxBuilds, maxTotalMemoryMb, models, resourceLimits].some(
+            (field) => field !== undefined,
+          )
+        )
+          throw new BadRequestError("Update the API key separately from other settings");
+        const current = await credentials.find(org.id, credentialId);
+        const secret = current && (await credentials.secret(org.id, credentialId));
+        if (!current || !secret) throw new BadRequestError("Credential not found");
+        if (current.auth !== "api-key" || current.kind === "dari-link")
+          throw new BadRequestError("Only API key credentials can be updated");
+        const parsed = credentialSchema.parse({
+          name: current.name,
+          kind: current.kind,
+          auth: current.auth,
+          ...secret,
+          value,
+          ...(current.endpoint ? { endpoint: current.endpoint } : {}),
+        });
+        const { draft, named } = await verifiedKey(
+          parsed,
+          org.id,
+          options.env ?? process.env,
+          options.fetch ? { fetch: options.fetch } : {},
+        );
+        await credentials.replaceSecret(
+          org.id,
+          credentialId,
+          { ...secret, value: draft.value },
+          named,
+        );
+      }
       if (maxTotalMemoryMb !== undefined)
         await credentials.limit(
           org.id,

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import { CredentialEditor } from "./CredentialEditor";
 import { EditCredentialDialog } from "./CredentialSettings";
+import { ReplacementKeyFields } from "./ReplacementKeyFields";
 
 test("Edit Credential starts from the credential's name and limits", () => {
   const edit = (credential: CredentialInfo) =>
@@ -32,4 +33,28 @@ test("Edit Credential starts from the credential's name and limits", () => {
   expect(html).toMatch(/id="credential-max-sandboxes"[^>]*value="20"/);
   expect(html).toMatch(/id="credential-max-builds"[^>]*value="10"/);
   expect(edit({ ...e2b, kind: "modal" })).not.toContain("Max Concurrent Builds");
+});
+
+test("replacement key input is blank and masked, without reading the saved key", () => {
+  const credential: CredentialInfo = {
+    id: "id",
+    name: "Model",
+    kind: "openai",
+    auth: "api-key",
+    createdAt: "2026-09-09T00:00:00Z",
+    last4: "1234",
+  };
+  const html = renderToStaticMarkup(
+    <ReplacementKeyFields
+      credential={credential}
+      replace
+      value=""
+      externalId={null}
+      onReplace={() => {}}
+      onChange={() => {}}
+    />,
+  );
+  expect(html).toContain('type="password"');
+  expect(html).toContain('value=""');
+  expect(html).not.toContain("1234");
 });
