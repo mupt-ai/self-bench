@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { evaluationTaskKey } from "../../../src/contracts/evaluation";
 import type { EvaluationRun } from "../../shared/api/evaluation";
 import { installGlobals } from "../../shared/test-globals";
 import { errored, passed, run, type TrialSpec } from "../evaluation/results-fixture";
@@ -133,4 +134,13 @@ test("a Dari Docs batch uses its environment names, not run order", () => {
   ]);
   expect(render(after, before)).toContain("0/1 → 1/1 passed");
   expect(rows(after, before)).toContain("otherPassedErrorInconclusive");
+});
+
+test("names each row by its dataset task's title", () => {
+  const titles = new Map([[evaluationTaskKey("batch-1", "scenario-export"), "Export IDs"]]);
+  const before = snapshot("PR 12 Before", [passed("scenario-export")]);
+  const after = snapshot("PR 12 After", [passed("scenario-export")]);
+  const html = renderToStaticMarkup(<DocsComparison runs={[before, after]} titles={titles} />);
+  expect(html).toContain("Export IDs");
+  expect(html).not.toContain("scenario-export");
 });

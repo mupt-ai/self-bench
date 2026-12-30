@@ -71,7 +71,14 @@ const changes = {
   inconclusive: ["Inconclusive", "text-warning"],
 };
 
-export function DocsComparison({ runs }: { runs: readonly EvaluationRun[] }) {
+export function DocsComparison({
+  runs,
+  titles,
+}: {
+  runs: readonly EvaluationRun[];
+  /** Dataset task titles by evaluationTaskKey; a task without one shows its ID. */
+  titles?: ReadonlyMap<string, string>;
+}) {
   const [selected, select] = useState("");
   const batches = comparisons(runs);
   const batch = batches.find(({ key }) => key === selected) ?? batches[0];
@@ -80,11 +87,15 @@ export function DocsComparison({ runs }: { runs: readonly EvaluationRun[] }) {
     batch.before?.trials ?? [],
     batch.after?.trials ?? [],
   );
+  const rows = tasks.map((task) => ({
+    ...task,
+    name: titles?.get(evaluationTaskKey(task.runId, task.taskId)) ?? task.taskId,
+  }));
   const names = new Set<string>();
   const repeated = new Set<string>();
-  for (const { taskId } of tasks) {
-    if (names.has(taskId)) repeated.add(taskId);
-    names.add(taskId);
+  for (const { name } of rows) {
+    if (names.has(name)) repeated.add(name);
+    names.add(name);
   }
   return (
     <section className="mb-6 min-w-0">
@@ -123,13 +134,13 @@ export function DocsComparison({ runs }: { runs: readonly EvaluationRun[] }) {
           </tr>
         </thead>
         <tbody>
-          {tasks.map(({ taskId, runId, before, after, change }) => {
+          {rows.map(({ taskId, name, runId, before, after, change }) => {
             const [label, tone] = changes[change];
             return (
               <tr key={evaluationTaskKey(runId, taskId)}>
                 <td className="[overflow-wrap:anywhere]">
-                  {taskId}
-                  {repeated.has(taskId) && <small>{runId}</small>}
+                  {name}
+                  {repeated.has(name) && <small>{runId}</small>}
                 </td>
                 <td>{labels[before]}</td>
                 <td>{labels[after]}</td>

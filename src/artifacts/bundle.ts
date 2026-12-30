@@ -1,4 +1,5 @@
 import { basename, posix } from "node:path";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { extract } from "tar-stream";
@@ -108,13 +109,17 @@ async function withoutSnapshots(
  * viewer shows; undefined when there is no object at `key`. Nothing touches disk: large entries
  * are skipped as they stream past, where a persistent unpacked cache once filled the API's disk.
  */
-async function readArchive(
-  store: BundleStore,
+export async function readArchive(
+  store: Pick<BundleStore, "openReadByKey">,
   key: string,
   keep = isInlineCandidate,
 ): Promise<BundleFile[] | undefined> {
   const body = await store.openReadByKey(key);
-  if (!body) return undefined;
+  return body ? readEntries(body, keep) : undefined;
+}
+
+/** The files of a `.tar.gz` stream, with the bytes of those `keep` asks for. */
+export async function readEntries(body: Readable, keep = isInlineCandidate): Promise<BundleFile[]> {
   const archive = extract();
   const streaming = pipeline(body, createGunzip(), archive);
   // A stream failure also ends the loop below; it is rethrown by the final await.

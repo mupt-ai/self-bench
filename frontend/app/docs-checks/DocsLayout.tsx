@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { evaluationTaskKey } from "../../../src/contracts/evaluation";
 import { fetchConnectedRepos } from "../../shared/api/client";
 import { buttonStyles, EmptyState, Notice, PageFrame, PageHeader } from "../../shared/ui/ui";
 import { EvaluationPage } from "../evaluation/EvaluationPage";
@@ -91,7 +92,16 @@ export function DocsResults() {
   if (data.exists)
     return (
       <EvaluationPage>
-        <DocsComparison runs={runs} />
+        <DocsComparison
+          runs={runs}
+          titles={
+            new Map(
+              data.tasks.flatMap((task) =>
+                task.title ? [[evaluationTaskKey(task.runId, task.taskId), task.title]] : [],
+              ),
+            )
+          }
+        />
       </EvaluationPage>
     );
   return (

@@ -22,7 +22,7 @@ export function DeleteTasksDialog({
       onClose={onCancel}
     >
       {single
-        ? `Remove “${tasks[0]?.taskId}” from this dataset?`
+        ? `Remove “${tasks[0]?.title ?? tasks[0]?.taskId}” from this dataset?`
         : `Remove these ${tasks.length} selected tasks from this dataset?`}{" "}
       They will stay removed after sync. Historical results and artifacts are kept.
     </ConfirmDialog>

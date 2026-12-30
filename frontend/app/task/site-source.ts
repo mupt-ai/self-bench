@@ -22,8 +22,10 @@ function cachedBundle(
   fullName: string,
   runId: string,
   key: string,
+  /** The bundle's starting project rather than its own files. */
+  project = false,
 ): Promise<TaskFiles> {
-  const cacheKey = `${org}\0${fullName}\0${key}`;
+  const cacheKey = `${org}\0${fullName}\0${key}\0${project}`;
   const found = bundles.get(cacheKey);
   if (found) {
     bundles.delete(cacheKey);
@@ -31,7 +33,11 @@ function cachedBundle(
     return found;
   }
   const loading = createApiClient("")
-    .json<TaskFiles>(`${repoRunPath(org, fullName, runId)}/bundle?key=${encodeURIComponent(key)}`)
+    .json<TaskFiles>(
+      `${repoRunPath(org, fullName, runId)}/bundle?key=${encodeURIComponent(key)}${
+        project ? "&project=1" : ""
+      }`,
+    )
     .catch((error: unknown) => {
       bundles.delete(cacheKey);
       throw error;
@@ -70,6 +76,7 @@ export function siteTaskSource(org: string, fullName: string, task: TaskItem): T
     rows: [rowFor(task)],
     artifacts,
     loadBundle,
+    loadProject: (key) => cachedBundle(org, fullName, task.runId, key, true),
     bundleVideoUrl: (key, video) => `${runBase}/bundle?${new URLSearchParams({ key, video })}`,
     readArtifact: (key, options) =>
       api.text(

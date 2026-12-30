@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expandBundle } from "../../src/artifacts/bundle.js";
 import { LocalArtifactStore } from "../../src/artifacts/index.js";
+import { readProject } from "../../src/artifacts/project.js";
+import { shareSnapshot } from "../../src/artifacts/snapshot-store.js";
 import { listArchivedRuns } from "../../src/generation/runs/archived.js";
 import { candidateArtifacts } from "../../src/generation/runs/artifacts.js";
 import { runCommand } from "../../src/lib/process.js";
@@ -169,6 +171,44 @@ describe("harbor task directories and bundles", () => {
       sizeBytes: 4,
     });
     await expect(expandBundle(store, "runs/run-2/missing.tar.gz")).rejects.toThrow("not found");
+  });
+
+  async function tarball(root: string, name: string, files: Record<string, string | Buffer>) {
+    const source = join(root, name);
+    for (const [path, contents] of Object.entries(files)) {
+      await mkdir(join(source, path, ".."), { recursive: true });
+      await writeFile(join(source, path), contents);
+    }
+    const archive = join(root, `${name}.tar.gz`);
+    await runCommand("tar", ["-czf", archive, "-C", source, "."]);
+    return readFile(archive);
+  }
+
+  test("reads a task's starting project, from its snapshot or inside an older bundle", async () => {
+    const root = await temporaryRoot();
+    const store = new LocalArtifactStore(join(root, "store"));
+    const snapshot = await tarball(root, "snapshot", {
+      "README.md": "# Demo\n",
+      "src/app.ts": "export {};\n",
+    });
+    const expected = [
+      { path: "README.md", sizeBytes: 7, text: "# Demo\n" },
+      { path: "src/app.ts", sizeBytes: 11, text: "export {};\n" },
+    ];
+    // A run executes the converted bundle; the snapshot sits beside the compiled one above it.
+    const compiled = "runs/run-6/verify/cand/r1/compile/attempt-1";
+    await store.put(`${compiled}/repo.tar.gz`, snapshot, "application/gzip");
+    await shareSnapshot(store, compiled);
+    const execution = `${compiled}/execution-abc/execution-task.tar.gz`;
+    expect((await readProject(store, execution, "cand"))?.files).toEqual(expected);
+    // Older tasks with services have no snapshot of their own.
+    const older = "runs/run-7/verify/cand/r1/compile/attempt-1/harbor-task.tar.gz";
+    const bundle = await tarball(root, "bundle", {
+      "harbor-task/environment/repo.tar.gz": snapshot,
+    });
+    await store.put(older, bundle, "application/gzip");
+    expect((await readProject(store, older, "cand"))?.files).toEqual(expected);
+    expect(await readProject(store, "runs/run-8/x/source-task.tar.gz", "cand")).toBeUndefined();
   });
 
   test("reads a compiled bundle from its gate task without streaming the snapshots", async () => {
