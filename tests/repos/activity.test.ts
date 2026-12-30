@@ -135,6 +135,21 @@ test("workspace activity shows only live runs, with progress and no secrets", as
         id: `evaluation/${repoId}/${runId}`,
         started: createdAt,
       });
+    // A run no worker has recorded yet is known only from its workflow; a deleted one stays hidden.
+    const unrecorded = crypto.randomUUID();
+    const deleted = await run({ deletedAt: new Date() }, false);
+    for (const [owner, runId] of [
+      [repoId, unrecorded],
+      [repoId, deleted],
+      [foreign.id, crypto.randomUUID()],
+    ])
+      workflows.push({
+        type: "selfBenchEvaluationRunWorkflow",
+        id: `evaluation/${owner}/${runId}`,
+        started: createdAt,
+        model: "Example",
+        trials: 3,
+      });
     const idle = (await (await site.request(path, { headers })).json()) as {
       jobs: { id: string; state: string; reason?: string }[];
     };
@@ -143,6 +158,7 @@ test("workspace activity shows only live runs, with progress and no secrets", as
         [id, ["running", undefined]],
         [blocked, ["blocked", "Key rejected"]],
         [starting, ["starting", undefined]],
+        [unrecorded, ["starting", undefined]],
       ]),
     );
     workflows.length = 0;

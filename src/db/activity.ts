@@ -31,7 +31,7 @@ export async function runningJobs(
   const liveRuns = workflows
     .filter((w) => w.type === "selfBenchEvaluationRunWorkflow")
     .map((w) => w.id.split("/").at(-1) ?? "");
-  const [evaluations, generation, review, jobs] = await Promise.all([
+  const [evaluations, generation, review, background] = await Promise.all([
     db
       .select({
         id: runs.id,
@@ -97,6 +97,9 @@ export async function runningJobs(
       ),
     workflowJobs(db, orgId, includeGroups, workflows),
   ]);
+  // A run recorded while these were read concurrently may come back from both.
+  const recorded = new Set(evaluations.map((row) => row.id));
+  const jobs = background.filter((job) => job.kind !== "evaluation" || !recorded.has(job.id));
   const sources = new Map<string, string>();
   if (evaluations.some((row) => row.docs)) {
     const docs = await db

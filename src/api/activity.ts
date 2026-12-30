@@ -41,6 +41,10 @@ export function activitySource(client: Client): ActivitySource {
               repoId: info.memo?.repoId,
               jobId: info.memo?.jobId,
             }),
+            ...(info.type === "selfBenchEvaluationRunWorkflow" && {
+              model: info.memo?.model,
+              trials: info.memo?.trials,
+            }),
           };
           if (info.type === "selfBenchValidationBenchDatasetWorkflow") {
             // A dataset may wait for a human decision for days without doing any work.
