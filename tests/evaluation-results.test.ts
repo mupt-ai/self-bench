@@ -99,6 +99,7 @@ test("results score each configuration on accepted tasks, and one task's view ad
     expect(one.taskResults[0].results).toContainEqual(
       expect.objectContaining({
         configuration: weak,
+        trialIndex: 0,
         passed: false,
         harness: "codex",
         failureSummary: "It edited the wrong file.",

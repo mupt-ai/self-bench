@@ -138,6 +138,7 @@
               "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/artifacts",
               "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/regrade",
               "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/costs",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/events",
               "PUT /api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/output",
               "POST /api/orgs/{org}/repos/{owner}/{name}/evaluations/purge"
             ]
