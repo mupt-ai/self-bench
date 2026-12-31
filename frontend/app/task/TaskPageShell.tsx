@@ -47,6 +47,7 @@ export function TaskPageShell({
   mono,
   href,
   github,
+  status,
   summary,
   queue,
   position,
@@ -61,11 +62,13 @@ export function TaskPageShell({
   href?: string | undefined;
   /** Whether `href` is on GitHub, so it carries GitHub's mark. */
   github?: boolean;
+  /** Task status and adjacent metadata, below the title on every task page. */
+  status?: React.ReactNode;
   summary?: React.ReactNode;
   queue: ReviewQueue | undefined;
   position: ReturnType<typeof queuePosition>;
   onGo: (task: TaskRef) => void;
-  actions: React.ReactNode;
+  actions?: React.ReactNode;
   /** The task's files. */
   children: React.ReactNode;
 }) {
@@ -93,14 +96,21 @@ export function TaskPageShell({
               title
             )}
           </h1>
+          {(status || actions) && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+              {status && (
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{status}</div>
+              )}
+              {actions && (
+                <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+                  {actions}
+                </div>
+              )}
+            </div>
+          )}
           {summary}
         </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          {queue && position && <QueueNav queue={queue} position={position} onGo={onGo} />}
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {actions}
-          </div>
-        </div>
+        {queue && position && <QueueNav queue={queue} position={position} onGo={onGo} />}
       </header>
       {children}
     </div>

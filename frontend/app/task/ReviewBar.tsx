@@ -1,4 +1,4 @@
-import { Check, CircleX, X } from "lucide-react";
+import { Check, CircleX, Undo2, X } from "lucide-react";
 import React from "react";
 import { clearReview, formatAgo, putReview, type TaskItem } from "../../shared/api/client";
 import { Button, Input } from "../../shared/ui/ui";
@@ -34,6 +34,72 @@ export function RejectButton({ disabled, onClick }: { disabled: boolean; onClick
       <X className="size-3.5 text-destructive" aria-hidden="true" />
       Reject
     </Button>
+  );
+}
+
+export function ReviewDecisionStamp({ approved }: { approved: boolean }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-sm bg-current/8 px-2 py-0.5 text-xs leading-4 font-medium ${approved ? "text-success" : "text-destructive"}`}
+    >
+      {approved ? (
+        <Check aria-hidden="true" className="size-3.5" />
+      ) : (
+        <CircleX aria-hidden="true" className="size-3.5" />
+      )}
+      {approved ? "Approved" : "Rejected"}
+    </span>
+  );
+}
+
+/** The saved decision replaces the task's status stamp under its title. */
+export function ReviewDecision({
+  org,
+  fullName,
+  task,
+  onReview,
+}: {
+  org: string;
+  fullName: string;
+  task: TaskItem;
+  onReview: (updated: TaskItem) => void;
+}) {
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  if (!task.review) return null;
+  const undo = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onReview(await clearReview(org, fullName, task.runId, task.taskId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not clear the decision.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <ReviewDecisionStamp approved={task.review.decision === "approve"} />
+      <span className="text-xs text-muted-foreground wrap-anywhere">
+        {task.review.decidedBy} · {formatAgo(task.review.decidedAt)}
+      </span>
+      <button
+        type="button"
+        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
+        disabled={busy}
+        onClick={() => void undo()}
+      >
+        <Undo2 aria-hidden="true" className="size-3.5" />
+        <span className="underline decoration-current/40 underline-offset-2">Undo</span>
+      </button>
+      {error && (
+        <span role="alert" className="basis-full text-xs text-destructive">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -94,64 +160,12 @@ export function ReviewBar({
       },
     );
   };
-  const decided = !!task.review;
-  const decideRef = React.useRef(decide);
-  decideRef.current = decide;
   useDecisionKeys(
-    !decided && !rejecting,
-    () => decideRef.current("approve"),
+    !rejecting,
+    () => decide("approve"),
     () => setRejecting(true),
   );
 
-  const clear = () => {
-    setBusy(true);
-    clearReview(org, fullName, task.runId, task.taskId).then(
-      (updated) => {
-        setBusy(false);
-        onReview(updated);
-      },
-      (cause: Error) => {
-        setBusy(false);
-        setError(cause.message);
-      },
-    );
-  };
-
-  if (task.review) {
-    return (
-      <div className="panel flex min-w-0 max-w-full flex-wrap items-center gap-3 px-3 py-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span
-            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-              task.review.decision === "approve" ? "text-success" : "text-destructive"
-            }`}
-          >
-            {task.review.decision === "approve" ? (
-              <Check aria-hidden="true" className="size-3.5" strokeWidth={2.5} />
-            ) : (
-              <CircleX aria-hidden="true" className="size-3.5" strokeWidth={2} />
-            )}
-            {task.review.decision === "approve" ? "Approved" : "Rejected"}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {task.review.decidedBy} · {formatAgo(task.review.decidedAt)}
-          </span>
-          {task.review.note && (
-            <span
-              className="max-w-[40ch] truncate text-sm text-foreground"
-              title={task.review.note}
-            >
-              “{task.review.note}”
-            </span>
-          )}
-        </div>
-        <Button type="button" variant="ghost" size="small" disabled={busy} onClick={clear}>
-          Clear Decision
-        </Button>
-        {error && <span className="text-sm text-destructive">{error}</span>}
-      </div>
-    );
-  }
   return (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {rejecting ? (

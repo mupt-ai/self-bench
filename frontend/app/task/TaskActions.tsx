@@ -2,6 +2,7 @@ import { MessageSquareText } from "lucide-react";
 import React from "react";
 import { Link, useNavigate } from "react-router";
 import type { TaskItem } from "../../shared/api/client";
+import { cn } from "../../shared/ui/cn";
 import { Button, buttonStyles } from "../../shared/ui/ui";
 import { feedbackLink } from "./feedback-link";
 import { LimitsDialog } from "./LimitsDialog";
@@ -43,9 +44,9 @@ export function TaskActions({
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
       <Link
-        className={`${buttonStyles.secondary} max-sm:gap-1 max-sm:px-2`}
+        className={cn(buttonStyles.secondary, "h-8 px-3 text-[13px] [&>svg]:size-3.5")}
         to={feedbackLink("")}
         title={task.state === "in_progress" ? "Steer the author (F)" : "Revise this task (F)"}
       >
@@ -53,7 +54,7 @@ export function TaskActions({
         Give Feedback
       </Link>
       {task.pipelineStatus === "accepted" && (
-        <Button className="max-sm:px-2" onClick={() => setEditing(true)}>
+        <Button size="small" onClick={() => setEditing(true)}>
           Edit Limits
         </Button>
       )}
@@ -66,7 +67,7 @@ export function TaskActions({
           onSaved={onLimits}
         />
       )}
-      {reviewable && (
+      {reviewable && !task.review && (
         <ReviewBar
           org={org}
           fullName={fullName}
