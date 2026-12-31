@@ -4,7 +4,7 @@ import { discoverFixes } from "../../code-review/history/discovery.js";
 import { readFix } from "../../code-review/history/fix.js";
 import { GitHub, Reject, requireEvidence } from "../../code-review/history/github.js";
 import { traceFix } from "../../code-review/history/trace.js";
-import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
+import { withReviewChange } from "../../code-review/snapshot/index.js";
 import { FIX_SCAN_LIMIT } from "../../code-review/validation/contracts.js";
 import {
   type GenerationReviewer,
@@ -147,11 +147,16 @@ export async function reviewDataset(
           leads.every((l) => l.pullNumber === data.pull),
         "No matching follow-up evidence",
       );
-      const candidate = await withReviewSnapshot(
+      // Only the change is downloaded; the models' file reads are fetched one by one.
+      const { candidate, diff } = await withReviewChange(
         { repository, baseSha: first.baseSha, headSha: first.headSha },
         { token: access.token },
-        (snapshot) => generateValidationCase(leads, snapshot, reviewers),
+        async (change) => ({
+          candidate: await generateValidationCase(leads, change, reviewers),
+          diff: change.diff,
+        }),
       );
+      await job.saveDiff(data.pull, diff);
       await job.updatePull(data.pull, (r) => ({ ...r, candidate }));
       return { status: "ok" };
     });

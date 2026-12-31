@@ -28,7 +28,11 @@ export function reviewDatasetActivities({
       await port.authorizePublish(key);
       const [seed] = casesFrom(await job(key).readPulls([pull]));
       if (!seed) throw ApplicationFailure.nonRetryable("No verified case", "MissingCase");
-      return (await reviewStore(artifacts, key.orgId, key.repoId).saveCase(seed)).id;
+      const store = reviewStore(artifacts, key.orgId, key.repoId);
+      // With its diff saved, opening the published task downloads nothing.
+      const diff = await job(key).readDiff(pull);
+      if (diff) await store.saveDiff(seed, diff);
+      return (await store.saveCase(seed)).id;
     },
     reportBatch: (key: DatasetKey, progress: ReviewBatchProgress) =>
       reviewBatches(vault.records, key.orgId, key.repoId).report(key.id, progress),

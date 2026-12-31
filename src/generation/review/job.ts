@@ -13,6 +13,8 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
   if (!use) throw new Error("Review dataset generation requires member records");
   const root = `review-datasets/${key.repoId}/${key.id}`;
   const pullPath = (pull: number) => `${root}/pulls/${pull}`;
+  // Apart from the pull's record, which is read whenever the candidates are shown.
+  const diffPath = (pull: number) => `${root}/diffs/${pull}`;
   return {
     create: (job: DatasetJob) => use(key, (r) => r.write(root, job, 0)),
     async read() {
@@ -64,6 +66,18 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
         await r.write(pullPath(pull), change(row?.value ?? {}), row?.version ?? 0);
       });
     },
+    /** The candidate's diff, kept for publishing. Refused after cleanup, as `updatePull` is. */
+    async saveDiff(pull: number, diff: string) {
+      await use(key, async (r) => {
+        const active = await r.read<DatasetJob>(root);
+        if (!active || active.value.expires < Date.now()) throw new Error("Expired review dataset");
+        const row = await r.read(diffPath(pull));
+        await r.write(diffPath(pull), { diff }, row?.version ?? 0);
+      });
+    },
+    async readDiff(pull: number) {
+      return use(key, async (r) => (await r.read<{ diff: string }>(diffPath(pull)))?.value.diff);
+    },
     async readPulls(pulls: readonly number[]) {
       return use(key, async (r) => {
         const rows = await Promise.all(pulls.map((pull) => r.read<PullRecord>(pullPath(pull))));
@@ -77,7 +91,7 @@ export function datasetJob(vault: Vault, key: DatasetKey) {
         const pulls = new Set(row?.value.startedSteps?.map(({ pull }) => pull));
         await Promise.all([
           r.destroy(root),
-          ...[...pulls].map((pull) => r.destroy(pullPath(pull))),
+          ...[...pulls].flatMap((pull) => [r.destroy(pullPath(pull)), r.destroy(diffPath(pull))]),
         ]);
       });
     },

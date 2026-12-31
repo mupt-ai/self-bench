@@ -169,6 +169,7 @@ test("a verified pull request is saved awaiting review once access is confirmed;
         discover: async () => ({ fixes: [30], limit: 5 }),
         trace: async () => ({ status: "ok", original: 7 }),
         generate: async () => {
+          await job.saveDiff(7, snapshot.diff);
           await job.updatePull(7, () => ({ candidate }));
           return { status: "ok" };
         },
@@ -190,6 +191,8 @@ test("a verified pull request is saved awaiting review once access is confirmed;
     const id = await a.publishCase(key, 7);
     expect(await store.counts()).toEqual({ cases: 1, needsReview: 1, approved: 0 });
     expect((await store.readCase(id))?.validation).toEqual(candidate.validation);
+    // A published task opens from its saved diff, without the repository.
+    expect(await store.readDiff(candidate)).toBe(snapshot.diff);
     expect(await store.decide(id, "approve", 2)).toBe(true);
     const saved = await store.readCase(id);
     const bug = saved?.bugs[0];
