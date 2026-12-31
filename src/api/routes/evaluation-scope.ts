@@ -42,6 +42,7 @@ import { regradeEvaluation } from "./regrade.js";
 import { resultsRoute } from "./results.js";
 import { resumeEvaluationRoute } from "./resume-evaluation.js";
 import { sendTrialActivity } from "./trial-activity.js";
+import { trialEventsRoute } from "./trial-events.js";
 
 const SECTIONS = new Set(
   "options catalog batches audit summaries results exports purge".split(" "),
@@ -49,7 +50,7 @@ const SECTIONS = new Set(
 
 /** Path under a repository or benchmark's evaluations: sections, runs, artifacts, and actions. */
 export const EVALUATIONS_PATH =
-  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|purge|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|costs|download|revoke|trials\/\d{1,6}\/output))?$/;
+  /^\/evaluations(?:\/(options|catalog|batches|audit|summaries|results|exports|purge|[a-f0-9-]{36}))?(?:\/(artifacts|[a-f0-9-]{36}))?(?:\/(resume|cancel|delete|explain|regrade|costs|download|revoke|trials\/\d{1,6}\/(?:output|events)))?$/;
 
 /** A request under a repository's evaluations or a benchmark's. */
 export interface ScopedRequest {
@@ -108,6 +109,7 @@ export async function handleScopedEvaluations(
     request.resume();
     return;
   }
+  if (action?.endsWith("/events")) return trialEventsRoute(options, scoped);
   const importing = /^trials\/(\d+)\/output$/.exec(action ?? "");
   if (importing?.[1] && section && !SECTIONS.has(section) && !id) {
     await importOutputRoute(options, request, response, {

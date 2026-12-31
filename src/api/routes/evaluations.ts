@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ArtifactStore } from "../../artifacts/index.js";
 import type { RegistryDataset } from "../../contracts/harbor-registry.js";
 import type { BenchmarkStore } from "../../db/benchmarks.js";
+import type { Database } from "../../db/client.js";
 import type { GroupStore } from "../../db/groups.js";
 import type { ReleaseStore } from "../../db/releases.js";
 import { type ConnectedRepo, isGitHubRepo, type RepoStore } from "../../db/repos.js";
@@ -38,6 +39,7 @@ import { taskLimitsRoute } from "./task-limits.js";
 const repoRoute =
   /^\/api\/orgs\/([A-Za-z0-9_.-]+)\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(\/evaluations(?:\/.*)?)$/;
 export interface EvaluationRoutesOptions {
+  usageDb?: Database;
   /** Customer exports' registry grants; without it, exports are off. */
   customerExports?: CustomerExportRegistry;
   users: UserStore;

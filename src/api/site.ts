@@ -179,6 +179,7 @@ export async function openSite(
     }),
     apiKeys: createApiKeyRoutes({ keys: apiKeys, publicUrl }),
     evaluations: createEvaluationRoutes({
+      usageDb: database.db,
       users,
       repos,
       // Customers pull an export's images through `/v2/` with a grant on the task image repository.

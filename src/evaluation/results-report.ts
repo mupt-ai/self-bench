@@ -36,6 +36,7 @@ interface TrialResult {
   blocked?: true;
   /** The evaluation and harness that ran it, which explaining its failure names. */
   evaluationId: string;
+  trialIndex: number;
   harness: Harness;
   costUsd?: number;
   /** Why it failed its tests, once explained. */
@@ -100,7 +101,7 @@ export function resultsReport(
 ): ResultsReport {
   const byTask = new Map<string, TrialResult[]>();
   for (const { setting, results } of settings.values()) {
-    for (const [task, { trial, run }] of results) {
+    for (const [task, { trial, run, index }] of results) {
       const list = byTask.get(task) ?? [];
       byTask.set(task, list);
       const score = trialScore(trial);
@@ -112,6 +113,7 @@ export function resultsReport(
           : {}),
         ...(trial.cyberBlocked ? { blocked: true as const } : {}),
         evaluationId: run.id,
+        trialIndex: index,
         harness: trial.harness,
         ...(trial.apiCostUsd !== undefined ? { costUsd: trial.apiCostUsd } : {}),
         ...(trial.failureSummary ? { failureSummary: trial.failureSummary.text } : {}),

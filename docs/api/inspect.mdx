@@ -52,3 +52,20 @@ for row in report["configurations"]:
 </CodeGroup>
 
 These are the latest scores across runs. To compare a single PR, use [Read the Results](/guides/test-documentation#read-the-results).
+
+## Trial Events
+
+Use a workspace read key. For each scored result in `taskResults[].results[]`, take its `evaluationId` and zero-based `trialIndex`. The index is in the full evaluation detail, before filtering hidden trials. Read the two streams separately.
+
+```bash
+curl -fsS -H "Authorization: Bearer $SELFBENCH_API_KEY" \
+  "https://app.selfbench.dev/api/orgs/$ORG/repos/$OWNER/$REPO/evaluations/$EVALUATION/trials/$INDEX/events?stream=trace&limit=100"
+```
+
+Pass `nextOffset` back as `offset` until absent. The default limit is 100 and the maximum is 500. Use finished runs for reproducible comparisons. Running trials can gain records between requests. Deleted runs and hidden tasks return 404.
+
+- `stream=trace` returns recorded tool calls and usage in transcript order. `at` is the harness message or step timestamp when available. It does not prove execution or success. Paths come from structured arguments only. Equal `signature` values within one trial mean the same tool and serialized redacted arguments. Usage includes prompt and output tokens when present. Cache accounting varies by harness. Pi adds reported cache reads and writes to input. Codex samples come from token-count observations. A repeated cumulative total is skipped, even if the timestamp changed. Without cumulative counts the collector keeps each observation and repeats are possible. When no archived events can be read, the `steps` source returns tool names and repeat identifiers from clipped display steps. Its coverage is always partial and distinct arguments can look identical after clipping.
+- `stream=gateway` returns solver requests by database recording time, including status, model, token buckets and cost provenance. Judge calls are excluded. Direct routes can have no records. Missing counts and prices are null. Never add the two streams together.
+- `coverage=recorded` covers the events extracted from a whole recorded transcript. Harnesses can omit actions, subagents and timestamps. `partial` indicates a legacy artifact, incomplete source, parse problem or 50,000-event cap. Transcripts over 32 MiB can have only a fragment. `unknown` covers missing sources and gateway history. An empty page cannot establish that no action occurred.
+
+The evaluation detail retains the existing bounded `steps`. Use `agentStartedAt` and `agentFinishedAt` for agent time. Trial wall time includes setup and grading. `gradedAt` can change on regrade. `apiCostUsd` is the displayed cost, which can use reference prices. Check `costSource`, `billedCostUsd` and `cacheWritesInferred` before comparing charges.

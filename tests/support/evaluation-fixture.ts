@@ -184,6 +184,7 @@ export async function evaluationServer(
         return;
       }
       const routes = createEvaluationRoutes({
+        usageDb: database.db,
         users,
         repos,
         benchmarks,

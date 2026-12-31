@@ -11119,6 +11119,86 @@
           }
         ]
       }
+    },
+    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/events": {
+      "get": {
+        "tags": [
+          "Evaluation"
+        ],
+        "summary": "List Trial Events",
+        "operationId": "listTrialEvents",
+        "description": "Use a workspace read key and the evaluationId and trialIndex from results. Trace pages contain recorded tools and usage. Gateway pages contain solver requests in database recording order. Finish paging when nextOffset is absent. Coverage describes the source transcript only. Older artifacts can be partial and gateway coverage is unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "$ref": "#/components/parameters/index"
+          },
+          {
+            "in": "query",
+            "name": "stream",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "trace",
+                "gateway"
+              ],
+              "default": "trace"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999999999,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of recorded events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInputOrSelection400"
+          },
+          "403": {
+            "$ref": "#/components/responses/InsufficientPermissionsForThisOperation403"
+          },
+          "404": {
+            "$ref": "#/components/responses/ScopeOrRequestedResourceNotFound404"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13418,6 +13498,20 @@
               "gateway",
               "router-reference-rates"
             ]
+          },
+          "agentStartedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "agentFinishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cacheWritesInferred": {
+            "type": "boolean"
+          },
+          "modelVerified": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -13471,7 +13565,21 @@
             "type": "string"
           },
           "condition": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "subagent": {
             "type": "object"
@@ -13702,13 +13810,19 @@
           },
           "failureSummary": {
             "type": "string"
+          },
+          "trialIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Zero-based position within the evaluation detail, before filtering hidden tasks."
           }
         },
         "required": [
           "configuration",
           "passed",
           "evaluationId",
-          "harness"
+          "harness",
+          "trialIndex"
         ]
       },
       "EvalTaskResults": {
@@ -15216,6 +15330,152 @@
         "required": [
           "id",
           "status"
+        ]
+      },
+      "EvalTraceEvent": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "usage",
+              "tool"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "promptTokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "outputTokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "EvalGatewayEvent": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "provider_error",
+              "selector_error",
+              "aborted"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "output": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "cacheRead": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "cacheWrite": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "costUsd": {
+            "type": "number",
+            "nullable": true
+          },
+          "costSource": {
+            "type": "string",
+            "enum": [
+              "provider",
+              "pricing"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "model",
+          "status",
+          "recordedAt",
+          "input",
+          "output",
+          "cacheRead",
+          "cacheWrite",
+          "costUsd",
+          "costSource"
+        ]
+      },
+      "EvalEventPage": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "atif",
+              "pi",
+              "steps",
+              "gateway",
+              "unavailable"
+            ]
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "recorded",
+              "partial",
+              "unknown"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/EvalTraceEvent"
+                },
+                {
+                  "$ref": "#/components/schemas/EvalGatewayEvent"
+                }
+              ]
+            }
+          },
+          "nextOffset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "source",
+          "coverage",
+          "events"
         ]
       }
     },
