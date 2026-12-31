@@ -19,6 +19,7 @@ import { useOrg } from "../shell/SiteLayout";
 import { ConnectRepoSheet } from "./ConnectRepoSheet";
 import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
 import { type RepoStats, RepositoryList } from "./RepositoryList";
+import { REPO_VIEW_NAMES, REPO_VIEWS, type ReposView } from "./repo-views";
 
 /**
  * Code Generation, Documentation Review, and Code Review are separate lists of the workspace's GitHub
@@ -35,33 +36,6 @@ function statsOf(counts: RepoTaskCounts | undefined): RepoStats {
     ...(counts.lastPr !== undefined ? { lastPr: counts.lastPr } : {}),
   };
 }
-
-type ReposView = "repositories" | "docs" | "review";
-
-const VIEWS: Record<
-  ReposView,
-  { list: RepoList; path: string; label: string; description: string }
-> = {
-  repositories: {
-    list: "pr-benchmarks",
-    path: "/repos",
-    label: "Code Generation",
-    description: "Benchmark coding agents on tasks from merged pull requests.",
-  },
-  review: {
-    list: "code-review",
-    path: "/code-review",
-    label: "Code Review",
-    description: "Benchmark code reviewers on bugs your repository has already fixed.",
-  },
-  docs: {
-    list: "docs-checks",
-    path: "/docs-checks",
-    label: "Documentation Review",
-    description: "See whether your docs help agents use your tool in another project.",
-  },
-};
-const VIEW_NAMES = Object.keys(VIEWS) as ReposView[];
 
 export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const { org } = useOrg();
@@ -148,7 +122,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
     if (connecting?.list === "code-review") navigate(codeReviewPath(repo.fullName));
     setConnecting(null);
   };
-  const { list, label, description } = VIEWS[view];
+  const { list, label, description } = REPO_VIEWS[view];
   const disconnect = (repo: ConnectedRepo) => {
     if (!window.confirm(`Disconnect ${repo.fullName} from ${label}?`)) return;
     disconnectRepo(org.login, repo.fullName, list).then(
@@ -182,7 +156,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
         </Button>
       </PageHeader>
       <ReposTabs
-        count={(each) => (repos.status === "ok" ? listed(VIEWS[each].list).length : undefined)}
+        count={(each) => (repos.status === "ok" ? listed(REPO_VIEWS[each].list).length : undefined)}
       />
       {error && <Notice className="mb-4">{error}</Notice>}
       {repos.status !== "ok" ? (
@@ -211,9 +185,9 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
 function ReposTabs({ count }: { count(view: ReposView): number | undefined }) {
   return (
     <PageTabs className="mb-6" aria-label="Repository Views">
-      {VIEW_NAMES.map((each) => (
-        <NavLink key={each} to={VIEWS[each].path} end>
-          {VIEWS[each].label}
+      {REPO_VIEW_NAMES.map((each) => (
+        <NavLink key={each} to={REPO_VIEWS[each].path} end>
+          {REPO_VIEWS[each].label}
           {count(each) !== undefined && (
             <span className="text-xs text-faint tabular-nums">{count(each)}</span>
           )}
