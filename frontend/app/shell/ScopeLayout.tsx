@@ -21,10 +21,12 @@ export interface ScopeTab {
  */
 export function ScopeLayout({
   runsEnabled = true,
+  showChart = true,
   afterDataset = [],
   afterResults = [],
 }: {
   runsEnabled?: boolean;
+  showChart?: boolean;
   afterDataset?: readonly ScopeTab[];
   afterResults?: readonly ScopeTab[];
 }) {
@@ -54,9 +56,11 @@ export function ScopeLayout({
         >
           <div className={cn(pageContainer, "relative")}>
             {/* The model batch, in the corner on the Results page; it opens to the full chart. */}
-            <div className="absolute top-0 right-0 hidden md:block">
-              <ChartPreview pages={pages} />
-            </div>
+            {showChart && (
+              <div className="absolute top-0 right-0 hidden md:block">
+                <ChartPreview pages={pages} />
+              </div>
+            )}
             <Breadcrumbs items={[parent, { label, mono: true }]} />
             <PageTabs
               aria-label={

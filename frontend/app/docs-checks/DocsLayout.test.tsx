@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { BatchState } from "../batches/presentation";
 import { DocsChecksPage, DocsRunPage } from "./DocsChecksPage";
-import { DocsResults, DocsScope } from "./DocsLayout";
+import { DocsScope } from "./DocsLayout";
+import { DocsResults } from "./DocsResults";
 import { docsBatchState } from "./docs-batches";
 
 const base = "/docs-checks/example/sdk";
