@@ -21,7 +21,7 @@ export type RunningJob = { id: string; name: string; createdAt: string } & (
   | { kind: "environment"; docs: boolean; environment: string; taskId: string }
   | { kind: "suggestions"; jobId: string }
   | { kind: "import" }
-  | { kind: "dataset" }
+  | { kind: "dataset"; jobId: string }
   | {
       kind: "generation";
       phase: "preparing" | "discovering" | "authoring" | "exporting" | "cancelling";
@@ -42,7 +42,7 @@ const labels = {
   environment: "Environment Check",
   suggestions: "Docs Suggestions",
   review: "Code Review",
-  dataset: "Review Dataset",
+  dataset: "Review Batch",
   import: "Benchmark Import",
   regrade: "Regrading",
   audit: "Task Audit",

@@ -125,6 +125,10 @@ test("docs picker browses the repository as a tree, checks files and folders, se
       "packages/sdk/docs:false",
       "packages/sdk/docs/setup.md:false",
     ]);
+    // The picker sits in the Generate Batch form, which Enter in a search would otherwise submit.
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => node.querySelector("input")?.dispatchEvent(enter));
+    expect(enter.defaultPrevented).toBe(true);
     await type("sdk");
     await button("Select All Matches");
     expect(current.paths).toBe("docs,packages/sdk/docs,packages/sdk/notes.md");

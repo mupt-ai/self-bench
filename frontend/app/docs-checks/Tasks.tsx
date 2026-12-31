@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { fetchTasks, type TaskItem } from "../../shared/api/client";
 import { EmptyState, Notice, PageHeader } from "../../shared/ui/ui";
+import { ActiveBatches } from "../batches/ActiveBatches";
 import { HistoryLink } from "../batches/BatchHistory";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { AddTasksLink } from "../generation/AddTasksLink";
@@ -11,7 +12,7 @@ import { ReviewTaskList } from "../task/ReviewTaskList";
 import { FILTERS, type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskListSkeleton } from "../task/TaskListSkeleton";
 import { datasetExists } from "./check";
-import { GenerateDocsBatch } from "./DocsBatches";
+import { GenerateDocsBatch } from "./GenerateDocsBatch";
 
 export function useDocsTasks(org: string, dataset: string) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -94,10 +95,17 @@ export function Tasks({ data }: { data: ReturnType<typeof useDocsTasks> }) {
   return (
     <>
       <PageHeader title="Dataset" description="Approve tasks to use them in documentation reviews.">
-        <GenerateDocsBatch pages={pages} secondary />
-        <AddTasksLink pages={pages} custom disabled={deleting} search={location.search} />
+        <AddTasksLink
+          pages={pages}
+          custom
+          variant="secondary"
+          disabled={deleting}
+          search={location.search}
+        />
+        <GenerateDocsBatch disabled={deleting} />
         <HistoryLink to={{ pathname: `${pages}/batches`, search: location.search }} />
       </PageHeader>
+      <ActiveBatches />
       {data.error && <Notice className="mb-4">{data.error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">
         <TaskFilters

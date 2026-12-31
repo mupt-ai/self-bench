@@ -95,7 +95,7 @@ Review a finished task. `--note` is kept with the review. `task unreview` clears
 sbench task approve 6f1c2e9a/fix-invoice-rounding --repo acme/app --note "Clear and fair."
 ```
 
-## Code Review Dataset
+## Code Review Batches
 
 `review dataset` is the generation path for Code Review. Connect a repository with `review connect OWNER/NAME`, then start a batch with three models from different vendors and saved workspace API keys:
 
@@ -104,9 +104,17 @@ sbench review dataset start --repo acme/app \
   --reviewer "$MODEL_A@$CREDENTIAL_A" --reviewer "$MODEL_B@$CREDENTIAL_B" \
   --reviewer "$MODEL_C@$CREDENTIAL_C" --limit 10 --max-cost-usd 5 --confirm-model-access
 sbench review dataset status --repo acme/app --json
-sbench review dataset decide "$RUN_ID" --repo acme/app --accept "$CASE_ID" --reject "$OTHER_CASE_ID"
+sbench review dataset status "$BATCH_ID" --repo acme/app --json
+sbench review approve "$CASE_ID" --repo acme/app
 ```
 
-The limit is the most original PRs to verify, not the number of cases produced. The run reads up to 100 recently merged fixes and reverts to find them. Confirming model access sends repository code to the selected model providers. The spend cap is checked before each call; an in-flight call can exceed it. Decide every candidate version exactly once with `--accept` or `--reject`, or use `review dataset cancel RUN_ID` to discard the pending candidates. `review results --repo acme/app` lists saved evidence and runs, including archived results.
+| Command | Does |
+| --- | --- |
+| `review dataset start` | Start a batch. One runs per repository at a time |
+| `review dataset status [BATCH]` | Every batch, newest first, or one batch's progress and the tasks it saved |
+| `review dataset cancel BATCH` | Stop a running batch. Tasks it saved stay in the dataset |
+| `review approve\|reject CASE` | Approve a task for runs, or exclude it |
+
+The limit is the most original PRs to verify, not the number of tasks produced. The batch reads up to 100 recently merged fixes and reverts to find them. Confirming model access sends repository code to the selected model providers. The spend cap is checked before each call; an in-flight call can exceed it. Each PR that verifies is saved as a task awaiting review; only approved tasks can be run. `review results --repo acme/app` lists saved evidence and runs, including archived results.
 
 `review run` starts an asynchronous review and waits for its result. Use `--no-wait` to return the accepted job immediately. Check your recent jobs with `review status --repo acme/app`, or one job with `review status RUN_ID --repo acme/app`. Ctrl-C stops the CLI from waiting; it does not stop the review. If a start's outcome is uncertain, retry the same selection with `--request-id RUN_ID` rather than creating another request.

@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import { reviewBatchWorkflowId } from "../code-review/batch.js";
 import type { JobScope, RunningJob } from "../contracts/activity.js";
 import type { Database } from "./client.js";
 import { docsDatasetName } from "./repos.js";
@@ -171,10 +172,10 @@ export async function workflowJobs(
       const repo = byRepo.get(repoId);
       if (repo?.docs) jobs.push({ ...base, kind: "suggestions", name: repo.name, jobId });
     }
-    if (type === "selfBenchValidationBenchDatasetWorkflow") {
+    if (type === "selfBenchReviewBatchWorkflow" && typeof jobId === "string") {
       const repo = byRepo.get(Number(id.split("-").at(-1)));
-      if (repo?.review && id === `review-dataset-vb1-${orgId}-${repo.id}`)
-        jobs.push({ ...base, kind: "dataset", name: repo.name });
+      if (repo?.review && id === reviewBatchWorkflowId(orgId, repo.id))
+        jobs.push({ ...base, kind: "dataset", name: repo.name, jobId });
     }
     if (type === "selfBenchBenchmarkAddWorkflow") {
       const b = publicSets.find((b) => id === `benchmark-add/${b.id}` && b.status === "adding");

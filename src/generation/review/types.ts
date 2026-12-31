@@ -40,20 +40,8 @@ export type StepResult<T = object> =
   | { status: "rejected"; reason: string }
   | { status: "failed" }
   | { status: "stopped" };
-export type PullOutcome =
-  | { pull: number; status: "candidate" }
-  | { pull: number; status: "rejected"; reason: string }
-  | { pull: number; status: "failed" };
 /** The later PRs to trace, newest leads first, and how many original PRs are enough. */
 export interface FixScan {
   fixes: number[];
   limit: number;
-}
-export interface DatasetDecision {
-  accept: string[];
-  reject: string[];
-}
-export interface CaseRef {
-  id: string;
-  pull: number;
 }

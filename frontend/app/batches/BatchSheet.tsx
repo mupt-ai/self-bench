@@ -3,13 +3,23 @@ import { type ReactNode, useId, useRef } from "react";
 import { Button } from "../../shared/ui/ui";
 import { Dialog, DialogFooter, DialogHeader } from "../primitives/Dialog";
 
-export function GenerateBatchButton({ disabled, onClick }: { disabled: boolean; onClick(): void }) {
+export function GenerateBatchButton({
+  disabled,
+  title,
+  onClick,
+}: {
+  disabled: boolean;
+  /** Why the button is disabled, when it is not plain from the page. */
+  title?: string | undefined;
+  onClick(): void;
+}) {
   return (
     <Button
       type="button"
       variant="primary"
       aria-haspopup="dialog"
       disabled={disabled}
+      title={title}
       onClick={onClick}
     >
       <Layers className="size-4" aria-hidden="true" />

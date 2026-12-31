@@ -6,14 +6,15 @@ icon: "code-pull-request"
 
 Open **Repositories → Code Review** and connect a GitHub.com repository. Its **Dataset**, **Run**, and **Results** are private to the workspace and separate from Code Generation and Documentation Review. You need workspace membership and current GitHub access. Code Review uses the [Validation Bench methodology](https://validationbench.com/#launch-post) on your own repository.
 
-## Generate and Approve a Batch
+## Generate a Batch and Approve Its Tasks
 
 1. Open **Dataset** and choose **Generate Batch**. Set **Pull Requests to Verify**, up to 20. SelfBench reads up to 100 recently merged fixes and reverts and traces each one to the pull request that introduced the bug, until it has found that many. Those earlier pull requests become the tasks. Some won't pass verification, so you may get fewer tasks.
 2. Choose three models from different vendors using saved workspace API keys. One model reads each later pull request to decide whether it may correct a bug and whether it names the cause. If it doesn't name one, all three models search the file history and must agree. SelfBench then takes the final version of each original pull request before merge and compares it with the code before the change. The models look for additional bugs and independently check that each reported failure happens after the change but not before. Duplicate reports are combined. Only pull requests with at least one critical (P0) or severe (P1) bug qualify; verified minor bugs (P2) are kept too.
 3. Choose **Generate**. One saved gateway key can serve all three models if it supports them. Providers receive repository code and may charge for up to seven requests to verify each original pull request, plus the requests to trace it. Workspace limits apply. Verification stops if SelfBench cannot confirm a request’s cost or repository access.
-4. **Dataset** shows progress as it finds, traces, and checks the pull requests. You can leave and return later. When the batch asks for approval, open **View Evidence** to see the reported behavior, what changed, and how it was checked. Approve or exclude each task, then **Save Decisions**. Only the approved versions enter your dataset. The person who started the batch has seven days to decide.
+4. **Dataset** shows the running batch. Choose **View Progress** to open its page: the fixes it read, the pull requests it traced them to, and how each one's verification stands. You can leave and return later, or choose **Cancel Batch**; tasks it already saved stay in the dataset. One batch runs per repository at a time.
+5. Each pull request that verifies is added to **Dataset** as a task that needs review, visible to the whole workspace. Open a task to read its diff and rubric under **File**, and the reported behavior, what changed, and how it was checked under **Evidence**. Approve the tasks you want to run and reject the rest.
 
-A pull request that could not be checked is not the same as one that did not qualify. **Batch Summary** groups them by reason. Discarding a batch does not undo provider charges.
+A pull request that could not be checked is not the same as one that did not qualify. The batch page lists both, and **Discovery** groups the fixes that led nowhere by reason. **History** keeps every batch. Cancelling a batch does not undo provider charges.
 
 ## Check Batch Progress
 
@@ -27,19 +28,20 @@ import json, os, urllib.request
 
 org = os.environ["SELFBENCH_ORG"]
 request = urllib.request.Request(
-    f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/code-review/dataset",
+    f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/code-review/batches",
     headers={"Authorization": f"Bearer {os.environ['SELFBENCH_API_KEY']}"},
 )
 with urllib.request.urlopen(request) as response:
-    print(json.load(response)["status"])
+    for batch in json.load(response)["batches"]:
+        print(batch["id"], batch["phase"])
 ```
 </CodeGroup>
 
-When the status is `AWAITING_APPROVAL`, inspect the evidence before saving decisions.
+An original pull request with status `task` is in the dataset under its `caseId`. Inspect its evidence before approving it.
 
 ## Run a Review
 
-Choose **Open Run** after approval, or go to the **Run** tab. Pick an approved task and the model you want to evaluate. Choose one Claude model and one OpenAI GPT or Codex model to judge the comments, then choose **Run Review**.
+Go to the **Run** tab. Pick an approved task and the model you want to evaluate. Choose one Claude model and one OpenAI GPT or Codex model to judge the comments, then choose **Run Review**.
 
 The reviewer sees the proposed code and its diff, not the known bugs, later fixes, or pull request discussion. The first judge matches comments to known bugs. Both judges independently assess any unmatched comments against the code without being told who wrote them. No repository code runs. Review and judging can make up to 13 model requests. SelfBench checks workspace limits before each request and stops if it cannot measure the cost.
 
@@ -65,13 +67,14 @@ sbench review dataset start --repo OWNER/NAME --limit 10 --max-cost-usd 5 \
   --reviewer MODEL_A@KEY_ID_A --reviewer MODEL_B@KEY_ID_B --reviewer MODEL_C@KEY_ID_C \
   --confirm-model-access
 sbench review dataset status --repo OWNER/NAME
-sbench review dataset decide RUN --repo OWNER/NAME --accept CASE_A --reject CASE_B
+sbench review approve CASE_A --repo OWNER/NAME
+sbench review reject CASE_B --repo OWNER/NAME
 sbench review run CASE_A --repo OWNER/NAME --model REVIEWER --credential KEY_ID_A \
   --judge CLAUDE_MODEL --judge-credential KEY_ID_B \
   --second-judge OPENAI_MODEL --second-judge-credential KEY_ID_C --max-cost-usd 5 --confirm-spend
 sbench review results --repo OWNER/NAME
 ```
 
-Use the run and case IDs from `dataset status` to approve that exact version of the evidence. Include each proposed case in either `--accept` or `--reject`. Use `dataset cancel RUN --repo OWNER/NAME` to discard a pending batch. Run `sbench review --help` for the available commands.
+`dataset status BATCH` lists the case ID of each task a batch saved. Use `dataset cancel BATCH --repo OWNER/NAME` to stop a running batch. Run `sbench review --help` for the available commands.
 
 `review run` waits for the review by default. Use `--no-wait` to return after it starts, and `review status --repo OWNER/NAME` or `review status RUN --repo OWNER/NAME` to check your recent jobs or one job. Interrupting the CLI stops waiting, not the review. If the start was uncertain, use the reported ID with `--request-id UUID` and the same selection to retry safely.

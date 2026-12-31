@@ -11,10 +11,12 @@ import { Link, Outlet, useMatch, useParams } from "react-router";
 import type { ReviewCandidate, ReviewRun } from "../../../src/code-review/store";
 import { fetchConnectedRepos, repoPath, requestJson } from "../../shared/api/client";
 import { Notice, PageFrame } from "../../shared/ui/ui";
+import { BatchProvider, useBatches } from "../batches/BatchProvider";
 import { CodeReviewScope } from "../evaluation/useEvaluationScope";
 import { ScopeLayout } from "../shell/ScopeLayout";
 import { useOrg } from "../shell/SiteLayout";
 import type { DatasetRepository } from "../task/DatasetHeader";
+import { reviewBatches } from "./review-batches";
 
 export const codeReviewPath = (fullName: string) => `/code-review/${fullName}`;
 
@@ -164,11 +166,28 @@ export function CodeReviewPages({
     () => ({ base, repository, data, reload, error: error || loadError, busy, act }),
     [base, repository, data, reload, error, loadError, busy, act],
   );
+  const cases = data?.cases;
+  const batches = useMemo(
+    () => reviewBatches({ base, pages: codeReviewPath(repo), label: repo, cases: cases ?? [] }),
+    [base, repo, cases],
+  );
   return (
     <CodeReviewScope>
       <Context.Provider value={review}>
-        {viewingTask ? <Outlet context={orgContext} /> : <ScopeLayout runsEnabled={false} />}
+        <BatchProvider source={batches}>
+          <FollowBatches reload={refreshPage} />
+          {viewingTask ? <Outlet context={orgContext} /> : <ScopeLayout runsEnabled={false} />}
+        </BatchProvider>
       </Context.Provider>
     </CodeReviewScope>
   );
+}
+
+/** A batch saves tasks as it verifies them, so the dataset is read again whenever one changes. */
+function FollowBatches({ reload }: { reload(): Promise<unknown> }) {
+  const { revision } = useBatches();
+  useEffect(() => {
+    if (revision > 0) void reload();
+  }, [revision, reload]);
+  return null;
 }

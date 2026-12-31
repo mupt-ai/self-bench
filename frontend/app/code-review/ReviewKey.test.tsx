@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../shared/test-globals";
-import { StartReviewBatch } from "./StartReviewBatch";
+import { GenerateReviewBatch } from "./GenerateReviewBatch";
 
 for (const mode of ["admin", "member", "plan", "mixed"])
   test(`verification credentials for ${mode}`, async () => {
@@ -66,6 +66,10 @@ for (const mode of ["admin", "member", "plan", "mixed"])
             ? { id: "fixture", kind: "openai", auth: "api-key", name: "test" }
             : { credentials, privateAccounts, canManage },
         );
+      if (url === "/api/review/batches" && init?.method === "POST") {
+        submitted = JSON.parse(String(init.body));
+        return Response.json({ id: "batch" }, { status: 202 });
+      }
       throw new Error("Unexpected request");
     }) as typeof globalThis.fetch);
     const button = (text: string) =>
@@ -78,22 +82,14 @@ for (const mode of ["admin", "member", "plan", "mixed"])
               <Route element={<Outlet context={{ org: { login: "example" } }} />}>
                 <Route
                   path="code-review/:owner/:name"
-                  element={
-                    <StartReviewBatch
-                      busy={false}
-                      error=""
-                      close={() => {}}
-                      start={(body) => {
-                        submitted = body;
-                      }}
-                    />
-                  }
+                  element={<GenerateReviewBatch base="/api/review" onStarted={() => {}} />}
                 />
               </Route>
             </Routes>
           </MemoryRouter>,
         ),
       );
+      await act(async () => button("Generate Batch")?.click());
       expect(container.querySelector("dialog")?.className).toContain("ml-auto");
       expect(container.querySelector("dialog header")?.textContent).toContain("example/app");
       expect(button("Generate")?.disabled).toBe(true);

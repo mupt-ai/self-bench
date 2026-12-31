@@ -1,13 +1,14 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   FIX_SCAN_LIMIT,
   VALIDATION_BATCH_LIMIT,
   VALIDATION_CALLS_PER_PR,
   validationModelVendor,
 } from "../../../src/code-review/validation/contracts";
+import { requestJson } from "../../shared/api/client";
 import { InfoTooltip } from "../../shared/ui/tooltip";
 import { fieldStyles, Input } from "../../shared/ui/ui";
-import { BatchSheet } from "../batches/BatchSheet";
+import { BatchSheet, GenerateBatchButton } from "../batches/BatchSheet";
 import { CredentialEditor } from "../credentials/CredentialEditor";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { AddReviewKey, ModelField, serves } from "./ModelField";
@@ -22,23 +23,49 @@ import {
 const reviewerLabels = ["Reviewer 1", "Reviewer 2", "Reviewer 3"] as const;
 
 type Reviewers = [ReviewModel, ReviewModel, ReviewModel];
-export type BatchRequest = {
-  limit: number;
-  reviewers: Reviewers;
-  confirmModelAccess: true;
-};
 
-export function StartReviewBatch({
-  start,
-  close,
-  busy,
-  error,
+/** The Generate Batch button and its sheet: how many pull requests to verify, and with which models. */
+export function GenerateReviewBatch({
+  base,
+  blocked,
+  onStarted,
 }: {
-  start: (body: BatchRequest) => void;
-  close: () => void;
-  busy: boolean;
-  error: string;
+  /** The repository's Code Review API. */
+  base: string;
+  /** Why a batch cannot start now. */
+  blocked?: string;
+  onStarted(): void;
 }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <GenerateBatchButton disabled={!!blocked} title={blocked} onClick={() => setOpen(true)} />
+      {open && (
+        <ReviewBatchSheet
+          base={base}
+          close={() => setOpen(false)}
+          onStarted={() => {
+            setOpen(false);
+            onStarted();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ReviewBatchSheet({
+  base,
+  close,
+  onStarted,
+}: {
+  base: string;
+  close(): void;
+  onStarted(): void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const posting = useRef(false);
   const { label } = useEvaluationScope();
   const limitId = useId();
   const { options, error: modelsError, editor, addKey } = useReviewModels();
@@ -70,7 +97,22 @@ export function StartReviewBatch({
       canGenerate={distinct}
       onClose={close}
       onGenerate={() => {
-        if (!busy && distinct) start({ limit: Number(limit), reviewers, confirmModelAccess: true });
+        if (posting.current || !distinct) return;
+        posting.current = true;
+        setBusy(true);
+        setError("");
+        requestJson(`${base}/batches`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ limit: Number(limit), reviewers, confirmModelAccess: true }),
+        })
+          .then(onStarted, (cause: unknown) =>
+            setError(cause instanceof Error ? cause.message : "Could not start the batch."),
+          )
+          .finally(() => {
+            posting.current = false;
+            setBusy(false);
+          });
       }}
       summary={
         <>

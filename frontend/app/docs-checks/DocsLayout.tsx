@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
 import { evaluationTaskKey } from "../../../src/contracts/evaluation";
-import { fetchConnectedRepos } from "../../shared/api/client";
+import { fetchConnectedRepos, repoPath } from "../../shared/api/client";
 import { buttonStyles, EmptyState, Notice, PageFrame, PageHeader } from "../../shared/ui/ui";
+import { BatchProvider } from "../batches/BatchProvider";
 import { EvaluationPage } from "../evaluation/EvaluationPage";
 import { useRepoRuns } from "../evaluation/RepoRuns";
 import { DocsContext, useEvaluationScope } from "../evaluation/useEvaluationScope";
@@ -10,6 +11,7 @@ import { TaskPage } from "../pages/TaskPage";
 import { ScopeLayout } from "../shell/ScopeLayout";
 import { useOrg } from "../shell/SiteLayout";
 import { DocsComparison } from "./DocsComparison";
+import { docsBatches } from "./docs-batches";
 import { useDocsTasks } from "./Tasks";
 
 const TaskContext = createContext<ReturnType<typeof useDocsTasks> | null>(null);
@@ -79,9 +81,33 @@ export function DocsScope({ org, dataset }: { org: string; dataset: string }) {
   return (
     <DocsContext.Provider value={dataset}>
       <TaskContext.Provider value={data}>
-        <ScopeLayout runsEnabled={data.exists} />
+        <DocsBatchScope data={data} />
       </TaskContext.Provider>
     </DocsContext.Provider>
+  );
+}
+
+/** Batches are shared by the Dataset, History and each batch's page, as a repository's are. */
+function DocsBatchScope({ data }: { data: ReturnType<typeof useDocsTasks> }) {
+  const { org } = useOrg();
+  const { pages, label } = useEvaluationScope();
+  const { search } = useLocation();
+  const { tasks, loaded, error } = data;
+  const source = useMemo(
+    () =>
+      docsBatches({
+        base: `${repoPath(org.login, label)}/docs-suggestions`,
+        pages,
+        label,
+        search,
+        data: { tasks, loaded, error },
+      }),
+    [org.login, label, pages, search, tasks, loaded, error],
+  );
+  return (
+    <BatchProvider source={source}>
+      <ScopeLayout runsEnabled={data.exists} />
+    </BatchProvider>
   );
 }
 

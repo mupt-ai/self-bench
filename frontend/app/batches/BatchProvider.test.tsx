@@ -4,11 +4,17 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { installGlobals } from "../../shared/test-globals";
 import { BatchProvider, useBatches } from "./BatchProvider";
+import { generationBatches } from "./generation-source";
 
 function Probe() {
-  const { runs, statuses, errors, revision } = useBatches();
-  return <output>{JSON.stringify({ runs, statuses, errors, revision })}</output>;
+  const { batches, revision } = useBatches();
+  const batch = batches?.[0];
+  return (
+    <output>{JSON.stringify({ phase: batch?.view.phase, error: batch?.error, revision })}</output>
+  );
 }
+
+const source = generationBatches({ org: "team", fullName: "owner/repo" });
 
 test("repository history polls active batches, preserves terminal status and retries failed refreshes", async () => {
   const browser = new Window({ url: "https://selfbench.test" });
@@ -51,27 +57,27 @@ test("repository history polls active batches, preserves terminal status and ret
   try {
     await act(async () =>
       root.render(
-        <BatchProvider repoId={{ org: "team", fullName: "owner/repo" }}>
+        <BatchProvider source={source}>
           <Probe />
         </BatchProvider>,
       ),
     );
-    expect(snapshot().statuses["batch-one"].phase).toBe("discovering");
+    expect(snapshot().phase).toBe("discovering");
     expect(snapshot().revision).toBe(1);
     phase = "blocked";
     await act(async () => tick?.());
-    expect(snapshot().statuses["batch-one"].phase).toBe("blocked");
+    expect(snapshot().phase).toBe("blocked");
     expect(snapshot().revision).toBe(2);
     expect(statusCalls).toBe(2);
     await act(async () => tick?.());
     expect(statusCalls).toBe(2);
     fail = true;
     await act(async () => browser.dispatchEvent(new browser.Event("focus")));
-    expect(snapshot().statuses["batch-one"].phase).toBe("blocked");
-    expect(snapshot().errors["batch-one"]).toBe("Status unavailable");
+    expect(snapshot().phase).toBe("blocked");
+    expect(snapshot().error).toBe("Status unavailable");
     fail = false;
     await act(async () => tick?.());
-    expect(snapshot().errors).toEqual({});
+    expect(snapshot().error).toBeUndefined();
     expect(snapshot().revision).toBe(2);
     expect(statusCalls).toBe(4);
   } finally {

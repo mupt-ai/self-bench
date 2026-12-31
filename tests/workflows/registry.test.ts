@@ -15,7 +15,7 @@ const REPLAY_COMPATIBLE_WORKFLOWS = [
   "selfBenchFailedTrialWorkflow",
   "selfBenchModelSummaryWorkflow",
   "selfBenchRegradeWorkflow",
-  "selfBenchValidationBenchDatasetWorkflow",
+  "selfBenchReviewBatchWorkflow",
   "selfBenchSolverTrialWorkflow",
   "selfBenchTaskAuditWorkflow",
   "selfBenchTaskConversionBackfillWorkflow",

@@ -8,7 +8,6 @@ import { reviewStore } from "../src/code-review/store.js";
 import { generateValidationCase } from "../src/code-review/validation/generate.js";
 import type { Vault } from "../src/db/vault.js";
 import { reviewDatasetActivities } from "../src/generation/review/activities.js";
-import { checkDecision } from "../src/generation/review/decision.js";
 import { datasetJob } from "../src/generation/review/job.js";
 import { withinRequest } from "../src/generation/review/models.js";
 import { scopeProblem } from "../src/generation/review/scope.js";
@@ -49,13 +48,6 @@ test("one bounded scope requires three independent vendors and validates an opti
   ).toMatch(/different/);
   expect(scopeProblem({ ...scope, limit: 21 })).toMatch(/limit/);
   expect(scopeProblem({ ...scope, maxCostUsd: 0 })).toMatch(/cap/);
-});
-
-test("every exact version must be decided once", () => {
-  const rows = [{ id: "a" }, { id: "b" }];
-  for (const reject of [[], ["a"], ["stale"], ["b", "b"]])
-    expect(checkDecision(rows, { accept: ["a"], reject })).toBeDefined();
-  expect(checkDecision(rows, { accept: ["a"], reject: ["b"] })).toBeUndefined();
 });
 
 test("blind enrichment, deduplication and independent causal votes produce a private serious rubric", async () => {
@@ -146,7 +138,7 @@ test("dated worker grants cannot look up jobs if expired or from the old protoco
   }
 });
 
-test("approved case IDs are content-addressed; stale decisions and repeat inference are refused", async () => {
+test("a verified pull request is saved awaiting review once access is confirmed; repeat inference is refused", async () => {
   const root = await mkdtemp(join(tmpdir(), "review-dataset-"));
   try {
     const artifacts = new LocalArtifactStore(root);
@@ -191,26 +183,18 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
     // One pull request can be both a later fix and the original of another.
     expect(await job.claimStep("trace", 7)).toBe(true);
     await a.generateValidationCase(key, 7, [30]);
-    const [first] = await a.listCases(key, [7]);
-    if (!first) throw Error("missing case");
-    const decision = { accept: [first.id], reject: [] };
     const store = reviewStore(artifacts, 1, 3);
-    expect(await store.readCase(first.id)).toBeUndefined();
-    await expect(a.publishCases(key, [7], decision)).rejects.toThrow("Access lost");
+    await expect(a.publishCase(key, 7)).rejects.toThrow("Access lost");
+    expect((await store.counts()).cases).toBe(0);
     allowed = true;
-    await job.updatePull(7, () => ({ candidate: { ...candidate, pullNumber: 8 } }));
-    await expect(a.publishCases(key, [7], decision)).rejects.toThrow("not part");
-    await a.generateValidationCase(key, 7, [30]);
-    expect(await a.publishCases(key, [7], decision)).toEqual({
-      published: 1,
-      declined: 0,
-      refused: 0,
-    });
-    expect((await store.states()).get(first.id)?.state).toBe("accepted");
-    expect((await store.readCase(first.id))?.validation).toEqual(candidate.validation);
+    await expect(a.publishCase(key, 8)).rejects.toThrow("No verified case");
+    const id = await a.publishCase(key, 7);
+    expect(await store.counts()).toEqual({ cases: 1, needsReview: 1, approved: 0 });
+    expect((await store.readCase(id))?.validation).toEqual(candidate.validation);
     // A published task opens from its saved diff, without the repository.
     expect(await store.readDiff(candidate)).toBe(snapshot.diff);
-    const saved = await store.readCase(first.id);
+    expect(await store.decide(id, "approve", 2)).toBe(true);
+    const saved = await store.readCase(id);
     const bug = saved?.bugs[0];
     if (!saved || !bug) throw new Error("No approved rubric");
     const run = await reviewAttempt(
@@ -247,8 +231,6 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
       precision: 1,
       f1: 1,
     });
-    await store.decide(first.id, "reject", 2);
-    expect((await a.publishCases(key, [7], decision)).refused).toBe(1);
     await job.haltInference();
     expect(await job.claimStep("trace", 9)).toBe(false);
     await a.clearDataset(key);

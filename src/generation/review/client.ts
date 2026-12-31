@@ -4,180 +4,132 @@ import {
   WorkflowExecutionAlreadyStartedError,
   WorkflowNotFoundError,
 } from "@temporalio/client";
-import type { ReviewCase } from "../../code-review/history/index.js";
+import {
+  type ReviewBatch,
+  reviewBatchFinished,
+  reviewBatchWorkflowId,
+} from "../../code-review/batch.js";
+import type { Database } from "../../db/client.js";
 import type { Member } from "../../db/member-records.js";
 import type { Vault } from "../../db/vault.js";
-import type { DatasetPhase } from "../../workflows/code-review/find-cases.js";
-import {
-  cancelDataset,
-  type DatasetResult,
-  datasetPhase,
-  decideDataset,
-  selfBenchValidationBenchDatasetWorkflow,
-} from "../../workflows/code-review/generate-dataset.js";
-import { versionedCases } from "./cases.js";
-import { checkDecision } from "./decision.js";
+import { selfBenchReviewBatchWorkflow } from "../../workflows/code-review/generate-dataset.js";
+import { reviewBatches, reviewBatchIds } from "./batches.js";
 import { DATASET_TTL_MS, datasetJob } from "./job.js";
-import type { DatasetDecision, DatasetKey, DatasetScope } from "./types.js";
+import type { DatasetKey, DatasetScope } from "./types.js";
 
-/** One dataset run per repository at a time, so the workflow ID names the repository only. */
-const datasetWorkflowId = (orgId: number, repoId: number) =>
-  `review-dataset-vb1-${orgId}-${repoId}`;
+/** A batch that has only just been accepted may not have a workflow to find yet. */
+const STARTING_MS = 60_000;
 
-/** What a person sees of the repository's dataset run. */
-export type DatasetStatus =
-  | { status: "IDLE" }
-  | {
-      status: "RUNNING";
-      id: string;
-      phase: "discovery" | "mining" | "verification";
-      total: number;
-      completed: number;
-      /** Original pull requests found so far. */
-      found: number;
-    }
-  | { status: "AWAITING_APPROVAL"; id: string; cases: ReviewCase[] }
-  | {
-      status: "COMPLETED";
-      id: string;
-      outcome: DatasetResult["status"];
-      summary: Omit<DatasetResult, "run" | "status">;
-    }
-  | { status: "FAILED" };
-
-/** Why a decision or cancellation was not accepted. Maps to an HTTP status in the route. */
-export type DatasetAction =
-  | { ok: true; id: string }
-  | { ok: false; code: 404 | 409 | 400; error: string };
-
-type Owner = Member & { repoId: number };
+type Repo = Pick<Member, "orgId"> & { repoId: number };
 
 /**
- * The API's side of dataset runs: starts and watches the repository's run, and forwards a person's
- * decision or cancellation to it. The owner's private records are read with the owner's key, so
- * only the owner can see candidates or decide on them.
+ * The API's side of Code Review batches: starts the repository's batch, reads every batch it has
+ * had, and cancels the running one. The record names pull requests and tasks only, so the whole
+ * workspace may read it; the scope and candidates stay in the starter's private records.
  */
-export function datasetClient(client: Client, taskQueue: string, vault: Vault) {
-  const handle = (orgId: number, repoId: number) =>
-    client.workflow.getHandle(datasetWorkflowId(orgId, repoId));
-  /** The V1 workflow ID is separate so retired jobs cannot block the new protocol. */
-  async function livePhase(orgId: number, repoId: number): Promise<DatasetPhase | undefined> {
+export function reviewBatchClient(db: Database, client: Client, taskQueue: string, vault: Vault) {
+  const handle = ({ orgId, repoId }: Repo) =>
+    client.workflow.getHandle(reviewBatchWorkflowId(orgId, repoId));
+  /** The batch the repository's workflow is running now. */
+  async function running(repo: Repo): Promise<string | undefined> {
     try {
-      const { status } = await handle(orgId, repoId).describe();
-      if (status.name !== "RUNNING") return undefined;
-      return await handle(orgId, repoId).query(datasetPhase);
+      const { status, memo } = await handle(repo).describe();
+      return status.name === "RUNNING" && typeof memo?.batch === "string" ? memo.batch : undefined;
     } catch (error) {
       if (error instanceof WorkflowNotFoundError) return undefined;
       throw error;
     }
   }
-  /** Answers why `id` cannot be acted on, or undefined when it names the awaiting run. */
-  async function awaiting(owner: Owner, id: string): Promise<DatasetPhase | DatasetAction> {
-    const record = await datasetJob(vault, { ...owner, id } as DatasetKey)
-      .read()
-      .catch(() => undefined);
-    if (record?.value.scope.protocol !== "validationbench-v1")
-      return { ok: false, code: 404, error: "Dataset run not found." };
-    const live = await livePhase(owner.orgId, owner.repoId);
-    if (!live || live.run !== id || live.phase !== "awaiting")
-      return { ok: false, code: 409, error: "This dataset run is not awaiting a decision." };
-    return live;
-  }
-  /** The awaiting run's cases from the owner's records; none when the caller is not the owner. */
-  async function ownerCases(owner: Owner, live: DatasetPhase): Promise<ReviewCase[]> {
-    const ownerKey: DatasetKey = { ...owner, id: live.run };
-    const job = datasetJob(vault, ownerKey);
-    const record = await job.read().catch(() => undefined);
-    if (!record) return [];
-    const rows = await job.readPulls(live.kept);
-    return versionedCases(rows);
+  /** A batch whose workflow is gone without reporting an end stopped: terminated or timed out. */
+  async function settled(
+    repo: Repo,
+    batch: ReviewBatch,
+    live: string | undefined,
+  ): Promise<ReviewBatch> {
+    if (
+      reviewBatchFinished(batch.phase) ||
+      live === batch.id ||
+      Date.now() - Date.parse(batch.startedAt) < STARTING_MS
+    )
+      return batch;
+    // It may have finished after its record was read; its last report came before its workflow ended.
+    const latest =
+      (await reviewBatches(vault.records, repo.orgId, repo.repoId).read(batch.id)) ?? batch;
+    return reviewBatchFinished(latest.phase) ? latest : { ...latest, phase: "failed" };
   }
   return {
     /**
-     * Freezes the scope into the owner's records and starts the run. Undefined when a run for the
-     * repository is still alive.
+     * Freezes the scope into the starter's records and starts the batch. Undefined when the
+     * repository's batch is still running.
      */
     async start(
-      owner: Owner,
+      owner: Member & { repoId: number },
       scope: DatasetScope,
-      userGithubId: number,
+      starter: { githubId: number; login: string },
     ): Promise<{ id: string } | undefined> {
       const key: DatasetKey = { ...owner, id: randomUUID() };
       const records = datasetJob(vault, key);
+      const batches = reviewBatches(vault.records, key.orgId, key.repoId);
       await records.create({
         scope,
-        userGithubId,
+        userGithubId: starter.githubId,
         expires: Date.now() + DATASET_TTL_MS,
       });
+      await batches.create({
+        id: key.id,
+        startedAt: new Date().toISOString(),
+        startedBy: starter.login,
+        limit: scope.limit,
+        phase: "queued",
+        fixes: 0,
+        read: 0,
+        skipped: [],
+        originals: [],
+      });
       try {
-        await client.workflow.start(selfBenchValidationBenchDatasetWorkflow, {
-          workflowId: datasetWorkflowId(owner.orgId, owner.repoId),
+        await client.workflow.start(selfBenchReviewBatchWorkflow, {
+          workflowId: reviewBatchWorkflowId(owner.orgId, owner.repoId),
+          memo: { batch: key.id },
           taskQueue,
           args: [key],
-          workflowExecutionTimeout: "14 days",
+          workflowExecutionTimeout: "2 days",
         });
         return { id: key.id };
       } catch (error) {
         if (error instanceof WorkflowExecutionAlreadyStartedError) {
-          await records.destroy();
+          await Promise.all([records.destroy(), batches.destroy(key.id)]);
           return undefined;
         }
         throw error;
       }
     },
 
-    /** The repository's current run: scanning, awaiting a decision, or its finished outcome. */
-    async status(owner: Owner): Promise<DatasetStatus> {
-      const { orgId, repoId } = owner;
-      try {
-        const live = await livePhase(orgId, repoId);
-        if (live?.phase === "awaiting") {
-          // Only the owner's records hold the candidates; anyone else sees that a decision is due.
-          const cases = await ownerCases(owner, live);
-          return { status: "AWAITING_APPROVAL", id: live.run, cases };
-        }
-        if (live)
-          return {
-            status: "RUNNING",
-            id: live.run,
-            phase: live.phase === "closed" ? "verification" : live.phase,
-            total: live.total,
-            completed: live.completed,
-            found: live.found,
-          };
-        const { status, runId } = await handle(orgId, repoId).describe();
-        if (status.name !== "COMPLETED")
-          return { status: status.name === "FAILED" ? "FAILED" : "IDLE" };
-        const result = await client.workflow
-          .getHandle<typeof selfBenchValidationBenchDatasetWorkflow>(
-            datasetWorkflowId(orgId, repoId),
-            runId,
-          )
-          .result();
-        const { run, status: outcome, ...summary } = result;
-        return { status: "COMPLETED", id: run, outcome, summary };
-      } catch (error) {
-        if (error instanceof WorkflowNotFoundError) return { status: "IDLE" };
-        throw error;
-      }
+    /** Every batch the repository has had, newest first. */
+    async list(repo: Repo): Promise<ReviewBatch[]> {
+      const batches = reviewBatches(vault.records, repo.orgId, repo.repoId);
+      const ids = await reviewBatchIds(db, repo.orgId, repo.repoId);
+      const found: ReviewBatch[] = [];
+      for (let offset = 0; offset < ids.length; offset += 8)
+        for (const batch of await Promise.all(ids.slice(offset, offset + 8).map(batches.read)))
+          if (batch) found.push(batch);
+      const live = found.some((batch) => !reviewBatchFinished(batch.phase))
+        ? await running(repo)
+        : undefined;
+      const current = await Promise.all(found.map((batch) => settled(repo, batch, live)));
+      return current.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     },
 
-    /** Records a person's decision, after checking it names this run's awaiting cases. */
-    async decide(owner: Owner, id: string, decision: DatasetDecision): Promise<DatasetAction> {
-      const phase = await awaiting(owner, id);
-      if (!("phase" in phase)) return phase;
-      const problem = checkDecision(phase.cases, decision);
-      if (problem) return { ok: false, code: 400, error: problem };
-      await handle(owner.orgId, owner.repoId).signal(decideDataset, { run: id, decision });
-      return { ok: true, id };
+    async read(repo: Repo, id: string): Promise<ReviewBatch | undefined> {
+      const batch = await reviewBatches(vault.records, repo.orgId, repo.repoId).read(id);
+      if (!batch || reviewBatchFinished(batch.phase)) return batch;
+      return settled(repo, batch, await running(repo));
     },
 
-    /** Ends the awaiting run without publishing. */
-    async cancel(owner: Owner, id: string): Promise<DatasetAction> {
-      const phase = await awaiting(owner, id);
-      if (!("phase" in phase)) return phase;
-      await handle(owner.orgId, owner.repoId).signal(cancelDataset, { run: id });
-      return { ok: true, id };
+    /** Stops the batch if it is the one running. Tasks it already saved stay in the dataset. */
+    async cancel(repo: Repo, id: string): Promise<boolean> {
+      if ((await running(repo)) !== id) return false;
+      await handle(repo).cancel();
+      return true;
     },
   };
 }

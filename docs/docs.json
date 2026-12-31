@@ -166,10 +166,10 @@
               "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/reject",
               "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/run",
               "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/{caseId}/files",
-              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset",
-              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset",
-              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/decide",
-              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/cancel",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/batches",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/batches",
+              "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}",
+              "POST /api/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}/cancel",
               "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/run",
               "GET /api/orgs/{org}/repos/{owner}/{name}/code-review/run/{runId}"
             ]
@@ -425,11 +425,27 @@
     },
     {
       "source": "/api-reference/code-review/generate-code-review-cases",
-      "destination": "/api-reference/code-review/start-a-review-dataset"
+      "destination": "/api-reference/code-review/start-a-review-batch"
+    },
+    {
+      "source": "/api-reference/code-review/start-a-review-dataset",
+      "destination": "/api-reference/code-review/start-a-review-batch"
+    },
+    {
+      "source": "/api-reference/code-review/get-review-dataset-status",
+      "destination": "/api-reference/code-review/list-review-batches"
+    },
+    {
+      "source": "/api-reference/code-review/decide-review-dataset-cases",
+      "destination": "/api-reference/code-review/approve-a-code-review-case"
+    },
+    {
+      "source": "/api-reference/code-review/cancel-a-review-dataset",
+      "destination": "/api-reference/code-review/cancel-a-review-batch"
     },
     {
       "source": "/api-reference/code-review/get-regression-replay-status",
-      "destination": "/api-reference/code-review/get-review-dataset-status"
+      "destination": "/api-reference/code-review/list-review-batches"
     },
     {
       "source": "/api-reference/code-review/export-a-code-review-case",

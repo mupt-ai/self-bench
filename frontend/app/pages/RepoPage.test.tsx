@@ -7,6 +7,7 @@ import { installGlobals } from "../../shared/test-globals";
 import { BatchHistoryPage } from "../batches/BatchHistoryPage";
 import { BatchPage } from "../batches/BatchPage";
 import { BatchProvider } from "../batches/BatchProvider";
+import { generationBatches } from "../batches/generation-source";
 import type { OrgContext } from "../shell/SiteLayout";
 import { RepoPage } from "./RepoPage";
 
@@ -52,7 +53,7 @@ test("Dataset keeps its filters through batch history and details, and only show
       {
         path: "repos/:owner/:name",
         element: (
-          <BatchProvider repoId={{ org: org.login, fullName }}>
+          <BatchProvider source={generationBatches({ org: org.login, fullName })}>
             <Outlet context={{ org, orgs: [org] } satisfies OrgContext} />
           </BatchProvider>
         ),

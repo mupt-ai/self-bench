@@ -1,85 +1,53 @@
-import {
-  CancellationScope,
-  condition,
-  defineQuery,
-  defineSignal,
-  proxyActivities,
-  setHandler,
-} from "@temporalio/workflow";
+import { CancellationScope, isCancellation, proxyActivities } from "@temporalio/workflow";
+import type { ReviewBatchProgress } from "../../code-review/batch.js";
 import type { reviewDatasetActivities } from "../../generation/review/activities.js";
-import { checkDecision } from "../../generation/review/decision.js";
-import type { DatasetSummary } from "../../generation/review/outcomes.js";
-import type { DatasetDecision, DatasetKey } from "../../generation/review/types.js";
+import type { DatasetKey } from "../../generation/review/types.js";
 import { record, task } from "../shared/activity-options.js";
-import { type DatasetPhase, findCases } from "./find-cases.js";
-
-export const decideDataset =
-  defineSignal<[{ run: string; decision: DatasetDecision }]>("decideDataset");
-export const cancelDataset = defineSignal<[{ run: string }]>("cancelDataset");
-export const datasetPhase = defineQuery<DatasetPhase>("datasetPhase");
-
-export type DatasetResult =
-  | ({ run: string; status: "empty" | "cancelled" | "expired" } & DatasetSummary)
-  | ({
-      run: string;
-      status: "published";
-      published: number;
-      declined: number;
-      refused: number;
-    } & DatasetSummary);
+import { findCases } from "./find-cases.js";
 
 type Activities = ReturnType<typeof reviewDatasetActivities>;
 
-/** The only generation workflow: find later fixes, trace and verify the PRs they correct, then wait for a person. */
-export async function selfBenchValidationBenchDatasetWorkflow(
-  key: DatasetKey,
-): Promise<DatasetResult> {
+/**
+ * A Code Review batch: find later fixes, trace them to the PRs they correct, verify each, and save
+ * what verifies as a task awaiting review. Cancelling the workflow ends the batch and keeps the
+ * tasks it already saved.
+ */
+export async function selfBenchReviewBatchWorkflow(key: DatasetKey): Promise<void> {
   const github = proxyActivities<Activities>(task({ timeout: "5 minutes", attempts: 2 }));
   const models = proxyActivities<Activities>(task({ timeout: "35 minutes", attempts: 1 }));
   const records = proxyActivities<Activities>(record({ attempts: 3 }));
-  const state: DatasetPhase = {
-    run: key.id,
+  const state: ReviewBatchProgress = {
     phase: "discovery",
-    cases: [],
-    kept: [],
-    total: 0,
-    completed: 0,
-    found: 0,
+    fixes: 0,
+    read: 0,
+    skipped: [],
+    originals: [],
   };
-  let decision: DatasetDecision | undefined;
-  let cancelled = false;
-  setHandler(datasetPhase, () => state);
-  setHandler(decideDataset, ({ run, decision: answer }) => {
-    if (
-      run === key.id &&
-      state.phase === "awaiting" &&
-      !decision &&
-      !cancelled &&
-      !checkDecision(state.cases, answer)
-    )
-      decision = answer;
-  });
-  setHandler(cancelDataset, ({ run }) => {
-    if (run === key.id && state.phase === "awaiting" && !decision) cancelled = true;
-  });
+  const report = () => records.reportBatch(key, state);
   try {
+    await report();
     const { discoverFixes } = github;
     const { traceFix, generateValidationCase } = models;
-    const summary = await findCases(
+    const { publishCase } = records;
+    await findCases(
       key,
-      { discoverFixes, traceFix, generateValidationCase },
+      { discoverFixes, traceFix, generateValidationCase, publishCase },
       state,
+      report,
     );
-    if (!state.kept.length) return { run: key.id, status: "empty", ...summary };
-    state.cases = await records.listCases(key, state.kept);
-    state.phase = "awaiting";
-    await condition(() => decision !== undefined || cancelled, "7 days");
-    state.phase = "closed";
-    if (!decision) return { run: key.id, status: cancelled ? "cancelled" : "expired", ...summary };
-    const result = await records.publishCases(key, state.kept, decision);
-    return { run: key.id, status: "published", ...summary, ...result };
+    state.phase = "complete";
+  } catch (error) {
+    state.phase = isCancellation(error) ? "cancelled" : "failed";
+    throw error;
   } finally {
-    state.phase = "closed";
-    await CancellationScope.nonCancellable(() => records.clearDataset(key));
+    // Clearing the private records also stops a model step still running on the API, so it happens
+    // even when the last report cannot be saved.
+    await CancellationScope.nonCancellable(async () => {
+      try {
+        await report();
+      } finally {
+        await records.clearDataset(key);
+      }
+    });
   }
 }

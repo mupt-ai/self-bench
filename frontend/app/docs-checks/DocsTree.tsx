@@ -137,6 +137,8 @@ export function DocsTree({
             if (scroller.current) scroller.current.scrollTop = 0;
           }}
           onKeyDown={(event) => {
+            // In a form, Enter would submit it: a search must not start a batch.
+            if (event.key === "Enter") event.preventDefault();
             if (event.key !== "ArrowDown" || !items.length) return;
             event.preventDefault();
             items[0].setFocused();

@@ -4,7 +4,7 @@ import { type Noun, R } from "./help-spec.js";
 
 export const datasetHelp: Noun = {
   name: "dataset",
-  summary: "Build and approve a private Validation Bench dataset",
+  summary: "Generate batches of Validation Bench tasks",
   verbs: [
     {
       name: "start",
@@ -23,17 +23,12 @@ export const datasetHelp: Noun = {
         ["--confirm-model-access", "allow selected model providers to receive repository code"],
       ],
     },
-    { name: "status", args: R, summary: "Show progress and private evidence awaiting approval" },
+    { name: "status", args: `[BATCH] ${R}`, summary: "Show one batch, or list every batch" },
     {
-      name: "decide",
-      args: `RUN ${R}`,
-      summary: "Publish approved cases from the pending run",
-      flags: [
-        ["--accept CASE", "approve this exact case version (repeatable)"],
-        ["--reject CASE", "exclude this case version (repeatable)"],
-      ],
+      name: "cancel",
+      args: `BATCH ${R}`,
+      summary: "Stop a running batch; tasks it already saved stay in the dataset",
     },
-    { name: "cancel", args: `RUN ${R}`, summary: "Discard the pending dataset without publishing" },
   ],
 };
 
@@ -48,12 +43,11 @@ export function datasetCommand([verb, ...args]: string[]) {
           "max-cost-usd": { type: "string" },
           "confirm-model-access": { type: "boolean" },
         }
-      : verb === "decide"
-        ? { accept: many, reject: many }
-        : {},
+      : {},
   );
-  const base = `${repositoryPath(values)}/code-review/dataset`;
-  if (verb === "status") return passthrough("GET", base);
+  const base = `${repositoryPath(values)}/code-review/batches`;
+  if (verb === "status")
+    return passthrough("GET", positionals[0] ? `${base}/${positionals[0]}` : base);
   if (verb === "start") {
     const reviewers = list(values, "reviewer").map((value) => {
       const [model, credentialId, ...extra] = value.split("@");
@@ -78,12 +72,10 @@ export function datasetCommand([verb, ...args]: string[]) {
       confirmModelAccess: true,
     });
   }
-  const id = positional(positionals, 0, "RUN");
-  if (verb === "cancel") return passthrough("POST", `${base}/cancel`, { id });
-  if (verb !== "decide") throw new Error("See sbench review dataset --help");
-  const accept = list(values, "accept"),
-    reject = list(values, "reject");
-  if (!accept.length && !reject.length)
-    throw new Error("Specify --accept or --reject for each case.");
-  return passthrough("POST", `${base}/decide`, { id, accept, reject });
+  if (verb === "decide")
+    throw new Error(
+      "Batches no longer wait for a decision. Approve or reject each task with sbench review approve|reject CASE.",
+    );
+  if (verb !== "cancel") throw new Error("See sbench review dataset --help");
+  return passthrough("POST", `${base}/${positional(positionals, 0, "BATCH")}/cancel`, {});
 }
