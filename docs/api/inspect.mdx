@@ -72,7 +72,7 @@ The evaluation detail retains the existing bounded `steps`. Use `agentStartedAt`
 
 ## Calculate Custom Metrics
 
-How soon did each configuration try to edit a file? Did it repeat the same tool call? How large were its model requests? Start with one task scored by multiple configurations so each row describes work on the same problem.
+How much time elapsed from agent setup to the first edit request? Did it repeat the same tool call? How large were its model requests? Start with one task scored by multiple configurations so each row describes work on the same problem.
 
 Set `SELFBENCH_ORG` to your workspace login, `SELFBENCH_REPO` to `owner/repo`, and `SELFBENCH_API_KEY` to a workspace read key. Run the following blocks together with Python 3.11 or later.
 
@@ -129,11 +129,11 @@ def behavior(trial, coverage, trace):
     return (seconds if seconds >= 0 else None), repeats
 ```
 
-This measures the first named edit request. Shell commands can also change files, and a tool call can fail. To measure time to the first read of a relevant file, replace the edit predicate with `e["tool"].lower() in {"read", "read_file"} and e.get("path") in relevant_paths`, where `relevant_paths` is your set of expected paths for that task.
+The clock starts at `agentStartedAt`, before harness installation. Installation time and retries can affect the result, even when two agents take the same time to request an edit after launch. Shell commands can also change files, and a tool call can fail. To measure time to the first read of a relevant file, replace the edit predicate with `e["tool"].lower() in {"read", "read_file"} and e.get("path") in relevant_paths`, where `relevant_paths` is your set of expected paths for that task.
 
 ### Compare Prompt Sizes by Model
 
-Add the input and both cache buckets for each completed gateway request. Keep requests in recording order within each served model. A missing bucket makes that request's size unknown. An empty object means no completed gateway requests were observed.
+Add the input and both cache buckets for each completed gateway request. Group requests by the recorded `model` ID in recording order. A router ID can represent several underlying models. The gateway can store zeros when a provider omits usage. This example treats a null bucket or a zero total as unknown. Individual zeros can still hide missing data, so use these counts as estimates. An empty object means no completed gateway requests were observed.
 
 ```python
 for result in task["results"]:
@@ -148,7 +148,7 @@ for result in task["results"]:
     for call in calls:
         if call["status"] == "completed":
             buckets = [call[k] for k in ("input", "cacheRead", "cacheWrite")]
-            size = sum(buckets) if None not in buckets else None
+            size = (sum(buckets) or None) if None not in buckets else None
             prompts.setdefault(call["model"], []).append(size)
     print(json.dumps({
         "task": [task["runId"], task["taskId"]],
@@ -160,6 +160,6 @@ for result in task["results"]:
     }))
 ```
 
-For example, `[1200, 1800, null]` means the second observed prompt was 600 tokens larger than the first. The third request lacks a complete count. Parallel requests can belong to different agents.
+For example, `[1200, 1800, null]` means the second observed prompt was 600 tokens larger than the first. The third prompt size is unknown. Parallel requests can belong to different agents.
 
 To compare two configurations across tasks, match them on repository, `runId`, and `taskId`. For each metric, keep only pairs with both values available and report the number of pairs alongside the difference. For example, if 8 of 10 shared tasks have both edit times, calculate the median of the 8 paired differences. Keep the other 2 tasks out of that calculation.
