@@ -69,3 +69,97 @@ Pass `nextOffset` back as `offset` until absent. The default limit is 100 and th
 - `coverage=recorded` covers the events extracted from a whole recorded transcript. Harnesses can omit actions, subagents and timestamps. `partial` indicates a legacy artifact, incomplete source, parse problem or 50,000-event cap. Transcripts over 32 MiB can have only a fragment. `unknown` covers missing sources and gateway history. An empty page cannot establish that no action occurred.
 
 The evaluation detail retains the existing bounded `steps`. Use `agentStartedAt` and `agentFinishedAt` for agent time. Trial wall time includes setup and grading. `gradedAt` can change on regrade. `apiCostUsd` is the displayed cost, which can use reference prices. Check `costSource`, `billedCostUsd` and `cacheWritesInferred` before comparing charges.
+
+## Calculate Custom Metrics
+
+How soon did each configuration try to edit a file? Did it repeat the same tool call? How large were its model requests? Start with one task scored by multiple configurations so each row describes work on the same problem.
+
+Set `SELFBENCH_ORG` to your workspace login, `SELFBENCH_REPO` to `owner/repo`, and `SELFBENCH_API_KEY` to a workspace read key. Run the following blocks together with Python 3.11 or later.
+
+### Select a Shared Task
+
+Use the scored result's trial index to find the exact attempt. A task can appear in several evaluations.
+
+```python
+import json, os
+from datetime import datetime
+from urllib.request import Request, urlopen
+
+org = os.environ["SELFBENCH_ORG"]
+repo = os.environ["SELFBENCH_REPO"]
+base = f"https://app.selfbench.dev/api/orgs/{org}/repos/{repo}/evaluations"
+headers = {"X-API-Key": os.environ["SELFBENCH_API_KEY"]}
+
+def get(path):
+    with urlopen(Request(base + path, headers=headers), timeout=60) as response:
+        return json.load(response)
+
+tasks = get("/results")["taskResults"]
+task = next((t for t in tasks if len(t["results"]) >= 2), None)
+if task is None:
+    raise SystemExit("Score at least two configurations on the same task first.")
+
+def events(path, stream):
+    rows, offset = [], 0
+    while True:
+        page = get(f"{path}?stream={stream}&offset={offset}&limit=100")
+        rows.extend(page["events"])
+        if "nextOffset" not in page:
+            return page["coverage"], rows
+        offset = page["nextOffset"]
+```
+
+### Measure Time to First Edit and Repeated Calls
+
+Filter out usage samples before comparing adjacent tool calls. For example, two identical reads separated only by a usage sample count as one repeat. A missing timestamp on the first edit leaves its timing unknown, even if later edits have timestamps.
+
+```python
+def behavior(trial, coverage, trace):
+    if coverage != "recorded":
+        return None, None
+    tools = [e for e in trace if e["kind"] == "tool"]
+    repeats = sum(a["signature"] == b["signature"] for a, b in zip(tools, tools[1:]))
+    edits = {"edit", "multiedit", "write", "apply_patch", "edit_file", "write_file"}
+    first = next((e for e in tools if e["tool"].lower() in edits), None)
+    start = trial.get("agentStartedAt")
+    if not first or not first.get("at") or not start:
+        return None, repeats
+    elapsed = datetime.fromisoformat(first["at"]) - datetime.fromisoformat(start)
+    seconds = elapsed.total_seconds()
+    return (seconds if seconds >= 0 else None), repeats
+```
+
+This measures the first named edit request. Shell commands can also change files, and a tool call can fail. To measure time to the first read of a relevant file, replace the edit predicate with `e["tool"].lower() in {"read", "read_file"} and e.get("path") in relevant_paths`, where `relevant_paths` is your set of expected paths for that task.
+
+### Compare Prompt Sizes by Model
+
+Add the input and both cache buckets for each completed gateway request. Keep requests in recording order within each served model. A missing bucket makes that request's size unknown. An empty object means no completed gateway requests were observed.
+
+```python
+for result in task["results"]:
+    evaluation = "/" + result["evaluationId"]
+    index = result["trialIndex"]
+    trial = get(evaluation)["trials"][index]
+    path = f"{evaluation}/trials/{index}/events"
+    coverage, trace = events(path, "trace")
+    seconds, repeats = behavior(trial, coverage, trace)
+    _, calls = events(path, "gateway")
+    prompts = {}
+    for call in calls:
+        if call["status"] == "completed":
+            buckets = [call[k] for k in ("input", "cacheRead", "cacheWrite")]
+            size = sum(buckets) if None not in buckets else None
+            prompts.setdefault(call["model"], []).append(size)
+    print(json.dumps({
+        "task": [task["runId"], task["taskId"]],
+        "configuration": result["configuration"],
+        "traceCoverage": coverage,
+        "firstEditSeconds": seconds,
+        "adjacentRepeatPairs": repeats,
+        "promptTokensByModel": prompts,
+    }))
+```
+
+For example, `[1200, 1800, null]` means the second observed prompt was 600 tokens larger than the first. The third request lacks a complete count. Parallel requests can belong to different agents.
+
+To compare two configurations across tasks, match them on repository, `runId`, and `taskId`. For each metric, keep only pairs with both values available and report the number of pairs alongside the difference. For example, if 8 of 10 shared tasks have both edit times, calculate the median of the 8 paired differences. Keep the other 2 tasks out of that calculation.
