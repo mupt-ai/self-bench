@@ -65,12 +65,13 @@ export function TaskGenerationControls({
   );
 }
 
-/** A task's generation cost beside its state, as the amount alone; a dash until it is known. */
+/** A task's generation cost beside its state, when known. */
 export function TaskCost({ task }: { task: TaskItem }) {
   const value = costLabel(task.cost);
+  if (value === "Unknown") return null;
   return (
-    <span className="text-xs tabular-nums text-muted-foreground" title="Generation cost">
-      {value === "Unknown" ? "—" : value}
+    <span className="text-xs tabular-nums text-muted-foreground" title="Generation Cost">
+      {value}
     </span>
   );
 }

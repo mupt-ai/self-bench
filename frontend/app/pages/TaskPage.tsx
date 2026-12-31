@@ -9,6 +9,7 @@ import { useOrg } from "../shell/SiteLayout";
 import { FeaturePullRequests } from "../task/FeaturePullRequests";
 import { FeedbackSheet } from "../task/FeedbackSheet";
 import { LiveTaskState } from "../task/LiveTaskState";
+import { ReviewDecision } from "../task/ReviewBar";
 import { taskPagePath } from "../task/review-queue";
 import { prefetchTaskFiles, rowFor, siteTaskSource } from "../task/site-source";
 import { TaskActions } from "../task/TaskActions";
@@ -118,6 +119,7 @@ function TaskPageContent() {
       </PageFrame>
     );
   }
+  const review = task.state === "accepted" || task.state === "rejected" ? task.review : undefined;
   return (
     <TaskPageShell
       breadcrumbs={[
@@ -134,15 +136,29 @@ function TaskPageContent() {
       mono={!task.title}
       href={task.sourceUrl}
       github={!!task.sourceUrl && isGitHub(task.sourceUrl, githubUrl)}
+      status={
+        <>
+          {review ? (
+            <ReviewDecision org={org.login} fullName={fullName} task={task} onReview={setTask} />
+          ) : (
+            <LiveTaskState task={task} org={org.login} fullName={fullName} />
+          )}
+          <TaskCost task={task} />
+        </>
+      }
       summary={
         <>
-          {task.sourcePrs?.length ? (
+          {review?.note && (
+            <p
+              className="mt-1 line-clamp-2 text-xs text-muted-foreground wrap-anywhere"
+              title={review.note}
+            >
+              “{review.note}”
+            </p>
+          )}
+          {!!task.sourcePrs?.length && (
             <FeaturePullRequests fullName={fullName} pullRequests={task.sourcePrs} />
-          ) : null}
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <LiveTaskState task={task} org={org.login} fullName={fullName} />
-            <TaskCost task={task} />
-          </div>
+          )}
           {error && (
             <Notice tone="info" className="mt-3">
               Task status could not be refreshed. Showing the last update. {error}

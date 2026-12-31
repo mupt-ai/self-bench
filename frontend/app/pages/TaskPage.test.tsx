@@ -94,7 +94,7 @@ test("a transient refresh failure preserves the task and cancellation state", as
 });
 
 for (const rootPath of ["repos", "docs-checks"])
-  test(`approving moves through the ${rootPath} task queue`, async () => {
+  test(`undo stays on the task and approving moves through the ${rootPath} queue`, async () => {
     const docs = rootPath === "docs-checks";
     const base = `/${rootPath}/Mupt-AI/self-bench`;
     const browser = new Window({ url: "https://selfbench.test" });
@@ -113,6 +113,16 @@ for (const rootPath of ["repos", "docs-checks"])
       state: "needs_review",
       pipelineStatus: "accepted",
     });
+    const reviewed: TaskItem = {
+      ...reviewable("task-one"),
+      state: "accepted",
+      review: {
+        decision: "approve",
+        note: "",
+        decidedBy: "reviewer",
+        decidedAt: activeTask.syncedAt,
+      },
+    };
     const reviews: string[] = [];
     const fetch = spyOn(globalThis, "fetch").mockImplementation((async (input, init) => {
       const url = String(input);
@@ -129,6 +139,10 @@ for (const rootPath of ["repos", "docs-checks"])
         });
       if (docs && url.includes("/tasks/")) expect(url).toContain("/repos/evals/docs-123/");
       const taskId = url.match(/\/tasks\/run-one\/(task-[a-z]+)/)?.[1] ?? "";
+      if (url.endsWith("/review") && init?.method === "DELETE") {
+        reviews.push(`undo ${taskId}`);
+        return Response.json({ task: reviewable(taskId) });
+      }
       if (url.endsWith("/review") && init?.method === "PUT") {
         reviews.push(`${taskId} ${init.body}`);
         return Response.json({ task: { ...reviewable(taskId), state: "accepted" } });
@@ -137,7 +151,8 @@ for (const rootPath of ["repos", "docs-checks"])
         return Response.json({ runId: "run-one", taskId, groups: {}, bundles: [], agents: [] });
       if (url.includes("/batches/"))
         return Response.json({ error: "unavailable" }, { status: 503 });
-      if (taskId) return Response.json({ task: reviewable(taskId) });
+      if (taskId)
+        return Response.json({ task: taskId === reviewed.taskId ? reviewed : reviewable(taskId) });
       throw new Error(`Unexpected request: ${url}`);
     }) as typeof globalThis.fetch);
     const org = { login: "Mupt-AI", kind: "org", role: "admin" } as const;
@@ -177,8 +192,14 @@ for (const rootPath of ["repos", "docs-checks"])
         expect(batch?.getAttribute("href")).toBe(`${base}/batches/run-one?state=needs_review`);
       }
 
+      await act(async () => button("Undo")?.click());
+      expect(reviews).toEqual(["undo task-one"]);
+      expect(router.state.location.pathname).toBe(`${base}/tasks/run-one/task-one`);
+      expect(button("Undo")).toBeUndefined();
+      expect(button("Approve")).toBeDefined();
+
       await act(async () => button("Approve")?.click());
-      expect(reviews).toEqual(['task-one {"decision":"approve","note":""}']);
+      expect(reviews).toEqual(["undo task-one", 'task-one {"decision":"approve","note":""}']);
       expect(router.state.location.pathname).toBe(`${base}/tasks/run-one/task-two`);
       expect(container.textContent).toContain("2 of 2");
 

@@ -4,7 +4,7 @@ import { Button, Notice, PageFrame } from "../../shared/ui/ui";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { useDocumentTitle } from "../session";
 import type { TaskSource } from "../sources/types";
-import { RejectButton, useDecisionKeys } from "../task/ReviewBar";
+import { RejectButton, ReviewDecisionStamp, useDecisionKeys } from "../task/ReviewBar";
 import { StateStamp } from "../task/state";
 import { TaskPageShell, useTaskQueue } from "../task/TaskPageShell";
 import { TaskSkeleton } from "../task/TaskSkeleton";
@@ -95,34 +95,42 @@ export function ReviewTaskPage() {
       title={title}
       href={`https://github.com/${label}/pull/${entry.pullNumber}`}
       github
+      status={
+        <span role="status" className="inline-flex text-xs text-muted-foreground">
+          {archived ? (
+            "Archived Task"
+          ) : entry.state === "accepted" || entry.state === "rejected" ? (
+            <ReviewDecisionStamp approved={entry.state === "accepted"} />
+          ) : (
+            <StateStamp state={entry.state} compact />
+          )}
+        </span>
+      }
       summary={error && <Notice className="mt-3">{error}</Notice>}
       queue={queue}
       position={position}
       onGo={goTo}
       actions={
-        <fieldset
-          className="flex min-w-0 flex-wrap items-center justify-end gap-2"
-          aria-label="Task Review"
-        >
-          <span role="status" className="mr-1 inline-flex">
-            {archived ? "Archived Task" : <StateStamp state={entry.state} compact />}
-          </span>
-          {!archived && entry.state !== "rejected" && (
-            <RejectButton disabled={!!busy} onClick={reject} />
-          )}
-          {!archived && entry.state !== "accepted" && (
-            <Button
-              variant="primary"
-              size="small"
-              disabled={!!busy}
-              title="Approve (A)"
-              aria-keyshortcuts="A"
-              onClick={approve}
-            >
-              Approve
-            </Button>
-          )}
-        </fieldset>
+        !archived && (
+          <fieldset
+            className="flex min-w-0 flex-wrap items-center justify-end gap-2"
+            aria-label="Task Review"
+          >
+            {entry.state !== "rejected" && <RejectButton disabled={!!busy} onClick={reject} />}
+            {entry.state !== "accepted" && (
+              <Button
+                variant="primary"
+                size="small"
+                disabled={!!busy}
+                title="Approve (A)"
+                aria-keyshortcuts="A"
+                onClick={approve}
+              >
+                Approve
+              </Button>
+            )}
+          </fieldset>
+        )
       }
     >
       <TaskView
