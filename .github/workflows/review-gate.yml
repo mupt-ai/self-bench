@@ -1,34 +1,27 @@
 name: Review Gate
 
-# A PR needs a second pair of eyes before it merges: either another person
-# approves its head commit, or Cursor Bugbot passes on it. Neutral (Bugbot
-# found something) and skipped do not pass.
-#
-# The result is posted as the `review-gate` commit status on the PR's head
-# commit. Every trigger here runs this file as it is on the default branch, so
-# a PR cannot change the rule it is judged by, and nothing from the PR is
-# checked out or run:
-# - pull_request_target: a PR is opened or pushed to, from a fork too.
+# A clean Codex Cloud review, passing Cursor Bugbot check, or maintainer
+# approval on the PR's head commit satisfies the required review-gate status.
+# Run only the default branch's policy. Never use PR code, artifacts, caches,
+# or the verdict of the triggering CI run:
+# - workflow_run: the CI workflow starts or finishes for a PR, including forks.
 # - check_run: Cursor Bugbot finished.
-# - workflow_call from review-gate-sweep.yml, on a schedule: picks up
-#   approvals. Reviews only trigger workflows that run the PR's own copy of a
-#   file, which the PR could edit to post success, so they are not a trigger.
-#   An approval counts within a few minutes. The schedule lives in its own file
-#   because GitHub disables a scheduled workflow after 60 quiet days on a
-#   public repo, and that must not take the gate down with it.
-# There is no workflow_dispatch: it runs the chosen branch's copy.
+# - issue_comment: the Codex app posted, updated, or deleted a PR comment.
+# - scheduled review-gate-sweep.yml: picks up approvals and missed events.
+# Do not use pull_request_review or workflow_dispatch: they could run PR code.
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [requested, completed]
   check_run:
     types: [completed]
+  issue_comment:
+    types: [created, edited, deleted]
   workflow_call:
 
 permissions:
-  # Required by GET /repos/{owner}/{repo}/collaborators/{username}/permission.
-  # This workflow never checks out or executes PR code.
-  contents: write
+  # Collaborator permission lookup only requires the token's metadata read access.
   pull-requests: read
   checks: read
   statuses: write
@@ -38,7 +31,12 @@ jobs:
   # same name would satisfy the required check regardless of the status.
   post-review-gate:
     name: post-review-gate
-    if: github.event_name != 'check_run' || github.event.check_run.app.slug == 'cursor'
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'check_run' && github.event.check_run.app.slug == 'cursor') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       github.event.issue.state == 'open' && github.event.comment.user.id == 199175422) ||
+      github.event_name == 'schedule'
     runs-on: ubuntu-latest
 
     steps:
@@ -47,17 +45,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          PRS: ${{ github.event.pull_request.number || join(github.event.check_run.pull_requests.*.number, ' ') }}
-          SHA: ${{ github.event.check_run.head_sha }}
+          PR: ${{ github.event.issue.number }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          prs="$PRS"
-          if [ "$EVENT" = schedule ]; then
-            prs=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[].number')
-          elif [ -z "$prs" ] && [ -n "$SHA" ]; then
-            # check_run lists no PRs for one from a fork; find it by its head commit.
-            prs=$(gh api -X GET search/issues -f q="repo:$REPO is:pr is:open $SHA" --jq '.items[].number')
+          if [ "$EVENT" = issue_comment ]; then
+            [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 1
+            prs="$PR"
+          else
+            if [ "$EVENT" = schedule ]; then
+              SHA=""
+            else
+              [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            fi
+            # The event can omit linked fork PRs. Match open PRs by head SHA.
+            prs=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" |
+              jq -r --arg sha "$SHA" '.[] | select($sha == "" or .head.sha == $sha) | .number')
           fi
           for pr in $prs; do
             read -r sha author < <(gh api "repos/$REPO/pulls/$pr" --jq '"\(.head.sha) \(.user.login)"')
@@ -94,10 +98,33 @@ jobs:
               state=success; description="Approved by $approver"
             elif [ "$bugbot" = success ]; then
               state=success; description="Cursor Bugbot passed"
-            elif [ "$bugbot" = missing ] || [ "$bugbot" = running ]; then
-              state=pending; description="Waiting for Cursor Bugbot or a maintainer's approval"
             else
-              state=failure; description="Cursor Bugbot is $bugbot: fix it or get a maintainer's approval"
+              # Codex Cloud posts a versioned state record in its PR summary,
+              # not a check run. Only trust the connector's own summary; never
+              # infer a pass from a reaction, a review comment, or no findings
+              # being visible. An unknown format or an old SHA cannot pass.
+              codex=$(gh api --paginate "repos/$REPO/issues/$pr/comments?per_page=100" | jq -rs --arg sha "$sha" '
+                add // []
+                | map(select(
+                    .user.id == 199175422 and .performed_via_github_app.id == 1144995
+                    and ((.body // "") | startswith("<!-- codex-pull-request-review-summary -->\n"))))
+                | max_by([.updated_at, .id])
+                | .body // ""
+                | split("\n")[1] // ""
+                | (try (capture("^<!-- codex-review-state:v1 (?<json>.*) -->$").json
+                    | fromjson | .code_review | select(type == "object")) catch null) // null
+                | if .commit_sha != $sha then "missing"
+                  elif .status == "running" then "running"
+                  elif .status == "completed" and .has_any_findings == false and .has_unresolved_findings == false then "success"
+                  else "not clean" end')
+
+              if [ "$codex" = success ]; then
+                state=success; description="Codex Cloud passed"
+              elif [ "$bugbot" = running ] || [ "$codex" = running ] || { [ "$bugbot" = missing ] && [ "$codex" = missing ]; }; then
+                state=pending; description="Waiting for a clean Codex Cloud review, Cursor Bugbot, or a maintainer's approval"
+              else
+                state=failure; description="No passing review: Codex Cloud is $codex; Cursor Bugbot is $bugbot. Fix findings or get maintainer approval."
+              fi
             fi
 
             # The sweep revisits every open PR; post only a change, since a commit keeps every status posted to it.
