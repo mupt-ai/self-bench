@@ -23,6 +23,7 @@ import { trackTrialActivity } from "./activity.js";
 import { agentTimingOf } from "./agent-timing.js";
 import { saveTrialArtifacts } from "./artifacts.js";
 import { claimTrial, trialFailure, WorkerStoppingError } from "./claim.js";
+import { EVENT_FILE, trialEvents } from "./events.js";
 import {
   agentTimedOut,
   applyVerifierScoring,
@@ -169,7 +170,8 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
       ]),
     );
     // Live, the collected tail of the transcript; once Harbor is done, the whole of it.
-    const records = archive ? await wholeTranscripts(jobs, files) : undefined;
+    const complete = new Set<string>();
+    const records = archive ? await wholeTranscripts(jobs, files, complete) : undefined;
     const transcripts = records
       ? new Map([...records].map(([name, text]) => [name, redact(text)]))
       : clean;
@@ -183,6 +185,8 @@ async function runTrial(context: RunTrialContext): Promise<string | undefined> {
         const bill = records.get(DARI_BILLING);
         if (bill !== undefined) clean.set(DARI_BILLING, bill);
       }
+      const events = trialEvents(transcripts, complete);
+      if (events.source !== "unavailable") clean.set(EVENT_FILE, JSON.stringify(events));
       trial.artifacts.push(...(await saveTrialArtifacts(store, run, index, clean)));
       const result = [...files].find(([name]) => /^solver\/[^/]+\/result\.json$/.test(name));
       if (!result) throw new Error("Harbor did not produce a trial result");

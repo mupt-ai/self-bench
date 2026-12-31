@@ -1,5 +1,6 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../lib/util.js";
 import { convertMuseSessions } from "./muse-trajectory.js";
 import { convertClaudeSessions, convertMiniSweTrajectory } from "./session-trajectories.js";
@@ -129,6 +130,8 @@ async function convertCodexSessions(
   let totalPrompt = 0;
   let totalCompletion = 0;
   let totalCached = 0;
+  let previousUsage: Record<string, unknown> | undefined;
+  const samples: Record<string, unknown>[] = [];
   const callOutputs = new Map<string, string>();
   for (const row of chosenRows) {
     if (row.type !== "response_item") continue;
@@ -145,6 +148,21 @@ async function convertCodexSessions(
       const payload = isRecord(row.payload) ? row.payload : {};
       if (payload.type === "token_count" && isRecord(payload.info)) {
         const last = isRecord(payload.info.last_token_usage) ? payload.info.last_token_usage : {};
+        if (last.input_tokens == null && last.output_tokens == null) continue;
+        // Rate-limit updates repeat the previous response. Equal per-call usage alone
+        // cannot distinguish a duplicate from two equally sized responses.
+        const total = payload.info.total_token_usage;
+        const cumulative = isRecord(total) && Object.keys(total).length ? total : undefined;
+        if (cumulative && isDeepStrictEqual(cumulative, previousUsage)) continue;
+        previousUsage = cumulative;
+        // Token observations are separate from tool calls and messages. Keep their position
+        // without manufacturing transcript steps or consuming the display step budget.
+        samples.push({
+          afterStep: steps.length,
+          timestamp: row.timestamp,
+          prompt_tokens: last.input_tokens,
+          completion_tokens: last.output_tokens,
+        });
         totalPrompt += Number(last.input_tokens ?? 0) || 0;
         totalCompletion += Number(last.output_tokens ?? 0) || 0;
         totalCached += Number(last.cached_input_tokens ?? 0) || 0;
@@ -200,11 +218,18 @@ async function convertCodexSessions(
       });
     }
   }
-  await writeAtifTrajectory(agentLogsDir, "codex", modelName, steps, {
-    totalPrompt,
-    totalCompletion,
-    totalCached,
-  });
+  await writeAtifTrajectory(
+    agentLogsDir,
+    "codex",
+    modelName,
+    steps,
+    {
+      totalPrompt,
+      totalCompletion,
+      totalCached,
+    },
+    samples,
+  );
   return {
     n_input_tokens: totalPrompt,
     n_output_tokens: totalCompletion,
@@ -218,12 +243,14 @@ async function writeAtifTrajectory(
   modelName: string | undefined,
   steps: readonly Record<string, unknown>[],
   totals: { totalPrompt: number; totalCompletion: number; totalCached: number; cost?: number },
+  samples?: Record<string, unknown>[],
 ): Promise<void> {
   const trajectory = {
     schema_version: "ATIF-v1.7",
     session_id: crypto.randomUUID(),
     agent: { name, version: "native", ...(modelName ? { model_name: modelName } : {}) },
     steps,
+    ...(samples?.length ? { extra: { token_samples: samples } } : {}),
     final_metrics: {
       total_prompt_tokens: totals.totalPrompt,
       total_completion_tokens: totals.totalCompletion,

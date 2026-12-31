@@ -247,6 +247,7 @@ const WHOLE_TRANSCRIPT_BYTES = 32 * 1024 * 1024;
 export async function wholeTranscripts(
   root: string,
   files: Map<string, string>,
+  complete?: Set<string>,
 ): Promise<Map<string, string>> {
   const whole = new Map(files);
   const trials = await readdir(join(root, "solver"), { withFileTypes: true }).catch(() => []);
@@ -264,8 +265,10 @@ export async function wholeTranscripts(
       if (!file) continue;
       try {
         const stat = await file.stat();
-        if (stat.isFile() && stat.size <= WHOLE_TRANSCRIPT_BYTES)
+        if (stat.isFile() && stat.size <= WHOLE_TRANSCRIPT_BYTES) {
           whole.set(name, await file.readFile("utf8"));
+          complete?.add(name);
+        }
       } catch {
         // The collected part, if any, stands.
       } finally {
