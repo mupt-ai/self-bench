@@ -187,7 +187,15 @@ test("review cases are versioned and require both workspace membership and live 
     expect((await call("/run", { ...run, caseId: first.id })).data.error).toContain(
       "no valid ValidationBench answer key",
     );
+    // A saved diff opens every version of the case, archived or current, without the repository.
+    await store.saveDiff(first, "saved diff");
+    const opened = [await call(`/${first.id}/files`), await call(`/${current.id}/files`)];
+    expect(opened.map(({ data }) => [data.files[0].path, data.files[0].text])).toEqual([
+      ["environment/review.diff", "saved diff"],
+      ["review.diff", "saved diff"],
+    ]);
     allowed = false;
+    expect((await call(`/${first.id}/files`)).status).toBe(403);
     expect((await call()).status).toBe(403);
     member = false;
     expect((await call()).status).toBe(404);

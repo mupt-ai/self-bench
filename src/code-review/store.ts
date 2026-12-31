@@ -39,6 +39,9 @@ type LegacyReviewRun = RunIdentity & { protocol?: never } & RunOutcome<
   >;
 export type ReviewRun = ValidationBenchRun | LegacyReviewRun;
 
+type ReviewPoint = Pick<ReviewCase, "baseSha" | "headSha">;
+const diffKey = ({ baseSha, headSha }: ReviewPoint) => `diffs/${baseSha}-${headSha}`;
+
 /** A case's version ID: a content address over the whole case, so an edited case is a new one. */
 export const caseVersionId = (seed: ReviewCase) => sha256(canonicalJson(seed));
 
@@ -117,6 +120,9 @@ export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: num
       return version;
     },
     readCase: (id: string) => get<ReviewCase>(`cases/${id}`),
+    /** A change's diff depends only on its two commits, so every version of a case shares one. */
+    saveDiff: (point: ReviewPoint, diff: string) => put(diffKey(point), { diff }),
+    readDiff: async (point: ReviewPoint) => (await get<{ diff: string }>(diffKey(point)))?.diff,
     saveRun: (run: ReviewRun) => put(`runs/${run.id}`, run),
     /** Every case by its decision, from the stored names alone, without reading any evidence. */
     async counts() {

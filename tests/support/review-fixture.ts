@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 import type { FollowupLead } from "../../src/code-review/history/index.js";
-import type { ReviewSnapshot } from "../../src/code-review/snapshot/index.js";
+import type { ReviewChange, ReviewSnapshot } from "../../src/code-review/snapshot/index.js";
 import type { GenerationReviewer } from "../../src/code-review/validation/generate.js";
 import type { DatasetScope } from "../../src/generation/review/types.js";
 
@@ -16,11 +16,17 @@ export const scope: DatasetScope = {
   })),
 };
 const point = { repository: scope.repository, baseSha: "a".repeat(40), headSha: "b".repeat(40) };
-export const snapshot: ReviewSnapshot = {
+const files = new Map([["app.ts", Buffer.from("return subtotal - fee\n")]]);
+/** The same change as a run reads it (every file) and as generation does (files on request). */
+export const snapshot: ReviewSnapshot & ReviewChange = {
   point,
   diff: "diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -1 +1 @@\n-return subtotal + fee\n+return subtotal - fee\n",
-  files: new Map([["app.ts", Buffer.from("return subtotal - fee\n")]]),
+  files,
   modes: new Map(),
+  async read(path, maxBytes) {
+    const bytes = files.get(path);
+    return bytes && bytes.length <= maxBytes ? bytes : undefined;
+  },
 };
 export const lead: FollowupLead = {
   ...point,

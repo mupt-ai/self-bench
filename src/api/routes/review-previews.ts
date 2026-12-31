@@ -1,13 +1,12 @@
-type Preview = Promise<{ path: string; text?: string; sizeBytes: number }[]>;
-const pending = new Map<number, Map<string, Preview>>();
+const pending = new Map<number, Map<string, Promise<string>>>();
 
-/** Share a repeated open, and serialize distinct snapshots to bound memory per workspace. */
-export function queueReviewPreview(
+/** Share a repeated open, and fetch a workspace's diffs one at a time, at most eight waiting. */
+export function queueReviewDiff(
   tenant: number,
   key: string,
-  load: () => Preview,
-): Preview | undefined {
-  const queue = pending.get(tenant) ?? new Map<string, Preview>();
+  load: () => Promise<string>,
+): Promise<string> | undefined {
+  const queue = pending.get(tenant) ?? new Map<string, Promise<string>>();
   const existing = queue.get(key);
   if (existing) return existing;
   if (queue.size >= 8) return undefined;
