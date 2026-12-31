@@ -1,22 +1,22 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { Button, EmptyState, Notice, PageContent, PageHeader } from "../../shared/ui/ui";
-import { repoPagePath } from "../paths";
 import { GhostBatches } from "../primitives/ghosts";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import { useDocumentTitle } from "../session";
 import { BatchHistory, BatchRow } from "./BatchHistory";
 import { useBatches } from "./BatchProvider";
-import { BatchState, batchPath } from "./presentation";
+import { BatchState } from "./presentation";
 
+/** Every batch a benchmark has had, newest first. */
 export function BatchHistoryPage() {
-  const { repoId, runs, statuses, errors, error, refreshing, refresh } = useBatches();
+  const { source, batches, error, refreshing, refresh } = useBatches();
   const { search } = useLocation();
-  useDocumentTitle(`History · ${repoId.fullName} · SelfBench`);
+  useDocumentTitle(`History · ${source.label} · SelfBench`);
   return (
     <PageContent>
       <Link
-        to={{ pathname: repoPagePath(repoId.fullName), search }}
+        to={{ pathname: source.dataset, search }}
         className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" aria-hidden="true" />
@@ -31,44 +31,31 @@ export function BatchHistoryPage() {
           </Button>
         </Notice>
       )}
-      {!runs && !error && <ListSkeleton label="Loading History" />}
-      {runs?.length === 0 && (
+      {!batches && !error && <ListSkeleton label="Loading History" />}
+      {batches?.length === 0 && (
         <EmptyState title="No Batches Yet" visual={<GhostBatches />}>
-          Generate a batch to create tasks from repository changes.
+          {source.emptyHistory}
         </EmptyState>
       )}
-      {!!runs?.length && (
+      {!!batches?.length && (
         <BatchHistory>
-          {runs.map((run) => {
-            const status = statuses[run.runId];
-            return (
-              <BatchRow
-                key={run.runId}
-                id={run.runId}
-                to={`${batchPath(repoId.fullName, run.runId)}${search}`}
-                date={run.attachedAt}
-                detail={run.attachedBy}
-                status={
-                  errors[run.runId] ? (
-                    <span className="text-xs text-destructive">Status Unavailable</span>
-                  ) : (
-                    <BatchState phase={status?.phase} />
-                  )
-                }
-                progress={
-                  status ? (
-                    <>
-                      <span>{status.discovered ?? "—"} Discovered</span>
-                      <span className="mx-2 text-muted-foreground">/</span>
-                      <span>{status.accepted ?? "—"} Verified</span>
-                    </>
-                  ) : (
-                    "—"
-                  )
-                }
-              />
-            );
-          })}
+          {batches.map(({ id, startedAt, error: failure, loaded, view }) => (
+            <BatchRow
+              key={id}
+              id={id}
+              to={`${source.batch(id)}${search}`}
+              date={startedAt}
+              detail={view.detail}
+              status={
+                failure ? (
+                  <span className="text-xs text-destructive">Status Unavailable</span>
+                ) : (
+                  <BatchState phase={view.phase} label={view.phaseLabel} />
+                )
+              }
+              progress={loaded ? view.summary.join(" / ") : "—"}
+            />
+          ))}
         </BatchHistory>
       )}
     </PageContent>

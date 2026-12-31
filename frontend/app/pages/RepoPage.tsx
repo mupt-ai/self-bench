@@ -173,7 +173,7 @@ function RepoTasksPage() {
         {!evalScope && (
           <>
             <GenerateBatch
-              repoId={batches.repoId}
+              repoId={{ org: org.login, fullName }}
               disabled={deleting}
               onStarted={(runId, warning) => {
                 batches.refresh();

@@ -6209,147 +6209,61 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/dataset": {
+    "/api/orgs/{org}/repos/{owner}/{name}/code-review/batches": {
       "get": {
         "tags": [
           "Code Review"
         ],
-        "operationId": "getCodeReviewDatasetStatus",
-        "summary": "Get Review Dataset Status",
+        "operationId": "listCodeReviewBatches",
+        "summary": "List Review Batches",
         "responses": {
           "200": {
             "description": "Success.",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "status": {
-                          "type": "string",
-                          "enum": [
-                            "IDLE",
-                            "FAILED"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "status"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "status": {
-                          "type": "string",
-                          "enum": [
-                            "RUNNING"
-                          ]
-                        },
-                        "id": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "phase": {
-                          "type": "string",
-                          "enum": [
-                            "discovery",
-                            "mining",
-                            "verification"
-                          ]
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "completed": {
-                          "type": "integer"
-                        },
-                        "found": {
-                          "type": "integer",
-                          "description": "Original pull requests found so far."
-                        }
-                      },
-                      "required": [
-                        "status",
-                        "id",
-                        "phase",
-                        "total",
-                        "completed",
-                        "found"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "status": {
-                          "type": "string",
-                          "enum": [
-                            "AWAITING_APPROVAL"
-                          ]
-                        },
-                        "id": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "cases": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "pattern": "^[a-f0-9]{64}$"
-                              }
-                            },
-                            "required": [
-                              "id"
-                            ]
-                          }
-                        }
-                      },
-                      "required": [
-                        "status",
-                        "id",
-                        "cases"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "status": {
-                          "type": "string",
-                          "enum": [
-                            "COMPLETED"
-                          ]
-                        },
-                        "id": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "outcome": {
-                          "type": "string"
-                        },
-                        "summary": {
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "status",
-                        "id",
-                        "outcome",
-                        "summary"
-                      ]
+                  "type": "object",
+                  "properties": {
+                    "batches": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CodeReviewBatch"
+                      }
                     }
+                  },
+                  "required": [
+                    "batches"
                   ]
                 },
                 "example": {
-                  "status": "RUNNING",
-                  "id": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
-                  "phase": "verification",
-                  "total": 10,
-                  "completed": 4,
-                  "found": 10
+                  "batches": [
+                    {
+                      "id": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
+                      "startedAt": "2026-12-30T18:04:11.000Z",
+                      "startedBy": "octocat",
+                      "limit": 10,
+                      "phase": "verification",
+                      "fixes": 31,
+                      "read": 31,
+                      "skipped": [
+                        {
+                          "pull": 4821,
+                          "reason": "Does not correct a bug"
+                        }
+                      ],
+                      "originals": [
+                        {
+                          "pull": 4712,
+                          "status": "task",
+                          "caseId": "2e687722294ed81b7703dee2f21e88ff7e83d3fc72e724dc12fc2b59e1a270f0"
+                        },
+                        {
+                          "pull": 4698,
+                          "status": "checking"
+                        }
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -6374,7 +6288,7 @@
             }
           }
         },
-        "description": "Only the owner sees proposed cases while awaiting approval. Other members see an empty cases array.",
+        "description": "Every batch the repository has had, newest first. Any workspace member with GitHub access to the repository can read them: a batch names pull requests and tasks, never its models, credentials, or unverified evidence.",
         "parameters": [
           {
             "$ref": "#/components/parameters/org"
@@ -6391,8 +6305,8 @@
         "tags": [
           "Code Review"
         ],
-        "operationId": "startCodeReviewDataset",
-        "summary": "Start a Review Dataset",
+        "operationId": "startCodeReviewBatch",
+        "summary": "Start a Review Batch",
         "responses": {
           "202": {
             "description": "Success.",
@@ -6426,7 +6340,7 @@
             "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
           },
           "409": {
-            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required. A dataset run may already be active.",
+            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required. The repository's batch may still be running.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6439,7 +6353,7 @@
             "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
           }
         },
-        "description": "Trace merged fixes and reverts to the pull requests that introduced the bugs, then verify those. Choose three reviewers from distinct vendors. Providers receive repository code. A call in progress may exceed the budget.",
+        "description": "Trace merged fixes and reverts to the pull requests that introduced the bugs, then verify those. Each pull request that verifies is saved to the dataset as a task awaiting review. Choose three reviewers from distinct vendors. Providers receive repository code. A call in progress may exceed the budget. One batch runs per repository at a time.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6516,28 +6430,45 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/decide": {
-      "post": {
+    "/api/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}": {
+      "get": {
         "tags": [
           "Code Review"
         ],
-        "operationId": "decideCodeReviewDataset",
-        "summary": "Decide Review Dataset Cases",
+        "operationId": "getCodeReviewBatch",
+        "summary": "Get a Review Batch",
         "responses": {
-          "202": {
+          "200": {
             "description": "Success.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
+                  "$ref": "#/components/schemas/CodeReviewBatch"
+                },
+                "example": {
+                  "id": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
+                  "startedAt": "2026-12-30T18:04:11.000Z",
+                  "startedBy": "octocat",
+                  "limit": 10,
+                  "phase": "verification",
+                  "fixes": 31,
+                  "read": 31,
+                  "skipped": [
+                    {
+                      "pull": 4821,
+                      "reason": "Does not correct a bug"
                     }
-                  },
-                  "required": [
-                    "id"
+                  ],
+                  "originals": [
+                    {
+                      "pull": 4712,
+                      "status": "task",
+                      "caseId": "2e687722294ed81b7703dee2f21e88ff7e83d3fc72e724dc12fc2b59e1a270f0"
+                    },
+                    {
+                      "pull": 4698,
+                      "status": "checking"
+                    }
                   ]
                 }
               }
@@ -6553,7 +6484,7 @@
             "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
           },
           "409": {
-            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required. The dataset must be awaiting approval.",
+            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6561,59 +6492,9 @@
                 }
               }
             }
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
           }
         },
-        "description": "Include each proposed case exactly once. Only the starter can decide.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "accept": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "uniqueItems": true,
-                    "maxItems": 20
-                  },
-                  "reject": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-f0-9]{64}$"
-                    },
-                    "uniqueItems": true,
-                    "maxItems": 20
-                  }
-                },
-                "required": [
-                  "id",
-                  "accept",
-                  "reject"
-                ],
-                "additionalProperties": false
-              },
-              "example": {
-                "id": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3",
-                "accept": [
-                  "abababababababababababababababababababababababababababababababab"
-                ],
-                "reject": []
-              }
-            }
-          }
-        },
+        "description": "A batch whose workflow ended without reporting reads as `failed`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/org"
@@ -6623,17 +6504,20 @@
           },
           {
             "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/batchId"
           }
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/dataset/cancel": {
+    "/api/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}/cancel": {
       "post": {
         "tags": [
           "Code Review"
         ],
-        "operationId": "cancelCodeReviewDataset",
-        "summary": "Cancel a Review Dataset",
+        "operationId": "cancelCodeReviewBatch",
+        "summary": "Cancel a Review Batch",
         "responses": {
           "202": {
             "description": "Success.",
@@ -6664,7 +6548,7 @@
             "$ref": "#/components/responses/WorkspaceRepositoryCaseOrDatasetRunNotFound404"
           },
           "409": {
-            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required. The dataset must be awaiting approval.",
+            "description": "Connect a GitHub.com repository to Code Review first. A generation worker is required. The batch is not running.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6677,27 +6561,16 @@
             "$ref": "#/components/responses/InvalidRequestOrOperationCouldNotBeCompleted400"
           }
         },
-        "description": "The owner can discard the entire proposal while it awaits approval.",
+        "description": "Stop a running batch. Tasks it already saved stay in the dataset, and a model request in flight may still be charged.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
                 "additionalProperties": false
               },
-              "example": {
-                "id": "f6e8c26c-b449-496c-b317-a9fe65c1dbe3"
-              }
+              "example": {}
             }
           }
         },
@@ -6710,6 +6583,9 @@
           },
           {
             "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/batchId"
           }
         ]
       }
@@ -11336,6 +11212,16 @@
         "schema": {
           "type": "string"
         }
+      },
+      "batchId": {
+        "in": "path",
+        "name": "batchId",
+        "description": "Review batch ID.",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
       }
     },
     "schemas": {
@@ -15476,6 +15362,116 @@
           "source",
           "coverage",
           "events"
+        ]
+      },
+      "CodeReviewBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedBy": {
+            "type": "string",
+            "description": "GitHub login of the member who started the batch."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "The most original pull requests to verify."
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "discovery",
+              "mining",
+              "verification",
+              "complete",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "fixes": {
+            "type": "integer",
+            "description": "Recently merged fixes and reverts found to read."
+          },
+          "read": {
+            "type": "integer",
+            "description": "Fixes and reverts read so far."
+          },
+          "skipped": {
+            "type": "array",
+            "description": "Fixes that led to no original pull request. Without a reason, the fix could not be read.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pull": {
+                  "type": "integer",
+                  "description": "Pull request number."
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "pull"
+              ]
+            }
+          },
+          "originals": {
+            "type": "array",
+            "description": "Original pull requests the fixes were traced to.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pull": {
+                  "type": "integer",
+                  "description": "Pull request number."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "queued",
+                    "checking",
+                    "task",
+                    "rejected",
+                    "failed"
+                  ],
+                  "description": "`task`: verified and saved to the dataset as `caseId`, awaiting review. `rejected`: does not qualify, with a `reason`. `failed`: could not be checked."
+                },
+                "caseId": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "pull",
+                "status"
+              ]
+            }
+          },
+          "stopped": {
+            "type": "boolean",
+            "description": "Spending limits, lost access, or an uncertain model request ended the batch early."
+          }
+        },
+        "required": [
+          "id",
+          "startedAt",
+          "startedBy",
+          "limit",
+          "phase",
+          "fixes",
+          "read",
+          "skipped",
+          "originals"
         ]
       }
     },

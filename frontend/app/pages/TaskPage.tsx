@@ -1,21 +1,19 @@
 import React from "react";
-import { Link, parsePath, useLocation, useNavigate } from "react-router";
+import { Link, parsePath } from "react-router";
 import { fetchTask, type TaskItem } from "../../shared/api/client";
-import { pageGutter } from "../../shared/ui/layout";
-import { Breadcrumbs, Notice, PageFrame } from "../../shared/ui/ui";
+import { Notice, PageFrame } from "../../shared/ui/ui";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { useRepoParams } from "../paths";
-import { GitHubMark } from "../primitives/GitHubMark";
 import { useDocumentTitle, useGitHubUrl } from "../session";
 import { useOrg } from "../shell/SiteLayout";
 import { FeaturePullRequests } from "../task/FeaturePullRequests";
 import { FeedbackSheet } from "../task/FeedbackSheet";
 import { LiveTaskState } from "../task/LiveTaskState";
-import { QueueNav } from "../task/QueueNav";
-import { queuePosition, readQueue, type TaskRef, taskPagePath } from "../task/review-queue";
+import { taskPagePath } from "../task/review-queue";
 import { prefetchTaskFiles, rowFor, siteTaskSource } from "../task/site-source";
 import { TaskActions } from "../task/TaskActions";
 import { TaskCost, TaskGenerationControls } from "../task/TaskGenerationControls";
+import { TaskPageShell, useTaskQueue } from "../task/TaskPageShell";
 import { TaskSkeleton } from "../task/TaskSkeleton";
 import { TaskView } from "../task/TaskView";
 import { taskTitle } from "../task/task-title";
@@ -89,22 +87,12 @@ function TaskPageContent() {
   );
   const technicalDetails = task ? taskTechnicalDetails(task.reason, task.reasonSummary) : undefined;
 
-  const queue = readQueue(useLocation().state);
+  const { queue, position, goTo, advance } = useTaskQueue(
+    () => ({ runId, taskId }),
+    (target) => taskPagePath(pages, target),
+  );
   const datasetSearch = queue ? (parsePath(queue.back).search ?? "") : "";
   const datasetLink = pages + datasetSearch;
-  const position = queue ? queuePosition(queue, { runId, taskId }) : undefined;
-  const navigate = useNavigate();
-  // Replacing keeps the browser's Back button one step from the list, however many tasks were seen.
-  const goTo = React.useCallback(
-    (target: TaskRef) => {
-      if (queue) void navigate(taskPagePath(pages, target), { state: { queue }, replace: true });
-    },
-    [navigate, pages, queue],
-  );
-  const onDecided = () => {
-    if (position?.next) goTo(position.next);
-    else if (queue) void navigate(queue.back, { replace: true });
-  };
 
   const next = position?.next;
   const loaded = task !== undefined;
@@ -131,46 +119,23 @@ function TaskPageContent() {
     );
   }
   return (
-    <div className="grid h-full min-h-0 min-w-0 flex-none grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
-      <header
-        className={`grid min-w-0 gap-3 border-b border-border bg-background py-4 ${pageGutter}`}
-      >
-        <div className="min-w-0">
-          <Breadcrumbs
-            items={[
-              parent,
-              {
-                label,
-                to: datasetLink,
-                mono: true,
-              },
-              pages.startsWith("/docs-checks/")
-                ? { label: "Task" }
-                : {
-                    label: "Batch",
-                    to: `${pages}/batches/${encodeURIComponent(task.runId)}${datasetSearch}`,
-                  },
-            ]}
-          />
-          <h1
-            className={`${task.title ? "" : "font-mono "}text-xl leading-7 font-medium wrap-anywhere`}
-          >
-            {task.sourceUrl ? (
-              <a
-                className="group hover:underline hover:underline-offset-4"
-                href={task.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {title}
-                {isGitHub(task.sourceUrl, githubUrl) && (
-                  <GitHubMark className="ml-2 inline size-4 align-[-0.125em] text-faint group-hover:text-foreground" />
-                )}
-              </a>
-            ) : (
-              title
-            )}
-          </h1>
+    <TaskPageShell
+      breadcrumbs={[
+        parent,
+        { label, to: datasetLink, mono: true },
+        pages.startsWith("/docs-checks/")
+          ? { label: "Task" }
+          : {
+              label: "Batch",
+              to: `${pages}/batches/${encodeURIComponent(task.runId)}${datasetSearch}`,
+            },
+      ]}
+      title={title}
+      mono={!task.title}
+      href={task.sourceUrl}
+      github={!!task.sourceUrl && isGitHub(task.sourceUrl, githubUrl)}
+      summary={
+        <>
           {task.sourcePrs?.length ? (
             <FeaturePullRequests fullName={fullName} pullRequests={task.sourcePrs} />
           ) : null}
@@ -202,27 +167,30 @@ function TaskPageContent() {
               {task.reasonSummary}
             </p>
           ) : null}
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          {queue && position && <QueueNav queue={queue} position={position} onGo={goTo} />}
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <TaskGenerationControls
-              task={task}
-              org={org.login}
-              fullName={fullName}
-              onRequested={() => void refresh()}
-            />
-            <TaskActions
-              org={org.login}
-              fullName={fullName}
-              task={task}
-              onReview={setTask}
-              onDecided={onDecided}
-              onLimits={() => setEdits((count) => count + 1)}
-            />
-          </div>
-        </div>
-      </header>
+        </>
+      }
+      queue={queue}
+      position={position}
+      onGo={goTo}
+      actions={
+        <>
+          <TaskGenerationControls
+            task={task}
+            org={org.login}
+            fullName={fullName}
+            onRequested={() => void refresh()}
+          />
+          <TaskActions
+            org={org.login}
+            fullName={fullName}
+            task={task}
+            onReview={setTask}
+            onDecided={advance}
+            onLimits={() => setEdits((count) => count + 1)}
+          />
+        </>
+      }
+    >
       <TaskView
         key={edits}
         source={source}
@@ -237,6 +205,6 @@ function TaskPageContent() {
           />
         }
       />
-    </div>
+    </TaskPageShell>
   );
 }

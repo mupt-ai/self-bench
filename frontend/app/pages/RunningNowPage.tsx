@@ -50,7 +50,7 @@ function jobLink(job: RunningJob) {
     case "review":
       return { to: `${review}/run` };
     case "dataset":
-      return { to: review };
+      return { to: `${review}/batches/${encodeURIComponent(job.jobId)}` };
     case "import":
       return { to: "/public", detail: "Importing Tasks" };
     case "environment":

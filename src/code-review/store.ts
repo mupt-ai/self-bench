@@ -40,7 +40,7 @@ type LegacyReviewRun = RunIdentity & { protocol?: never } & RunOutcome<
 export type ReviewRun = ValidationBenchRun | LegacyReviewRun;
 
 /** A case's version ID: a content address over the whole case, so an edited case is a new one. */
-export const caseVersionId = (seed: ReviewCase) => sha256(canonicalJson(seed));
+const caseVersionId = (seed: ReviewCase) => sha256(canonicalJson(seed));
 
 // A new rubric for the same PR must not overwrite the answer key of an earlier trial.
 export function reviewStore(artifacts: ArtifactStore, orgId: number, repoId: number) {

@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { BatchProvider } from "../batches/BatchProvider";
+import { generationBatches } from "../batches/generation-source";
 import { useRepoParams } from "../paths";
 import { ScopeLayout } from "./ScopeLayout";
 import { useOrg } from "./SiteLayout";
@@ -10,8 +12,12 @@ export function RepoLayout() {
   const { owner, name } = useRepoParams();
   const { org } = useOrg();
   const repo = `${owner}/${name}`;
+  const source = useMemo(
+    () => generationBatches({ org: org.login, fullName: repo }),
+    [org.login, repo],
+  );
   return (
-    <BatchProvider key={`${org.login}/${repo}`} repoId={{ org: org.login, fullName: repo }}>
+    <BatchProvider key={source.key} source={source}>
       <ScopeLayout afterDataset={[{ path: "/environments", label: "Repo Variants" }]} />
     </BatchProvider>
   );

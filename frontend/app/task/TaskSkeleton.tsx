@@ -11,11 +11,15 @@ export function TaskSkeleton({
   taskId,
   pages = repoPagePath(fullName),
   parent = { label: "Code Generation", to: "/repos" },
+  title = taskTitle({ taskId }),
+  tabs = ["File", "Environment", "Pipeline"],
 }: {
   fullName: string;
   taskId: string;
   pages?: string;
   parent?: { label: string; to?: string };
+  title?: string;
+  tabs?: readonly string[];
 }) {
   return (
     <div
@@ -28,9 +32,7 @@ export function TaskSkeleton({
           items={[parent, { label: fullName, to: pages, mono: true }, { label: "Task" }]}
         />
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-mono text-xl leading-7 font-medium wrap-anywhere">
-            {taskTitle({ taskId })}
-          </h1>
+          <h1 className="font-mono text-xl leading-7 font-medium wrap-anywhere">{title}</h1>
           <Skeleton className="h-5 w-20" />
         </div>
       </header>
@@ -50,9 +52,11 @@ export function TaskSkeleton({
         </aside>
         <section className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)]">
           <div className={tabList}>
-            <span className={tab}>File</span>
-            <span className={tab}>Environment</span>
-            <span className={tab}>Pipeline</span>
+            {tabs.map((label) => (
+              <span key={label} className={tab}>
+                {label}
+              </span>
+            ))}
           </div>
           <div className={sheetBody}>
             <div className="panel space-y-4 p-4">

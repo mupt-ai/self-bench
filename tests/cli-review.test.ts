@@ -107,10 +107,10 @@ test("review commands use the selected workspace, case and separate model keys",
   await expect(command("run", "bad")).rejects.toThrow("Expected a case ID");
 });
 
-test("review dataset lifecycle targets the selected repository and exact run", async () => {
+test("review dataset commands target the selected repository and exact batch", async () => {
   const command = (...args: string[]) =>
     cli(["review", "dataset", ...args, "--org", "bench", "--repo", "team/repo"]);
-  const base = "/api/orgs/bench/repos/team/repo/code-review/dataset";
+  const base = "/api/orgs/bench/repos/team/repo/code-review/batches";
   const selections = [
     "--reviewer",
     "openai/first@a",
@@ -126,9 +126,7 @@ test("review dataset lifecycle targets the selected repository and exact run", a
     `POST ${base} {"reviewers":[{"model":"openai/first","credentialId":"a"},{"model":"anthropic/second","credentialId":"b"},{"model":"google/third","credentialId":"c"}],"maxCostUsd":3,"limit":10,"confirmModelAccess":true}`,
   ]);
   expect(await command("status")).toEqual([`GET ${base}`]);
-  expect(await command("decide", "run", "--accept", "a", "--reject", "b")).toEqual([
-    `POST ${base}/decide {"id":"run","accept":["a"],"reject":["b"]}`,
-  ]);
-  expect(await command("cancel", "run")).toEqual([`POST ${base}/cancel {"id":"run"}`]);
-  await expect(command("decide", "run")).rejects.toThrow("Specify");
+  expect(await command("status", "batch")).toEqual([`GET ${base}/batch`]);
+  expect(await command("cancel", "batch")).toEqual([`POST ${base}/batch/cancel {}`]);
+  await expect(command("decide", "batch")).rejects.toThrow("no longer wait");
 });

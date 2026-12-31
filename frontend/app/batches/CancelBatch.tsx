@@ -1,15 +1,12 @@
 import React from "react";
 import { Button } from "../../shared/ui/ui";
 import { ConfirmDialog } from "../primitives/ConfirmDialog";
-import { type BatchRepoId, cancelBatch } from "./batch-api";
 
 export function CancelBatch({
-  repoId,
-  runId,
+  cancel,
   onCancelled,
 }: {
-  repoId: BatchRepoId;
-  runId: string;
+  cancel(): Promise<unknown>;
   onCancelled(): void;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -28,7 +25,7 @@ export function CancelBatch({
           failure="Could not cancel batch."
           onClose={() => setOpen(false)}
           onConfirm={async () => {
-            await cancelBatch(repoId, runId);
+            await cancel();
             setRequested(true);
             setOpen(false);
             onCancelled();

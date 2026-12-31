@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
-import { DocsBatchState } from "./DocsBatches";
+import { BatchState } from "../batches/presentation";
 import { DocsChecksPage, DocsRunPage } from "./DocsChecksPage";
 import { DocsResults, DocsScope } from "./DocsLayout";
+import { docsBatchState } from "./docs-batches";
 
 const base = "/docs-checks/example/sdk";
 function show(section: string) {
@@ -44,7 +45,7 @@ test("Documentation Review keeps the benchmark frame across dataset, run and res
   const dataset = show("");
   expect(dataset).toContain("Add Custom Task");
   expect(dataset).toContain("Generate Batch");
-  expect(dataset).toContain(`href="${base}/batches/new"`);
+  expect(dataset).toContain('aria-haspopup="dialog"');
   expect(dataset).toContain('aria-label="History"');
   expect(dataset).toContain(`href="${base}/batches"`);
   expect(dataset).not.toContain('aria-label="Documentation"');
@@ -64,14 +65,14 @@ test("Documentation Review keeps the benchmark frame across dataset, run and res
 });
 
 test("batch history and detail distinguish removed tasks from completion and loading", () => {
-  const state = (ids: string[], loaded = true, error = "") =>
-    renderToStaticMarkup(
-      <DocsBatchState
-        job={{ status: "ready", taskRuns: ["a", "b"] }}
-        data={{ loaded, error }}
-        tasks={ids.map((runId) => ({ runId, state: "accepted" }))}
-      />,
+  const state = (ids: string[], loaded = true, error = "") => {
+    const shown = docsBatchState(
+      { status: "ready", taskRuns: ["a", "b"] },
+      ids.map((runId) => ({ runId, state: "accepted" as const })),
+      { loaded, error },
     );
+    return renderToStaticMarkup(<BatchState phase={shown.phase} label={shown.phaseLabel} />);
+  };
   expect(state([], false)).toContain("Loading Status");
   expect(state([], true, "offline")).toContain("Status Unavailable");
   expect(state([])).toContain("Tasks Removed");

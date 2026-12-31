@@ -10,11 +10,12 @@ import type { TaskSource } from "../sources/types";
 import { useFeedbackRequest } from "./feedback-link";
 import { useProject } from "./useProject";
 
-type Tab = "file" | "project" | "environment" | "pipeline" | "feedback";
+type Tab = "file" | "project" | "environment" | "pipeline" | "feedback" | "evidence";
 
 /**
  * The file review: bundle tree on the left, file / environment / pipeline on the right, and
- * feedback where the page can revise the task.
+ * feedback where the page can revise the task. A task with `evidence` has nothing to run: it shows
+ * its files and that evidence, loaded straight from the source.
  */
 export function TaskView({
   source,
@@ -120,10 +121,14 @@ export function TaskView({
 
   const tabs: [Tab, string][] = [
     ["file", openFile ? `File · ${openFile.path.split("/").pop()}` : "File"],
-    ...(project ? ([["project", "Project"]] as [Tab, string][]) : []),
-    ["environment", "Environment"],
-    ["pipeline", "Pipeline"],
-    ...(feedback ? ([["feedback", "Feedback"]] as [Tab, string][]) : []),
+    ...(review
+      ? ([["evidence", "Evidence"]] as [Tab, string][])
+      : ([
+          ...(project ? [["project", "Project"]] : []),
+          ["environment", "Environment"],
+          ["pipeline", "Pipeline"],
+          ...(feedback ? [["feedback", "Feedback"]] : []),
+        ] as [Tab, string][])),
   ];
 
   return (
@@ -184,6 +189,8 @@ export function TaskView({
           project.view
         ) : shown === "feedback" && feedback ? (
           feedback
+        ) : shown === "evidence" ? (
+          <div className="min-h-0 overflow-auto">{evidence}</div>
         ) : error && shown !== "pipeline" ? (
           <p className={`${notice} !text-destructive`}>
             {error}{" "}
@@ -194,7 +201,7 @@ export function TaskView({
             )}
           </p>
         ) : shown === "pipeline" ? (
-          (evidence ?? <AgentWorkSheet source={source} row={row} />)
+          <AgentWorkSheet source={source} row={row} />
         ) : shown === "file" ? (
           <FileViewer
             key={openFile?.path ?? ""}

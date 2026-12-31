@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { Button, buttonStyles, EmptyState, Notice, PageContent } from "../../shared/ui/ui";
+import { ActiveBatches } from "../batches/ActiveBatches";
+import { HistoryLink } from "../batches/BatchHistory";
+import { useBatches } from "../batches/BatchProvider";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { DropdownMenuItem } from "../primitives/dropdown-menu";
 import { useDocumentTitle } from "../session";
+import { DatasetHeader } from "../task/DatasetHeader";
 import { queueState } from "../task/review-queue";
 import { type Filter, TaskFilters } from "../task/TaskFilters";
 import { TaskTable } from "../task/TaskList";
@@ -12,13 +16,14 @@ import { TaskRowActions } from "../task/TaskRowActions";
 import { taskKey } from "../task/task-deletion";
 import { caseLabel } from "./CaseRow";
 import { useCodeReview } from "./CodeReviewLayout";
+import { GenerateReviewBatch } from "./GenerateReviewBatch";
 import { isCurrentReview } from "./protocol";
-import { ReviewDataset } from "./ReviewDataset";
 
 const filters: Filter[] = ["all", "needs_review", "accepted", "rejected"];
 export function CodeReviewDatasetPage() {
   const { label, pages } = useEvaluationScope();
-  const { data, error, busy, act } = useCodeReview();
+  const { base, repository, data, error, busy, act } = useCodeReview();
+  const batches = useBatches();
   useDocumentTitle(`Dataset · ${label} · Code Review · SelfBench`);
   const [params, setParams] = useSearchParams();
   const { state, search } = useLocation();
@@ -55,7 +60,19 @@ export function CodeReviewDatasetPage() {
   const back = pages + search;
   return (
     <PageContent>
-      <ReviewDataset />
+      <DatasetHeader repo={repository}>
+        <GenerateReviewBatch
+          base={base}
+          blocked={
+            batches.batches?.some((batch) => batch.active)
+              ? "A batch for this repository is still running."
+              : undefined
+          }
+          onStarted={batches.refresh}
+        />
+        <HistoryLink to={{ pathname: batches.source.history, search }} />
+      </DatasetHeader>
+      <ActiveBatches />
       {error && data && <Notice className="mb-4">{error}</Notice>}
       <section className="panel overflow-clip" aria-label="Dataset">
         <TaskFilters
@@ -154,7 +171,7 @@ export function CodeReviewDatasetPage() {
               >
                 {cases.length
                   ? "Try another search or status."
-                  : "Generate a batch and approve the pull requests you want to run."}
+                  : "Generate a batch, then approve the tasks you want to run."}
               </EmptyState>
             )}
             <p

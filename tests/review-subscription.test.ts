@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { type IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { reviewDataset } from "../src/api/routes/review-dataset.js";
-import { reviewDatasetRoute } from "../src/api/routes/review-datasets.js";
+import { reviewBatchRoute } from "../src/api/routes/review-datasets.js";
 import type { FollowupLead } from "../src/code-review/history/index.js";
 import { createVault } from "../src/db/vault.js";
 import { gatewayDependencies } from "../src/gateway/serve.js";
@@ -135,24 +135,28 @@ test("a mixed verification batch requires subscription permission and its signed
       ...common,
       auth: { githubApiUrl: "https://api.github.com" },
       reviewGateway: gateway,
-      datasets: {
-        async start(owner: Omit<DatasetKey, "id">, scope: DatasetScope, userGithubId: number) {
+      reviewBatches: {
+        async start(
+          owner: Omit<DatasetKey, "id">,
+          scope: DatasetScope,
+          { githubId: userGithubId }: { githubId: number },
+        ) {
           expect(owner.userId).toBe(key.userId);
           await job.create({ scope, userGithubId, expires: Date.now() + 60000, discovered: [30] });
           return { id: key.id };
         },
       },
-    } as unknown as Parameters<typeof reviewDatasetRoute>[0];
+    } as unknown as Parameters<typeof reviewBatchRoute>[0];
     const submit = async (subscriptions: boolean) => {
       const request = Object.assign(
         Readable.from([JSON.stringify({ reviewers, limit: 1, confirmModelAccess: true })]),
         { method: "POST" },
       ) as IncomingMessage;
       const response = new ServerResponse(request);
-      await reviewDatasetRoute(
+      await reviewBatchRoute(
         options,
         request,
-        new URL("/api/orgs/avyay/repos/avyay/repo/code-review/dataset", site.origin),
+        new URL("/api/orgs/avyay/repos/avyay/repo/code-review/batches", site.origin),
         response,
         {
           ...site.user,

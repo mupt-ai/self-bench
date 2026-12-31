@@ -7,7 +7,7 @@
  */
 
 // Code review
-export { selfBenchValidationBenchDatasetWorkflow } from "./code-review/generate-dataset.js";
+export { selfBenchReviewBatchWorkflow } from "./code-review/generate-dataset.js";
 export { selfBenchValidationBenchReviewWorkflow } from "./code-review/run-review.js";
 // Coding dataset generation & task maintenance
 export { selfBenchAuthorWorkflow } from "./coding/author-task.js";

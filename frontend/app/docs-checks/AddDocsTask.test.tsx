@@ -4,10 +4,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { installGlobals } from "../../shared/test-globals";
-import { DocsBatches } from "./DocsBatches";
+import { BatchHistoryPage } from "../batches/BatchHistoryPage";
+import { BatchPage } from "../batches/BatchPage";
 import { DocsChecksPage } from "./DocsChecksPage";
 import { DocsScope } from "./DocsLayout";
-import { ReviewSuggestions } from "./Suggestions";
 
 test("suggesting does not create tasks; leave and reopen a job before generating selected drafts", async () => {
   const browser = new Window({ url: "https://selfbench.test" });
@@ -76,7 +76,9 @@ test("suggesting does not create tasks; leave and reopen a job before generating
               }))
             : [],
         };
-        return Response.json(url.endsWith("/docs-suggestions") && !body.id ? { jobs: [job] } : job);
+        return Response.json(
+          url.endsWith("/docs-suggestions") && !body.id ? { jobs: id ? [job] : [] } : job,
+        );
       }
       return Response.json({ tasks: [], credentials: [], repo: {}, task: {} });
     },
@@ -94,17 +96,16 @@ test("suggesting does not create tasks; leave and reopen a job before generating
   try {
     await act(async () =>
       root.render(
-        <MemoryRouter initialEntries={["/docs-checks/acme/sdk/batches/new?q=guide"]}>
+        <MemoryRouter initialEntries={["/docs-checks/acme/sdk?q=guide"]}>
           <Routes>
             <Route element={<Outlet context={{ org: { login: "acme" }, orgs: [] }} />}>
               <Route
                 path="docs-checks/:owner/:name"
                 element={<DocsScope org="acme" dataset="evals/docs-12" />}
               >
-                <Route path="batches/:jobId" element={<ReviewSuggestions />} />
                 <Route index element={<DocsChecksPage />} />
-                <Route path="batches/new" element={<DocsChecksPage adding batch />} />
-                <Route path="batches" element={<DocsBatches />} />
+                <Route path="batches" element={<BatchHistoryPage />} />
+                <Route path="batches/:batchId" element={<BatchPage />} />
               </Route>
             </Route>
           </Routes>
@@ -116,34 +117,37 @@ test("suggesting does not create tasks; leave and reopen a job before generating
         await new Promise((resolve) => setTimeout(resolve, 25));
       });
     const start = async () => {
+      await click("Generate Batch");
       await wait();
       await act(async () =>
         container
           .querySelector<HTMLElement>('[role="treeitem"][title="docs"] [data-checkbox]')
           ?.click(),
       );
-      await click("Continue");
-      await click("Start Discovery");
+      await click("Generate");
       await wait();
     };
     const currentTab = () =>
       container.querySelector('nav[aria-label="Repository Sections"] a[aria-current="page"]')
         ?.textContent;
+    await wait();
     expect(currentTab()).toBe("Dataset");
+    // The first start never answers; leaving the page abandons the request, not its identity.
     await start();
-    expect(currentTab()).toBe("Dataset");
-    await click("Dataset");
     const history = container.querySelector('a[href$="/batches?q=guide"][aria-label="History"]');
     expect(history?.textContent).toBe("");
     expect(history?.querySelector("svg")).toBeTruthy();
     await click("History");
     expect(currentTab()).toBe("Dataset");
     expect(container.querySelector("h1")?.textContent).toBe("History");
-    await click("Generate Batch");
+    await click("Back to Dataset");
     await start();
     expect(attempts).toEqual([id, id]);
     expect(id).not.toBe("");
+    // Starting opens the batch's own page, where discovery is retried and its tasks are chosen.
+    expect(currentTab()).toBe("Dataset");
     await click("Retry Discovery");
+    await wait();
     expect(datasets).toBe(0);
     expect(submitted).toEqual([]);
     expect(container.textContent).toContain("Reading Docs");
@@ -154,6 +158,7 @@ test("suggesting does not create tasks; leave and reopen a job before generating
     expect(container.textContent).toContain("Discovering");
     ready = true;
     await click("Reading Docs");
+    await wait();
     await click("Send");
     await click("Read");
     await click("Generate 2 Tasks");

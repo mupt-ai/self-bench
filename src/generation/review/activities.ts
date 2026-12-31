@@ -1,11 +1,12 @@
 import { ApplicationFailure } from "@temporalio/activity";
-import { caseVersionId, reviewStore } from "../../code-review/store.js";
+import type { ReviewBatchProgress } from "../../code-review/batch.js";
+import { reviewStore } from "../../code-review/store.js";
 import type { WorkerContext } from "../../temporal/worker-context.js";
+import { reviewBatches } from "./batches.js";
 import { casesFrom } from "./cases.js";
-import { checkDecision } from "./decision.js";
 import { datasetJob } from "./job.js";
 import type { ReviewSourcePort } from "./port.js";
-import type { CaseRef, DatasetDecision, DatasetKey } from "./types.js";
+import type { DatasetKey } from "./types.js";
 
 export function reviewDatasetActivities({
   vault,
@@ -22,30 +23,15 @@ export function reviewDatasetActivities({
     traceFix: (key: DatasetKey, fix: number) => port.trace(key, fix),
     generateValidationCase: (key: DatasetKey, pull: number, fixes: number[]) =>
       port.generate(key, pull, fixes),
-    async listCases(key: DatasetKey, pulls: readonly number[]): Promise<CaseRef[]> {
-      const cases = casesFrom(await job(key).readPulls(pulls));
-      return cases.map((seed) => ({ id: caseVersionId(seed), pull: seed.pullNumber }));
-    },
-    async publishCases(key: DatasetKey, pulls: readonly number[], decision: DatasetDecision) {
+    /** Saves a verified pull request as a dataset task awaiting review. Answers the task's ID. */
+    async publishCase(key: DatasetKey, pull: number): Promise<string> {
       await port.authorizePublish(key);
-      const cases = casesFrom(await job(key).readPulls(pulls));
-      const problem = checkDecision(
-        cases.map((seed) => ({ id: caseVersionId(seed) })),
-        decision,
-      );
-      if (problem) throw ApplicationFailure.nonRetryable(problem, "InvalidDecision");
-      const accepted = new Set(decision.accept);
-      const store = reviewStore(artifacts, key.orgId, key.repoId);
-      let published = 0;
-      let refused = 0;
-      for (const seed of cases) {
-        if (!accepted.has(caseVersionId(seed))) continue;
-        const stored = await store.saveCase(seed);
-        if (await store.decide(stored.id, "approve", key.userId)) published++;
-        else refused++;
-      }
-      return { published, declined: decision.reject.length, refused };
+      const [seed] = casesFrom(await job(key).readPulls([pull]));
+      if (!seed) throw ApplicationFailure.nonRetryable("No verified case", "MissingCase");
+      return (await reviewStore(artifacts, key.orgId, key.repoId).saveCase(seed)).id;
     },
+    reportBatch: (key: DatasetKey, progress: ReviewBatchProgress) =>
+      reviewBatches(vault.records, key.orgId, key.repoId).report(key.id, progress),
     clearDataset: (key: DatasetKey) => job(key).destroy(),
   };
 }

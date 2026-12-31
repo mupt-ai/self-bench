@@ -15,7 +15,7 @@ import { evaluationCatalog } from "../../gateway/catalog.js";
 import { linkedCatalogModels } from "../../gateway/link-routes.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
 import { accounts, embedded } from "../../gateway/subscriptions/accounts.js";
-import type { datasetClient } from "../../generation/review/client.js";
+import type { reviewBatchClient } from "../../generation/review/client.js";
 import { saveGenerationRecords } from "../../generation/settings/credentials.js";
 import type { suggestionClient } from "../../generation/suggestions/client.js";
 import {
@@ -43,7 +43,7 @@ import { docsSnapshotsRoute } from "./docs-snapshots.js";
 import { docsSuggestionsRoute } from "./docs-suggestions.js";
 import { environmentsRoute } from "./environments.js";
 import { requestedGeneration } from "./generation-request.js";
-import { reviewDatasetRoute } from "./review-datasets.js";
+import { reviewBatchRoute } from "./review-datasets.js";
 import { scenarioRoute } from "./scenarios.js";
 import { taskDraftRoute } from "./task-draft.js";
 import { taskFeedbackRoute } from "./task-feedback.js";
@@ -67,7 +67,7 @@ export interface PullRequestRoutesOptions {
   readonly reviewRuns?: ReturnType<typeof reviewRunClient>;
   readonly reviewGateway?: SelfBenchGatewayDeps;
   readonly billing?: BillingStore;
-  readonly datasets?: ReturnType<typeof datasetClient>;
+  readonly reviewBatches?: ReturnType<typeof reviewBatchClient>;
   readonly suggestions?: ReturnType<typeof suggestionClient>;
   /** Where set, a browser's feedback must come from this origin (trustedMutation). */
   readonly publicUrl?: string;
@@ -97,7 +97,7 @@ export function createPullRequestRoutes(options: PullRequestRoutesOptions): Pull
   const fetchImpl = options.fetchImpl ?? fetch;
   return {
     async handle(request, url, response, user) {
-      if (await reviewDatasetRoute(options, request, url, response, user)) return true;
+      if (await reviewBatchRoute(options, request, url, response, user)) return true;
       if (await codeReviewCountsRoute(options, request, url, response, user)) return true;
       if (await codeReviewRoute(options, request, url, response, user)) return true;
       if (await docsSuggestionsRoute(options, request, url, response, user)) return true;
