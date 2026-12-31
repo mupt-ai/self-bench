@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { evaluationTaskKey } from "../../../src/contracts/evaluation";
 import type { EvaluationRun } from "../../shared/api/evaluation";
 import { installGlobals } from "../../shared/test-globals";
@@ -19,10 +20,15 @@ function snapshot(label: string, trials: TrialSpec[], batchId = "check") {
   );
 }
 const failed = (id: string) => ({ ...passed(id), rewards: { reward: 0 } });
-const render = (...runs: EvaluationRun[]) => renderToStaticMarkup(<DocsComparison runs={runs} />);
+const show = (runs: EvaluationRun[], titles = new Map<string, string>()) => (
+  <MemoryRouter>
+    <DocsComparison pages="/docs-checks/example/sdk" runs={runs} titles={titles} />
+  </MemoryRouter>
+);
+const render = (...runs: EvaluationRun[]) => renderToStaticMarkup(show(runs));
 function rows(...runs: EvaluationRun[]) {
-  return [...render(...runs).matchAll(/<tr>(.*?)<\/tr>/g)].map(([row]) =>
-    row.replace(/<[^>]+>/g, ""),
+  return [...render(...runs).matchAll(/<tr(?: [^>]*)?>(.*?)<\/tr>/g)].map(([row]) =>
+    row.replace(/<[^>]+>/g, "").replace(/\$[\d.]+/g, ""),
   );
 }
 
@@ -82,11 +88,11 @@ test("handles the no-PR baseline but leaves unrelated and mismatched runs alone"
     "TaskWithout DocsWith DocsChange",
     "setupFailedPassedImproved",
   ]);
-  expect(render(baseline, snapshot("Custom", [passed("setup")]))).toBe("");
+  expect(rows(baseline, snapshot("Custom", [passed("setup")]))).toEqual([]);
   const before = snapshot("PR 12 Before", [passed("setup")]);
-  expect(render(before, snapshot("PR 13 After", [failed("setup")]))).toBe("");
-  expect(render(before, { ...snapshot("PR 12 After", [failed("setup")]), model: "other" })).toBe(
-    "",
+  expect(rows(before, snapshot("PR 13 After", [failed("setup")]))).toEqual([]);
+  expect(rows(before, { ...snapshot("PR 12 After", [failed("setup")]), model: "other" })).toEqual(
+    [],
   );
 });
 
@@ -102,23 +108,33 @@ test("switching batches for the same PR never fills a missing side from another 
   try {
     await act(async () =>
       root.render(
-        <DocsComparison
-          runs={[
-            snapshot("PR 12 After", [passed("setup")], "retry"),
-            snapshot("PR 12 Before", [passed("setup")]),
-            snapshot("PR 12 After", [failed("setup")]),
-          ]}
-        />,
+        show([
+          snapshot("PR 12 After", [passed("setup")], "retry"),
+          snapshot("PR 12 Before", [passed("setup"), failed("auth")]),
+          snapshot("PR 12 After", [failed("setup"), passed("auth")]),
+        ]),
       ),
     );
-    expect(container.querySelector("tbody")?.textContent).toBe("setupMissingPassedInconclusive");
+    expect(container.querySelector("tbody")?.textContent).toBe(
+      "setupMissingPassed$0.500Inconclusive",
+    );
     const picker = container.querySelector("select");
     if (!picker) throw new Error("Missing batch selector");
     await act(async () => {
       picker.value = "check";
       picker.dispatchEvent(new window.Event("change", { bubbles: true }));
     });
-    expect(container.querySelector("tbody")?.textContent).toBe("setupPassedFailedRegressed");
+    const regressions = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Regressed1",
+    );
+    if (!regressions) throw new Error("Missing regressions filter or incorrect count");
+    expect(container.querySelector("tbody")?.textContent).toContain(
+      "authFailed$0.500Passed$0.500Improved",
+    );
+    await act(async () => regressions.click());
+    expect(container.querySelector("tbody")?.textContent).toBe(
+      "setupPassed$0.500Failed$0.500Regressed",
+    );
   } finally {
     await act(async () => root.unmount());
     uninstall();
@@ -132,15 +148,21 @@ test("a Dari Docs batch uses its environment names, not run order", () => {
     passed("export"),
     errored("other", "fetch failed"),
   ]);
-  expect(render(after, before)).toContain("0/1 → 1/1 passed");
+  const html = render(after, before);
+  const summary = html.match(/<dl[^>]*>(.*?)<\/dl>/)?.[1]?.replace(/<[^>]+>/g, "");
+  expect(summary).toBe("Before0 / 1Model Cost: $1.00After1 / 1Model Cost: $0.500 (1/2 priced)");
   expect(rows(after, before)).toContain("otherPassedErrorInconclusive");
 });
 
-test("names each row by its dataset task's title", () => {
+test("links the title to the source task and shows its costs in snapshot order", () => {
   const titles = new Map([[evaluationTaskKey("batch-1", "scenario-export"), "Export IDs"]]);
   const before = snapshot("PR 12 Before", [passed("scenario-export")]);
-  const after = snapshot("PR 12 After", [passed("scenario-export")]);
-  const html = renderToStaticMarkup(<DocsComparison runs={[before, after]} titles={titles} />);
+  const after = snapshot("PR 12 After", [
+    passed("another"),
+    { ...passed("scenario-export"), apiCostUsd: 0 },
+  ]);
+  const html = renderToStaticMarkup(show([before, after], titles));
   expect(html).toContain("Export IDs");
-  expect(html).not.toContain("scenario-export");
+  expect(html).toContain('href="/docs-checks/example/sdk/tasks/batch-1/scenario-export"');
+  expect(html.replace(/<[^>]+>/g, "")).toContain("Export IDsPassed$0.500Passed$0.0000Unchanged");
 });

@@ -10,7 +10,7 @@ import { useRepoRuns } from "./RepoRuns";
 import { ResultsTable } from "./ResultsTable";
 import { useEvaluationScope } from "./useEvaluationScope";
 
-export function EvaluationPage({ children }: { children?: React.ReactNode }) {
+export function EvaluationPage() {
   const { repo, pages, label } = useEvaluationScope();
   const { url, runs, credentials, accepted, loading, error, update, refresh } = useRepoRuns();
   useDocumentTitle(`Results · ${label}`);
@@ -30,7 +30,6 @@ export function EvaluationPage({ children }: { children?: React.ReactNode }) {
         {repo && <CustomerExportButton url={url} runs={runs} />}
       </PageHeader>
       {error && <Notice className="mb-4">{error}</Notice>}
-      {children}
       <ResultsTable
         // Open rows and the filter belong to one repository.
         key={`table:${url}`}

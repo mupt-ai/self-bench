@@ -1,16 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { evaluationTaskKey } from "../../../src/contracts/evaluation";
 import { fetchConnectedRepos, repoPath } from "../../shared/api/client";
-import { buttonStyles, EmptyState, Notice, PageFrame, PageHeader } from "../../shared/ui/ui";
+import { Notice, PageFrame } from "../../shared/ui/ui";
 import { BatchProvider } from "../batches/BatchProvider";
-import { EvaluationPage } from "../evaluation/EvaluationPage";
-import { useRepoRuns } from "../evaluation/RepoRuns";
 import { DocsContext, useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { TaskPage } from "../pages/TaskPage";
 import { ScopeLayout } from "../shell/ScopeLayout";
 import { useOrg } from "../shell/SiteLayout";
-import { DocsComparison } from "./DocsComparison";
 import { docsBatches } from "./docs-batches";
 import { useDocsTasks } from "./Tasks";
 
@@ -106,49 +102,7 @@ function DocsBatchScope({ data }: { data: ReturnType<typeof useDocsTasks> }) {
   );
   return (
     <BatchProvider source={source}>
-      <ScopeLayout runsEnabled={data.exists} />
+      <ScopeLayout runsEnabled={data.exists} showChart={false} />
     </BatchProvider>
-  );
-}
-
-export function DocsResults() {
-  const data = useDocsData();
-  const { pages } = useEvaluationScope();
-  const { runs } = useRepoRuns();
-  if (data.exists)
-    return (
-      <EvaluationPage>
-        <DocsComparison
-          runs={runs}
-          titles={
-            new Map(
-              data.tasks.flatMap((task) =>
-                task.title ? [[evaluationTaskKey(task.runId, task.taskId), task.title]] : [],
-              ),
-            )
-          }
-        />
-      </EvaluationPage>
-    );
-  return (
-    <>
-      <PageHeader title="Results" />
-      {data.error ? (
-        <Notice>{data.error}</Notice>
-      ) : data.loaded ? (
-        <EmptyState
-          title="No Runs Yet"
-          action={
-            <Link className={buttonStyles.primary} to={`${pages}/add-task`}>
-              Add Custom Task
-            </Link>
-          }
-        >
-          Create a task before running your first documentation review.
-        </EmptyState>
-      ) : (
-        <p role="status">Loading results…</p>
-      )}
-    </>
   );
 }

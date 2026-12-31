@@ -138,7 +138,7 @@ export function DocsRunPage() {
       );
       if (!controller.signal.aborted) {
         refresh(result.id);
-        void navigate(`${pages}/results`);
+        void navigate(`${pages}/results?${new URLSearchParams({ check: result.id })}`);
       }
     } catch (cause) {
       if (!controller.signal.aborted) setError((cause as Error).message);
