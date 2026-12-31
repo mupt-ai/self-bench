@@ -41,12 +41,22 @@ export function reviewBatchClient(db: Database, client: Client, taskQueue: strin
     }
   }
   /** A batch whose workflow is gone without reporting an end stopped: terminated or timed out. */
-  const settled = (batch: ReviewBatch, live: string | undefined): ReviewBatch =>
-    reviewBatchFinished(batch.phase) ||
-    live === batch.id ||
-    Date.now() - Date.parse(batch.startedAt) < STARTING_MS
-      ? batch
-      : { ...batch, phase: "failed" };
+  async function settled(
+    repo: Repo,
+    batch: ReviewBatch,
+    live: string | undefined,
+  ): Promise<ReviewBatch> {
+    if (
+      reviewBatchFinished(batch.phase) ||
+      live === batch.id ||
+      Date.now() - Date.parse(batch.startedAt) < STARTING_MS
+    )
+      return batch;
+    // It may have finished after its record was read; its last report came before its workflow ended.
+    const latest =
+      (await reviewBatches(vault.records, repo.orgId, repo.repoId).read(batch.id)) ?? batch;
+    return reviewBatchFinished(latest.phase) ? latest : { ...latest, phase: "failed" };
+  }
   return {
     /**
      * Freezes the scope into the starter's records and starts the batch. Undefined when the
@@ -105,15 +115,14 @@ export function reviewBatchClient(db: Database, client: Client, taskQueue: strin
       const live = found.some((batch) => !reviewBatchFinished(batch.phase))
         ? await running(repo)
         : undefined;
-      return found
-        .map((batch) => settled(batch, live))
-        .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      const current = await Promise.all(found.map((batch) => settled(repo, batch, live)));
+      return current.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
     },
 
     async read(repo: Repo, id: string): Promise<ReviewBatch | undefined> {
       const batch = await reviewBatches(vault.records, repo.orgId, repo.repoId).read(id);
       if (!batch || reviewBatchFinished(batch.phase)) return batch;
-      return settled(batch, await running(repo));
+      return settled(repo, batch, await running(repo));
     },
 
     /** Stops the batch if it is the one running. Tasks it already saved stay in the dataset. */

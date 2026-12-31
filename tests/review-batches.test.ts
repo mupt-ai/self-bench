@@ -19,6 +19,8 @@ test("a repository keeps every batch, runs one at a time, and reads a lost one a
   const site = await evaluationServer(undefined, {}, evaluationEnv);
   const vault = createVault(site.db, evaluationEnv.SELFBENCH_EVAL_CREDENTIAL_KEY);
   let workflow: { batch: string; running: boolean } | undefined;
+  /** Runs between a read of the record and the answer about its workflow. */
+  let beforeDescribe = async () => {};
   const client = {
     workflow: {
       async start(_: unknown, options: { workflowId: string; memo: { batch: string } }) {
@@ -28,6 +30,7 @@ test("a repository keeps every batch, runs one at a time, and reads a lost one a
       },
       getHandle: (id: string) => ({
         async describe() {
+          await beforeDescribe();
           if (!workflow) throw new WorkflowNotFoundError("none", id, undefined);
           return {
             status: { name: workflow.running ? "RUNNING" : "CANCELLED" },
@@ -87,6 +90,18 @@ test("a repository keeps every batch, runs one at a time, and reads a lost one a
       [second.id, "queued"],
       [first.id, "failed"],
     ]);
+
+    // A batch that finishes while it is being read shows how it finished, not a failure.
+    setSystemTime(Date.now() + 61_000);
+    beforeDescribe = async () => {
+      if (!workflow?.running) return;
+      workflow.running = false;
+      await reviewBatches(vault.records, repo.orgId, repo.repoId).report(second.id, {
+        ...progress,
+        phase: "complete",
+      });
+    };
+    expect(await batches.read(repo, second.id)).toMatchObject({ ...progress, phase: "complete" });
   } finally {
     setSystemTime();
     await site.close();

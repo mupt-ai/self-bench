@@ -11,7 +11,8 @@ type Steps = Pick<
 /**
  * Traces later fixes until enough original PRs are found, then verifies each one and saves it as a
  * task awaiting review. Steps run one at a time, and none starts once spending has stopped.
- * `state` is the batch's progress; `report` saves it after every step.
+ * `state` is the batch's progress; `report` saves it after every step. A report that cannot be saved
+ * does not end the batch, since the next one carries everything it would have shown.
  */
 export async function findCases(
   key: DatasetKey,
@@ -19,9 +20,13 @@ export async function findCases(
   state: ReviewBatchProgress,
   report: () => Promise<void>,
 ): Promise<void> {
+  const progress = () =>
+    report().catch((error: unknown) => {
+      if (isCancellation(error)) throw error;
+    });
   const { fixes, limit } = await steps.discoverFixes(key);
   Object.assign(state, { phase: "mining", fixes: fixes.length });
-  await report();
+  await progress();
   const sources = new Map<number, number[]>();
   for (const fix of fixes) {
     if (state.stopped || sources.size === limit) break;
@@ -38,7 +43,7 @@ export async function findCases(
         ...(traced.status === "rejected" && { reason: traced.reason }),
       });
     }
-    await report();
+    await progress();
   }
 
   state.phase = "verification";
@@ -46,7 +51,7 @@ export async function findCases(
   for (const original of state.originals) {
     if (state.stopped) break;
     original.status = "checking";
-    await report();
+    await progress();
     const verified = await settled(
       steps.generateValidationCase(key, original.pull, sources.get(original.pull) ?? []),
     );

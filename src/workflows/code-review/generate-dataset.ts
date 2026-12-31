@@ -40,10 +40,14 @@ export async function selfBenchReviewBatchWorkflow(key: DatasetKey): Promise<voi
     state.phase = isCancellation(error) ? "cancelled" : "failed";
     throw error;
   } finally {
-    // Clearing the private records also stops a model step still running on the API.
+    // Clearing the private records also stops a model step still running on the API, so it happens
+    // even when the last report cannot be saved.
     await CancellationScope.nonCancellable(async () => {
-      await report();
-      await records.clearDataset(key);
+      try {
+        await report();
+      } finally {
+        await records.clearDataset(key);
+      }
     });
   }
 }

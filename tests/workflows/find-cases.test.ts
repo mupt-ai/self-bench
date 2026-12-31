@@ -15,6 +15,7 @@ async function run(
   traces: Record<number, Traced | Error>,
   verdicts: Record<number, StepResult> = {},
   unsaved: number[] = [],
+  unreported?: Error,
 ) {
   const state: ReviewBatchProgress = {
     phase: "discovery",
@@ -46,6 +47,7 @@ async function run(
   await findCases(key, steps, state, async () => {
     const current = state.originals.find((original) => original.status === "checking");
     if (current && checking.at(-1) !== current.pull) checking.push(current.pull);
+    if (unreported) throw unreported;
   });
   return { calls, state, checking };
 }
@@ -105,4 +107,13 @@ test("nothing more is spent after a refusal or an answer that never arrived", as
 
 test("cancelling the workflow is not mistaken for a lost answer", async () => {
   await expect(run(5, { 30: new CancelledFailure("cancelled") })).rejects.toThrow("cancelled");
+});
+
+test("a progress report that cannot be saved does not end a paid batch", async () => {
+  const { calls, state } = await run(5, { 30: from(7) }, {}, [], new Error("Database unavailable"));
+  expect(calls).toEqual(["trace 30", "verify 7 from 30"]);
+  expect(state.originals).toEqual([{ pull: 7, status: "task", caseId: "case-7" }]);
+  await expect(run(5, { 30: from(7) }, {}, [], new CancelledFailure("cancelled"))).rejects.toThrow(
+    "cancelled",
+  );
 });
