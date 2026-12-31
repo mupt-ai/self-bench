@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { validationEvidenceFiles } from "../../code-review/snapshot/evidence-files.js";
 import { reviewTaskFiles } from "../../code-review/snapshot/harbor.js";
-import { withReviewSnapshot } from "../../code-review/snapshot/index.js";
+import { reviewDiff } from "../../code-review/snapshot/index.js";
 import { reviewStore } from "../../code-review/store.js";
 import { isCodeReview } from "../../db/repos.js";
 import type { User } from "../../db/users.js";
@@ -10,7 +10,7 @@ import { readBody, sendJson, trustedMutation } from "../http.js";
 import { codeReviewJobsRoute } from "./code-review-jobs.js";
 import { connectedRepo } from "./connected-repo.js";
 import type { PullRequestRoutesOptions } from "./pull-requests.js";
-import { queueReviewPreview } from "./review-previews.js";
+import { queueReviewDiff } from "./review-previews.js";
 import { reviewAccess } from "./review-source.js";
 
 const decisionSchema = z.strictObject({
@@ -126,16 +126,30 @@ export async function codeReviewRoute(
     }
     if (preview) {
       stage = "Could not load the task files. Check GitHub access and snapshot limits.";
-      const files = queueReviewPreview(tenant.id, `${user.id}/${repo.id}/${seed.id}`, () =>
-        withReviewSnapshot(seed, { token }, async (snapshot) =>
-          seed.protocol === "validationbench-v1"
-            ? validationEvidenceFiles(seed, snapshot)
-            : reviewTaskFiles(seed, snapshot),
-        ),
-      );
-      if (!files)
-        sendJson(response, 429, { error: "Too many tasks are loading. Try again shortly." });
-      else sendJson(response, 200, { taskId: seed.id, files: await files });
+      let diff = await store.readDiff(seed);
+      if (diff === undefined) {
+        // A case saved before diffs were kept: download only its change, once.
+        const fetched = queueReviewDiff(
+          tenant.id,
+          `${user.id}/${repo.id}/${seed.baseSha}-${seed.headSha}`,
+          async () => {
+            const found = await reviewDiff(seed, { token });
+            // If it cannot be kept, the next open fetches it again.
+            await store.saveDiff(seed, found).catch(() => undefined);
+            return found;
+          },
+        );
+        if (!fetched) {
+          sendJson(response, 429, { error: "Too many tasks are loading. Try again shortly." });
+          return true;
+        }
+        diff = await fetched;
+      }
+      const files =
+        seed.protocol === "validationbench-v1"
+          ? validationEvidenceFiles(seed, diff)
+          : reviewTaskFiles(seed, diff);
+      sendJson(response, 200, { taskId: seed.id, files });
       return true;
     }
   } catch {

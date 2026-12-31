@@ -40,6 +40,9 @@ export function reviewDatasetActivities({
       let refused = 0;
       for (const seed of cases) {
         if (!accepted.has(caseVersionId(seed))) continue;
+        // With its diff saved, opening the published task downloads nothing.
+        const diff = await job(key).readDiff(seed.pullNumber);
+        if (diff) await store.saveDiff(seed, diff);
         const stored = await store.saveCase(seed);
         if (await store.decide(stored.id, "approve", key.userId)) published++;
         else refused++;

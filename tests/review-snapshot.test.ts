@@ -7,6 +7,8 @@ import type { ReviewCase } from "../src/code-review/history/index.js";
 import { inspectAndAnswer, runReview } from "../src/code-review/runner.js";
 import {
   materializeReviewSnapshot,
+  reviewDiff,
+  withReviewChange,
   withReviewSnapshot,
 } from "../src/code-review/snapshot/index.js";
 
@@ -139,6 +141,28 @@ test("scoped blob access isolates duplicate content, does not follow links and c
       }),
     ).rejects.toThrow("cancelled");
     expect(late).toThrow();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a change without its repository has the same diff and reads only bounded head files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "review-change-"));
+  try {
+    const { seed, localRepo } = await fixture(root);
+    const { diff } = await materializeReviewSnapshot(seed, { localRepo });
+    expect(await reviewDiff(seed, { localRepo })).toBe(diff);
+    let late: () => Promise<unknown> = async () => undefined;
+    await withReviewChange(seed, { localRepo }, async (change) => {
+      expect(change.diff).toBe(diff);
+      expect((await change.read("price.ts", 1024))?.toString()).toBe("return price + fee\n");
+      expect((await change.read("alias", 1024))?.toString()).toBe("price.ts");
+      expect(await change.read("price.ts", 5)).toBeUndefined();
+      expect(await change.read("later", 1024)).toBeUndefined();
+      expect(await change.read("../source/later", 1024)).toBeUndefined();
+      late = () => change.read("price.ts", 1024);
+    });
+    await expect(late()).rejects.toThrow();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

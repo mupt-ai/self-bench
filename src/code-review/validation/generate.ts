@@ -4,7 +4,7 @@ import { validateValidationBenchRubric } from "../grading/validationbench.js";
 import { requireEvidence } from "../history/github.js";
 import type { FollowupLead, ReviewCase } from "../history/index.js";
 import { excluded } from "../history/share.js";
-import type { ReviewSnapshot } from "../snapshot/index.js";
+import type { ReviewChange } from "../snapshot/index.js";
 import {
   hasPossibleReviewSecret,
   hasSensitiveReviewDiff,
@@ -60,7 +60,7 @@ function parse<T>(schema: z.ZodType<T>, text: string): T {
 }
 
 /** Bounded, exact diff plus full small changed files. The diff includes pre-change code. */
-function reviewContext(snapshot: ReviewSnapshot) {
+async function reviewContext(snapshot: ReviewChange) {
   requireEvidence(
     snapshot.diff.length <= REVIEW_DIFF_LIMIT && !excluded(snapshot.diff),
     "Review diff too large or out of scope",
@@ -71,8 +71,8 @@ function reviewContext(snapshot: ReviewSnapshot) {
   for (const match of snapshot.diff.matchAll(/^\+\+\+ b\/(.+)$/gm)) {
     const path = match[1];
     if (!path || files[path] || !isReviewablePath(path)) continue;
-    const data = snapshot.files.get(path);
-    if (!data || data.length > Math.min(10000, remaining) || data.includes(0)) continue;
+    const data = await snapshot.read(path, Math.min(10000, remaining));
+    if (!data || data.includes(0)) continue;
     const contents = new TextDecoder("utf-8", { fatal: true }).decode(data);
     if (hasPossibleReviewSecret(contents)) continue;
     files[path] = contents;
@@ -81,11 +81,11 @@ function reviewContext(snapshot: ReviewSnapshot) {
   return { diff: snapshot.diff, files };
 }
 
-function safeClaim(c: z.infer<typeof claim>, snapshot: ReviewSnapshot) {
+async function safeClaim(c: z.infer<typeof claim>, snapshot: ReviewChange) {
   const text = `${c.path}\n${c.mechanism}\n${c.impact}`;
   if (!isReviewablePath(c.path) || excluded(text) || hasPossibleReviewSecret(text)) return false;
-  const bytes = snapshot.files.get(c.path);
-  if (!bytes?.length || bytes.length > 1024 * 1024 || bytes.includes(0)) return false;
+  const bytes = await snapshot.read(c.path, 1024 * 1024);
+  if (!bytes?.length || bytes.includes(0)) return false;
   return c.line <= bytes.toString().replace(/\n$/, "").split("\n").length;
 }
 
@@ -117,7 +117,7 @@ function countedVote(
 
 export async function generateValidationCase(
   leads: readonly FollowupLead[],
-  snapshot: ReviewSnapshot,
+  snapshot: ReviewChange,
   reviewers: readonly GenerationReviewer[],
 ): Promise<ReviewCase> {
   const first = leads[0];
@@ -132,7 +132,7 @@ export async function generateValidationCase(
       ),
     "Inconsistent original review point",
   );
-  const context = reviewContext(snapshot);
+  const context = await reviewContext(snapshot);
   const followups = leads.map(({ proof, context: description, patch }) => ({
     proof,
     context: description,
@@ -151,7 +151,7 @@ export async function generateValidationCase(
   for (const reviewer of reviewers) {
     const found = parse(findings, await reviewer.complete(reviewPrompt, context, "discovery"));
     for (const item of found)
-      if (safeClaim(item, snapshot)) reports.push({ model: reviewer.model, claim: item });
+      if (await safeClaim(item, snapshot)) reports.push({ model: reviewer.model, claim: item });
   }
   const numberedReports = reports.map((r) => r.claim);
   const consolidator = reviewers[first.pullNumber % reviewers.length] as GenerationReviewer;
@@ -169,8 +169,9 @@ export async function generateValidationCase(
   );
   const linked = new Set(followupData.map((f) => f.pull));
   const usedReports = new Set<number>();
-  const hypotheses = proposed.filter((item) => {
-    if (!safeClaim(item, snapshot)) return false;
+  const hypotheses: typeof proposed = [];
+  for (const item of proposed) {
+    if (!(await safeClaim(item, snapshot))) continue;
     if (
       (!item.reports.length && !item.followups.length) ||
       new Set(item.reports).size !== item.reports.length ||
@@ -180,8 +181,8 @@ export async function generateValidationCase(
     )
       throw new Error("Invalid benchmark consolidation");
     for (const index of item.reports) usedReports.add(index);
-    return true;
-  });
+    hypotheses.push(item);
+  }
   requireEvidence(hypotheses.length, "No supported regression hypotheses");
   const byBug = hypotheses.map((): ValidationEvidence["bugs"][string]["votes"] => []);
   const groundsVote = changedLines(snapshot.diff);

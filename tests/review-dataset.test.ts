@@ -177,6 +177,7 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
         discover: async () => ({ fixes: [30], limit: 5 }),
         trace: async () => ({ status: "ok", original: 7 }),
         generate: async () => {
+          await job.saveDiff(7, snapshot.diff);
           await job.updatePull(7, () => ({ candidate }));
           return { status: "ok" };
         },
@@ -207,6 +208,8 @@ test("approved case IDs are content-addressed; stale decisions and repeat infere
     });
     expect((await store.states()).get(first.id)?.state).toBe("accepted");
     expect((await store.readCase(first.id))?.validation).toEqual(candidate.validation);
+    // A published task opens from its saved diff, without the repository.
+    expect(await store.readDiff(candidate)).toBe(snapshot.diff);
     const saved = await store.readCase(first.id);
     const bug = saved?.bugs[0];
     if (!saved || !bug) throw new Error("No approved rubric");
