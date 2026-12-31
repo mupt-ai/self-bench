@@ -152,7 +152,7 @@ export function docsBatches({
                 : { title: "Loading Tasks", body: "Reading this batch's tasks.", pending: true },
           },
         }),
-        sections: <DocsDiscovery key={entry.id} url={`${base}/${entry.id}`} />,
+        sections: <DocsDiscovery url={`${base}/${entry.id}`} />,
       };
     },
   });

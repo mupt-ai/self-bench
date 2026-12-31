@@ -54,8 +54,17 @@ export function BatchTasks({
         )}
       </span>
       <span className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:contents">
-        {difficulty && <DifficultyStamp difficulty={row.difficulty ?? ""} />}
-        {stage && <span className="text-xs text-muted-foreground">{row.stage}</span>}
+        {/* An empty cell keeps the wide layout's columns; stacked, it would only indent the rest. */}
+        {difficulty && (
+          <span className={cn("inline-flex", !row.difficulty && "max-lg:hidden")}>
+            <DifficultyStamp difficulty={row.difficulty ?? ""} />
+          </span>
+        )}
+        {stage && (
+          <span className={cn("text-xs text-muted-foreground", !row.stage && "max-lg:hidden")}>
+            {row.stage}
+          </span>
+        )}
         <span className={cn("text-xs", row.tone ? tones[row.tone] : "text-muted-foreground")}>
           {row.result}
         </span>

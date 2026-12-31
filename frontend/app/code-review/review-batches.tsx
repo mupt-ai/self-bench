@@ -56,7 +56,7 @@ export function reviewBatches({
         title: entry ? caseLabel(entry) : title,
         to: `${pages}/tasks/${original.caseId}`,
         task: { runId: "", taskId: original.caseId },
-        ...(entry && { stage: `${entry.bugs.length} ${entry.bugs.length === 1 ? "Bug" : "Bugs"}` }),
+        ...(entry && { note: `${entry.bugs.length} ${entry.bugs.length === 1 ? "Bug" : "Bugs"}` }),
         result: "Verified",
         tone: "success",
       };
@@ -100,11 +100,7 @@ export function reviewBatches({
         detail,
         description,
         actions: !finished && (
-          <CancelBatch
-            key={batch.id}
-            cancel={() => post(`${batch.id}/cancel`)}
-            onCancelled={refresh}
-          />
+          <CancelBatch cancel={() => post(`${batch.id}/cancel`)} onCancelled={refresh} />
         ),
         notices: (
           <>
@@ -182,7 +178,7 @@ function Discovery({ label, batch }: { label: string; batch: ReviewBatch }) {
             <li key={reason} className="grid gap-1 px-4 py-3">
               <span className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="font-medium wrap-anywhere">{reason}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums">
                   {pulls.length} {pulls.length === 1 ? "Fix" : "Fixes"}
                 </span>
               </span>

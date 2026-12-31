@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { Fragment } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { Button, EmptyState, Notice, PageContent, PageHeader } from "../../shared/ui/ui";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
@@ -41,7 +42,11 @@ export function BatchPage() {
           ) : undefined
         }
       >
-        {view?.actions && <div className="flex items-center gap-3">{view.actions}</div>}
+        {view?.actions && (
+          <div key={batchId} className="flex items-center gap-3">
+            {view.actions}
+          </div>
+        )}
       </PageHeader>
       {!batch?.loaded && state?.batchStartWarning && (
         <Notice tone="info" className="mb-4">
@@ -67,12 +72,13 @@ export function BatchPage() {
       )}
       {batch && !batch.loaded && !batch.error && <ListSkeleton label="Loading Batch Status" />}
       {batch?.loaded && view && (
-        <>
+        // Keyed by the batch, so nothing a person chose on one batch carries over to the next.
+        <Fragment key={batchId}>
           {view.notices}
           {view.progress && <BatchProgress {...view.progress} />}
           {view.sections}
-          {view.tasks && <BatchTasks key={batchId} tasks={view.tasks} dataset={source.dataset} />}
-        </>
+          {view.tasks && <BatchTasks tasks={view.tasks} dataset={source.dataset} />}
+        </Fragment>
       )}
     </PageContent>
   );

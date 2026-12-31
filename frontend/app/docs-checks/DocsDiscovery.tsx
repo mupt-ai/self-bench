@@ -116,14 +116,11 @@ export function DocsDiscovery({ url }: { url: string }) {
       )}
       {job?.status === "ready" && (
         <>
-          <SectionHeader
-            title={job.submitted.length ? "Discovery" : "Choose Tasks to Generate"}
-            description={
-              <span className="wrap-anywhere">
-                {coverageText(job)} · {job.model} · {job.sandbox}
-              </span>
-            }
-          />
+          <SectionHeader title={job.submitted.length ? "Discovery" : "Choose Tasks to Generate"}>
+            <span className="text-xs text-muted-foreground wrap-anywhere">
+              {coverageText(job)} · {job.model} · {job.sandbox}
+            </span>
+          </SectionHeader>
           {remaining > 0 ? (
             <fieldset
               disabled={busy}

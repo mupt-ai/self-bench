@@ -1,9 +1,14 @@
 import { expect, setSystemTime, test } from "bun:test";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
 import {
   type Client,
   WorkflowExecutionAlreadyStartedError,
   WorkflowNotFoundError,
 } from "@temporalio/client";
+import type { PullRequestRoutesOptions } from "../src/api/routes/pull-requests.js";
+import { reviewBatchRoute } from "../src/api/routes/review-datasets.js";
+import type { User } from "../src/db/users.js";
 import { createVault } from "../src/db/vault.js";
 import { reviewBatches } from "../src/generation/review/batches.js";
 import { reviewBatchClient } from "../src/generation/review/client.js";
@@ -87,3 +92,76 @@ test("a repository keeps every batch, runs one at a time, and reads a lost one a
     await site.close();
   }
 }, 15000);
+
+test("batch routes list, read and cancel for any member, and keep the address installed CLIs use", async () => {
+  const id = "0f6a3c1e-2b4d-4e5f-8a9b-1c2d3e4f5a6b";
+  const batch = { id, phase: "verification" };
+  let stored = [batch];
+  const cancelled: string[] = [];
+  const options = {
+    publicUrl: "https://app.test",
+    auth: { githubApiUrl: "https://api.github.com" },
+    users: {
+      gitHubToken: async () => "mock",
+      orgsFor: async () => [{ id: 7, login: "org", kind: "org", github: [{ login: "org" }] }],
+    },
+    repos: {
+      find: async () => ({
+        id: 8,
+        kind: "github",
+        codeReview: true,
+        githubId: 11,
+        fullName: "org/repo",
+      }),
+    },
+    fetchImpl: async () => Response.json({ full_name: "org/repo", name: "repo", id: 11 }),
+    reviewBatches: {
+      list: async () => stored,
+      read: async (_: unknown, wanted: string) => stored.find((item) => item.id === wanted),
+      async cancel(_: unknown, wanted: string) {
+        if (wanted !== id) return false;
+        cancelled.push(wanted);
+        return true;
+      },
+    },
+  } as unknown as PullRequestRoutesOptions;
+  async function call(suffix: string, body?: unknown) {
+    let status = 0;
+    let result = "";
+    const response = {
+      setHeader() {},
+      writeHead(code: number) {
+        status = code;
+      },
+      end(text: string) {
+        result = text;
+      },
+    } as unknown as ServerResponse;
+    const request = Object.assign(Readable.from(body ? [JSON.stringify(body)] : []), {
+      method: body ? "POST" : "GET",
+      headers: { origin: "https://app.test", "content-type": "application/json" },
+    }) as IncomingMessage;
+    const url = new URL(`/api/orgs/org/repos/org/repo/code-review/${suffix}`, "https://app.test");
+    const handled = await reviewBatchRoute(options, request, url, response, {
+      id: 1,
+      githubId: 2,
+    } as User);
+    return handled ? { status, data: JSON.parse(result) } : undefined;
+  }
+  expect((await call("batches"))?.data).toEqual({ batches: [batch] });
+  expect((await call(`batches/${id}`))?.data).toEqual(batch);
+  expect((await call(`batches/${crypto.randomUUID()}`))?.status).toBe(404);
+  expect((await call(`batches/${id}/cancel`, {}))?.status).toBe(202);
+  expect((await call(`batches/${crypto.randomUUID()}/cancel`, {}))?.status).toBe(409);
+  // An installed CLI reads the latest batch, cancels by ID, and is told deciding is gone.
+  expect((await call("dataset"))?.data).toEqual(batch);
+  expect((await call("dataset/cancel", { id }))?.status).toBe(202);
+  expect(cancelled).toEqual([id, id]);
+  const decided = await call("dataset/decide", { id, accept: [], reject: [] });
+  expect(decided?.status).toBe(410);
+  expect(decided?.data.error).toContain("no longer wait");
+  stored = [];
+  expect((await call("dataset"))?.data).toEqual({ phase: "idle" });
+  // The task routes beside these are not this route's to answer.
+  expect(await call(`${"a".repeat(64)}/files`)).toBeUndefined();
+});

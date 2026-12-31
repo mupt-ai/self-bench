@@ -106,11 +106,7 @@ export function generationBatches(repoId: BatchRepoId): BatchSource {
           <>
             <GenerationCost cost={status.cost} />
             {!terminal && (
-              <CancelBatch
-                key={entry.id}
-                cancel={() => cancelBatch(repoId, entry.id)}
-                onCancelled={refresh}
-              />
+              <CancelBatch cancel={() => cancelBatch(repoId, entry.id)} onCancelled={refresh} />
             )}
           </>
         ),
