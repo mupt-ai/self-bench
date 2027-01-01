@@ -2,8 +2,22 @@ import { Check, ChevronRight, FileCode, GitCommitHorizontal, GitPullRequest } fr
 import type { ReactNode } from "react";
 import type { ReviewCase } from "../../../src/code-review/history";
 
-export const caseLabel = (entry: ReviewCase) =>
-  `PR #${entry.pullNumber}${entry.bugs[0] ? ` · ${entry.bugs[0].path}` : ""}`;
+export function caseLabel(entry: ReviewCase, format: "full" | "name" = "full") {
+  const pull = `PR #${entry.pullNumber}`;
+  const bug = entry.bugs[0];
+  const name = bug?.title ?? bug?.impact;
+  if (!name) return pull;
+  return format === "name" ? name : `${pull} · ${name}`;
+}
+
+export function BugSummary({ bug }: { bug: ReviewCase["bugs"][number] }) {
+  return (
+    <>
+      {bug.title && <h3 className="font-medium">{bug.title}</h3>}
+      <p>{bug.impact}</p>
+    </>
+  );
+}
 
 const severity = {
   P0: { label: "Critical", style: "bg-destructive/10 text-destructive" },
@@ -84,9 +98,8 @@ export function CaseEvidence({ entry }: { entry: ReviewCase }) {
               )}
             </header>
             <div className="space-y-4 px-3 py-4 leading-relaxed wrap-anywhere sm:px-4">
-              <div className="space-y-1">
-                <h4 className="text-xs font-medium text-faint">Impact</h4>
-                <p className="text-[15px]">{bug.impact}</p>
+              <div className="space-y-1 text-[15px]">
+                <BugSummary bug={bug} />
               </div>
               <dl className="space-y-3">
                 <EvidenceField label="Cause">{bug.mechanism}</EvidenceField>

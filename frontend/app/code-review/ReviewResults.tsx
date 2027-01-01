@@ -2,7 +2,7 @@ import { aggregateValidationBench } from "../../../src/code-review/scoring";
 import type { ReviewCandidate, ValidationBenchRun } from "../../../src/code-review/store";
 import { cn } from "../../shared/ui/cn";
 import { InfoTooltip } from "../../shared/ui/tooltip";
-import { caseLabel } from "./CaseRow";
+import { BugSummary, caseLabel } from "./CaseRow";
 
 const metrics = [
   {
@@ -140,7 +140,7 @@ function Attempt({ run, task }: { run: ValidationBenchRun; task?: ReviewCandidat
                       <span className="ml-2 font-mono text-xs text-muted-foreground">
                         {bug.path}:{bug.line}
                       </span>
-                      <p>{bug.impact}</p>
+                      <BugSummary bug={bug} />
                     </li>
                   ))}
                 </ul>

@@ -58,8 +58,8 @@ export function fakeReviewers(severity = "P1", actuallyFixed = true) {
       }
       if (role === "deduplication")
         return JSON.stringify([
-          { ...issue, reports: [0, 2, 4], followups: [30] },
-          { ...preexisting, reports: [1, 3, 5], followups: [] },
+          { ...issue, title: "Fees Reduce Payment Totals", reports: [0, 2, 4], followups: [30] },
+          { ...preexisting, title: "Missing Currency Prefix", reports: [1, 3, 5], followups: [] },
         ]);
       expect(JSON.stringify(evidence)).not.toContain("openai/fixture");
       expect(JSON.stringify(evidence)).not.toContain('"reports"');

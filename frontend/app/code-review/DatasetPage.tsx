@@ -43,7 +43,7 @@ export function CodeReviewDatasetPage() {
   const visible = cases.filter(
     (c) =>
       (filter === "all" || filter === c.state) &&
-      `PR #${c.pullNumber} ${c.headSha} ${c.bugs.map((b) => b.path).join(" ")}`
+      `${caseLabel(c)} ${c.headSha} ${c.bugs.map((b) => b.path).join(" ")}`
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
@@ -126,7 +126,7 @@ export function CodeReviewDatasetPage() {
                 selected={selected}
                 busy={!!busy}
                 href={href}
-                name={({ entry }) => entry.bugs[0]?.path ?? caseLabel(entry)}
+                name={({ entry }) => caseLabel(entry, "name")}
                 subtitle={({ entry }) => `PR #${entry.pullNumber}`}
                 heading="Bugs"
                 metric={({ entry }) =>

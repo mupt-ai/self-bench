@@ -67,6 +67,7 @@ test("blind enrichment, deduplication and independent causal votes produce a pri
   expect(result.bugs).toHaveLength(1);
   const bug = result.bugs[0];
   if (!bug) throw new Error("Missing regression");
+  expect(bug.title).toBe("Fees Reduce Payment Totals");
   expect(bug.severity).toBe("P1");
   expect(result.validation?.bugs[bug.id]?.votes).toHaveLength(3);
   expect(result.validation?.bugs[bug.id]?.origins).toHaveLength(4);
