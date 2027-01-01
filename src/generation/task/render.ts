@@ -1,5 +1,6 @@
 import type { Difficulty } from "../../contracts/index.js";
 import { TASK_LIMITS } from "../../contracts/task.js";
+import { COLLECT_AGENT_PATCH } from "../../harbor/tasks/collect-patch.js";
 import { PACKAGE_REGISTRY_HOSTS } from "../../harbor/tasks/package-hosts.js";
 import { EXPLICIT_LIMITS } from "../../harbor/tasks/task-limits.js";
 import { LIVE_APT_SOURCES } from "../../lib/apt-sources.js";
@@ -155,15 +156,6 @@ export function taskToml(task: TaskIdentity): string {
     ...limits,
   ].join("\n")}\n`;
 }
-// The agent runs as root, so it can reach base.git. The hook records the baseline's history as
-// tree ids (post-setup, then snapshot); the verifier checks it against its own untouched HEAD.
-const BASE_GIT = "git --git-dir=/opt/selfbench/base.git --work-tree=/app";
-const COLLECT_AGENT_PATCH = [
-  `${BASE_GIT} log --format=%T HEAD > /opt/selfbench/agent-base`,
-  `${BASE_GIT} add -A`,
-  `${BASE_GIT} diff --cached --binary HEAD > /opt/selfbench/agent.patch`,
-].join(" && ");
-
 const AGENT_LAYER = `COPY smoke.sh services.sh /opt/selfbench-environment/
 RUN chmod 755 /opt/selfbench-environment/smoke.sh /opt/selfbench-environment/services.sh \\
     && git -C /app add -A \\

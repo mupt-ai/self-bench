@@ -5,6 +5,8 @@ import { AGENT_MINUTES } from "../../contracts/agent-limit.js";
 import { isRecord } from "../../lib/util.js";
 import type { NetworkPolicy, TaskImageSource, TaskResources } from "../sandboxes/types.js";
 
+import { resolveCollectCommand } from "./collect-patch.js";
+
 const DEFAULT_BUILD_TIMEOUT_SEC = 600;
 const DEFAULT_VERIFIER_TIMEOUT_SEC = 600;
 const ENV_TEMPLATE = /^\$\{([^}:]+)(?::-(.*))?\}$/s;
@@ -114,7 +116,7 @@ function parseCollectCommands(verifierSection: Record<string, unknown>): Collect
     if (!isRecord(raw) || typeof raw.command !== "string" || !raw.command.trim()) continue;
     const user = str(raw, "user");
     commands.push({
-      command: raw.command,
+      command: resolveCollectCommand(raw.command),
       ...(user ? { user } : {}),
       timeoutSec: num(raw, "timeout_sec") ?? 300,
     });

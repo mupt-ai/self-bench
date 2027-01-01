@@ -73,7 +73,10 @@ describe("native agent adapters", () => {
       processEnv: { OPENAI_API_KEY: "k", OPENAI_BASE_URL: "https://gw.test/v1" },
       timeoutMs: 60_000,
     });
-    const configToml = fake.starts[0]?.writes.get("/tmp/codex-home/config.toml")?.toString("utf8");
+    const home = fake.starts[0]?.execs.find((e) => e.options.env?.CODEX_HOME)?.options.env
+      ?.CODEX_HOME;
+    expect(home).not.toMatch(/^\/tmp(\/|$)/);
+    const configToml = fake.starts[0]?.writes.get(`${home}/config.toml`)?.toString("utf8");
     expect(configToml).toContain("supports_websockets = false");
     expect(configToml).toContain('default_subagent_model = "openai/gpt-5-mini"');
     expect(configToml).toContain('developer_instructions = "Delegate fast."');

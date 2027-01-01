@@ -58,7 +58,9 @@ test("a trial with a subagent model is measured by the gateway's records of both
     model: "openai/test-model",
     subagent: { model: DEEPSEEK, credentialId: "managed-model", thinking: "high" },
   });
-  const configToml = fake.starts[0]?.writes.get("/tmp/codex-home/config.toml")?.toString("utf8");
+  const configToml = fake.starts[0]?.writes
+    .get("/var/tmp/codex-home/config.toml")
+    ?.toString("utf8");
   expect(configToml).toContain(`dari/model/${DEEPSEEK}`);
   const trial = (await getEvaluation(store, input, input.id))?.trials[0];
   expect(trial).toMatchObject({

@@ -40,6 +40,26 @@ describe("verifier script", () => {
     expect(await readFile(join(root, "verifier/tests/new.test"), "utf8")).toBe("held out\n");
   });
 
+  test("keeps source and fixtures but not rebuilt objects or installed libraries", async () => {
+    const { root, app } = await verifierFixture();
+    const git = ["--git-dir", join(root, "opt/base.git"), "--work-tree", app];
+    await mkdir(join(app, "build/obj"), { recursive: true });
+    await mkdir(join(app, "install/lib"), { recursive: true });
+    await writeFile(join(app, "build/obj/module.cpp.o"), "\0original");
+    await runCommand("git", [...git, "add", "-A"]);
+    await runCommand("git", [...git, "commit", "--amend", "--no-edit"]);
+    await writeFile(join(app, "build/obj/module.cpp.o"), "\0rebuilt");
+    await writeFile(join(app, "install/lib/module.so"), "\0installed");
+    await writeFile(join(app, "build/config.cpp"), "source\n");
+    await writeFile(join(app, "tests/fixture.so"), "\0fixture");
+    await collectAgentPatch(root, app);
+    const patch = await readFile(join(root, "opt/agent.patch"), "utf8");
+    expect(patch).not.toContain("module.cpp.o");
+    expect(patch).not.toContain("module.so");
+    expect(patch).toContain("build/config.cpp");
+    expect(patch).toContain("tests/fixture.so");
+  });
+
   test("fails the task when the solver breaks the existing behavior", async () => {
     const { root, app, runVerifier } = await verifierFixture();
     await writeFile(join(app, "value.txt"), "fixed\n");

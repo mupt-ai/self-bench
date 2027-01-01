@@ -91,7 +91,7 @@ describe("native trial runner & verifier", () => {
         env: { OPENAI_API_KEY: "dummy", OPENAI_BASE_URL: "https://example.test/v1" },
         taskEnvFactory: fake.factory,
       });
-      expect(fake.starts[0]?.writes.get("/tmp/codex-home/config.toml")?.toString()).toContain(
+      expect(fake.starts[0]?.writes.get("/var/tmp/codex-home/config.toml")?.toString()).toContain(
         'env_key = "OPENAI_API_KEY"',
       );
       expect(result.exception_info).toMatchObject({
