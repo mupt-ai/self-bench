@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { difficultySchema } from "../../contracts/index.js";
+import { buildPreflight } from "../task/build-preflight.js";
 import { patchApplyCheck } from "../task/patch.js";
 import {
   WORKSPACE_DIRECTORY,
@@ -37,6 +38,12 @@ const workspace = join(directory, WORKSPACE_DIRECTORY);
 const fileErrors = [...check.errors, ...(scenario ? await workspaceProblems(workspace) : [])];
 const errors = [...fileErrors, ...check.blockers];
 if (fileErrors.length === 0) {
+  errors.push(
+    ...(await buildPreflight(
+      submission.Dockerfile,
+      !scenario && base ? { repository, base } : undefined,
+    )),
+  );
   const patches = { testPatch: submission["test.patch"], goldPatch: submission["gold.patch"] };
   if (scenario) {
     const scratch = await mkdtemp(join(tmpdir(), "selfbench-workspace-"));
