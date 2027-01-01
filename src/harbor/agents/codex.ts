@@ -12,7 +12,8 @@ import {
 import { codexActions } from "./codex-actions.js";
 import type { AgentRunContext } from "./pi-muse.js";
 
-const CODEX_HOME = "/tmp/codex-home";
+// Codex refuses to install PATH helpers such as apply_patch under /tmp.
+const CODEX_HOME = "/var/tmp/codex-home";
 const CODEX_SECRETS = "/tmp/codex-secrets";
 const CODEX_PROVIDER = "selfbench_gateway";
 const OPENAI_GATEWAY_MODELS = "dari/model/openai/";
