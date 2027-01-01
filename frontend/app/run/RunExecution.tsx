@@ -185,8 +185,8 @@ export function RunExecution({
         </dl>
       </div>
       <div className="grid gap-2 border-t border-border p-4">
-        <h3 className="mb-1 flex items-center gap-1.5 text-sm font-medium">
-          Run
+        <div className="mb-1 flex items-center gap-1.5 text-sm font-medium">
+          <h3>Run</h3>
           <InfoTooltip
             label={
               submitted
@@ -194,7 +194,7 @@ export function RunExecution({
                 : "Run Missing Tasks skips tasks that already have completed results for these model and harness pairs. Run All Tasks runs every selected task."
             }
           />
-        </h3>
+        </div>
         <Button
           type="button"
           className="w-full"

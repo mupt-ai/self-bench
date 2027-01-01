@@ -7,6 +7,7 @@ import {
   type DirectoryView,
   defaultLineOf,
   listedIn,
+  REPO_HEADINGS,
   repositoryDescription,
 } from "../public/seo.js";
 import {
@@ -152,7 +153,7 @@ export function publishedText(release: PublishedResults): string[] {
       : []),
     ...(release.tasksPublished
       ? [
-          "<h2>Tasks</h2>",
+          `<h2>${escapeText(REPO_HEADINGS.tasks)}</h2>`,
           `<p>${escapeText(`All ${plural(release.tasks, "task")}, each with its instruction, tests, and solution to browse and download.`)}</p>`,
         ]
       : []),
@@ -210,13 +211,13 @@ export function repositoryBody(
           "<h2>Model Tradeoffs</h2>",
           // The whole summary: only the head's copy is kept short for search results.
           `<p>${escapeText(repositoryDescription(line, Number.POSITIVE_INFINITY))}</p>`,
-          "<h2>All Settings</h2>",
+          `<h2>${escapeText(REPO_HEADINGS.settings)}</h2>`,
           settingsTable(release.settings),
         ]
       : [`<p>${NO_COMPLETE_SETTINGS}</p>`]),
     ...publishedText(release),
     ...(others.length > 0
-      ? ["<h2>Other Benchmarks of This Repo</h2>", `<ul>${others.join("")}</ul>`]
+      ? [`<h2>${escapeText(REPO_HEADINGS.others)}</h2>`, `<ul>${others.join("")}</ul>`]
       : []),
     HOME_LINK,
   ]);

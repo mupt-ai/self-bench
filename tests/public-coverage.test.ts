@@ -19,6 +19,8 @@ const setting = (overrides: Partial<ReleaseSetting> & { id: string }): ReleaseSe
   ...overrides,
 });
 
+import { visibleResults } from "../src/public/visible-results.js";
+
 const errored = setting({
   id: "Errored",
   graded: 9,
@@ -59,6 +61,18 @@ const release: PublishedLine["release"] = {
     summarizedAt: "2026-12-25T00:00:00Z",
   },
 };
+
+test("a single inconsistent coverage counter excludes a setting even with a perfect score", () => {
+  const settings = [clean];
+  for (const field of ["attempted", "graded", "errors", "unpriced"] as const) {
+    for (const value of field === "attempted" || field === "graded" ? [9, 11] : [1]) {
+      settings.push(setting({ id: field + value, passed: 10, accuracy: 100, [field]: value }));
+    }
+  }
+  const view = visibleResults({ ...release, settings });
+  expect(view.settings.map((row) => row.id)).toEqual([clean.id]);
+  expect(view.frontier).toEqual([clean.id]);
+});
 
 const origin = "https://selfbench.test";
 

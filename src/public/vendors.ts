@@ -29,44 +29,27 @@ function vendor(setting: ModelSource): string {
   return catalogModelId(gateway, name).split("/")[0] || gateway;
 }
 
-// Every vendor in the model catalog needs its own color here and a name in VENDOR_NAMES; an
-// unlisted one would look like Custom (AGENTS.md, Model Vendors).
-const VENDOR_COLORS: Record<string, string> = {
-  openai: "#0f9f7a",
-  anthropic: "#d4714e",
-  google: "#3b7ddd",
-  "z-ai": "#8b5cf6",
-  deepseek: "#4f63d8",
-  moonshotai: "#c0457a",
-  meta: "#0ea5e9",
-  typesafe: "#b08a20",
-  dari: "#b84bd1",
-  custom: "#8a8580",
+export const CUSTOM_VENDOR = "Custom";
+
+const vendors: Record<string, { name: string; color: string }> = {
+  openai: { name: "OpenAI", color: "#0f9f7a" },
+  anthropic: { name: "Anthropic", color: "#d4714e" },
+  google: { name: "Google", color: "#3b7ddd" },
+  "z-ai": { name: "Z.ai", color: "#8b5cf6" },
+  deepseek: { name: "DeepSeek", color: "#4f63d8" },
+  moonshotai: { name: "Moonshot AI", color: "#c0457a" },
+  meta: { name: "Meta", color: "#0ea5e9" },
+  typesafe: { name: "TypeSafe", color: "#b08a20" },
+  dari: { name: "Dari", color: "#b84bd1" },
+  custom: { name: CUSTOM_VENDOR, color: "#8a8580" },
 };
 
 export function vendorColor(setting: ModelSource): string {
-  return VENDOR_COLORS[vendor(setting)] ?? "#8a8580";
+  return vendors[vendor(setting)]?.color ?? "#8a8580";
 }
-
-/** The group custom endpoints share, whatever model they serve. */
-export const CUSTOM_VENDOR = "Custom";
-
-/** Vendors as they write their own names; any other vendor keeps its id. */
-const VENDOR_NAMES: Record<string, string> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-  google: "Google",
-  "z-ai": "Z.ai",
-  deepseek: "DeepSeek",
-  moonshotai: "Moonshot AI",
-  meta: "Meta",
-  typesafe: "TypeSafe",
-  dari: "Dari",
-  custom: CUSTOM_VENDOR,
-};
 
 /** The name of the model's vendor, for grouping points by who made the model. */
 export function vendorName(setting: ModelSource): string {
   const id = vendor(setting);
-  return VENDOR_NAMES[id] ?? id;
+  return vendors[id]?.name ?? id;
 }

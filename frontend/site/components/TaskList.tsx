@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { REPO_HEADINGS } from "../../../src/public/seo";
 import type { PublicResults, PublicTask } from "../../shared/lib/results-contract";
 import { revealGroup } from "../effects/marks";
 import { PANEL } from "../frame";
@@ -107,7 +108,7 @@ export function TaskList({ release }: { release: PublicResults }) {
   };
   return (
     <section ref={section} className="flex flex-col gap-3" data-morph="tasks" {...revealGroup}>
-      <h2 className="text-sm font-medium">Tasks</h2>
+      <h2 className="text-sm font-medium">{REPO_HEADINGS.tasks}</h2>
       {failed ? (
         <p className={`flex flex-wrap items-center gap-3 px-3 py-3 text-sm ${PANEL}`}>
           <span className="text-muted-foreground">The tasks didn't load.</span>
