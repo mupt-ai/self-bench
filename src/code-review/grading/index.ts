@@ -13,6 +13,7 @@ export type ReviewFinding = z.infer<typeof findingSchema>;
 
 /** Private: includes causal evidence, with no severity inferred for historical cases. */
 export interface ReviewBug extends ReviewFinding {
+  title?: string;
   id: string;
   severity?: ReviewSeverity;
 }
@@ -62,9 +63,16 @@ function isReviewPath(path: string) {
 
 const reviewSchema = z.strictObject({ findings: z.array(findingSchema).max(20) });
 export const reviewSeveritySchema = z.enum(["P0", "P1", "P2"]);
+export const bugTitleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^[^\r\n]+$/);
 export const rubricBugSchema = findingSchema
   .extend({
     id: z.string().min(1).max(256).refine(notBlank),
+    title: bugTitleSchema.optional(),
     severity: reviewSeveritySchema,
   })
   .loose();

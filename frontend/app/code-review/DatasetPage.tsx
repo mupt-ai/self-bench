@@ -126,7 +126,7 @@ export function CodeReviewDatasetPage() {
                 selected={selected}
                 busy={!!busy}
                 href={href}
-                name={({ entry }) => entry.bugs[0]?.path ?? caseLabel(entry)}
+                name={({ entry }) => caseLabel(entry, "name")}
                 subtitle={({ entry }) => `PR #${entry.pullNumber}`}
                 heading="Bugs"
                 metric={({ entry }) =>

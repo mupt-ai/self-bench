@@ -62,7 +62,15 @@ test("a running batch shows on the Dataset, and its page opens each verified tas
             state: "needs_review",
             revision: "initial",
             provenance: [],
-            bugs: [{ path: "pages.ts", line: 4, id: "bug", severity: "P1" }],
+            bugs: [
+              {
+                title: "Pagination Skips Results",
+                path: "pages.ts",
+                line: 4,
+                id: "bug",
+                severity: "P1",
+              },
+            ],
           },
         ],
       });
@@ -104,7 +112,7 @@ test("a running batch shows on the Dataset, and its page opens each verified tas
     expect(container.textContent).not.toMatch(/Choose a Decision|Save Decisions/);
 
     await act(async () => link("View Progress")?.click());
-    const task = link("PR #42 · pages.ts");
+    const task = link("PR #42 · Pagination Skips Results");
     expect(task?.getAttribute("href")).toBe(`${path}/tasks/${verified}`);
     expect(task?.textContent).toContain("Verified");
     const rows = container.querySelector('[aria-label="Batch Tasks"]');

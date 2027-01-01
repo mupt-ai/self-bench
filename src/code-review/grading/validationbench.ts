@@ -53,7 +53,9 @@ export function validateValidationBenchRubric(seed: {
     !seed.bugs.every(
       (bug) =>
         rubricBugSchema.safeParse(bug).success &&
-        ![bug.path, bug.id, bug.mechanism, bug.impact, bug.evidence].some(hasPossibleReviewSecret),
+        ![bug.title ?? "", bug.path, bug.id, bug.mechanism, bug.impact, bug.evidence].some(
+          hasPossibleReviewSecret,
+        ),
     ) ||
     new Set(seed.bugs.map((bug) => bug.id)).size !== seed.bugs.length ||
     !seed.bugs.some(({ severity }) => severity === "P0" || severity === "P1")
