@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import React from "react";
 import type { CustomerExport } from "../../../src/customer-exports/types";
 import type { EvaluationRun } from "../../shared/api/evaluation";
@@ -11,7 +12,8 @@ export function CustomerExportButton({ url, runs }: { url: string; runs: Evaluat
   return (
     <>
       <Button disabled={!finished.length} onClick={() => setOpen(true)}>
-        Export for Customer
+        <Download className="mr-2 size-4" aria-hidden="true" />
+        Export
       </Button>
       {open && <CustomerExportDialog url={url} onClose={() => setOpen(false)} />}
     </>

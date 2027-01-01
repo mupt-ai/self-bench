@@ -40,7 +40,7 @@ test("customer export submits a customer name, then offers the download and a re
   await act(async () =>
     root.render(<CustomerExportButton url="/evaluations" runs={[evaluation]} />),
   );
-  await act(async () => button("Export for Customer")?.click());
+  await act(async () => button("Export")?.click());
   const inputs = [...document.querySelectorAll("input")];
   expect(inputs).toHaveLength(1);
   const input = inputs[0];
@@ -77,6 +77,6 @@ test("customer export submits a customer name, then offers the download and a re
 test("customer export is disabled without a completed evaluation", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(<CustomerExportButton url="/evaluations" runs={[]} />));
-  expect(button("Export for Customer")?.disabled).toBe(true);
+  expect(button("Export")?.disabled).toBe(true);
   await act(async () => root.unmount());
 });
