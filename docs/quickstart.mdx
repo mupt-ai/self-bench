@@ -10,7 +10,7 @@ No login needed. Use `curl` and `jq` or Python 3 to read a published benchmark.
 
 <CodeGroup>
 ```bash CLI
-curl -fsS https://selfbench.dev/api/public/results | jq '
+curl -fsS https://api.selfbench.dev/public/results | jq '
   first(.cards[] | select(.picks | length > 0))
   | {repo: .repository.fullName, publisher: .publisher.login,
      scores: [.picks[].setting
@@ -21,7 +21,7 @@ curl -fsS https://selfbench.dev/api/public/results | jq '
 import json
 from urllib.request import urlopen
 
-url = "https://selfbench.dev/api/public/results"
+url = "https://api.selfbench.dev/public/results"
 cards = json.load(urlopen(url))["cards"]
 card = next((c for c in cards if c["picks"]), None)
 if not card:

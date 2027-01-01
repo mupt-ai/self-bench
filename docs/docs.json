@@ -248,7 +248,7 @@
             "group": "Workspaces",
             "openapi": "openapi.json",
             "pages": [
-              "POST /api/orgs",
+              "POST /orgs",
               "GET /orgs/{org}/activity",
               "GET /orgs/{org}/members",
               "GET /orgs/{org}/invites",

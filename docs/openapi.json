@@ -22,11 +22,6 @@
         "tags": [
           "Public Results"
         ],
-        "servers": [
-          {
-            "url": "https://selfbench.dev"
-          }
-        ],
         "security": [],
         "description": "Repository and benchmark cards by publisher, newest first, plus repository groups.",
         "parameters": [
@@ -161,11 +156,6 @@
         "summary": "Get Repository Results",
         "tags": [
           "Public Results"
-        ],
-        "servers": [
-          {
-            "url": "https://selfbench.dev"
-          }
         ],
         "security": [],
         "description": "Current releases for the repository, one per publisher.",
@@ -310,11 +300,6 @@
         "summary": "Get Public Benchmark Results",
         "tags": [
           "Public Results"
-        ],
-        "servers": [
-          {
-            "url": "https://selfbench.dev"
-          }
         ],
         "security": [],
         "description": "Current releases for a registry benchmark, one per publisher.",
@@ -462,11 +447,6 @@
         "summary": "Get Public Group Results",
         "tags": [
           "Public Results"
-        ],
-        "servers": [
-          {
-            "url": "https://selfbench.dev"
-          }
         ],
         "security": [],
         "description": "Combined results and per-repository scores for the current group release.",

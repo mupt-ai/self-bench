@@ -7,11 +7,11 @@ icon: "chart-scatter"
 [List public results](/api-reference/public-results/list-public-results) or [read one repository’s results](/api-reference/public-results/get-repository-results) without a key.
 
 ```bash
-curl https://selfbench.dev/api/public/results/earendil-works/pi
+curl https://api.selfbench.dev/public/results/earendil-works/pi
 ```
 
 `accuracy` is a percentage; `costPerTaskUsd` is model API USD per task. If `costedTasks` is `0`, cost is unknown, not free.
 
-`frontier` lists setting IDs on the cost-accuracy frontier. Responses carry an `ETag` and a 10-second shared cache. Excess requests get `429` with `Retry-After`. The older `/api/public/directory` and `/api/public/repos/{owner}/{name}` paths still work. A page on any site can read these routes, a `404` or `429` included, so it can tell a withdrawn release from a failed request.
+`frontier` lists setting IDs on the cost-accuracy frontier. Responses carry an `ETag` and a 10-second shared cache. Excess requests get `429` with `Retry-After`. The older `/public/directory` and `/public/repos/{owner}/{name}` paths still work. A page on any site can read these routes, a `404` or `429` included, so it can tell a withdrawn release from a failed request.
 
 Publishers can also choose to publish tasks and, separately, per-task pass or fail, grading, and redacted transcripts. See [Publish](/cli/publish) before sharing these. For authenticated access, see the [API](/api/overview).
