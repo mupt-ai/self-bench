@@ -266,9 +266,5 @@ export function generationHints(managed: { models: boolean; sandbox: boolean }, 
           ]
         : []),
     ].join(" "),
-    charges:
-      managed.models || managed.sandbox
-        ? "Each PR starts a separate workflow. Managed model and sandbox usage is tracked per run; stored credentials may incur charges on your own accounts."
-        : "Each PR starts a separate workflow. Stored credentials may incur charges on your own accounts.",
   };
 }
