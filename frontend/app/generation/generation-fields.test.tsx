@@ -186,9 +186,6 @@ test("generation popup keeps helper descriptions in tooltips", () => {
   expect(html).toContain('aria-label="Managed runs on SelfBench');
   expect(html).toContain('aria-label="Managed sandboxes run on SelfBench');
   expect(html).toContain(
-    'aria-label="Each PR starts a separate workflow. Managed model and sandbox usage is tracked per run',
-  );
-  expect(html).toContain(
     'aria-label="Generation runs in E2B; Harbor verification runs in your Modal, Vercel, E2B, Daytona account."',
   );
 });

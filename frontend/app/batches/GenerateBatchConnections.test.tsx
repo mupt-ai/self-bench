@@ -93,7 +93,7 @@ test("generation runs on an OpenAI key, and offers only the models it can run", 
   }
 });
 
-test("a workspace whose only model credential is a retired connection asks for a model, with the reason in a tooltip", async () => {
+test("a retired connection alone leaves generation blocked without a model", async () => {
   const mounted = await mountGenerateBatch([
     {
       id: "00000000-0000-4000-8000-000000000005",
@@ -105,13 +105,8 @@ test("a workspace whose only model credential is a retired connection asks for a
   ]);
   try {
     const { container, button } = mounted;
-    expect(container.textContent).toContain("Connect a model to generate tasks.");
+    expect(container.textContent).toContain("Choose generation models.");
     expect(button("Generate").disabled).toBe(true);
-    expect(
-      container.querySelector(
-        '[aria-label="Add a shared model API key or connect a Codex subscription to generate tasks."]',
-      ),
-    ).not.toBeNull();
   } finally {
     await mounted.cleanup();
   }

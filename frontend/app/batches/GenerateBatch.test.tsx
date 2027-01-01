@@ -148,7 +148,10 @@ test("batch creation is one dialog that closes and opens the submitted batch onc
       container.querySelector<HTMLSelectElement>('select[aria-label="Harbor Verification"]')?.value,
     ).toBe("e2b");
     expect(container.querySelector('select[aria-label="Harbor E2B Credential"]')).not.toBeNull();
+    const generation = () => container.querySelector('[aria-label="Sandbox"]')?.closest("details");
+    expect(generation()?.open).toBe(true);
     await select("Sandbox", "modal");
+    expect(generation()?.open).toBe(true);
     expect(button("Generate").disabled).toBe(false);
     await select("Modal Credential", sandboxId);
     expect(button("Generate").disabled).toBe(false);
@@ -183,13 +186,16 @@ test("batch creation is one dialog that closes and opens the submitted batch onc
     expect(container.querySelector<HTMLTextAreaElement>("#batch-focus")?.value).toBe(
       "  Next.js server actions  ",
     );
-    // Without a sandbox to run on, the settings give way to the setup popup's callout.
+    // Missing credentials block submission, not configuration.
     hasSandbox = false;
     await act(async () => browser.dispatchEvent(new browser.Event("focus")));
     expect(button("Generate").disabled).toBe(true);
-    expect(container.textContent).toContain("Connect a sandbox to generate tasks.");
-    expect(container.querySelector("button[aria-label='Author Model']")).toBeNull();
-    expect(button("Finish Setup")).toBeDefined();
+    expect(container.textContent).not.toContain("Finish Setup");
+    expect(button("Author Model").disabled).toBe(false);
+    await select("Sandbox", "e2b");
+    expect(container.querySelector('select[aria-label="E2B Credential"]')).not.toBeNull();
+    expect(button("Generate").disabled).toBe(true);
+    await select("Sandbox", "modal");
     hasSandbox = true;
     optionsAvailable = false;
     await act(async () => browser.dispatchEvent(new browser.Event("focus")));

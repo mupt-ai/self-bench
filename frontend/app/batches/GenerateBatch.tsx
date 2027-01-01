@@ -10,8 +10,6 @@ import { cn } from "../../shared/ui/cn";
 import { InfoTooltip } from "../../shared/ui/tooltip";
 import { Button, controlStyles, fieldStyles, Input } from "../../shared/ui/ui";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
-import { covered, setupCoverage } from "../setup/readiness";
-import { SetupCallout } from "../setup/SetupCallout";
 import { BatchSheet, GenerateBatchButton } from "./BatchSheet";
 import { BatchUnitPicker } from "./BatchUnitPicker";
 import {
@@ -74,13 +72,6 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
     confirmSavedModels,
   } = useGenerationSettings(org, fullName, open);
   const canGenerate = valid && !reviewSavedModels && validCandidateCounts(counts);
-  // Without a model or sandbox it can run on, the settings would be empty selects.
-  const coverage = options?.available
-    ? setupCoverage(options.credentials, {
-        models: options.managed?.models,
-        sandbox: options.managed?.sandbox || options.sandboxes.includes("docker"),
-      }).generate
-    : undefined;
   const submit = async () => {
     if (submitting.current || unconfirmed || !canGenerate) return;
     submitting.current = true;
@@ -225,13 +216,6 @@ export function GenerateBatch({ repoId, onStarted, disabled }: GenerateBatchProp
               <p role="status" className="text-sm text-muted-foreground">
                 Loading generation settings…
               </p>
-            ) : coverage && !covered(coverage) ? (
-              <SetupCallout
-                coverage={coverage}
-                action="generate tasks"
-                hint="Add a shared model API key or connect a Codex subscription to generate tasks."
-                onOpen={() => setOpen(false)}
-              />
             ) : (
               <GenerationFields
                 value={settings}

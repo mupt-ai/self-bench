@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import { Link } from "react-router";
 import {
   executionBackendLabels,
@@ -15,7 +16,7 @@ import {
 import { generationCredentialRuns, managedRuns } from "../../../src/generation/settings/models";
 import { ModelPicker } from "../ui/ModelPicker";
 import { InfoTooltip } from "../ui/tooltip";
-import { fieldStyles, Input, Select } from "../ui/ui";
+import { buttonStyles, fieldStyles, Input, Select } from "../ui/ui";
 import type { GenerationOptions } from "./GenerationFields";
 import { generationHints, generationModelProblem } from "./generation-defaults";
 
@@ -271,18 +272,16 @@ export function AdvancedFields({
           )}
         </div>
       )}
-      <div className="text-sm leading-6 text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <Link
-            className="font-medium text-foreground underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground"
-            to="/settings/credentials"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Manage Credentials
-          </Link>
-          <InfoTooltip label={hints.charges} />
-        </span>
+      <div className="flex justify-end">
+        <Link
+          className={buttonStyles.secondary}
+          to="/settings/credentials"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Manage Credentials
+          <ExternalLink aria-hidden="true" />
+        </Link>
       </div>
     </div>
   );

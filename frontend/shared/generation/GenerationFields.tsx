@@ -1,4 +1,5 @@
 import { ChevronDown } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { GenerationSettings } from "../../../src/contracts/generation";
 import type { CredentialInfo } from "../../../src/db/credentials";
 import type { CatalogModel } from "../../../src/gateway/catalog";
@@ -40,6 +41,11 @@ export function GenerationFields({
   // offered, so a bring-your-own-key deployment never shows managed access.
   const managed = options?.managed ?? { models: false, sandbox: false };
   const problem = options ? generationSelectionProblem(value, options) : undefined;
+  const details = useRef<HTMLDetailsElement>(null);
+  // Reveal invalid settings, but leave closing the panel to the user.
+  useEffect(() => {
+    if (problem !== undefined && details.current) details.current.open = true;
+  }, [problem]);
   const fields = <AdvancedFields {...{ value, onChange, options, managed }} />;
   return (
     <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
@@ -59,7 +65,7 @@ export function GenerationFields({
           </div>
         </div>
       )}
-      <details className="group" {...(problem !== undefined ? { open: true } : {})}>
+      <details ref={details} className="group">
         <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <span className="block text-sm font-medium text-foreground">Generation</span>
