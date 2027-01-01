@@ -59,11 +59,12 @@ describe("native agent adapters", () => {
 
   test("runCodexAgent and runClaudeCodeAgent configure subagent delegation and gateway env", async () => {
     const fake = createFakeTaskEnv();
-    const env = await fake.factory("modal").start({
+    const start = {
       source: { contextDir: "/tmp", taskName: "t", resources: {}, buildTimeoutSec: 60 },
       network: { mode: "public" },
       env: {},
-    });
+    } as const;
+    const env = await fake.factory("modal").start(start);
     await runCodexAgent({
       env,
       instruction: "Fix bug",
@@ -106,11 +107,7 @@ describe("native agent adapters", () => {
     expect(msExec?.command).not.toContain("--cost-limit");
 
     const claudeFake = createFakeTaskEnv();
-    const claudeEnv = await claudeFake.factory("modal").start({
-      source: { contextDir: "/tmp", taskName: "t", resources: {}, buildTimeoutSec: 60 },
-      network: { mode: "public" },
-      env: {},
-    });
+    const claudeEnv = await claudeFake.factory("modal").start(start);
     await runClaudeCodeAgent({
       env: claudeEnv,
       instruction: "Solve",
