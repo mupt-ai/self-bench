@@ -80,6 +80,10 @@ describe("submission check", () => {
     await runCommand("git", ["-C", repo, "config", "user.email", "t@example.com"]);
     await runCommand("git", ["-C", repo, "config", "user.name", "T"]);
     await writeFile(join(repo, "keep.txt"), "base\n");
+    await writeFile(
+      join(repo, "FindTBB.cmake"),
+      'file(READ "/usr/include/tbb/tbb_stddef.h" version)\n',
+    );
     await runCommand("git", ["-C", repo, "add", "."]);
     await runCommand("git", ["-C", repo, "commit", "-qm", "base"]);
     const task = join(root, "task");
@@ -99,6 +103,30 @@ describe("submission check", () => {
       await writeFile(join(task, name), contents);
     }
     expect(await check()).toEqual({ ok: true, errors: [] });
+
+    const dockerfile = join(task, "Dockerfile");
+    const risky = `FROM ubuntu:22.04
+RUN apt-get update
+RUN apt-get install -y libtbb-dev
+ADD repo.tar.gz /app/
+RUN cmake --install build --quiet`;
+    await writeFile(join(repo, "FindTBB.cmake"), ""); // Inspect the committed version.
+    await writeFile(dockerfile, risky);
+    expect(await check()).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([
+        expect.stringContaining("tbb_stddef.h"),
+        expect.stringContaining("apt-get update"),
+        expect.stringContaining("--quiet"),
+      ]),
+    });
+    await writeFile(
+      dockerfile,
+      risky.replace("update\nRUN", "update &&").replace(" --quiet", "") +
+        "\n# selfbench-allow legacy-tbb: using a custom backport\n",
+    );
+    expect(await check()).toEqual({ ok: true, errors: [] });
+    await writeFile(dockerfile, submission.Dockerfile);
 
     await writeFile(
       join(task, "gold.patch"),
