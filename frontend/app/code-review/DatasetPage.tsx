@@ -43,7 +43,7 @@ export function CodeReviewDatasetPage() {
   const visible = cases.filter(
     (c) =>
       (filter === "all" || filter === c.state) &&
-      `PR #${c.pullNumber} ${c.headSha} ${c.bugs.map((b) => b.path).join(" ")}`
+      `${caseLabel(c)} ${c.headSha} ${c.bugs.map((b) => b.path).join(" ")}`
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
