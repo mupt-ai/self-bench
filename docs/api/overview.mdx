@@ -8,7 +8,7 @@ icon: "code"
 [Read public results](/api-reference/public-results/list-public-results) without a key. For workspace access, create a key in **Settings → API Keys**. Save the one-time secret as `SELFBENCH_API_KEY`.
 
 ```bash
-curl https://app.selfbench.dev/api/me -H "Authorization: Bearer $SELFBENCH_API_KEY"
+curl https://api.selfbench.dev/me -H "Authorization: Bearer $SELFBENCH_API_KEY"
 ```
 
 Use `Authorization: Bearer` or `X-API-Key`. Keys inherit your workspace roles.
@@ -23,11 +23,11 @@ Evaluation examples use repository paths. To evaluate another benchmark, replace
 
 | Benchmark | Path |
 | --- | --- |
-| Repository | `/api/orgs/{org}/repos/{owner}/{name}` |
-| Custom | `/api/orgs/{org}/repos/evals/{name}` |
-| Public | `/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}` |
-| Private Import | `/api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}` |
-| Group | `/api/orgs/{org}/groups/{slug}` |
+| Repository | `/orgs/{org}/repos/{owner}/{name}` |
+| Custom | `/orgs/{org}/repos/evals/{name}` |
+| Public | `/orgs/{org}/benchmarks/{dataset-org}/{dataset}` |
+| Private Import | `/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}` |
+| Group | `/orgs/{org}/groups/{slug}` |
 
 - **Tasks** are named by batch and task ID, `{runId}/{taskId}`.
 - **Configurations** are named by a setting `key`, shared by results, summaries, and releases.

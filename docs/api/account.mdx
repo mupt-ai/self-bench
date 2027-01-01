@@ -15,7 +15,7 @@ icon: "key"
 
 ## Upload a Credential
 
-Send one JSON object to `POST /api/orgs/{org}/credentials` with a workspace admin's write key. The same file works with `sbench workspace credential upload --file credential.json`. For a Modal sandbox, the file contains these fields.
+Send one JSON object to `POST /orgs/{org}/credentials` with a workspace admin's write key. The same file works with `sbench workspace credential upload --file credential.json`. For a Modal sandbox, the file contains these fields.
 
 ```json
 {"name":"Team Modal","kind":"modal","tokenId":"<token ID>","value":"<token secret>"}
@@ -26,7 +26,7 @@ For a model key, use the provider kind such as `anthropic` and omit `tokenId`. K
 ```bash
 printf 'Authorization: Bearer %s\n' "$SELFBENCH_API_KEY" |
   curl --fail --silent --show-error --header @- --json @credential.json \
-    https://app.selfbench.dev/api/orgs/acme/credentials
+    https://api.selfbench.dev/orgs/acme/credentials
 ```
 
 A successful request returns HTTP 201 with the credential ID and display metadata. The CLI upload command prints only the ID. Private subscriptions connect in the app or with `sbench workspace credential connect`.

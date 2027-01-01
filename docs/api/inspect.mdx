@@ -30,7 +30,7 @@ from urllib.request import Request, urlopen
 
 org = os.environ["SELFBENCH_ORG"]
 key = os.environ["SELFBENCH_API_KEY"]
-base = f"https://app.selfbench.dev/api/orgs/{org}/repos"
+base = f"https://api.selfbench.dev/orgs/{org}/repos"
 
 def read(path):
     req = Request(base + path, headers={"X-API-Key": key})
@@ -59,7 +59,7 @@ Use a workspace read key. For each scored result in `taskResults[].results[]`, t
 
 ```bash
 curl -fsS -H "Authorization: Bearer $SELFBENCH_API_KEY" \
-  "https://app.selfbench.dev/api/orgs/$ORG/repos/$OWNER/$REPO/evaluations/$EVALUATION/trials/$INDEX/events?stream=trace&limit=100"
+  "https://api.selfbench.dev/orgs/$ORG/repos/$OWNER/$REPO/evaluations/$EVALUATION/trials/$INDEX/events?stream=trace&limit=100"
 ```
 
 Pass `nextOffset` back as `offset` until absent. The default limit is 100 and the maximum is 500. Use finished runs for reproducible comparisons. Running trials can gain records between requests. Deleted runs and hidden tasks return 404.
@@ -87,7 +87,7 @@ from urllib.request import Request, urlopen
 
 org = os.environ["SELFBENCH_ORG"]
 repo = os.environ["SELFBENCH_REPO"]
-base = f"https://app.selfbench.dev/api/orgs/{org}/repos/{repo}/evaluations"
+base = f"https://api.selfbench.dev/orgs/{org}/repos/{repo}/evaluations"
 headers = {"X-API-Key": os.environ["SELFBENCH_API_KEY"]}
 
 def get(path):

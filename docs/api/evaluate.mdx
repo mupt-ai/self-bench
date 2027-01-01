@@ -39,7 +39,7 @@ It answers `201` with `importedOutput`, or `200` with `unchanged: true` when the
 The trial then carries `importedOutput: { by, at, source, sha256, files }` beside its `solverArchiveKey`, so imported files are never taken for what the agent left. The marker stays after a re-grade, and goes with the files when [purged](#purge-hidden-results). The text is stored and given to the verifier as data, never run by SelfBench. A trial's re-grade then counts in [results](/api/inspect) like any other.
 
 ```bash
-curl -X PUT "$API/api/orgs/acme/benchmark-imports/golf-bench/reviewed-77-coverage/evaluations/$ID/trials/3/output" \
+curl -X PUT "$API/orgs/acme/benchmark-imports/golf-bench/reviewed-77-coverage/evaluations/$ID/trials/3/output" \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{"files":{"app/feedback.md":"…"},"source":"rebuilt from transcript"}'
 ```

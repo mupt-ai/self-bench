@@ -21,7 +21,7 @@ sbench repo connect "$repo"
 import json, os, uuid
 from urllib.request import Request, urlopen
 
-base = f"https://app.selfbench.dev/api/orgs/{os.environ['SELFBENCH_ORG']}/repos"
+base = f"https://api.selfbench.dev/orgs/{os.environ['SELFBENCH_ORG']}/repos"
 repo = "acme/sdk"
 
 def call(path, body=None, method=None):

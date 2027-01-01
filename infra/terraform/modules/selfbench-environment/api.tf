@@ -210,6 +210,28 @@ resource "google_compute_url_map" "api" {
       default_service = path_matcher.value.id
     }
   }
+  dynamic "host_rule" {
+    for_each = google_certificate_manager_certificate.rest
+    content {
+      hosts        = [var.rest_domain]
+      path_matcher = "rest"
+    }
+  }
+  dynamic "path_matcher" {
+    for_each = google_certificate_manager_certificate.rest
+    content {
+      name            = "rest"
+      default_service = google_compute_backend_service.api.id
+      route_rules {
+        priority = 1
+        service  = google_compute_backend_service.api.id
+        match_rules { prefix_match = "/" }
+        route_action {
+          url_rewrite { path_prefix_rewrite = "/api/" }
+        }
+      }
+    }
+  }
   # Trials' model calls go to the gateway service (gateway.tf); everything else on the app's
   # hosts stays on the API.
   dynamic "host_rule" {
@@ -248,6 +270,22 @@ resource "google_certificate_manager_certificate" "api" {
     domains            = local.lb_domains
     dns_authorizations = [for domain in local.lb_domains : google_certificate_manager_dns_authorization.api[domain].id]
   }
+}
+# Load balancer authorization keeps the existing multi-domain certificate intact.
+resource "google_certificate_manager_certificate" "rest" {
+  count   = var.rest_domain == null ? 0 : 1
+  project = var.project_id
+  name    = "${local.name}-rest"
+  managed { domains = [var.rest_domain] }
+  depends_on = [google_project_service.api]
+}
+resource "google_certificate_manager_certificate_map_entry" "rest" {
+  count        = length(google_certificate_manager_certificate.rest)
+  project      = var.project_id
+  name         = "${local.name}-rest"
+  map          = google_certificate_manager_certificate_map.api.name
+  certificates = [google_certificate_manager_certificate.rest[count.index].id]
+  hostname     = var.rest_domain
 }
 resource "google_certificate_manager_certificate_map" "api" {
   project    = var.project_id

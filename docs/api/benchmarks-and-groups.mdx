@@ -17,7 +17,7 @@ The `benchmark-imports/{dataset-org}/{dataset}` scope also serves `/tasks`, `/ta
 
 Any benchmark's task can be replaced, except a public Harbor registry dataset's: those stay as published and answer `409`. A private import's task is replaced here; a custom or repo benchmark's at [its own address](/api/review#replace-a-task), with the same upload.
 
-`PUT /api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks/{taskId}` swaps one task of a privately imported benchmark for a new version, without importing the dataset again. `taskId` is the id `GET …/tasks` returns, such as `golf-bench/swing-001`; send its slash as is or as `%2F`.
+`PUT /orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks/{taskId}` swaps one task of a privately imported benchmark for a new version, without importing the dataset again. `taskId` is the id `GET …/tasks` returns, such as `golf-bench/swing-001`; send its slash as is or as `%2F`.
 
 The body is a `.tar.gz` of one Harbor task directory with `task.toml`, `instruction.md`, `tests/test.sh` (plus `environment/`, `solution/`, …) at the archive's root, not inside a folder. Its `[task].name` must equal `taskId`. The task is checked and frozen exactly as import freezes each task.
 
@@ -32,7 +32,7 @@ FILE=swing-001.tar.gz; ID=$(uuidgen | tr A-Z a-z); TOTAL=$(stat -f%z "$FILE"); C
 for ((start=0; start<TOTAL; start+=CHUNK)); do
   end=$(( start+CHUNK < TOTAL ? start+CHUNK : TOTAL ))
   tail -c +$((start+1)) "$FILE" | head -c $((end-start)) | curl -sS -X PUT \
-    "https://app.selfbench.dev/api/orgs/$ORG/benchmarks/golf-bench/my-bench/tasks/golf-bench%2Fswing-001" \
+    "https://api.selfbench.dev/orgs/$ORG/benchmarks/golf-bench/my-bench/tasks/golf-bench%2Fswing-001" \
     -H "Authorization: Bearer $SELFBENCH_API_KEY" -H "Content-Type: application/gzip" \
     -H "X-Upload-Id: $ID" -H "Content-Range: bytes $start-$((end-1))/$TOTAL" --data-binary @-
 done

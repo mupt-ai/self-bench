@@ -88,7 +88,13 @@ export function apiOrigin(): string {
 }
 
 function apiUrl(path: string): URL {
-  return new URL(path, apiOrigin());
+  const origin = new URL(apiOrigin());
+  // Login and web links stay on the app. Self-hosted servers keep their /api mount.
+  const hosted = "https://api.selfbench.dev";
+  if (path.startsWith("/api/") && [DEFAULT_API_URL, hosted].includes(origin.origin)) {
+    return new URL(hosted + path.slice(4));
+  }
+  return new URL(path, origin);
 }
 
 /**

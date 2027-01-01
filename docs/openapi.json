@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "https://app.selfbench.dev"
+      "url": "https://api.selfbench.dev"
     }
   ],
   "security": [
@@ -15,7 +15,7 @@
     }
   ],
   "paths": {
-    "/api/public/results": {
+    "/public/results": {
       "get": {
         "operationId": "listPublicResults",
         "summary": "List Public Results",
@@ -155,7 +155,7 @@
         }
       }
     },
-    "/api/public/results/{owner}/{name}": {
+    "/public/results/{owner}/{name}": {
       "get": {
         "operationId": "getPublicRepositoryResults",
         "summary": "Get Repository Results",
@@ -304,7 +304,7 @@
         }
       }
     },
-    "/api/public/results/evals/{org}/{name}": {
+    "/public/results/evals/{org}/{name}": {
       "get": {
         "operationId": "getPublicBenchmarkResults",
         "summary": "Get Public Benchmark Results",
@@ -456,7 +456,7 @@
         }
       }
     },
-    "/api/public/groups/{publisher}/{slug}": {
+    "/public/groups/{publisher}/{slug}": {
       "get": {
         "operationId": "getPublicGroupResults",
         "summary": "Get Public Group Results",
@@ -600,7 +600,7 @@
         }
       }
     },
-    "/api/me": {
+    "/me": {
       "get": {
         "tags": [
           "Account"
@@ -723,7 +723,7 @@
         }
       }
     },
-    "/api/api-keys": {
+    "/api-keys": {
       "get": {
         "tags": [
           "Account"
@@ -776,7 +776,7 @@
         }
       }
     },
-    "/api/api-keys/{id}": {
+    "/api-keys/{id}": {
       "delete": {
         "tags": [
           "Account"
@@ -840,7 +840,7 @@
         ]
       }
     },
-    "/api/orgs": {
+    "/orgs": {
       "post": {
         "tags": [
           "Workspaces"
@@ -936,7 +936,7 @@
         }
       }
     },
-    "/api/orgs/{org}/activity": {
+    "/orgs/{org}/activity": {
       "get": {
         "tags": [
           "Workspaces"
@@ -1091,7 +1091,7 @@
         }
       }
     },
-    "/api/orgs/{org}/members": {
+    "/orgs/{org}/members": {
       "get": {
         "tags": [
           "Workspaces"
@@ -1183,7 +1183,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/invites": {
+    "/orgs/{org}/invites": {
       "get": {
         "tags": [
           "Workspaces"
@@ -1326,7 +1326,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/members/{login}/role": {
+    "/orgs/{org}/members/{login}/role": {
       "post": {
         "tags": [
           "Workspaces"
@@ -1421,7 +1421,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/members/{login}/delete": {
+    "/orgs/{org}/members/{login}/delete": {
       "post": {
         "tags": [
           "Workspaces"
@@ -1484,7 +1484,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/invites/{id}/delete": {
+    "/orgs/{org}/invites/{id}/delete": {
       "post": {
         "tags": [
           "Workspaces"
@@ -1537,7 +1537,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/github": {
+    "/orgs/{org}/github": {
       "post": {
         "tags": [
           "Workspaces"
@@ -1627,7 +1627,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/settings": {
+    "/orgs/{org}/settings": {
       "post": {
         "tags": [
           "Workspaces"
@@ -1707,7 +1707,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/credentials": {
+    "/orgs/{org}/credentials": {
       "get": {
         "tags": [
           "Credentials"
@@ -1903,7 +1903,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/subscriptions": {
+    "/orgs/{org}/subscriptions": {
       "get": {
         "tags": [
           "Credentials"
@@ -2254,7 +2254,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/subscriptions/limits": {
+    "/orgs/{org}/subscriptions/limits": {
       "get": {
         "tags": [
           "Credentials"
@@ -2331,7 +2331,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/credentials/{id}/update": {
+    "/orgs/{org}/credentials/{id}/update": {
       "post": {
         "tags": [
           "Credentials"
@@ -2407,7 +2407,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/credentials/{id}/delete": {
+    "/orgs/{org}/credentials/{id}/delete": {
       "post": {
         "tags": [
           "Credentials"
@@ -2473,7 +2473,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos": {
+    "/orgs/{org}/repos": {
       "get": {
         "tags": [
           "Repositories"
@@ -2613,7 +2613,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}": {
+    "/orgs/{org}/repos/{owner}/{name}": {
       "get": {
         "tags": [
           "Repositories"
@@ -2797,7 +2797,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/evals": {
+    "/orgs/{org}/evals": {
       "get": {
         "tags": [
           "Repositories"
@@ -2920,7 +2920,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/generation-options": {
+    "/orgs/{org}/repos/{owner}/{name}/generation-options": {
       "get": {
         "tags": [
           "Build Tasks"
@@ -3127,7 +3127,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/pull-requests": {
+    "/orgs/{org}/repos/{owner}/{name}/pull-requests": {
       "get": {
         "tags": [
           "Build Tasks"
@@ -3244,7 +3244,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/batches": {
+    "/orgs/{org}/repos/{owner}/{name}/batches": {
       "get": {
         "tags": [
           "Build Tasks"
@@ -3445,7 +3445,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/batches/{runId}": {
+    "/orgs/{org}/repos/{owner}/{name}/batches/{runId}": {
       "get": {
         "tags": [
           "Build Tasks"
@@ -3758,7 +3758,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/batches/{runId}/cancel": {
+    "/orgs/{org}/repos/{owner}/{name}/batches/{runId}/cancel": {
       "post": {
         "tags": [
           "Build Tasks"
@@ -3814,7 +3814,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/from-pr": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/from-pr": {
       "post": {
         "tags": [
           "Build Tasks"
@@ -3937,7 +3937,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/from-scenario": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/from-scenario": {
       "post": {
         "tags": [
           "Build Tasks"
@@ -4072,7 +4072,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/task-counts": {
+    "/orgs/{org}/task-counts": {
       "get": {
         "tags": [
           "Review Tasks"
@@ -4138,7 +4138,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks": {
       "get": {
         "tags": [
           "Review Tasks"
@@ -4187,7 +4187,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}": {
       "get": {
         "tags": [
           "Review Tasks"
@@ -4494,7 +4494,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/draft": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/draft": {
       "get": {
         "tags": [
           "Review Tasks"
@@ -4554,7 +4554,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/artifacts": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/artifacts": {
       "get": {
         "tags": [
           "Review Tasks"
@@ -4720,7 +4720,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/review": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/review": {
       "put": {
         "tags": [
           "Review Tasks"
@@ -4865,7 +4865,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/feedback": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/feedback": {
       "post": {
         "tags": [
           "Review Tasks"
@@ -4976,7 +4976,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/cancel": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/cancel": {
       "post": {
         "tags": [
           "Review Tasks"
@@ -5063,7 +5063,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/steering": {
+    "/orgs/{org}/repos/{owner}/{name}/tasks/{runId}/{taskId}/steering": {
       "get": {
         "tags": [
           "Review Tasks"
@@ -5201,7 +5201,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/task-limits": {
+    "/orgs/{org}/repos/{owner}/{name}/task-limits": {
       "get": {
         "tags": [
           "Review Tasks"
@@ -5543,7 +5543,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/code-review-counts": {
+    "/orgs/{org}/code-review-counts": {
       "get": {
         "tags": [
           "Code Review"
@@ -5603,7 +5603,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review": {
       "get": {
         "tags": [
           "Code Review"
@@ -5736,7 +5736,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/approve": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/approve": {
       "post": {
         "tags": [
           "Code Review"
@@ -5835,7 +5835,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/reject": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/reject": {
       "post": {
         "tags": [
           "Code Review"
@@ -5926,7 +5926,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/run": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/run": {
       "post": {
         "tags": [
           "Code Review"
@@ -6124,7 +6124,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/{caseId}/files": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/{caseId}/files": {
       "get": {
         "tags": [
           "Code Review"
@@ -6209,7 +6209,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/batches": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/batches": {
       "get": {
         "tags": [
           "Code Review"
@@ -6430,7 +6430,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}": {
       "get": {
         "tags": [
           "Code Review"
@@ -6511,7 +6511,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}/cancel": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/batches/{batchId}/cancel": {
       "post": {
         "tags": [
           "Code Review"
@@ -6590,14 +6590,14 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/catalog": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/catalog": {
       "get": {
         "tags": [
           "Evaluation"
         ],
         "summary": "Get the Evaluation Catalog",
         "operationId": "getEvaluationCatalog",
-        "description": "Use each model’s id as catalogId and choose a supported harness. Under `/api/orgs/{org}`, replace `repos/{owner}/{name}` with `repos/evals/{name}`, `benchmarks/{dataset-org}/{dataset}`, `benchmark-imports/{dataset-org}/{dataset}` or `groups/{slug}` for custom benchmarks, public benchmarks, private imports or groups. This also applies to results, but not customer exports.",
+        "description": "Use each model’s id as catalogId and choose a supported harness. Under `/orgs/{org}`, replace `repos/{owner}/{name}` with `repos/evals/{name}`, `benchmarks/{dataset-org}/{dataset}`, `benchmark-imports/{dataset-org}/{dataset}` or `groups/{slug}` for custom benchmarks, public benchmarks, private imports or groups. This also applies to results, but not customer exports.",
         "responses": {
           "200": {
             "description": "Success.",
@@ -6629,7 +6629,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/options": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/options": {
       "get": {
         "tags": [
           "Evaluation"
@@ -6721,7 +6721,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/batches": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/batches": {
       "get": {
         "tags": [
           "Evaluation"
@@ -6848,7 +6848,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}": {
       "get": {
         "tags": [
           "Evaluation"
@@ -6893,7 +6893,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}/resume": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}/resume": {
       "post": {
         "tags": [
           "Evaluation"
@@ -6938,7 +6938,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}/cancel": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/batches/{id}/cancel": {
       "post": {
         "tags": [
           "Evaluation"
@@ -6983,7 +6983,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations": {
       "get": {
         "tags": [
           "Evaluation"
@@ -7052,7 +7052,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}": {
       "get": {
         "tags": [
           "Evaluation"
@@ -7094,7 +7094,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/resume": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/resume": {
       "post": {
         "tags": [
           "Evaluation"
@@ -7139,7 +7139,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/cancel": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/cancel": {
       "post": {
         "tags": [
           "Evaluation"
@@ -7181,7 +7181,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/delete": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/delete": {
       "post": {
         "tags": [
           "Evaluation"
@@ -7223,7 +7223,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/artifacts": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/artifacts": {
       "get": {
         "tags": [
           "Evaluation"
@@ -7276,7 +7276,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/regrade": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/regrade": {
       "post": {
         "tags": [
           "Evaluation"
@@ -7351,7 +7351,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/costs": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/costs": {
       "post": {
         "tags": [
           "Evaluation"
@@ -7421,7 +7421,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/output": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/output": {
       "put": {
         "tags": [
           "Evaluation"
@@ -7516,7 +7516,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/purge": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/purge": {
       "post": {
         "tags": [
           "Evaluation"
@@ -7594,7 +7594,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/results": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/results": {
       "get": {
         "tags": [
           "Results"
@@ -7653,7 +7653,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/explain": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/explain": {
       "get": {
         "tags": [
           "Results"
@@ -7835,7 +7835,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/audit": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/audit": {
       "get": {
         "tags": [
           "Results"
@@ -8005,7 +8005,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/summaries": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/summaries": {
       "get": {
         "tags": [
           "Results"
@@ -8164,14 +8164,14 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/releases/preview": {
+    "/orgs/{org}/repos/{owner}/{name}/releases/preview": {
       "get": {
         "tags": [
           "Publishing"
         ],
         "summary": "Preview a Results Release",
         "operationId": "previewResultsRelease",
-        "description": "Compare stored public scores with current results. Only allowlisted workspaces may use release routes. Under `/api/orgs/{org}`, these routes also accept `repos/evals/{name}`, `groups/{slug}` or `benchmarks/{dataset-org}/{dataset}` instead of the repository path.",
+        "description": "Compare stored public scores with current results. Only allowlisted workspaces may use release routes. Under `/orgs/{org}`, these routes also accept `repos/evals/{name}`, `groups/{slug}` or `benchmarks/{dataset-org}/{dataset}` instead of the repository path.",
         "responses": {
           "200": {
             "description": "Success.",
@@ -8203,7 +8203,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/releases": {
+    "/orgs/{org}/repos/{owner}/{name}/releases": {
       "post": {
         "tags": [
           "Publishing"
@@ -8271,7 +8271,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/releases/unpublish": {
+    "/orgs/{org}/repos/{owner}/{name}/releases/unpublish": {
       "post": {
         "tags": [
           "Publishing"
@@ -8318,7 +8318,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/exports": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/exports": {
       "get": {
         "tags": [
           "Publishing"
@@ -8456,7 +8456,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}": {
       "get": {
         "tags": [
           "Publishing"
@@ -8498,7 +8498,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}/download": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}/download": {
       "get": {
         "tags": [
           "Publishing"
@@ -8541,7 +8541,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}/revoke": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/exports/{id}/revoke": {
       "post": {
         "tags": [
           "Publishing"
@@ -8586,7 +8586,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/environments": {
+    "/orgs/{org}/repos/{owner}/{name}/environments": {
       "get": {
         "tags": [
           "Repo Variants"
@@ -8741,7 +8741,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/environments/docs": {
+    "/orgs/{org}/repos/{owner}/{name}/environments/docs": {
       "post": {
         "tags": [
           "Repo Variants"
@@ -8836,7 +8836,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/environments/{id}": {
+    "/orgs/{org}/repos/{owner}/{name}/environments/{id}": {
       "get": {
         "tags": [
           "Repo Variants"
@@ -8955,7 +8955,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/environments/{id}/build": {
+    "/orgs/{org}/repos/{owner}/{name}/environments/{id}/build": {
       "post": {
         "tags": [
           "Repo Variants"
@@ -9039,7 +9039,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/harnesses": {
+    "/orgs/{org}/harnesses": {
       "get": {
         "tags": [
           "Harnesses"
@@ -9160,7 +9160,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/harnesses/{id}": {
+    "/orgs/{org}/harnesses/{id}": {
       "get": {
         "tags": [
           "Harnesses"
@@ -9335,7 +9335,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/harnesses/models": {
+    "/orgs/{org}/harnesses/models": {
       "get": {
         "tags": [
           "Harnesses"
@@ -9383,7 +9383,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmarks/registry": {
+    "/orgs/{org}/benchmarks/registry": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -9459,7 +9459,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmarks": {
+    "/orgs/{org}/benchmarks": {
       "post": {
         "tags": [
           "Benchmarks"
@@ -9592,7 +9592,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmarks/import": {
+    "/orgs/{org}/benchmarks/import": {
       "post": {
         "tags": [
           "Benchmarks"
@@ -9725,7 +9725,7 @@
         "description": "Place dataset.toml and one directory per task at the archive root. Name the dataset and 1–500 tasks as org/name. Each directory uses the task name after the slash. Private imports have no release route."
       }
     },
-    "/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}": {
+    "/orgs/{org}/benchmarks/{dataset-org}/{dataset}": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -9832,7 +9832,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks": {
+    "/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -9881,7 +9881,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/task-files": {
+    "/orgs/{org}/benchmarks/{dataset-org}/{dataset}/task-files": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -9980,7 +9980,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks/{taskId}": {
+    "/orgs/{org}/benchmarks/{dataset-org}/{dataset}/tasks/{taskId}": {
       "put": {
         "tags": [
           "Benchmarks"
@@ -10137,7 +10137,7 @@
         "description": "Replace one task of a ready private import. Encode the task ID slash as %2F or send it literally. Put task.toml, instruction.md, tests/test.sh and other task files at the archive root. [task].name must match taskId. Old trials leave current results; published releases are unchanged."
       }
     },
-    "/api/orgs/{org}/benchmark-imports": {
+    "/orgs/{org}/benchmark-imports": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -10169,7 +10169,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}": {
+    "/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -10277,7 +10277,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/tasks": {
+    "/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/tasks": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -10327,7 +10327,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/task-files": {
+    "/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/task-files": {
       "get": {
         "tags": [
           "Benchmarks"
@@ -10427,7 +10427,7 @@
         "description": "Registry datasets return 404 here."
       }
     },
-    "/api/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/tasks/{taskId}": {
+    "/orgs/{org}/benchmark-imports/{dataset-org}/{dataset}/tasks/{taskId}": {
       "put": {
         "tags": [
           "Benchmarks"
@@ -10584,7 +10584,7 @@
         "description": "Registry datasets return 404 here. Replace one task of a ready private import. Encode the task ID slash as %2F or send it literally. Put task.toml, instruction.md, tests/test.sh and other task files at the archive root. [task].name must match taskId. Old trials leave current results; published releases are unchanged."
       }
     },
-    "/api/orgs/{org}/groups": {
+    "/orgs/{org}/groups": {
       "get": {
         "tags": [
           "Groups"
@@ -10738,7 +10738,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/groups/{slug}": {
+    "/orgs/{org}/groups/{slug}": {
       "get": {
         "tags": [
           "Groups"
@@ -10927,7 +10927,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/code-review/run/{runId}": {
+    "/orgs/{org}/repos/{owner}/{name}/code-review/run/{runId}": {
       "get": {
         "tags": [
           "Code Review"
@@ -10996,7 +10996,7 @@
         ]
       }
     },
-    "/api/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/events": {
+    "/orgs/{org}/repos/{owner}/{name}/evaluations/{id}/trials/{index}/events": {
       "get": {
         "tags": [
           "Evaluation"

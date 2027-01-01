@@ -5,7 +5,7 @@ description: "Connect repositories, create custom benchmarks, and build tasks fr
 icon: "hammer"
 ---
 
-`{repo}` is `/api/orgs/{org}/repos/{owner}/{name}`: a repo benchmark, or a custom benchmark at `evals/{name}`. See [Conventions](/api/overview#conventions). CLI: [Build Tasks](/cli/build).
+`{repo}` is `/orgs/{org}/repos/{owner}/{name}`: a repo benchmark, or a custom benchmark at `evals/{name}`. See [Conventions](/api/overview#conventions). CLI: [Build Tasks](/cli/build).
 
 The workspace-wide `/repos` list also includes the internal evals that hold Documentation Review tasks. The `evalPurpose` field distinguishes `custom` from `documentation-review`; `/evals` lists only the former. Private Harbor imports are listed separately by [`/benchmarks`](/api/evaluate).
 

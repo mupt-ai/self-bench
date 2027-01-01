@@ -60,7 +60,7 @@ from urllib.request import Request, urlopen
 
 # Set SELFBENCH_ORG and a read key from Settings → API Keys.
 org = os.environ["SELFBENCH_ORG"]
-url = f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/evaluations/results"
+url = f"https://api.selfbench.dev/orgs/{org}/repos/acme/sdk/evaluations/results"
 req = Request(url, headers={"X-API-Key": os.environ["SELFBENCH_API_KEY"]})
 for row in json.load(urlopen(req))["configurations"]:
     print(row["name"], row["passRate"], row.get("costPerTaskUsd"))

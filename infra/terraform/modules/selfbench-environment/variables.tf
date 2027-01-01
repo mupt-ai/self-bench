@@ -44,6 +44,11 @@ variable "cloud_sql_retained_backups" {
     error_message = "Cloud SQL retained backups must be between 1 and 35."
   }
 }
+variable "rest_domain" {
+  description = "Optional dedicated hostname exposing /api at the root."
+  type        = string
+  default     = null
+}
 variable "api_domains" {
   description = "Hostnames the API serves from Cloud Run behind the global load balancer, for example [\"app.selfbench.dev\", \"selfbench.dev\"]."
   type        = list(string)

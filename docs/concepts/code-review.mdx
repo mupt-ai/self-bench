@@ -28,7 +28,7 @@ import json, os, urllib.request
 
 org = os.environ["SELFBENCH_ORG"]
 request = urllib.request.Request(
-    f"https://app.selfbench.dev/api/orgs/{org}/repos/acme/sdk/code-review/batches",
+    f"https://api.selfbench.dev/orgs/{org}/repos/acme/sdk/code-review/batches",
     headers={"Authorization": f"Bearer {os.environ['SELFBENCH_API_KEY']}"},
 )
 with urllib.request.urlopen(request) as response:
