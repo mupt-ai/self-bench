@@ -1,4 +1,3 @@
-import { Plus } from "lucide-react";
 import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { isListed, LIST_FLAGS, onList, type RepoList } from "../../../src/contracts/repo-lists";
@@ -9,7 +8,7 @@ import {
   fetchTaskCounts,
   type RepoTaskCounts,
 } from "../../shared/api/client";
-import { Button, Notice, PageFrame, PageHeader } from "../../shared/ui/ui";
+import { Notice, PageFrame, PageHeader } from "../../shared/ui/ui";
 import { fetchReviewCounts } from "../code-review/api";
 import { codeReviewPath } from "../code-review/CodeReviewLayout";
 import { CardGridSkeleton } from "../primitives/LoadingSkeleton";
@@ -19,7 +18,7 @@ import { useOrg } from "../shell/SiteLayout";
 import { ConnectRepoSheet } from "./ConnectRepoSheet";
 import { DocsChecksSetup, docsChecksPath } from "./DocsChecksSetup";
 import { type RepoStats, RepositoryList } from "./RepositoryList";
-import { REPO_VIEW_NAMES, REPO_VIEWS, type ReposView } from "./repo-views";
+import { type ConnectMode, REPO_VIEW_NAMES, REPO_VIEWS, type ReposView } from "./repo-views";
 
 /**
  * Code Generation, Documentation Review, and Code Review are separate lists of the workspace's GitHub
@@ -46,7 +45,7 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const [error, setError] = React.useState<string | null>(null);
   const fail = React.useCallback((cause: Error) => setError(cause.message), []);
   const [connecting, setConnecting] = React.useState<{
-    mode: "mine" | "public";
+    mode: ConnectMode;
     list: RepoList;
     key: string;
   } | null>(null);
@@ -133,28 +132,17 @@ export function ReposPage({ view = "repositories" }: { view?: ReposView }) {
   const listed = (on: RepoList) =>
     repos.status === "ok" ? repos.github.filter((repo) => onList(repo, on)) : [];
   const shown = listed(list);
-  const connect = (mode: "mine" | "public") => setConnecting({ key, mode, list });
   const listProps = {
     repos: shown,
     onDisconnect: disconnect,
-    onConnect: () => connect("mine"),
+    onConnect: (mode: ConnectMode) => setConnecting({ key, mode, list }),
   };
 
   if (view === "docs" && new URLSearchParams(search).has("repo") && repos.status === "ok")
-    return <DocsChecksSetup repos={shown} onConnect={() => connect("mine")} />;
+    return <DocsChecksSetup {...listProps} />;
   return (
     <PageFrame>
-      <PageHeader title="Repositories" description={<span>{description}</span>}>
-        {/* Each tab connects to its own list, never adding to another. */}
-        <Button size="small" onClick={() => connect("public")}>
-          <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-          Connect Public Repo
-        </Button>
-        <Button size="small" variant="primary" onClick={() => connect("mine")}>
-          <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
-          Connect My Repo
-        </Button>
-      </PageHeader>
+      <PageHeader title="Repositories" description={<span>{description}</span>} />
       <ReposTabs
         count={(each) => (repos.status === "ok" ? listed(REPO_VIEWS[each].list).length : undefined)}
       />

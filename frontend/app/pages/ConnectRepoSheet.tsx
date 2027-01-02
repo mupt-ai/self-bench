@@ -12,11 +12,12 @@ import { Dialog, DialogHeader } from "../primitives/Dialog";
 import { GhostRepos } from "../primitives/ghosts";
 import { ListSkeleton } from "../primitives/LoadingSkeleton";
 import type { SiteOrg } from "../session";
+import { CONNECT_LABELS, type ConnectMode } from "./repo-views";
 
 export interface ConnectRepoSheetProps {
   org: SiteOrg;
   /** "mine" lists the org's repositories; "public" takes an owner/name for any public repo. */
-  mode: "mine" | "public";
+  mode: ConnectMode;
   /** The list the repository joins: Code Generation, Documentation Review, or Code Review, each kept apart. */
   list: RepoList;
   /** Already on that list; shown as such and not offered again. */
@@ -101,7 +102,7 @@ export function ConnectRepoSheet({
     >
       <div className="flex h-full flex-col">
         <DialogHeader
-          title={mode === "mine" ? "Connect My Repo" : "Connect Public Repo"}
+          title={CONNECT_LABELS[mode]}
           titleId="connect-repo-title"
           description={
             mode === "mine"

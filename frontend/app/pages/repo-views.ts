@@ -1,4 +1,8 @@
 import { BookOpen, GitPullRequest, type LucideIcon, ScanSearch } from "lucide-react";
+
+export const CONNECT_LABELS = { public: "Connect Public Repo", mine: "Connect My Repo" };
+export type ConnectMode = keyof typeof CONNECT_LABELS;
+
 import type { RepoList } from "../../../src/contracts/repo-lists";
 
 export type ReposView = "repositories" | "docs" | "review";
