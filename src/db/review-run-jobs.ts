@@ -12,6 +12,17 @@ import type { Database } from "./client.js";
 import { reviewRunJobs as jobs } from "./review-run-schema.js";
 
 export type ReviewRunJob = typeof jobs.$inferSelect;
+// A saved attempt can still be an execution failure. Never continue paid work without a metered score.
+export function continuingBatch(row: ReviewRunJob) {
+  if (
+    row.status !== "completed" ||
+    !row.result?.score ||
+    row.result.totalCostUsd == null ||
+    row.costUnknown
+  )
+    return undefined;
+  return row.selection.batch;
+}
 export type NewReviewRunJob = Pick<
   ReviewRunJob,
   | keyof RunKey
@@ -100,7 +111,7 @@ export function createReviewRunJobs(db: Database, now = () => new Date()) {
           .set({ status: "completed", updatedAt: at, result })
           .where(running(key))
           .returning();
-        const batch = row?.selection.batch;
+        const batch = row && continuingBatch(row);
         if (!row || !batch) return;
         const [next, ...remaining] = batch.remaining;
         if (!next) return;

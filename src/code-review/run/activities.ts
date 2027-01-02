@@ -1,6 +1,6 @@
 import { Context } from "@temporalio/activity";
 import type { ArtifactStore } from "../../artifacts/index.js";
-import type { ReviewRunJobs } from "../../db/review-run-jobs.js";
+import { continuingBatch, type ReviewRunJobs } from "../../db/review-run-jobs.js";
 import type { SelfBenchGatewayDeps } from "../../gateway/platform.js";
 import { canonicalJson, sha256 } from "../../lib/hash.js";
 import { reviewAttempt } from "../attempt.js";
@@ -118,7 +118,7 @@ export function reviewRunActivities(options: {
       const row = await jobs.read(key);
       if (!row || row.status === "failed") return;
       if (row.status === "completed") {
-        const next = row.selection.batch?.remaining[0];
+        const next = continuingBatch(row)?.remaining[0];
         return next && { ...key, id: next.id };
       }
       await jobs.fail(key, row.status === "queued" ? REVIEW_RUN_EXPIRED : REVIEW_RUN_INTERRUPTED);
