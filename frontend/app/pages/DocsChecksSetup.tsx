@@ -2,6 +2,7 @@ import { Link, Navigate, useSearchParams } from "react-router";
 import type { ConnectedRepo } from "../../shared/api/client";
 import { PageFrame } from "../../shared/ui/ui";
 import { type RepoStats, RepositoryList } from "./RepositoryList";
+import type { ConnectMode } from "./repo-views";
 
 export const docsChecksPath = (fullName: string) => `/docs-checks/${fullName}`;
 
@@ -14,7 +15,7 @@ export function DocsChecksSetup({
   repos: ConnectedRepo[];
   stats?: Record<string, RepoStats>;
   onDisconnect?(repo: ConnectedRepo): void;
-  onConnect(): void;
+  onConnect(mode: ConnectMode): void;
 }) {
   const [search] = useSearchParams();
   const repo = repos.find(({ fullName }) => fullName === search.get("repo"));

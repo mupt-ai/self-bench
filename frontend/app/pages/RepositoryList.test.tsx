@@ -23,7 +23,7 @@ const repo = {
   connectedAt: "2026-09-18T00:00:00.000Z",
 };
 
-test("connected repositories link to their page with task stats beside the connect card", () => {
+test("connected repositories link to their page with task stats beside the connect cards", () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
       <RepositoryList
@@ -42,16 +42,16 @@ test("connected repositories link to their page with task stats beside the conne
   expect(html).toContain("Last PR");
   expect(html).toContain("#18");
   expect(html).toContain('aria-label="Actions for example/repo"');
-  expect(html).toContain('aria-label="Connect a Repository"');
 });
 
-test("an empty list still offers the connect card", () => {
+test("an empty list offers both connect cards", () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
       <RepositoryList repos={[]} stats={{}} onDisconnect={() => {}} onConnect={() => {}} />
     </MemoryRouter>,
   );
-  expect(html).toContain('aria-label="Connect a Repository"');
+  expect(html).toContain('aria-label="Connect Public Repo"');
+  expect(html).toContain('aria-label="Connect My Repo"');
 });
 
 function reposPageAt(path: string) {
@@ -82,16 +82,11 @@ test("Repositories exposes code generation, code review and documentation review
   const docs = reposPageAt("/docs-checks");
   expect(activeTab(docs)).toBe("Documentation Review");
   expect(docs).toContain("your docs help agents use your tool in another project");
-  // Documentation Review connects repositories to its own list, with the same header actions.
-  expect(docs).toContain("Connect Public Repo");
-  expect(docs).toContain("Connect My Repo");
-  expect(repos).toContain("Connect My Repo");
 
   expect(repos).toContain('href="/code-review"');
   const review = reposPageAt("/code-review");
   expect(activeTab(review)).toBe("Code Review");
   expect(review).toContain("Benchmark code reviewers");
-  expect(review).toContain("Connect My Repo");
 });
 
 test("Documentation Review shows its repositories as boxes, each opening its benchmark", () => {
@@ -107,12 +102,10 @@ test("Documentation Review shows its repositories as boxes, each opening its ben
         <RepositoryList repos={repos} stats={{}} onDisconnect={() => {}} onConnect={() => {}} />
       </MemoryRouter>,
     );
-  // No repository: exactly Code Generation's box to connect one.
   expect(render([])).toBe(prBenchmarks([]));
   const other = { ...repo, fullName: "example/docs" };
   expect(render([repo])).not.toContain("<dialog");
   const two = render([repo, other]);
-  expect(two).toContain('aria-label="Connect a Repository"');
   expect(two).toContain(`href="${docsChecksPath("example/docs").replaceAll("&", "&amp;")}"`);
   expect(two).not.toContain("Set Up");
   expect(two).toContain('aria-label="Open example/docs"');
@@ -169,6 +162,14 @@ test("Code Generation, Documentation Review, and Code Review each list and count
       ),
     );
     await act(async () => {});
+    const actions = [...container.querySelectorAll("button")].filter((button) =>
+      button.textContent?.startsWith("Connect"),
+    );
+    expect(actions.map((button) => button.textContent)).toEqual([
+      "Connect Public Repo",
+      "Connect My Repo",
+    ]);
+    for (const action of actions) expect(action.closest("li")).not.toBeNull();
     return {
       names: () =>
         [...container.querySelectorAll('a[aria-label^="Open "]')].map((link) =>

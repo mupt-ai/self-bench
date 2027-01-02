@@ -2,6 +2,7 @@ import { type ConnectedRepo, formatAgo } from "../../shared/api/client";
 import { repoPagePath } from "../paths";
 import { useGitHubUrl } from "../session";
 import { AddScopeButton, ScopeCard } from "../shell/ScopeCard";
+import { CONNECT_LABELS, type ConnectMode } from "./repo-views";
 
 export interface RepoStats {
   tasks: number;
@@ -12,7 +13,6 @@ export interface RepoStats {
 
 const grid = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
 
-/** Code Generation, Documentation Review, and Code Review: the connected repositories, then a card to connect one. */
 export function RepositoryList({
   repos,
   stats,
@@ -24,7 +24,7 @@ export function RepositoryList({
   repos: ConnectedRepo[];
   stats: Record<string, RepoStats>;
   onDisconnect(repo: ConnectedRepo): void;
-  onConnect(): void;
+  onConnect(mode: ConnectMode): void;
   /** Where a box opens, when not at its Code Generation benchmark. */
   pagePath?(fullName: string): string;
   /** What the list counts. */
@@ -43,9 +43,11 @@ export function RepositoryList({
           />
         </li>
       ))}
-      <li>
-        <AddScopeButton label="Connect a Repository" onClick={onConnect} />
-      </li>
+      {(["public", "mine"] as const).map((mode) => (
+        <li key={mode}>
+          <AddScopeButton label={CONNECT_LABELS[mode]} onClick={() => onConnect(mode)} />
+        </li>
+      ))}
     </ul>
   );
 }
