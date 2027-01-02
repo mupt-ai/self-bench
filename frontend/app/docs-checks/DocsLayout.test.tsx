@@ -60,7 +60,7 @@ test("Documentation Review keeps the benchmark frame across dataset, run and res
   expect(add).not.toContain("Task Kind");
   const run = show("/run");
   expect(run).toContain('aria-label="Documentation"');
-  expect(run).toContain("Run Check");
+  expect(run).toContain("Run All Tasks");
   expect(run).toContain("Enable GitHub Actions");
   expect(run).not.toContain("Add Tasks");
 });

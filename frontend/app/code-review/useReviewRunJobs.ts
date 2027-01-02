@@ -5,6 +5,9 @@ import { checkSessionExpired } from "../../shared/lib/session-expired";
 export type RunJob = {
   id: string;
   status: "queued" | "running" | "completed" | "failed";
+  caseId: string;
+  reviewer: string;
+  progress?: { index: number; total: number };
   createdAt: string;
   updatedAt: string;
   result?: unknown;
@@ -58,6 +61,7 @@ async function postRun(url: string, body: Record<string, unknown>) {
 export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
   const [jobs, setJobs] = useState<RunJob[]>();
   const [error, setError] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
   const [starting, setStarting] = useState(false);
   const key = `code-review-pending:${base}`;
   const [initialPending] = useState(() => readPending(key));
@@ -88,9 +92,10 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
           pending.current = null;
           savePending(key, null);
           setStartError("");
+          setConfirmed(true);
         }
-        setJobs(runs);
-        setError("");
+        // Keep the live row visible until its replacement scores are available.
+        if (runs[0]?.status !== "completed") setJobs(runs);
         // A completed result is persisted. Refresh the shared results, including after a reload.
         const unseen = runs.filter(
           (run) => run.status === "completed" && !completed.current.has(run.id),
@@ -100,6 +105,8 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
           if (!live) return;
           for (const run of unseen) completed.current.add(run.id);
         }
+        if (runs[0]?.status === "completed") setJobs(runs);
+        setError("");
         timer = setTimeout(poll, 3000);
       } catch (cause) {
         if (!live) return;
@@ -134,6 +141,7 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
         const { run } = await postRun(url, pending.current);
         pending.current = null;
         savePending(key, null);
+        setConfirmed(true);
         setJobs((current) => [run, ...(current ?? []).filter((job) => job.id !== run.id)]);
       } catch (cause) {
         if (body && cause instanceof RejectedStart) {
@@ -150,5 +158,14 @@ export function useReviewRunJobs(base: string, reload: () => Promise<void>) {
     },
     [url, key],
   );
-  return { jobs, error, starting, startError, rejection, start: send, retry: () => send() };
+  return {
+    jobs,
+    error,
+    confirmed,
+    starting,
+    startError,
+    rejection,
+    start: send,
+    retry: () => send(),
+  };
 }

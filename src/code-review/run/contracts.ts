@@ -2,15 +2,24 @@ import { z } from "zod";
 import { explanationSelectionSchema } from "../../evaluation/summaries/explanation-model.js";
 import { spendCapUsdSchema } from "../../gateway/spend-cap.js";
 
+const caseId = z.string().regex(/^[a-f0-9]{64}$/);
 export const reviewRunSelection = z.strictObject({
   requestId: z.uuid().transform((id) => id.toLowerCase()),
-  caseId: z.string().regex(/^[a-f0-9]{64}$/),
+  caseId,
+  additionalCaseIds: z.array(caseId).min(1).max(99).optional(),
   reviewer: explanationSelectionSchema,
   novelJudges: z.tuple([explanationSelectionSchema, explanationSelectionSchema]),
   maxCostUsd: spendCapUsdSchema.optional(),
   confirmSpend: z.literal(true),
 });
-export type ReviewRunSelection = z.infer<typeof reviewRunSelection>;
+// Only the server can attach approved revisions and generated job IDs.
+export type ReviewRunSelection = z.infer<typeof reviewRunSelection> & {
+  batch?: {
+    root: string;
+    total: number;
+    remaining: Array<{ id: string; caseId: string; revision: string; fingerprint: string }>;
+  };
+};
 const runOwner = z.object({
   orgId: z.int().positive(),
   repoId: z.int().positive(),

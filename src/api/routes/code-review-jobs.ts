@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { validateValidationBenchRubric } from "../../code-review/grading/validationbench.js";
 import type { reviewRunClient } from "../../code-review/run/client.js";
@@ -35,6 +36,14 @@ export async function codeReviewJobsRoute(options: {
     return {
       id: job.id,
       status: job.status,
+      caseId: job.selection.caseId,
+      ...(job.selection.batch && {
+        progress: {
+          index: job.selection.batch.total - job.selection.batch.remaining.length,
+          total: job.selection.batch.total,
+        },
+      }),
+      reviewer: job.selection.reviewer.model,
       createdAt: job.createdAt.toISOString(),
       updatedAt: job.updatedAt.toISOString(),
       budgetUsd: job.selection.maxCostUsd,
@@ -55,7 +64,7 @@ export async function codeReviewJobsRoute(options: {
       runs: await Promise.all((await jobs.list(owner)).map((job) => view(job, false))),
     });
   }
-  const selection = await readBody(request, 8192)
+  const selection = await readBody(request, 16384)
     .then((body) => reviewRunSelection.parse(JSON.parse(body.toString())))
     .catch(() => undefined);
   if (!selection)
@@ -65,7 +74,8 @@ export async function codeReviewJobsRoute(options: {
     });
   const key = { ...owner, id: selection.requestId };
   const respond = async (job: ReviewRunJob) => {
-    if (canonicalJson(selection) !== canonicalJson(job.selection))
+    const { batch, ...original } = job.selection;
+    if ((batch && batch.root !== job.id) || canonicalJson(selection) !== canonicalJson(original))
       return sendJson(response, 409, {
         error: "This request ID already belongs to another review selection.",
       });
@@ -88,30 +98,49 @@ export async function codeReviewJobsRoute(options: {
     return sendJson(response, 400, {
       error: "Choose one Anthropic Claude model and one OpenAI GPT or Codex model as judges.",
     });
-  const seed = await store.readCase(selection.caseId);
-  if (!seed || seed.repository.toLowerCase() !== repository.toLowerCase())
-    return sendJson(response, 404, { error: "Review case not found." });
-  try {
-    validateValidationBenchRubric(seed);
-  } catch {
-    return sendJson(response, 409, {
-      error:
-        "This case has no valid ValidationBench answer key. Generate and approve a new case before running it.",
+  const ids = [selection.caseId, ...(selection.additionalCaseIds ?? [])];
+  if (new Set(ids).size !== ids.length || (ids.length > 1 && selection.maxCostUsd !== undefined))
+    return sendJson(response, 400, {
+      error: "Select distinct tasks. Cost caps are only available for individual reviews.",
+    });
+  const states = await store.states();
+  const tasks = [];
+  for (const caseId of ids) {
+    const seed = await store.readCase(caseId);
+    if (!seed || seed.repository.toLowerCase() !== repository.toLowerCase())
+      return sendJson(response, 404, { error: "Review case not found." });
+    try {
+      validateValidationBenchRubric(seed);
+    } catch {
+      return sendJson(response, 409, {
+        error:
+          "This case has no valid ValidationBench answer key. Generate and approve a new case before running it.",
+      });
+    }
+    const state = states.get(caseId);
+    if (state?.state !== "accepted")
+      return sendJson(response, 409, {
+        error: "Approve the candidate evidence before running this case.",
+      });
+    tasks.push({
+      caseId,
+      id: randomUUID(),
+      revision: state.revision,
+      fingerprint: sha256(canonicalJson(seed)),
     });
   }
-  const state = (await store.states()).get(seed.id);
-  if (state?.state !== "accepted")
-    return sendJson(response, 409, {
-      error: "Approve the candidate evidence before running this case.",
-    });
+  const [head, ...remaining] = tasks;
+  if (!head) return sendJson(response, 400, { error: "Select at least one task." });
   const job = await jobs.reserve({
     ...key,
-    selection,
     repository,
     githubRepoId,
     userGithubId,
-    revision: state.revision,
-    fingerprint: sha256(canonicalJson(seed)),
+    selection: remaining.length
+      ? { ...selection, batch: { root: key.id, total: ids.length, remaining } }
+      : selection,
+    revision: head.revision,
+    fingerprint: head.fingerprint,
   });
   if (!job)
     return sendJson(response, 409, {

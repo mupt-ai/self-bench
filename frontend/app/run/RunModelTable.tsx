@@ -9,7 +9,7 @@ import type { SavedHarness } from "../harnesses/harness-api";
 import { hasDuplicateModelSelections } from "./model-selection";
 import { RunModelRow } from "./RunModelRow";
 
-export function RunModelTable<D extends RunBatchSelection>({
+export function RunModelTable<D extends Pick<RunBatchSelection, "models">>({
   models,
   credentials,
   draft,

@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FailedReviewNotice } from "./RunPage";
+import { FailedReviewNotice } from "./ResultsPage";
 import type { RunJob } from "./useReviewRunJobs";
 
 const failed: RunJob = {
   id: "run",
+  caseId: "case",
+  reviewer: "model",
   status: "failed",
   createdAt: "2026-01-01",
   updatedAt: "2026-01-01",
