@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { Link, useNavigate } from "react-router";
 import { resultsName } from "../../../src/public/paths";
+import { REPO_HEADINGS } from "../../../src/public/seo";
 import type { PublicRepoPage } from "../../shared/lib/results-contract";
 import { ago, publisherName } from "../../shared/lib/results-format";
 import { Avatar } from "../components/Avatar";
@@ -50,7 +51,7 @@ export function RepoBody({
 
       {page.lines.length > 1 && (
         <section ref={lines} className="flex flex-col gap-3" data-morph="lines" {...revealGroup}>
-          <h2 className="text-sm font-medium">Other Benchmarks of This Repo</h2>
+          <h2 className="text-sm font-medium">{REPO_HEADINGS.others}</h2>
           <ul className={`divide-y divide-border ${PANEL}`}>
             {page.lines.map((line) => {
               const current = line.releaseId === release.releaseId;

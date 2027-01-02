@@ -126,6 +126,9 @@ test("a re-grade changes nothing public until its settings are updated", async (
   // Updated, they show the new one.
   expect((await server.release({ settings, update: settings })).status).toBe(201);
   expect(await firstTrial()).toMatchObject({ passed: false, rewards: { reward: 0 } });
+  // A second regrade must pin the last explicitly published result, not the original one.
+  await regrade(1, "2099-01-02T00:00:00.000Z");
+  expect(await firstTrial()).toMatchObject({ passed: false, rewards: { reward: 0 } });
 });
 
 test("a release from before gradings were kept never shows a later one as its own", async () => {

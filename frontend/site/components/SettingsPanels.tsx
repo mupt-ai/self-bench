@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { REPO_HEADINGS } from "../../../src/public/seo";
 import { NO_COMPLETE_SETTINGS } from "../../../src/public/visible-results";
 import { ChartViewChips } from "../../shared/components/ChartViewChips";
 import type { ChartView } from "../../shared/lib/chart-views";
@@ -120,7 +121,7 @@ export function SettingsPanels({
       </section>
 
       <section className="flex min-w-0 flex-col gap-3" data-morph="table" {...revealGroup}>
-        <h2 className="text-sm font-medium">All Settings</h2>
+        <h2 className="text-sm font-medium">{REPO_HEADINGS.settings}</h2>
         {note && <p className="text-sm text-muted-foreground">{note}</p>}
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">No settings match these filters.</p>

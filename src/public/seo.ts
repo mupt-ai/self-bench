@@ -10,6 +10,12 @@ import type { PublishedLine, ReleaseSetting } from "./release-types.js";
  * one word, the way people search for it.
  */
 
+export const REPO_HEADINGS = {
+  settings: "All Settings",
+  tasks: "Tasks",
+  others: "Other Benchmarks of This Repo",
+};
+
 export const SITE_NAME = "SelfBench";
 
 const HOME_TITLE = "SelfBench: Benchmark Coding Agents on Your Own Repository";

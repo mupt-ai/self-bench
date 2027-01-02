@@ -1,5 +1,9 @@
 # SelfBench Agent Instructions
 
+## Verification
+
+Run `bun verify --fast` during edits, `bun verify` for affected tests, and `bun verify --full` before shipping. See `bun verify --help` for focused checks. Prefer eliminating recurring mistakes through types or design, then executable checks, before adding instructions.
+
 ## UI Copy and Casing
 
 - Use Title Case for authored UI labels: page and section headings, navigation, buttons, action links, field labels, table headings, menu items, and short selector options.
@@ -20,8 +24,8 @@
 
 ## Model Vendors
 
-- Every model vendor has one color and one display name, in `VENDOR_COLORS` and `VENDOR_NAMES` in `src/public/vendors.ts`. Both results charts (the selfbench.dev repository page and the app's Results page), the public tables, and the link preview images the server draws use them, so a vendor looks the same everywhere.
-- When a new vendor becomes available, whether through a new direct provider or through a gateway in `@mupt-ai/dari-gateway/models` (whose model names start with the vendor, as in `z-ai/glm-5.3`), add it to both. Vendors are keyed as OpenRouter spells them; a gateway that spells one differently maps it in its `vendorAliases`. An unlisted vendor falls back to the grey that Custom uses and to its raw id. Pick a hue that stays distinct from the other vendors in both light and dark mode.
+- Every model vendor has one color and one display name, in `vendors` in `src/public/vendors.ts`. Both results charts (the selfbench.dev repository page and the app's Results page), the public tables, and the link preview images the server draws use them, so a vendor looks the same everywhere.
+- When a new vendor becomes available, whether through a new direct provider or through a gateway in `@mupt-ai/dari-gateway/models` (whose model names start with the vendor, as in `z-ai/glm-5.3`), add its name and color together. Vendors are keyed as OpenRouter spells them; a gateway that spells one differently maps it in its `vendorAliases`. An unlisted vendor falls back to the grey that Custom uses and to its raw id. Pick a hue that stays distinct from the other vendors in both light and dark mode.
 
 ## Frontend Layout
 
@@ -57,7 +61,7 @@ All of it is built from the released lines on every request, so a release or wit
   - IndexNow notifications on every release and withdrawal (`src/api/indexnow.ts`)
 
   `src/api/site-pages.ts` puts a page together, and the shared strings are in `src/public/seo.ts`.
-- **Keep the server's text in step with the page.** `site-body.ts` repeats what the page shows: its headings ("All Settings", "Tasks", "Other Benchmarks of This Repo") and the settings table's column names (`ModelTable.tsx`). When you rename, add or remove one on the page, make the same change there. The directory's views (Repositories at `/`, Public Benchmarks at `/evals`) take their titles, headings, descriptions, and tabs from `DIRECTORY_VIEWS` in `seo.ts`, which both use. Keep exactly one `<h1>` per page, with the page's own heading.
+- **Keep the server's text in step with the page.** `site-body.ts` repeats what the page shows: its headings ("All Settings", "Tasks", "Other Benchmarks of This Repo") and the settings table's column names (`ModelTable.tsx`). Use `REPO_HEADINGS` for shared section labels. The directory's views (Repositories at `/`, Public Benchmarks at `/evals`) take their titles, headings, descriptions, and tabs from `DIRECTORY_VIEWS` in `seo.ts`, which both use. Keep exactly one `<h1>` per page, with the page's own heading.
 - **Repository groups** (`/groups/<publisher>/<slug>`, `GroupPage.tsx`) show a group's current release (`group_releases`, built in `src/api/routes/group-releases.ts`), not its members' own releases. Their head and text are in `src/api/site-group.ts`, and the home page lists groups and repositories in one list, in `site-body.ts`. A group's logo (`logo` on `repository_groups`, a small data URL checked by `isGroupLogo`) rides in its release payload, and the public API serves it at its own address (`groupLogoHref`, with a sandboxing CSP, since it may be an SVG) rather than inside the directory or group responses; without one, cards show `DEFAULT_GROUP_LOGO`. `groups` is reserved as a repository owner (`paths.ts`): GitHub has no such account. A group's card and page are a repository's (`ResultCard.tsx`, and the same `flightFrom`/`flightTo` marks), so they open and return with the same transitions; keep the two alike.
 - **Public benchmarks** (Harbor registry datasets such as Terminal-Bench, the app's Public Benchmarks) release on their own line (`benchmark_id`, `src/db/release-lines.ts`, `src/api/routes/benchmark-releases.ts`). Their payload is a repository's, marked `benchmark`, so selfbench.dev shows them with the repository card and page, at `/evals/<org>/<name>` by registry name, each workspace's run a line of it. `resultsName` (`src/public/paths.ts`) is a line's address name (`owner/name` or `evals/org/name`): build every address and key from it, never from `repository.fullName`, since a benchmark and a repository can share a name.
 - **Titles live in one place.** The site sets the same titles as the server (`useTitle` with a `DIRECTORY_VIEWS` title or `repositoryTitle`), so change them in `seo.ts` only.
