@@ -1,6 +1,6 @@
 import { access, lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { runCommand } from "../../lib/process.js";
+import { type CommandOptions, runCommand } from "../../lib/process.js";
 import { shellQuote } from "../../lib/util.js";
 import { downloadDirectoryViaTar, uploadDirectoryViaTar } from "./tar-transfer.js";
 import {
@@ -15,13 +15,6 @@ import {
 
 const DOCKER_OP_TIMEOUT_MS = 10 * 60 * 1000;
 
-async function exists(path: string): Promise<boolean> {
-  return await access(path).then(
-    () => true,
-    () => false,
-  );
-}
-
 /** Local Docker CLI task environment (supports prebuilt images, Dockerfiles, and compose). */
 export function createDockerTaskEnvDriver(
   command: typeof runCommand = runCommand,
@@ -30,7 +23,10 @@ export function createDockerTaskEnvDriver(
     async start(options: StartTaskEnvOptions): Promise<TaskEnvironment> {
       const { source, network, env, signal, onLog } = options;
       const composePath = join(source.contextDir, "docker-compose.yaml");
-      const useCompose = await exists(composePath);
+      const useCompose = await access(composePath).then(
+        () => true,
+        () => false,
+      );
       const id =
         `sb-${source.taskName.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 32)}-${crypto.randomUUID().slice(0, 8)}`.toLowerCase();
       const dockerEnv = dockerProcessEnv(env);
@@ -188,7 +184,11 @@ function buildDockerContainerEnv(
   initialNetwork?: NetworkPolicy,
 ): TaskEnvironment {
   let closed = false;
-  const exec = async (cmd: string, options: ExecOptions = {}): Promise<ExecResult> => {
+  const exec = async (
+    cmd: string,
+    options: ExecOptions = {},
+    rawOutput?: CommandOptions["onOutput"],
+  ): Promise<ExecResult> => {
     const args = ["exec"];
     const user = options.user ?? defaultUser;
     if (user) args.push("-u", user);
@@ -200,19 +200,18 @@ function buildDockerContainerEnv(
       }
     }
     args.push(containerId, "bash", "-c", wrapBashCommand(cmd));
-    const res = await command("docker", args, {
+    const onOutput =
+      rawOutput ??
+      (options.onOutput
+        ? (stream, chunk) => options.onOutput?.(stream, Buffer.from(chunk).toString("utf8"))
+        : undefined);
+    return await command("docker", args, {
       env: dockerEnv,
       allowFailure: true,
       timeoutMs: options.timeoutMs ?? 60 * 60 * 1000,
       ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.onOutput
-        ? {
-            onOutput: (stream, chunk) =>
-              options.onOutput?.(stream, Buffer.from(chunk).toString("utf8")),
-          }
-        : {}),
+      ...(onOutput ? { onOutput } : {}),
     });
-    return { stdout: res.stdout, stderr: res.stderr, exitCode: res.exitCode };
   };
 
   const writeFile = async (remotePath: string, content: Buffer | string): Promise<void> => {
@@ -229,13 +228,20 @@ function buildDockerContainerEnv(
   };
 
   const readFile = async (remotePath: string): Promise<Buffer | undefined> => {
+    const path = shellQuote(remotePath);
+    const chunks: Buffer[] = [];
+    // ExecResult.stdout is a bounded text log, not a lossless file transport.
     const res = await exec(
-      `if [ -f ${shellQuote(remotePath)} ]; then base64 < ${shellQuote(remotePath)}; else exit 42; fi`,
+      `if [ -f ${path} ]; then cat -- ${path}; elif [ ! -e ${path} ] && [ ! -L ${path} ]; then exit 42; else echo 'not a regular file' >&2; exit 1; fi`,
       { user: "root" },
+      (stream, chunk) => {
+        if (stream === "stdout") chunks.push(Buffer.from(chunk));
+      },
     );
     if (res.exitCode === 42) return undefined;
-    if (res.exitCode !== 0) return undefined;
-    return Buffer.from(res.stdout.replace(/\s+/g, ""), "base64");
+    if (res.exitCode !== 0)
+      throw new Error(`Docker readFile ${remotePath} failed (${res.exitCode}): ${res.stderr}`);
+    return Buffer.concat(chunks);
   };
 
   const self: TaskEnvironment = {
