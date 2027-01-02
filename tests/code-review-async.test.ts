@@ -144,7 +144,10 @@ test("start survives a disconnected client, rediscovery and concurrent retries c
     release.resolve();
     expect(await first).toBeUndefined();
     const recent = await fetch(url).then((r) => r.json());
-    expect(recent).toMatchObject({ runs: [{ id: f.key.id, status: "queued" }] });
+    const { caseId, reviewer } = f.selection;
+    expect(recent).toMatchObject({
+      runs: [{ id: f.key.id, status: "queued", caseId, reviewer: reviewer.model }],
+    });
     const post = (body: unknown) => fetch(url, { method: "POST", body: JSON.stringify(body) });
     const [retry, conflict] = await Promise.all([
       post(f.selection),
@@ -179,6 +182,46 @@ test("start survives a disconnected client, rediscovery and concurrent retries c
     expect((await fetch(`${url}/${f.key.id}?outside`)).status).toBe(404);
     expect(await fetch(`${url}?outside`).then((r) => r.json())).toEqual({ runs: [] });
     expect(await jobs.read({ ...f.key, userId: f.other.id })).toBeUndefined();
+
+    // All approvals must hold before any paid work starts. A completed task hands its slot
+    // to the next one without another submission, even if the original client retries.
+    const second = await f.store.saveCase({ ...seed, pullNumber: seed.pullNumber + 1 });
+    const batch = {
+      ...f.selection,
+      requestId: randomUUID(),
+      maxCostUsd: undefined,
+      additionalCaseIds: [second.id],
+    };
+    expect((await post(batch)).status).toBe(409);
+    await f.store.decide(second.id, "approve", f.owner.userId);
+    expect((await post(batch)).status).toBe(202);
+    const root = { ...f.owner, id: batch.requestId };
+    await jobs.claim(root);
+    await jobs.complete(root, { ...result, id: root.id });
+    const activities = reviewRunActivities({
+      jobs,
+      artifacts: f.artifacts,
+      gateway: {} as SelfBenchGatewayDeps,
+      access: unexpected,
+      stopping: new AbortController().signal,
+    });
+    const next = await activities.settleValidationBenchReview(root);
+    if (!next) throw new Error("Missing second review");
+    expect((await post(batch)).status).toBe(202);
+    expect(await activities.settleValidationBenchReview(root)).toEqual(next);
+    expect(
+      await fetch(url)
+        .then((r) => r.json())
+        .then((body) => body.runs[0]),
+    ).toMatchObject({
+      id: next.id,
+      status: "queued",
+      caseId: second.id,
+      progress: { index: 2, total: 2 },
+    });
+    expect(await jobs.claim(next)).toMatchObject({ status: "running" });
+    await jobs.complete(next, { ...result, id: next.id, caseId: second.id });
+    expect(await activities.settleValidationBenchReview(next)).toBeUndefined();
   } finally {
     release.resolve();
     server.closeAllConnections();

@@ -92,10 +92,41 @@ export function createReviewRunJobs(db: Database, now = () => new Date()) {
         .where(and(keyWhere(key), active));
     },
     async complete(key: RunKey, result: ValidationBenchRun) {
-      await db
-        .update(jobs)
-        .set({ status: "completed", updatedAt: now(), result })
-        .where(running(key));
+      // Hand off the unique active slot atomically. A repeated completion cannot enqueue twice.
+      await db.transaction(async (tx) => {
+        const at = now();
+        const [row] = await tx
+          .update(jobs)
+          .set({ status: "completed", updatedAt: at, result })
+          .where(running(key))
+          .returning();
+        const batch = row?.selection.batch;
+        if (!row || !batch) return;
+        const [next, ...remaining] = batch.remaining;
+        if (!next) return;
+        const { reviewer, novelJudges } = row.selection;
+        await tx.insert(jobs).values({
+          ...key,
+          id: next.id,
+          userGithubId: row.userGithubId,
+          githubRepoId: row.githubRepoId,
+          repository: row.repository,
+          selection: {
+            requestId: next.id,
+            caseId: next.caseId,
+            reviewer,
+            novelJudges,
+            confirmSpend: true,
+            batch: { ...batch, remaining },
+          },
+          revision: next.revision,
+          fingerprint: next.fingerprint,
+          status: "queued",
+          createdAt: at,
+          updatedAt: at,
+          expiresAt: new Date(at.getTime() + REVIEW_RUN_QUEUE_MS),
+        });
+      });
     },
     async recentResults(owner: Pick<RunOwner, "orgId" | "repoId">) {
       const rows = await db

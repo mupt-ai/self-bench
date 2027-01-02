@@ -1,26 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { approvedTasks, type Plan } from "../../../src/api/docs-checks";
-import { harborEnvironmentLabels } from "../../../src/contracts/config/providers";
 import { docsPaths } from "../../../src/contracts/docs-checks";
+import { hostedSandboxes } from "../../../src/contracts/evaluation";
 import type { RunBatchDraft } from "../../../src/evaluation/batches/create";
-import { ModelPicker } from "../../shared/ui/ModelPicker";
 import { InfoTooltip } from "../../shared/ui/tooltip";
-import {
-  Button,
-  buttonStyles,
-  fieldStyles,
-  Input,
-  PageContent,
-  PageHeader,
-  Select,
-} from "../../shared/ui/ui";
+import { Button, fieldStyles, Input, PageContent, PageHeader } from "../../shared/ui/ui";
 import { useRepoRuns } from "../evaluation/RepoRuns";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
 import { useGenerationSettings } from "../generation/useGenerationSettings";
-import { nextModelSelection, savedCustomModels, savedSelection } from "../run/model-selection";
+import {
+  customModel,
+  nextModelSelection,
+  pickerValue,
+  savedCustomModels,
+  savedSelection,
+} from "../run/model-selection";
+import { ExecutionPanel, RunSandbox } from "../run/RunExecution";
+import { ModelsPanel, RunGrid } from "../run/RunModelsPanel";
+import { RunModelTable } from "../run/RunModelTable";
+import { RunTaskPicker, usePickedTasks } from "../run/RunTaskPicker";
 import { sandboxCredentialFor } from "../run/run-draft";
-import { runCredentials } from "../run/run-readiness";
+import { runCredentials, runModels, selectionReady } from "../run/run-readiness";
 import { useOrg } from "../shell/SiteLayout";
 import { Actions } from "./Actions";
 import { AddDocsTask } from "./AddDocsTask";
@@ -46,9 +47,11 @@ export function DocsRunPage() {
   const {
     org: { login: org },
   } = useOrg();
-  const { label: repo, repo: dataset = "", pages } = useEvaluationScope();
+  const evaluation = useEvaluationScope();
+  const { label: repo, repo: dataset = "", pages } = evaluation;
   const key = `selfbench:docs:${org}:${dataset}`;
-  const [modelId, setModelId] = useState(() => preference(`${key}:model`, ""));
+  const [modelId] = useState(() => preference(`${key}:model`, ""));
+  const [selection, setSelection] = useState<Plan["model"]>();
   const [pr, setPr] = useState("");
   const picker = useDocsPicker(org, repo, pr);
   const { paths } = picker;
@@ -79,21 +82,27 @@ export function DocsRunPage() {
   const data = useDocsData();
   const { refresh } = useRepoRuns();
   useEffect(() => () => request.current?.abort(), []);
-  useEffect(() => {
-    try {
-      localStorage.setItem(`${key}:model`, modelId);
-    } catch {}
-  }, [key, modelId]);
   const credentials = runCredentials(options?.credentials, options?.managed?.models);
-  const models = [...savedCustomModels(credentials), ...(options?.models ?? [])].flatMap(
-    (model) => {
-      const selection =
-        savedSelection(model, credentials) ?? nextModelSelection(model, credentials);
-      return selection?.harnesses.length ? [{ ...model, selection }] : [];
-    },
-  );
-  const model = models.find((item) => item.id === modelId)?.selection;
-  const tasks = approvedTasks(data.tasks);
+  const models = runModels(options?.models ?? [], credentials);
+  const offered = [...savedCustomModels(credentials), ...models, customModel];
+  const previous = offered.find((item) => item.id === modelId);
+  const model: Plan["model"] = selection ??
+    (previous &&
+      (savedSelection(previous, credentials) ?? nextModelSelection(previous, credentials))) ?? {
+      catalogId: "",
+      credentialId: "",
+      harnesses: [],
+    };
+  const available = approvedTasks(data.tasks);
+  const { picked: tasks, onChange } = usePickedTasks(available);
+  const sandboxes: Plan["sandbox"][] = [
+    ...(options?.managed?.sandbox ? ["managed" as const] : []),
+    ...(["docker", ...hostedSandboxes] as const).filter(
+      (item) => options?.sandboxes.includes(item) && (item !== "vercel" || options.vercelImage),
+    ),
+  ];
+  const draft = { sandbox, sandboxCredentialId, models: [model] };
+  const valid = selectionReady({ draft, models, credentials, sandboxes });
   const scope = {
     org,
     repo,
@@ -111,7 +120,7 @@ export function DocsRunPage() {
       ? "Set up billing to use managed models or sandboxes."
       : undefined;
   const plan =
-    model && tasks.length && sandboxReady && !billingProblem && paths.trim() && !data.error
+    valid && tasks.length && sandboxReady && !billingProblem && paths.trim() && !data.error
       ? { ...scope, model, tasks }
       : undefined;
   const busy = !!status;
@@ -146,64 +155,6 @@ export function DocsRunPage() {
       setStatus("");
     }
   };
-  const fields = (
-    <>
-      <DocsPicker picker={picker} disabled={busy} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className={fieldStyles} htmlFor="docs-sandbox">
-          Sandbox
-          <Select
-            id="docs-sandbox"
-            aria-label="Sandbox"
-            disabled={busy || !options}
-            value={sandbox}
-            onChange={(event) => {
-              const choice = event.target.value as RunBatchDraft["sandbox"];
-              setSandbox(choice);
-              setSandboxCredentialId(sandboxCredentialFor(choice));
-            }}
-          >
-            {options?.managed?.sandbox && <option value="managed">Managed</option>}
-            {options?.sandboxes
-              .filter((item) => item !== "vercel" || !!options.vercelImage)
-              .filter((item) => item in harborEnvironmentLabels)
-              .map((item) => (
-                <option value={item} key={item}>
-                  {harborEnvironmentLabels[item as keyof typeof harborEnvironmentLabels]}
-                </option>
-              ))}
-          </Select>
-        </label>
-        {sandbox !== "managed" && sandbox !== "docker" && (
-          <label className={fieldStyles} htmlFor="docs-sandbox-credential">
-            Sandbox Credential
-            <Select
-              id="docs-sandbox-credential"
-              aria-label="Sandbox Credential"
-              disabled={busy}
-              value={sandboxCredentialId}
-              onChange={(event) => setSandboxCredentialId(event.target.value)}
-            >
-              <option value="">Select Credential</option>
-              {options?.credentials
-                .filter((item) => item.kind === sandbox && item.auth === "api-key")
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </Select>
-          </label>
-        )}
-      </div>
-      {(error || generation.error || billingProblem) && (
-        <p role="alert" className="text-destructive">
-          {error || generation.error || billingProblem}
-        </p>
-      )}
-      {status && <p role="status">{status}</p>}
-    </>
-  );
   if (actions)
     return (
       <PageContent className="wrap-anywhere">
@@ -219,65 +170,91 @@ export function DocsRunPage() {
     <PageContent>
       <PageHeader
         title="Run"
+        className="mb-6"
         description="Compare agent performance with and without docs, or before and after a PR."
       />
-      <section className="panel space-y-5 p-5" aria-label="Run Check">
-        {data.error ? (
-          <p role="alert" className="text-destructive">
-            {data.error}
-          </p>
-        ) : !data.loaded ? (
-          <p role="status">Loading tasks…</p>
-        ) : (
-          <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
-            <h2 className="text-base font-medium">
-              {tasks.length} Accepted {tasks.length === 1 ? "Task" : "Tasks"}
-            </h2>
-            <Link className={buttonStyles.secondary} to={pages}>
-              {data.tasks.length ? "Review Tasks" : "View Dataset"}
-            </Link>
-          </div>
-        )}
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(8rem,1fr)]">
-          <div className={fieldStyles}>
-            <label htmlFor="docs-model">Model</label>
-            <ModelPicker
-              id="docs-model"
-              models={models}
-              value={modelId}
-              disabled={busy}
-              onSelect={(model) => setModelId(model.id)}
-            />
-          </div>
-          <label className={fieldStyles} htmlFor="docs-pr">
-            <span className="flex items-center gap-1.5">
-              PR Number{" "}
-              <InfoTooltip label="Enter a PR to compare its docs before and after. Leave blank to compare the default branch’s docs against no docs." />
-            </span>
-            <Input
-              id="docs-pr"
-              aria-label="PR Number"
-              disabled={busy}
-              inputMode="numeric"
-              placeholder="Optional"
-              value={pr}
-              onChange={(e) => setPr(e.target.value.trim())}
-            />
-          </label>
-        </div>
-        {fields}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-          {model?.customModel && (
-            <InfoTooltip label="GitHub Actions requires a catalog model. You can run this custom model in SelfBench." />
-          )}
-          <Button disabled={!plan || busy || !!model?.customModel} onClick={() => start(true)}>
-            Enable GitHub Actions
-          </Button>
-          <Button variant="primary" disabled={!plan || busy} onClick={() => start(false)}>
-            Run Check
-          </Button>
-        </div>
+      {(error || generation.error || billingProblem || data.error) && (
+        <p role="alert" className="mb-5 text-destructive">
+          {error || generation.error || billingProblem || data.error}
+        </p>
+      )}
+      {status && <p role="status">{status}</p>}
+      <RunTaskPicker
+        scope={evaluation}
+        availableTasks={available}
+        picked={tasks}
+        tasksReady={data.loaded}
+        disabled={busy}
+        onChange={onChange}
+      />
+      <section className="panel mb-5 grid gap-4 p-4 sm:grid-cols-[minmax(0,2fr)_minmax(8rem,1fr)]">
+        <DocsPicker picker={picker} disabled={busy} />
+        <label className={fieldStyles} htmlFor="docs-pr">
+          <span className="flex items-center gap-1.5">
+            PR Number{" "}
+            <InfoTooltip label="Enter a PR to compare its docs before and after. Leave blank to compare the default branch’s docs against no docs." />
+          </span>
+          <Input
+            id="docs-pr"
+            aria-label="PR Number"
+            disabled={busy}
+            inputMode="numeric"
+            placeholder="Optional"
+            value={pr}
+            onChange={(e) => setPr(e.target.value.trim())}
+          />
+        </label>
       </section>
+      <RunGrid>
+        <ModelsPanel disabled={busy}>
+          <RunModelTable
+            models={offered}
+            credentials={credentials}
+            draft={draft}
+            onChange={({ models: [next] }) => {
+              setSelection(next);
+              try {
+                localStorage.setItem(`${key}:model`, pickerValue(next));
+              } catch {}
+            }}
+          />
+        </ModelsPanel>
+        <ExecutionPanel
+          pages={pages}
+          tasks={tasks.length}
+          pairs={model.harnesses.length}
+          trials={2 * tasks.length * model.harnesses.length}
+          ready={!!plan}
+          busy={busy}
+          onSubmit={() => void start(false)}
+          hint="Run each selected task twice to compare documentation versions."
+          secondary={
+            <div className="flex items-center gap-1.5">
+              {model?.customModel && (
+                <InfoTooltip label="GitHub Actions requires a catalog model. You can run this custom model in SelfBench." />
+              )}
+              <Button
+                className="w-full"
+                disabled={!plan || busy || !!model?.customModel}
+                onClick={() => start(true)}
+              >
+                Enable GitHub Actions
+              </Button>
+            </div>
+          }
+        >
+          <RunSandbox
+            disabled={busy || !options}
+            draft={draft}
+            credentials={credentials.filter((c) => c.auth === "api-key")}
+            sandboxes={sandboxes}
+            onChange={(next) => {
+              setSandbox(next.sandbox);
+              setSandboxCredentialId(next.sandboxCredentialId);
+            }}
+          />
+        </ExecutionPanel>
+      </RunGrid>
     </PageContent>
   );
 }

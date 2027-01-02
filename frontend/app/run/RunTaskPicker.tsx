@@ -1,4 +1,5 @@
 import { ChevronDown, Database } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { evaluationTaskKey } from "../../../src/contracts/evaluation";
 import type { EvaluationOptions } from "../../shared/api/evaluation";
@@ -6,6 +7,15 @@ import { Button } from "../../shared/ui/ui";
 import type { EvaluationScope } from "../evaluation/useEvaluationScope";
 import { type AblationPick, RepoAblations } from "./RepoAblations";
 import type { RunDraft } from "./RunExecution";
+
+export function usePickedTasks(available: RunDraft["tasks"]) {
+  const [keys, setKeys] = useState<Set<string>>();
+  const key = ({ runId, taskId }: RunDraft["tasks"][number]) => evaluationTaskKey(runId, taskId);
+  return {
+    picked: keys ? available.filter((task) => keys.has(key(task))) : available,
+    onChange: (tasks: RunDraft["tasks"]) => setKeys(new Set(tasks.map(key))),
+  };
+}
 
 /**
  * The tasks a batch runs, picked from the scope's dataset: a repository's accepted tasks, or a
@@ -19,6 +29,7 @@ export function RunTaskPicker({
   tasksReady,
   disabled,
   readOnly = false,
+  taskLabels,
   ablations,
 }: {
   scope: Pick<EvaluationScope, "kind" | "pages" | "repo">;
@@ -29,6 +40,7 @@ export function RunTaskPicker({
   tasksReady: boolean;
   disabled: boolean;
   readOnly?: boolean;
+  taskLabels?: ReadonlyMap<string, string>;
   /** The repository's repo variants to run the tasks in too; none for a benchmark or a group. */
   ablations?: AblationPick;
 }) {
@@ -112,13 +124,16 @@ export function RunTaskPicker({
                         Difficulty
                       </th>
                     )}
-                    <th scope="col" className="hidden px-4 py-2.5 font-medium lg:table-cell">
-                      Source Run
-                    </th>
+                    {!taskLabels && (
+                      <th scope="col" className="hidden px-4 py-2.5 font-medium lg:table-cell">
+                        Source Run
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {availableTasks.map((task) => {
+                    const label = taskLabels?.get(task.taskId) ?? task.taskId;
                     const key = evaluationTaskKey(task.runId, task.taskId);
                     const checked = selected.has(key);
                     return (
@@ -126,7 +141,7 @@ export function RunTaskPicker({
                         <td className="px-4 py-3">
                           <input
                             type="checkbox"
-                            aria-label={`Select ${task.taskId}`}
+                            aria-label={`Select ${label}`}
                             checked={checked}
                             disabled={disabled || readOnly}
                             onChange={() =>
@@ -143,16 +158,18 @@ export function RunTaskPicker({
                             className="size-4 accent-brand"
                           />
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs wrap-anywhere">{task.taskId}</td>
+                        <td className="px-4 py-3 font-mono text-xs wrap-anywhere">{label}</td>
                         {difficulty && (
                           <td className="hidden px-4 py-3 text-xs text-muted-foreground sm:table-cell">
                             {task.difficulty?.[0]?.toUpperCase()}
                             {task.difficulty?.slice(1)}
                           </td>
                         )}
-                        <td className="hidden px-4 py-3 font-mono text-xs text-muted-foreground lg:table-cell">
-                          {task.runId}
-                        </td>
+                        {!taskLabels && (
+                          <td className="hidden px-4 py-3 font-mono text-xs text-muted-foreground lg:table-cell">
+                            {task.runId}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

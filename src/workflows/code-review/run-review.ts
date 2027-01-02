@@ -12,10 +12,13 @@ export async function selfBenchValidationBenchReviewWorkflow(key: RunKey): Promi
     scheduleToStartTimeout: "10 minutes",
   });
   const records = proxyActivities<Activities>(record());
-  try {
-    await paid.executeValidationBenchReview(key);
-  } catch {
-    // Heartbeat timeouts, lost workers and preemption all take the same fail-closed path.
+  let current: RunKey | undefined = key;
+  while (current) {
+    try {
+      await paid.executeValidationBenchReview(current);
+    } catch {
+      // Heartbeat timeouts, lost workers and preemption all take the same fail-closed path.
+    }
+    current = await records.settleValidationBenchReview(current);
   }
-  await records.settleValidationBenchReview(key);
 }

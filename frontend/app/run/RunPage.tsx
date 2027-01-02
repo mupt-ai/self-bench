@@ -26,7 +26,7 @@ import {
   runBlocker,
 } from "./RunExecution";
 import { judgeCredentials, RunJudgePanel } from "./RunJudgePanel";
-import { RunModelsPanel } from "./RunModelsPanel";
+import { RunGrid, RunModelsPanel } from "./RunModelsPanel";
 import { RunSubmitted } from "./RunSubmitted";
 import { RunTaskPicker } from "./RunTaskPicker";
 import {
@@ -272,7 +272,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
           disabled={busy || state.submitted}
         />
       ) : null}
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <RunGrid>
         <RunModelsPanel
           models={runModels}
           credentials={availableCredentials}
@@ -294,7 +294,7 @@ function RunContent({ scope }: { scope: EvaluationScope }) {
           onSubmit={() => void submit()}
           onRunMissing={() => void submit(true)}
         />
-      </div>
+      </RunGrid>
     </PageContent>
   );
 }

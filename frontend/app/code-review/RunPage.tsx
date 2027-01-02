@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { validationBenchJudgeFamily } from "../../../src/code-review/scoring";
 import { validationModelVendor } from "../../../src/code-review/validation/contracts";
 import { InfoTooltip } from "../../shared/ui/tooltip";
@@ -7,29 +7,32 @@ import {
   Button,
   buttonStyles,
   EmptyState,
-  fieldStyles,
   Notice,
   PageContent,
   PageHeader,
-  Select,
 } from "../../shared/ui/ui";
 import { CredentialEditor } from "../credentials/CredentialEditor";
 import { useEvaluationScope } from "../evaluation/useEvaluationScope";
+import { ExecutionPanel } from "../run/RunExecution";
+import { ModelsPanel, RunGrid } from "../run/RunModelsPanel";
+import { RunTaskPicker, usePickedTasks } from "../run/RunTaskPicker";
 import { useDocumentTitle } from "../session";
 import { caseLabel } from "./CaseRow";
 import { useCodeReview } from "./CodeReviewLayout";
 import { AddReviewKey, ModelField } from "./ModelField";
 import { isCurrentReview } from "./protocol";
 import { emptyModel, hostedReviewKeys, isReviewTextModel, useReviewModels } from "./review-models";
-import { type RunJob, useReviewRunJobs } from "./useReviewRunJobs";
+import { useReviewRunJobs } from "./useReviewRunJobs";
 
 export function CodeReviewRunPage() {
-  const { label, pages } = useEvaluationScope();
+  const scope = useEvaluationScope();
+  const { label, pages } = scope;
   const { base, data, error, busy, reload } = useCodeReview();
   const {
     jobs,
     error: statusError,
     starting,
+    confirmed,
     startError,
     rejection,
     start,
@@ -37,14 +40,15 @@ export function CodeReviewRunPage() {
   } = useReviewRunJobs(base, reload);
   useDocumentTitle(`Run · ${label} · Code Review · SelfBench`);
   const { options, error: modelsError, editor, addKey } = useReviewModels();
-  const [caseId, setCaseId] = useState("");
+
   const [reviewer, setReviewer] = useState(emptyModel);
   const [anthropic, setAnthropic] = useState(emptyModel);
   const [openai, setOpenai] = useState(emptyModel);
-  const latest = jobs?.[0];
   const active = jobs?.some((job) => job.status === "queued" || job.status === "running") ?? false;
   const approved = data?.cases.filter((each) => each.state === "accepted" && isCurrentReview(each));
-  const selected = approved?.find((each) => each.id === caseId) ?? approved?.[0];
+  const available = (approved ?? []).map(({ id }) => ({ runId: label, taskId: id }));
+  const { picked: selected, onChange } = usePickedTasks(available);
+  const disabled = !!busy || starting || !!startError;
   const problem = error || modelsError;
   const keys = hostedReviewKeys(options?.keys ?? []);
   const models =
@@ -52,17 +56,20 @@ export function CodeReviewRunPage() {
       (model) => isReviewTextModel(model) && !!validationModelVendor(model.id),
     ) ?? [];
   const ready =
-    !!selected &&
+    selected.length > 0 &&
     [reviewer, anthropic, openai].every((row) => row.model && row.credentialId) &&
     !!jobs &&
     !active &&
     !starting &&
     !startError &&
     !statusError;
+  if (confirmed) return <Navigate to={`${pages}/results`} />;
   async function run() {
-    if (!ready || busy) return;
+    const [first, ...rest] = selected;
+    if (!ready || busy || !first) return;
     await start({
-      caseId: selected.id,
+      caseId: first.taskId,
+      ...(rest.length && { additionalCaseIds: rest.map((t) => t.taskId) }),
       reviewer,
       novelJudges: [anthropic, openai],
       confirmSpend: true,
@@ -74,7 +81,7 @@ export function CodeReviewRunPage() {
       <PageHeader
         title="Run"
         className="mb-6"
-        description="Evaluate a reviewer on an approved pull request."
+        description="Evaluate a reviewer against your accepted tasks."
       />
       <div className="space-y-6">
         {problem && <Notice>{problem}</Notice>}
@@ -94,26 +101,23 @@ export function CodeReviewRunPage() {
           </Notice>
         )}
         {!jobs && !statusError && <p role="status">Checking review status…</p>}
-        {latest?.status === "completed" && (
-          <Notice tone="success">
-            Review finished.
-            <Link to={`${pages}/results`}>View Results</Link>
-          </Notice>
-        )}
-        {latest?.status === "failed" && <FailedReviewNotice job={latest} />}
-        {(starting || active) && (
+        {active && (
           <Notice tone="info">
-            {starting
-              ? "Starting review…"
-              : latest?.status === "queued"
-                ? "Review queued…"
-                : "Reviewing and scoring the comments…"}{" "}
-            You can leave this page and return to check progress.
+            A review is in progress. <Link to={`${pages}/results`}>View Live Results</Link>
           </Notice>
         )}
-        {active || starting ? null : !approved ? (
+        <RunTaskPicker
+          scope={scope}
+          availableTasks={available}
+          picked={selected}
+          tasksReady={!!approved}
+          disabled={disabled}
+          taskLabels={new Map(approved?.map((task) => [task.id, caseLabel(task)]))}
+          onChange={onChange}
+        />
+        {!approved ? (
           !problem && <p role="status">Loading tasks…</p>
-        ) : !selected ? (
+        ) : !approved.length ? (
           <EmptyState
             title="No Approved Tasks"
             action={
@@ -133,91 +137,63 @@ export function CodeReviewRunPage() {
               : "Ask a workspace admin to add a model API key."}
           </EmptyState>
         ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run();
-            }}
-          >
-            <fieldset
-              disabled={!!busy || starting || active || !jobs || !!statusError || !!startError}
-              aria-label="Run Review"
-              className="panel space-y-5 p-4"
-            >
-              <label htmlFor="review-task" className={fieldStyles}>
-                Task
-                <Select
-                  id="review-task"
-                  aria-label="Task"
-                  value={selected.id}
-                  onChange={(e) => setCaseId(e.target.value)}
-                >
-                  {approved.map((each) => (
-                    <option key={each.id} value={each.id}>
-                      {caseLabel(each)}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-              <ModelField
-                name="Reviewer"
-                keys={keys}
-                models={models}
-                value={reviewer}
-                onChange={setReviewer}
-              />
-              <div className="space-y-3 border-t border-border pt-4">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="font-medium">Judges</h2>
-                  <InfoTooltip label="The first judge matches comments to known bugs. Both judges separately check any unmatched comment against the code. A new bug only counts if both agree it’s real." />
+          <RunGrid>
+            <ModelsPanel disabled={disabled} action={addKey && <AddReviewKey onAdd={addKey} />}>
+              <div className="space-y-4 p-4">
+                {" "}
+                <ModelField
+                  name="Reviewer"
+                  keys={keys}
+                  models={models}
+                  value={reviewer}
+                  onChange={setReviewer}
+                />
+                <div className="flex items-center gap-1.5 text-sm">
+                  <span className="text-muted-foreground">Harness</span> Read-Only Review{" "}
+                  <InfoTooltip label="The reviewer receives the diff and can read, list, or search the repository snapshot up to three times." />
                 </div>
-                <ModelField
-                  name="Claude Judge"
-                  keys={keys}
-                  models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "anthropic")}
-                  value={anthropic}
-                  onChange={setAnthropic}
-                />
-                <ModelField
-                  name="OpenAI Judge"
-                  keys={keys}
-                  models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "openai")}
-                  value={openai}
-                  onChange={setOpenai}
-                />
+                <div className="space-y-3 border-t border-border pt-4">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="font-medium">Judges</h2>
+                    <InfoTooltip label="The first judge matches comments to known bugs. Both judges separately check any unmatched comment against the code. A new bug only counts if both agree it’s real." />
+                  </div>
+                  <ModelField
+                    name="Claude Judge"
+                    keys={keys}
+                    models={models.filter(
+                      ({ id }) => validationBenchJudgeFamily(id) === "anthropic",
+                    )}
+                    value={anthropic}
+                    onChange={setAnthropic}
+                  />
+                  <ModelField
+                    name="OpenAI Judge"
+                    keys={keys}
+                    models={models.filter(({ id }) => validationBenchJudgeFamily(id) === "openai")}
+                    value={openai}
+                    onChange={setOpenai}
+                  />
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                {addKey && <AddReviewKey onAdd={addKey} />}
-                <span className="flex items-center gap-2">
-                  <Button type="submit" variant="primary" size="small" disabled={!ready || !!busy}>
-                    {starting ? "Starting…" : active ? "Reviewing…" : "Run Review"}
-                  </Button>
-                  <InfoTooltip label="The selected providers receive repository code and may charge for up to 13 requests. SelfBench checks workspace spend limits before each request." />
-                </span>
+            </ModelsPanel>
+            <ExecutionPanel
+              pages={pages}
+              tasks={selected.length}
+              pairs={reviewer.model ? 1 : 0}
+              trials={reviewer.model ? selected.length : 0}
+              busy={starting}
+              ready={ready && !disabled}
+              onSubmit={() => void run()}
+              hint="Tasks run sequentially. Providers receive repository code and may charge for up to 13 requests per task. SelfBench checks workspace spend limits before each request."
+            >
+              <div className="flex justify-between p-4 text-sm">
+                <span className="text-muted-foreground">Max Requests</span>
+                {selected.length * 13}
               </div>
-            </fieldset>
-          </form>
+            </ExecutionPanel>
+          </RunGrid>
         )}
       </div>
     </PageContent>
-  );
-}
-
-export function FailedReviewNotice({ job }: { job: RunJob }) {
-  const cost = (value: number) => `$${value.toFixed(4)}`;
-  return (
-    <Notice>
-      Review failed. {job.error || "The review could not be completed."}{" "}
-      {typeof job.totalCostUsd === "number" ? (
-        <>Total run cost: {cost(job.totalCostUsd)}.</>
-      ) : (
-        <>
-          Total run cost: Unknown.
-          {typeof job.knownCostUsd === "number" && (
-            <> Known measured subtotal: {cost(job.knownCostUsd)}; additional charges may apply.</>
-          )}
-        </>
-      )}
-    </Notice>
   );
 }
